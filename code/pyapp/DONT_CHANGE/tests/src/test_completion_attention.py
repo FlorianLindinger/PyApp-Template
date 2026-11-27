@@ -23,7 +23,7 @@ from project_location import CODE
 
 from pyapp.DONT_CHANGE.scripts import config, console_tools
 from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status as taskbar
-from pyapp.DONT_CHANGE.scripts.desktop import windows_notifications as notifications
+from pyapp.DONT_CHANGE.scripts.desktop import win_notifications as notifications
 from pyapp.DONT_CHANGE.scripts.runtime import process_exit
 
 

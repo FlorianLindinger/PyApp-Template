@@ -1,6 +1,6 @@
 """Run the browser terminal (DONT_CHANGE/browser_terminal) for the launcher.
 
-Usage: python -I -S -X utf8 browser_terminal_host.py --config <file> -- <command> [arguments]
+Usage: python -I -S -X utf8 browser_host.py --config <file> -- <command> [arguments]
 
 The browser_terminal package is self-contained so it can be copied into other projects; this
 wrapper connects it to the launcher: errors it ignores go to the launcher's diagnostics log.

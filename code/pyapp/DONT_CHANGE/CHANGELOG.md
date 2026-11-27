@@ -7,6 +7,10 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-11-24
+
+- Shorten the browser host and Windows notification module paths. Keep the protected fallback path and stop predicting or generating its bytecode in the path scanner and fallback tests.
+
 ### 2026-11-16
 
 - Rename the developer menu launcher to Open Developer Tools Menu.cmd and update documentation links and repository fixtures.

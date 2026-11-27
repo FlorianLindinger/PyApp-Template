@@ -203,7 +203,7 @@ class WindowsTests(unittest.TestCase):
     def test_notify_uses_the_apps_id_and_the_click_target(self):
         with mock.patch.object(app_api, "_launched", True), mock.patch.dict(
             os.environ, {"APP_ID": "my-app"}
-        ), mock.patch("pyapp.DONT_CHANGE.scripts.desktop.windows_notifications.show", return_value=None) as show:
+        ), mock.patch("pyapp.DONT_CHANGE.scripts.desktop.win_notifications.show", return_value=None) as show:
             self.assertTrue(app_api.notify("Done", "12 files", open_path="C:\\out"))
         show.assert_called_once_with("Done", "12 files", "my-app", open_path="C:\\out")
 

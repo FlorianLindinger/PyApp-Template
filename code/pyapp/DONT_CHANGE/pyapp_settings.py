@@ -347,7 +347,7 @@ TEST_RUNNER_PATH = DONT_CHANGE_DIR + "\\tests\\src\\run_regressions.py"  # the d
 # files it shares with the run (in the run's folder): its settings, icon/color requests, its window
 # handle. The variable names the request file for console_tools.
 
-BROWSER_TERMINAL_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\browser_terminal_host.py"
+BROWSER_TERMINAL_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\browser_host.py"
 BROWSER_UI_ENV_VAR = "PYAPP_BROWSER_TERMINAL_UI"
 BROWSER_CONFIG_FILE_NAME = "browser-terminal.json"
 BROWSER_UI_FILE_NAME = "browser-ui.jsonl"

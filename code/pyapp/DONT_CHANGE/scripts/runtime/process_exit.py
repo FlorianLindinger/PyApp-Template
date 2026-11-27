@@ -529,9 +529,9 @@ def complete(
             play_sound(
                 make_abs_path_relative_to_file(os.path.expandvars(wav), paths.DEV_SETTINGS_PATH), wait=not keep_open
             )
-    from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status, windows_notifications
+    from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status, win_notifications
 
-    windows_notifications.complete(s, outcome, message, log_path, crash_log)
+    win_notifications.complete(s, outcome, message, log_path, crash_log)
     if stays_open and outcome in ("success", "failure") and getattr(s, "foreground_after_" + outcome, False):
         try:
             if in_browser_terminal():

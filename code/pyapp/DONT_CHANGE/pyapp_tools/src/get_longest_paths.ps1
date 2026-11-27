@@ -44,7 +44,11 @@ while ($stack.Count -gt 0) {
         $isLink = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
         $limit = if ($isDir) { $folderLimit } else { $fileLimit }
         $results.Add([pscustomobject]@{ Length = $path.Length; IsDir = $isDir; Limit = $limit; Path = $path; WouldAppear = $false })
-        if (-not $isDir -and $item.Extension -eq '.py') { $pythonFiles.Add($path) }
+        # The protected fallback is run as a script, so normal use never writes its bytecode.
+        if (-not $isDir -and $item.Extension -eq '.py' -and
+            -not $path.EndsWith('\code\pyapp\DONT_CHANGE\scripts\actions\start_without_launcher.py', [StringComparison]::OrdinalIgnoreCase)) {
+            $pythonFiles.Add($path)
+        }
         if ($isDir -and -not $isLink -and $item.Name -ne '.git') { $stack.Push($path) }
     }
 }

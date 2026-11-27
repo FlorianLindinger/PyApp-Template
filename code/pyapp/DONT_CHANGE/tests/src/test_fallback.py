@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -24,15 +24,6 @@ import os, sys
 print("args", sys.argv[1:], os.environ.get("MODE"), os.environ.get("PROGRAM_NAME"), os.getcwd())
 sys.exit(3)
 """
-
-
-def load_script():
-    spec = importlib.util.spec_from_file_location("start_without_launcher_under_test", str(SCRIPT))
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Cannot load {SCRIPT}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 class FallbackStartTests(unittest.TestCase):
@@ -147,7 +138,8 @@ class FallbackStartTests(unittest.TestCase):
         self.assertIn("root local script first extra", output)
 
     def test_requirement_names(self):
-        names = load_script().requirement_names(
+        requirement_names = runpy.run_path(str(SCRIPT))["requirement_names"]
+        names = requirement_names(
             "# comment\nrequests>=2  # web\nnumpy==2.* \\\n    --hash=sha256:aa\npkg @ https://x.org/a#egg=pkg\n\n"
         )
         self.assertEqual(names, ["requests", "numpy", "pkg"])

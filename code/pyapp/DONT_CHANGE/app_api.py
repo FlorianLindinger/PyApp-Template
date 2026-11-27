@@ -96,10 +96,10 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None) ->
     if not _launched or os.name != "nt":
         return False
     try:
-        from pyapp.DONT_CHANGE.scripts.desktop import windows_notifications
+        from pyapp.DONT_CHANGE.scripts.desktop import win_notifications
 
         app_id = os.environ.get("APP_ID", "")
-        return windows_notifications.show(title, message, app_id, open_path=open_path) is None
+        return win_notifications.show(title, message, app_id, open_path=open_path) is None
     except Exception:
         return False
 
