@@ -106,7 +106,7 @@ Three Pythons can be involved, but usually they are the same installation:
    It then reserves a run folder `tmp\runs\<id>\` and starts the watchdog in a new console
    (`conhost.exe` or `wt.exe`), in the browser terminal (below) or hidden, and waits until the watchdog writes
    `startup.json` ("started", "cancelled" or an error). Then this window closes.
-   From the browser terminal shortcut (`B\B.bat`, mode `browser`), **`scripts\runtime\browser_terminal_host.py`**
+   From the browser terminal shortcut (`B\B.bat`, mode `browser`), **`scripts\runtime\browser_host.py`**
    runs hidden: it starts the self-contained **`browser_terminal`** package (see its README; it can
    be copied into other projects) with the launcher's diagnostics log. The
    package starts the watchdog in a Windows pseudoconsole (ConPTY), serves its page (xterm.js,
@@ -453,7 +453,7 @@ the module that uses them.
 | `desktop/terminal_window.py` | Native terminal alpha, caption buttons, always-on-top and supported close policies; identifies a dedicated WT window by a temporary random title. |
 | `desktop/taskbar_status.py` | When the native terminal shows taskbar activity, green/red completion and attention flashing (from the settings), and the validated window-handle handoff. |
 | `desktop/windows_focus.py` | Finds and activates the windows of a running instance. |
-| `desktop/windows_notifications.py` | Silent Windows toasts through a fixed PowerShell WinRT script, escaped plain-text XML, per-outcome switches/templates and blocked-notification diagnostics. Clicking opens the crash log or log; one tag, so a new toast replaces the last. |
+| `desktop/win_notifications.py` | Silent Windows toasts through a fixed PowerShell WinRT script, escaped plain-text XML, per-outcome switches/templates and blocked-notification diagnostics. Clicking opens the crash log or log; one tag, so a new toast replaces the last. |
 | `desktop/shortcuts.py` | The launcher's shortcuts: which ones, their targets, icons and taskbar identity, the record of created shortcuts, removal of stale ones. |
 | `desktop/batch_shortcuts.py` | Optional matching `.cmd` entry points with app arguments; preserves unrelated files. |
 | `desktop/splash.py` | The launcher's side of the startup splash: when to show it, the icon (decided from the file's bytes, without decoding) and this start's line of `splash_screen_messages`; starts `standalone/splash.py` as its own process. |
