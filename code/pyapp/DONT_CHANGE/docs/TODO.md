@@ -1,5 +1,22 @@
 # TODO
 
+how woulld it generate a shortcut to captures for example . add some system to add shortucts with defualt icon
+
+more ideas for hooks and wrokflows
+
+add api for package adding and deletion and so on so app can work with venv.
+and i guess not adding peremanteöly
+
+
+hwo should new apps add hooks? should i make a folder that auto detects soemhing palced inside to then register it?
+
+does uv still link over differnt drives?
+ask ai if good defautl settigngs atM?
+
+should i make it possible to get pacakges via pyrpoject.toml? or only copy once and reomvoe from that?
+
+pre-commit package?
+
 think abouti waht primpt option i want for crash: ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Crash log: <project folder>\crash logs\crash_log_<date>_<id>.txt
 ? Enter = close, v = save all traceback values and open them (not redacted), c = copy the report to send it to the developer:
