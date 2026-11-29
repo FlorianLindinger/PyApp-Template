@@ -82,7 +82,7 @@ Windows behavior and made the check unreliable. No native assertions are skipped
 validation quieter. Background checker/WPF workers do not open extra consoles, and their
 captured diagnostics are preserved.
 
-`tests/src/test_completion_attention.py` checks close/keep-open/foreground combinations for all
+`tests/src/test_completion.py` checks close/keep-open/foreground combinations for all
 three outcomes, hidden-window taskbar completion, activity/highlight/flash and notifications.
 `test_terminal_window.py` covers host capabilities and window styles. These regressions cannot
 prove WT/Shell rendering, notification banner delivery or multi-monitor/DPI behavior; use the

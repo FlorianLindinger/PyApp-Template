@@ -38,7 +38,6 @@ cython_debug/
 # folders and browser keys. Only these portable project files belong in Git.
 # Ignore contents, not generated/ itself, so its file exceptions can take effect.
 /generated/*
-!/generated/README.md
 !/generated/uv.lock
 !/generated/.python-version
 !/generated/auto_generated_icons.json

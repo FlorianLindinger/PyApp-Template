@@ -29,7 +29,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "test_terminal_window.py",
         "test_runtime_options.py",
         "test_system_tray.py",
-        "test_completion_attention.py",
+        "test_completion.py",
         "test_banner.py",
         "test_icons.py",
         "test_dev_menu.py",

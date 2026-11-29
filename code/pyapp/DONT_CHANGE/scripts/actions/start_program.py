@@ -1,8 +1,8 @@
-# Step 3 of a start (steps 1-2: B\W.bat and scripts\bootstrap\run.bat; see B\W.bat). This process runs in a
-# small minimized window. It checks the settings, makes sure Python and the packages are ready, then
-# starts scripts/runtime/bg_watchdog.py in the right kind of window, waits until it reports "started", and
-# ends. From then on the watchdog owns the run: it starts code/main.py and reports how it ended.
-"""Prepare the app environment and hand off one uniquely identified run to the watchdog."""
+"""Prepare the app environment and hand the run to its watchdog.
+
+The launcher waits for the watchdog to acknowledge startup before exiting.
+The watchdog then owns the app process and reports its outcome.
+"""
 
 from __future__ import annotations
 

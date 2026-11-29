@@ -13,7 +13,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | [compilation/](compilation/README.md) | Settings for building an .exe (or a Linux version) of the app; `Compilation Tools.cmd` | edit if you build | commit |
 | `compiled/` | The builds, made by the compilation tools | leave alone | ignored |
 | [icons/](icons/README.md) | The app's icons, all made from `icon.png` | replace `icon.png` | commit |
-| [generated/](generated/README.md) | What the launcher creates: the locked packages, the Python version, the environment | leave alone | partly |
+| [generated/](#generated) | What the launcher creates: the locked packages, the Python version, the environment | leave alone | partly |
 | [fallback_start/](fallback_start/Start%20without%20launcher.cmd) | `Start without launcher.cmd` starts the app when the launcher itself is broken; `Start without launcher --LINUX.sh` starts it on Linux | use if needed | commit |
 | [DONT_CHANGE/](DONT_CHANGE/README.md) | The launcher; replaced as a whole to update it | don't edit | commit |
 | `.gitignore` | Keeps the environment, caches and per-PC files out of Git | rarely | commit |
@@ -25,9 +25,8 @@ tests eligible for Git even when a parent file ignores their extensions or subfo
 Later rules exclude Python bytecode, virtual environments and tool caches again. More deeply
 nested ignore files still control launcher temporary files, test temporary files and release zips.
 
-`generated/` is ignored by default. Its four portable files are explicitly included:
-`README.md`, `uv.lock`, `.python-version` and `auto_generated_icons.json`. New local runtime
-files and browser keys therefore remain ignored without needing another blacklist entry.
+`generated/` is ignored by default, with three exceptions for portable project files:
+`uv.lock`, `.python-version` and `auto_generated_icons.json`.
 
 If an ancestor rule ignores `code/` or `code/pyapp/` itself, Git never reaches this file.
 Re-include those directories in the root `.gitignore`, after the conflicting rule:
@@ -163,12 +162,27 @@ test looks. What only the tests import (pytest, ...) is not suggested by *find-i
 
 ## generated/
 
-Created and kept up to date by the launcher; you normally change nothing here. Commit `uv.lock`
-(the exact package versions), `.python-version` and `auto_generated_icons.json`. The rest is per
-PC and ignored by Git: `pyproject.toml` (made from `packages`; a `uv add` made in it is copied
-back into `packages`), the environment `.venv/`, and, depending on the settings, a local uv,
-Python and download cache. Deleting `.venv/` is safe: the next start rebuilds it. Details:
-[generated/README.md](generated/README.md).
+The launcher creates and maintains this folder. Change packages and the Python version in
+[developer_settings.py](developer_settings.py) or through the
+[developer tools menu](#developer-tools).
+
+| Item | What it is | Git |
+| --- | --- | --- |
+| `uv.lock` | Exact package versions, with hashes | Commit |
+| `.python-version` | The Python version the project uses | Commit |
+| `auto_generated_icons.json` | Records which icons in `icons/` the launcher generated, so it can update them and ask before replacing other icons | Commit |
+| `pyproject.toml` | Generated from `developer_settings.py`. Packages added here with `uv add` are copied back into `packages`. | Ignored |
+| `.venv/` | The app's Python environment | Ignored |
+| `uv/` | Local copy of uv when configured, for example after `make-self-contained` | Ignored |
+| `pythons/` | Python installed for this project when `python_source = "local"` | Ignored |
+| `uv-cache/` | Local download cache when `uv_cache = "local"` | Ignored |
+| `shortcuts_created_by_setup.json` | Shortcuts Setup created on this PC, so it can remove old ones | Ignored |
+| `browser_terminal_key.txt` | The secret part of the browser terminal address on this PC. Keeping it preserves bookmarks. | Ignored |
+
+Launcher updates preserve the paths listed in `PROTECTED_PROJECT_FILES` in
+[DONT_CHANGE/pyapp_settings.py](DONT_CHANGE/pyapp_settings.py). The next start rebuilds a
+deleted `.venv/`. It also recreates a deleted `uv.lock`, which can select different package
+versions.
 
 ## fallback_start/
 

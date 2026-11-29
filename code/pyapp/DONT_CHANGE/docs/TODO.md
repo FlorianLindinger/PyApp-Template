@@ -17,6 +17,10 @@ should i make it possible to get pacakges via pyrpoject.toml? or only copy once 
 
 pre-commit package?
 
+fix main.py
+
+make code and comments and object and file naming conventions, structuring look professional.
+
 think abouti waht primpt option i want for crash: ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Crash log: <project folder>\crash logs\crash_log_<date>_<id>.txt
 ? Enter = close, v = save all traceback values and open them (not redacted), c = copy the report to send it to the developer:

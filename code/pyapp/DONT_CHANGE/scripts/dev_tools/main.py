@@ -1,18 +1,14 @@
-"""Developer tools for the uv-based app environment. Usage: main.py <command> [arguments]
+"""Dispatch developer commands and present the interactive menus.
 
-The .cmd files in code/pyapp/dev_tools call this script with one command each; the commands
-live in scripts/dev_tools/.
+The Windows developer tools launcher routes through B/run.bat and entrypoint.py.
+Command handlers live alongside this module.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
-
-fail_message = "Dev tool failed: {e}"
-pause_on_success = True
-
 import sys
+from pathlib import Path
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 from pyapp.DONT_CHANGE.scripts.banner import print_banner
 from pyapp.DONT_CHANGE.scripts.console_tools import (
@@ -34,7 +30,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
     cmd_validate_syntax,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping import cmd_clean, cmd_remove_shortcuts, cmd_status, cmd_test
-from pyapp.DONT_CHANGE.scripts.dev_tools.linux_compilation import (
+from pyapp.DONT_CHANGE.scripts.dev_tools.linux_build import (
     cmd_compile_linux,
     cmd_setup_linux,
     cmd_test_linux,
@@ -52,12 +48,24 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
     cmd_terminal,
     cmd_upgrade,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.py_vers import cmd_change_python, cmd_update_python
+from pyapp.DONT_CHANGE.scripts.dev_tools.python_versions import cmd_change_python, cmd_update_python
 from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem
 
-# Commands that end on their own (a menu, a terminal); no "Press Enter" afterwards.
+# The shared entrypoint reads these from the executed module.
+fail_message = "Dev tool failed: {e}"
+pause_on_success = True
+
+# Menus and terminals handle their own interaction before returning.
 NO_PAUSE = {"menu", "terminal", "compilation"}
+
+
+class _SettingsMenuEntry(NamedTuple):
+    """A file or folder opened by choosing 0 in a menu."""
+
+    label: str
+    description: str
+    path: Path
 
 
 def cmd_compilation_menu(_arguments: List[str]) -> None:
@@ -66,7 +74,9 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
 
     _command_menu(
         SUBMENU_GROUPS["compilation"],
-        zero=("compilation/", "Open the folder with the build settings (settings.json, presets.json)", FOLDER),
+        settings_entry=_SettingsMenuEntry(
+            "compilation/", "Open the folder with the build settings (settings.json, presets.json)", FOLDER
+        ),
     )
 
 
@@ -155,7 +165,7 @@ def cmd_menu(_arguments: List[str]) -> None:
 
     _command_menu(
         MENU_GROUPS,
-        zero=(
+        settings_entry=_SettingsMenuEntry(
             "developer_settings.py",
             "Open the app's settings: name, Python, packages, logs, windows, shortcuts",
             Path(paths.DEV_SETTINGS_PATH),
@@ -163,11 +173,35 @@ def cmd_menu(_arguments: List[str]) -> None:
     )
 
 
-# (label, description, file or folder): entry 0 of a menu, opened in the editor or Explorer.
-ZeroEntry = Tuple[str, str, Path]
+def main() -> None:
+    """Run the requested developer command or show the main menu."""
+    global pause_on_success
+    enable_ansi()
+    print_banner()
+    if sys.argv[1:2] == ["dev"]:  # DONT_CHANGE\\B\\run.bat passes its own first word on
+        del sys.argv[1]
+    command = sys.argv[1] if len(sys.argv) > 1 else "menu"
+    if command == "menu" and len(sys.argv) > 2:
+        # "Open Developer Tools Menu.cmd add requests": run that command instead of showing the menu.
+        del sys.argv[1]
+        command = sys.argv[1]
+    _set_window_title_and_icon(command)
+    if command in NO_PAUSE:
+        pause_on_success = False
+    if command == "menu":
+        _tell_about_launcher_update()
+        return cmd_menu(sys.argv[2:])
+    if command not in COMMANDS:
+        raise SystemExit("Unknown command. Use one of: menu, " + ", ".join(COMMANDS))
+    return run_command(command, sys.argv[2:])
 
 
-def _command_menu(definitions: Sequence[Tuple[str, Sequence[str]]], zero: Optional[ZeroEntry] = None) -> None:
+# --- Private helpers ---
+
+
+def _command_menu(
+    definitions: Sequence[Tuple[str, Sequence[str]]], settings_entry: Optional[_SettingsMenuEntry] = None
+) -> None:
     """Use the same presentation for the main developer menu and its subgroups."""
     groups = [
         (
@@ -179,16 +213,16 @@ def _command_menu(definitions: Sequence[Tuple[str, Sequence[str]]], zero: Option
         )
         for title, group in definitions
     ]
-    _run_menu(groups, zero)
+    _run_menu(groups, settings_entry)
 
 
-def _open_zero_entry(entry: ZeroEntry) -> None:
+def _open_settings_entry(entry: _SettingsMenuEntry) -> None:
     """Open entry 0: a file in VS Code (else Notepad), a folder in Explorer."""
     import os
 
     from pyapp.DONT_CHANGE.scripts.console_tools import open_in_editor, print_info
 
-    path = entry[2]
+    path = entry.path
     if path.is_dir():
         os.startfile(str(path))  # noqa: S606 - a folder of this project, opened in Explorer
     else:
@@ -196,16 +230,20 @@ def _open_zero_entry(entry: ZeroEntry) -> None:
     print_info(f"Opened {path}")
 
 
-def _run_menu(groups: List[Tuple[str, List[Tuple[str, str]]]], zero: Optional[ZeroEntry] = None) -> None:
+def _run_menu(
+    groups: List[Tuple[str, List[Tuple[str, str]]]], settings_entry: Optional[_SettingsMenuEntry] = None
+) -> None:
     """Numbered menu of (title, [(command, line)]) groups; runs the chosen command until Enter.
 
-    ``zero``, if given, is shown first as entry 0 and opens a settings file or folder.
+    The optional settings entry opens its file or folder when the user chooses 0.
     """
     names = [name for _, group in groups for name, _ in group]
     while True:
-        if zero is not None:
+        if settings_entry is not None:
             print_heading("Settings")
-            print(f"  {styled(' 0', ANSI_HEADING)}  {zero[0].ljust(22)}{styled(zero[1], ANSI_DIM)}")
+            label = settings_entry.label.ljust(22)
+            description = styled(settings_entry.description, ANSI_DIM)
+            print(f"  {styled(' 0', ANSI_HEADING)}  {label}{description}")
         number = 1
         for title, group in groups:
             print_heading(title)
@@ -218,13 +256,13 @@ def _run_menu(groups: List[Tuple[str, List[Tuple[str, str]]]], zero: Optional[Ze
             return
         if not answer:
             return
-        if zero is not None and answer == "0":
+        if settings_entry is not None and answer == "0":
             try:
-                _open_zero_entry(zero)
+                _open_settings_entry(settings_entry)
             except OSError as error:
-                print_error(f"Could not open {zero[2]}: {error}")
+                print_error(f"Could not open {settings_entry.path}: {error}")
             continue
-        lowest = 0 if zero is not None else 1
+        lowest = 0 if settings_entry is not None else 1
         if not (answer.isdecimal() and 1 <= int(answer) <= len(names)):
             print_error(f"Please enter a number from {lowest} to {len(names)}.")
             continue
@@ -271,25 +309,3 @@ def _tell_about_launcher_update() -> None:
         from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 
         note_ignored("launcher update check before the menu")
-
-
-def main() -> None:
-    global pause_on_success
-    enable_ansi()
-    print_banner()
-    if sys.argv[1:2] == ["dev"]:  # DONT_CHANGE\\B\\run.bat passes its own first word on
-        del sys.argv[1]
-    command = sys.argv[1] if len(sys.argv) > 1 else "menu"
-    if command == "menu" and len(sys.argv) > 2:
-        # "Open Developer Tools Menu.cmd add requests": run that command instead of showing the menu.
-        del sys.argv[1]
-        command = sys.argv[1]
-    _set_window_title_and_icon(command)
-    if command in NO_PAUSE:
-        pause_on_success = False
-    if command == "menu":
-        _tell_about_launcher_update()
-        return cmd_menu(sys.argv[2:])
-    if command not in COMMANDS:
-        raise SystemExit("Unknown command. Use one of: menu, " + ", ".join(COMMANDS))
-    return run_command(command, sys.argv[2:])

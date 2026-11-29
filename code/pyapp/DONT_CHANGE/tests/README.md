@@ -56,7 +56,7 @@ remain manual checks in [the release checklist](../docs/RELEASE_CHECKLIST.md).
 | `test_terminal_window.py` | close-policy capabilities, dedicated WT windows, native alpha/caption/topmost/Close styles and real conhost launch/wrap-mode toggles preserving other flags |
 | `test_runtime_options.py` | power flags/release, maximize startup, hidden-window focus, crash codes/recovery arguments and recursion guard, generated batch ownership, live console prefixes, syntax/build tools and color opt-out |
 | `test_system_tray.py` | app-name/icon notification payloads and repeat counts (balloon delivery intercepted), icon-before-hide recovery, Restore/Stop, owner safety, external/duplicate restore, simulated Explorer restart, native conhost geometry/maximized restoration and quiet cleanup |
-| `test_completion_attention.py` | hidden native-window completion/focus, close/recovery/foreground outcome combinations, taskbar activity/highlight/flash, notification safety/text/delivery and defaults |
+| `test_completion.py` | hidden native-window completion/focus, close/recovery/foreground outcome combinations, taskbar activity/highlight/flash, notification safety/text/delivery and defaults |
 | `test_banner.py` | the banner font renders the app name, supports German letters and Latin-1, skips missing characters; the console font it needs |
 | `test_icons.py` | icons always use the bundled overlays; generated icons update silently, a question per icon for placed ones; small sizes in linear light; every `.ico` size |
 | `test_dev_menu.py` | the dev tools menu offers every command exactly once; every prompt can be cancelled; missing-package recovery; `run-tests` finds the app's tests folders (never the launcher's) and runs them with pytest or unittest |

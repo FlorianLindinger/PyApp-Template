@@ -25,7 +25,7 @@ from project_location import DONT_CHANGE
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
 from pyapp.DONT_CHANGE.scripts import config, console_tools
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
-from pyapp.DONT_CHANGE.scripts.dev_tools import compilation, linux_compilation, linux_worker
+from pyapp.DONT_CHANGE.scripts.dev_tools import compilation, linux_build, linux_worker
 from pyapp.DONT_CHANGE.scripts.runtime import bg_watchdog
 from pyapp.DONT_CHANGE.scripts.runtime._pyapp import ExitMode
 from pyapp.DONT_CHANGE.scripts.standalone import power, processes
@@ -50,8 +50,8 @@ class LinuxCompilation(unittest.TestCase):
         load.assert_not_called()
 
     def test_dry_run_does_not_invoke_wsl_or_prepare_windows_environment(self):
-        with mock.patch.object(linux_compilation, "wsl") as wsl, mock.patch.object(compilation, "prepare") as prepare:
-            linux_compilation.cmd_compile_linux(["--dry-run"])
+        with mock.patch.object(linux_build, "wsl") as wsl, mock.patch.object(compilation, "prepare") as prepare:
+            linux_build.cmd_compile_linux(["--dry-run"])
         wsl.assert_not_called()
         prepare.assert_not_called()
 
@@ -61,9 +61,9 @@ class LinuxCompilation(unittest.TestCase):
             compilation.BuildOptions("standalone", "standalone", "terminal", ["--msvc=latest"]),
         ):
             with mock.patch.object(compilation, "load_options", return_value=build), mock.patch.object(
-                linux_compilation, "wsl"
-            ) as wsl, self.assertRaises(linux_compilation.SetupError):
-                linux_compilation.cmd_compile_linux([])
+                linux_build, "wsl"
+            ) as wsl, self.assertRaises(linux_build.SetupError):
+                linux_build.cmd_compile_linux([])
             wsl.assert_not_called()
 
     def test_worker_archives_artifact_preserves_report_and_removes_environment(self):

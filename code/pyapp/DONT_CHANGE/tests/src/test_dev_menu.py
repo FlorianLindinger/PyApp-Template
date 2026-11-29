@@ -65,12 +65,12 @@ class CancelTests(unittest.TestCase):
     """Every prompt has a way out that changes nothing."""
 
     def test_change_python_can_be_cancelled(self):
-        from pyapp.DONT_CHANGE.scripts.dev_tools import py_vers
+        from pyapp.DONT_CHANGE.scripts.dev_tools import python_versions
 
         s = types.SimpleNamespace(python_version="3.14")
         for answer in ("q", "Cancel", " n "):
             with mock.patch.multiple(
-                py_vers,
+                python_versions,
                 settings=mock.Mock(return_value=s),
                 read_python_version_file=mock.Mock(return_value="3.14"),
                 available_summary=mock.Mock(return_value=""),
@@ -78,7 +78,7 @@ class CancelTests(unittest.TestCase):
                 edit_settings=mock.DEFAULT,
                 prepare=mock.DEFAULT,
             ) as mocks, mock.patch("builtins.print"):
-                py_vers.cmd_change_python([])
+                python_versions.cmd_change_python([])
             mocks["edit_settings"].assert_not_called()
             mocks["prepare"].assert_not_called()
 

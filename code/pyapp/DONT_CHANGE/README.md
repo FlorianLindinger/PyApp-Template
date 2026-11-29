@@ -61,6 +61,11 @@ Three Pythons can be involved, but usually they are the same installation:
   so `typing.get_type_hints()` also works on 3.8 (Ruff preserves runtime typing).
   Use public protocols for structural types; no `match`, no parenthesized `with`, no
   `str.removeprefix`, no `functools.cache` (`tests/src/test_python38.py` checks this).
+- **Name modules for their responsibility.** For example, `dev_tools/python_versions.py`
+  handles developer commands, while `env/pythons.py` finds interpreters. Use snake_case
+  for Python files and functions, PascalCase for types, and a leading underscore for
+  private helpers. Give entry-point modules a short docstring describing their role in
+  the launch sequence.
 - **Settings are read when needed, never at import time** (`config.settings()`), so a mistake
   in `developer_settings.py` becomes a short message with a line number instead of a traceback.
 - **Every tool is a plain module with a `main()`**, run by `scripts/entrypoint.py`, which owns
@@ -475,7 +480,7 @@ the module that uses them.
 | `dev_tools/compilation.py` | Managed-Python app syntax validation, explicit Nuitka build variants, owned-output cleanup. |
 | `dev_tools/common.py` | Shared helpers of the dev tools (`confirm`, `prepare`, requirement names). |
 | `dev_tools/packages.py` | add, remove, upgrade, sync, find imports, package terminal, export requirements. |
-| `dev_tools/py_vers.py` | change_python, update_python. |
+| `dev_tools/python_versions.py` | change_python, update_python. |
 | `dev_tools/self_contained.py` | make_self_contained. |
 | `dev_tools/housekeeping.py` | clean, remove_shortcuts, status, test. |
 | `env/uv.py` | Which uv to use, its environment variables, running it. |

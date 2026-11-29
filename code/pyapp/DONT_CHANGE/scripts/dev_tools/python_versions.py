@@ -1,4 +1,4 @@
-"""Dev tools for the project's Python version: change it, update it."""
+"""Change the project's Python version or update its interpreter."""
 
 from __future__ import annotations
 
@@ -44,16 +44,16 @@ CANCEL_WORDS = ("q", "quit", "n", "no", "cancel")
 
 def cmd_change_python(arguments: List[str]) -> None:
     """Set a new python_version and migrate the project to it."""
-    s = settings()
+    project_settings = settings()
     current = read_python_version_file()
     print_heading("Change Python")
     print_fields(
         [
             ("Project Python", current or "(not set up yet)"),
-            ("python_version", describe_python_request(s.python_version)),
+            ("python_version", describe_python_request(project_settings.python_version)),
         ]
     )
-    print_info(available_summary(s))
+    print_info(available_summary(project_settings))
     new = (
         arguments[0]
         if arguments
@@ -81,13 +81,13 @@ def cmd_update_python(_arguments: List[str]) -> None:
     """Update to the newest patch release of the project's Python (or newer minor, if allowed).
 
     With an empty or loose python_version ("3", ">=3.12", "3.12-3.14") also a newer minor version it allows."""
-    s = settings()
-    prepare(s)
+    project_settings = settings()
+    prepare(project_settings)
     current = read_python_version_file()
-    if not s.python_version:
-        newest: Optional[str] = newest_stable_minor(s)
-    elif loose_clauses(s.python_version) is not None:
-        newest = newest_allowed(s.python_version, s)
+    if not project_settings.python_version:
+        newest: Optional[str] = newest_stable_minor(project_settings)
+    elif loose_clauses(project_settings.python_version) is not None:
+        newest = newest_allowed(project_settings.python_version, project_settings)
     else:
         newest = None
     if (
@@ -97,16 +97,16 @@ def cmd_update_python(_arguments: List[str]) -> None:
         and version_key(newest) > version_key(current)
         and confirm(f"Python {newest} is available (the project uses {current}). Switch now?")
     ):
-        switch_python(newest, s=s)
+        switch_python(newest, s=project_settings)
         return
-    request = uv_request(current or s.python_version)
+    request = uv_request(current or project_settings.python_version)
     print_step(f"Updating Python {request} to its newest patch release...")
     run_uv(["python", "install", "--upgrade", request], cwd=tempfile.gettempdir())
-    newest_exe = find_python(request, s)
+    newest_exe = find_python(request, project_settings)
     in_use = str(Path(read_venv_config().get("home", "")) / "python.exe")
     current_version = interpreter_version(in_use) if Path(in_use).is_file() else None
     if newest_exe and current_version != interpreter_version(newest_exe):
         refuse_mutation_while_running()
-        build_venv(newest_exe, locked=True, s=s)
+        build_venv(newest_exe, locked=True, s=project_settings)
     invalidate_runtime_cache()
     print_success(f"Python {version_text(interpreter_version(newest_exe or app_base_python()))} is ready.")
