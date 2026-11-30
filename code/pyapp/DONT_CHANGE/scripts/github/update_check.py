@@ -25,7 +25,7 @@ from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 
 STATE_PATH = Path(paths.TEMPORARY_DIR) / "update_check.json"
-LATEST_RELEASE_URL = f"https://api.github.com/repos/{paths.TEMPLATE_REPOSITORY}/releases/latest"
+LATEST_RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
 CHECK_INTERVAL_SECONDS = 24 * 3600
 TIMEOUT_SECONDS = 4
 
@@ -52,12 +52,18 @@ def write_state(state: Dict[str, Any]) -> None:
         note_ignored("write the update check state")
 
 
-def fetch_latest() -> Optional[Dict[str, str]]:
-    """The newest release from GitHub as {"version", "date", "url"}; None on any problem."""
+def fetch_latest(repository: str = paths.TEMPLATE_REPOSITORY) -> Optional[Dict[str, str]]:
+    """The newest release of a GitHub repository ("owner/name") as {"version", "date", "url"}; None on any problem.
+
+    Also behind pyapp_api.check_for_update(), for the app's own releases.
+    """
     import urllib.request
 
-    request = urllib.request.Request(
-        LATEST_RELEASE_URL,
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        return None  # not "owner/name": the address must stay a GitHub API URL
+    # A fixed https address; only the validated repository part varies.
+    request = urllib.request.Request(  # noqa: S310
+        LATEST_RELEASE_URL.format(repository=repository),
         headers={"Accept": "application/vnd.github+json", "User-Agent": "PyApp-Template-update-check"},
     )
     try:
@@ -71,7 +77,7 @@ def fetch_latest() -> Optional[Dict[str, str]]:
     return {
         "version": version.lstrip("v"),
         "date": str(data.get("published_at") or "")[:10],
-        "url": str(data.get("html_url") or f"https://github.com/{paths.TEMPLATE_REPOSITORY}/releases"),
+        "url": str(data.get("html_url") or f"https://github.com/{repository}/releases"),
     }
 
 

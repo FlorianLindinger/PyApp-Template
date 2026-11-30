@@ -43,6 +43,14 @@ class TrayLogicTests(unittest.TestCase):
         result.on_stop = stop
         return result, user, shell, owner, stop
 
+    def test_without_notify_the_window_hides_into_the_tray_silently(self):
+        controller, user, shell, _owner, _stop = self.controller()
+        controller.notify = False  # notify_when_hidden_in_tray = False, or minimize_to_tray(notify=False)
+        controller.minimize()
+        self.assertTrue(controller.hidden)
+        user.ShowWindow.assert_called_with(123, tray.SW_HIDE)
+        shell.Shell_NotifyIconW.assert_not_called()
+
     def test_each_cycle_notifies_once_and_clicking_notification_restores(self):
         controller, _user, shell, _owner, _stop = self.controller()
         controller.minimize()

@@ -42,8 +42,8 @@ DEFAULTS: Dict[str, object] = {
     "python_version": "",
     "main_script_path": "..\\main.py",
     "working_directory": "",
-    "args_for_main_py": [],
-    "environment_for_main_py": {},
+    "main_args": [],
+    "main_environment": {},
     "packages": "",
     "requirements_path": "",
 }
@@ -172,9 +172,9 @@ def main() -> int:
     settings, settings_problem = read_settings()
     program = text_setting(settings, "program_name")
     main_script = configured_path(text_setting(settings, "main_script_path"))
-    arguments = [str(a) for a in settings["args_for_main_py"]] if isinstance(settings["args_for_main_py"], list) else []
+    arguments = [str(a) for a in settings["main_args"]] if isinstance(settings["main_args"], list) else []
     arguments += sys.argv[1:]  # what was passed to either fallback start script
-    environment = settings["environment_for_main_py"]
+    environment = settings["main_environment"]
     extra_env = {str(k): str(v) for k, v in environment.items()} if isinstance(environment, dict) else {}
 
     title = f" {program}  ·  started without the launcher "

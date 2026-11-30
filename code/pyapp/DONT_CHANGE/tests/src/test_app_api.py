@@ -11,7 +11,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from typing import Callable, List, Tuple
+from typing import Any, Callable, List, Tuple
 from unittest import mock
 
 import support  # noqa: F401 - makes the template importable
@@ -53,6 +53,13 @@ class WithoutLauncherTests(unittest.TestCase):
         self.assertFalse(app_api.flash())
         self.assertFalse(app_api.bring_to_front())
         self.assertFalse(app_api.minimize_to_tray())
+        self.assertFalse(app_api.close_to_tray())
+        self.assertFalse(app_api.confirm_close())
+        self.assertEqual(
+            app_api.close_behavior(), {"to_tray": False, "on_close": False, "question": None, "confirm_on_close": ""}
+        )
+        self.assertFalse(app_api.on_close(lambda: True))
+        self.assertEqual(app_api.instance_count(), 0)
         self.assertFalse(app_api.set_title("Working"))
         self.assertFalse(app_api.on_settings_changed(lambda: None))
         self.assertIsNone(app_api.report_error(ValueError("x")))
@@ -60,6 +67,127 @@ class WithoutLauncherTests(unittest.TestCase):
         self.assertFalse(app_api.on_new_start(lambda arguments, folder: None))
         with app_api.keep_awake(display=True):
             pass
+
+    @unittest.skipUnless(os.name == "nt", "Windows windows")
+    def test_on_close_decides_and_its_answer_comes_before_the_question(self):
+        import ctypes
+
+        from pyapp.DONT_CHANGE.scripts import app_api_support
+
+        root, hwnd, closed = self.tk_window()
+        answers = [False, True]  # e.g. "Save changes?" cancelled, then saved
+        with mock.patch.dict(app_api_support._close_hook, {}, clear=True), mock.patch.object(
+            app_api_support, "_yes", return_value=True
+        ) as asked:
+            app_api_support.confirm_close(hwnd, "Close App?", "App")
+            app_api_support.on_close(hwnd, lambda: answers.pop(0))
+            self.assertTrue(app_api_support.close_behavior()["on_close"])
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0010, 0, 0)  # the X: the callback says no
+            root.update()
+            self.assertEqual(closed, [])
+            asked.assert_not_called()  # no question after the callback kept the window
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0010, 0, 0)  # yes, then the question (Yes)
+            root.update()
+            self.assertEqual(closed, [True])
+            asked.assert_called_once()
+
+    def test_instance_count_counts_the_running_launcher_records(self):
+        from pyapp.DONT_CHANGE.scripts import runtime_state
+
+        with mock.patch.object(app_api, "_launched", True), mock.patch.object(
+            runtime_state.ProcessRegistry, "records", return_value=([{"pid": 1}, {"pid": 2}], 0)
+        ):
+            self.assertEqual(app_api.instance_count(), 2)
+
+    def test_notify_via_the_tray_uses_a_temporary_tray_icon(self):
+        from pyapp.DONT_CHANGE.scripts.standalone import system_tray
+
+        with self.assertRaises(ValueError):
+            app_api.notify("title", via="balloon")  # reported also without the launcher
+        with mock.patch.object(app_api, "_launched", True), mock.patch.object(
+            system_tray, "show_balloon", return_value=True
+        ) as balloon, mock.patch("pyapp.DONT_CHANGE.scripts.desktop.win_notifications.show") as toast:
+            self.assertTrue(app_api.notify("Copied", "to the clipboard", via="tray"))
+        toast.assert_not_called()
+        self.assertEqual(balloon.call_args.args[1:3], ("Copied", "to the clipboard"))
+        self.assertIsNone(balloon.call_args.args[4])  # no open_path: a click opens nothing
+
+    def test_an_update_is_a_newer_release_only(self):
+        from pyapp.DONT_CHANGE.scripts.github import update_check
+
+        latest = {"version": "1.3.0", "date": "2026-11-30", "url": "https://github.com/you/app/releases/tag/v1.3.0"}
+        with mock.patch.object(update_check, "fetch_latest", return_value=latest) as fetch:
+            self.assertEqual(app_api.check_for_update("you/app", "v1.2.9"), latest)  # works without the launcher
+            self.assertIsNone(app_api.check_for_update("you/app", "1.3.0"))
+            self.assertIsNone(app_api.check_for_update("you/app", "not a version"))
+        fetch.assert_called_with("you/app")
+        with mock.patch.object(update_check, "fetch_latest", return_value=None):
+            self.assertIsNone(app_api.check_for_update("you/app", "1.0"))  # offline, or no release yet
+        # A repository that is not "owner/name" never becomes part of the address.
+        self.assertIsNone(update_check.fetch_latest("you/app?x=1"))
+
+    def tk_window(self) -> Tuple[Any, int, List[bool]]:
+        """A real Tk window: (root, its frame's handle, a list that gets True once it really closes)."""
+        try:
+            import tkinter
+        except ImportError:
+            self.skipTest("no Tkinter in this Python")
+        closed: List[bool] = []
+        root = tkinter.Tk()
+
+        def destroy() -> None:
+            if not closed:  # a failed test: the window is still there
+                root.destroy()
+
+        self.addCleanup(destroy)
+        root.protocol("WM_DELETE_WINDOW", lambda: (closed.append(True), root.destroy()))
+        root.update()
+        return root, int(root.wm_frame(), 16), closed
+
+    @unittest.skipUnless(os.name == "nt", "Windows windows")
+    def test_close_to_tray_keeps_the_window_until_stop(self):
+        import ctypes
+
+        from pyapp.DONT_CHANGE.scripts import app_api_support
+
+        root, hwnd, closed = self.tk_window()
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            app_api_support, "tray_controller"
+        ), mock.patch.dict(app_api_support._close_hook, {}, clear=True):
+            stop_request = Path(folder) / "stop"
+            app_api_support.close_to_tray(hwnd, "App", "icon.ico", str(stop_request))
+            self.assertEqual(app_api_support.close_behavior(), {"to_tray": True, "on_close": False, "question": None})
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0010, 0, 0)  # the X
+            root.update()
+            self.assertEqual(closed, [])  # minimized, for the tray, instead of closed
+            self.assertTrue(ctypes.windll.user32.IsIconic(hwnd))
+            stop_request.write_text("stop")  # what the Stop shortcut writes first
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0010, 0, 0)
+            root.update()
+            self.assertEqual(closed, [True])
+
+    @unittest.skipUnless(os.name == "nt", "Windows windows")
+    def test_confirm_close_asks_until_turned_off(self):
+        import ctypes
+
+        from pyapp.DONT_CHANGE.scripts import app_api_support
+
+        root, hwnd, closed = self.tk_window()
+        with mock.patch.dict(app_api_support._close_hook, {}, clear=True), mock.patch.object(
+            app_api_support, "_yes", side_effect=[False, True]
+        ) as asked:
+            app_api_support.confirm_close(hwnd, "Close App?", "App")
+            self.assertEqual(
+                app_api_support.close_behavior(), {"to_tray": False, "on_close": False, "question": "Close App?"}
+            )
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0010, 0, 0)  # the X, answered No
+            root.update()
+            self.assertEqual(closed, [])
+            app_api_support.confirm_close(hwnd, None, "App")  # e.g. after saving: no more question
+            ctypes.windll.user32.SendMessageW(hwnd, 0x0010, 0, 0)
+            root.update()
+            self.assertEqual(closed, [True])
+        self.assertEqual(asked.call_count, 1)
 
     def test_wrong_arguments_are_still_reported(self):
         with mock.patch.object(app_api, "_launched", True), self.assertRaises(ValueError):

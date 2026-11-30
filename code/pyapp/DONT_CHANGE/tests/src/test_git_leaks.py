@@ -207,8 +207,9 @@ class CommitTests(unittest.TestCase):
         with mock.patch("sys.stdout", output):
             tool.hook_summary("Push", [personal, secret])
         first = output.getvalue().splitlines()[0]
-        self.assertTrue(first.startswith("Push blocked: Possible secret in commits being pushed"))
-        self.assertIn("Fix the affected commits", first)
+        self.assertTrue(first.startswith("Push blocked:"), first)
+        for key in ("secret", "commits"):  # the secret wins over personal data; commits need the repair
+            self.assertIn(key, first)
         self.assertNotIn(AWS_KEY, first)
 
     def test_popup_starts_with_the_reason_value_and_exact_location(self):
@@ -216,10 +217,10 @@ class CommitTests(unittest.TestCase):
         with mock.patch("sys.stdout", output):
             tool.hook_summary("Commit", tool.line_findings(f"key = {AWS_KEY}", "app.py", "app.py:100 (staged)"))
         first_line = output.getvalue().splitlines()[0]
-        self.assertTrue(first_line.startswith("Commit blocked: Possible secret in staged changes: AWS access key"))
-        self.assertIn("app.py:100 (staged)", first_line)
+        self.assertTrue(first_line.startswith("Commit blocked:"), first_line)
+        for key in ("AWS access key", "app.py:100 (staged)", "Show Command Output"):
+            self.assertIn(key, first_line)
         self.assertNotIn(AWS_KEY, output.getvalue())
-        self.assertIn('Click "Show Command Output" for details.', first_line)
 
     def test_personal_data_is_distinguished_from_a_possible_secret(self):
         finding = tool.Finding(tool.PERSONAL, "Home folder path", "User", "app.py:12 (staged)", "app.py")

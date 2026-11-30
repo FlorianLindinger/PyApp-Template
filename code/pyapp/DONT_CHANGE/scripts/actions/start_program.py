@@ -235,7 +235,7 @@ def main() -> int:
         # Wrap the command for the chosen window: Windows Terminal (wt), the classic console (conhost),
         # or the browser terminal's host. Without a terminal the command runs as it is, hidden.
         if mode == "wt":
-            args = wt_command(s.program_name, s.tab_bar_color, args, dedicated_window=needs_window(s))
+            args = wt_command(s.program_name, s.windows_terminal_tab_color, args, dedicated_window=needs_window(s))
         elif mode == "conhost":
             args = [paths.CONHOST_EXE, *args]
         elif mode == "browser":

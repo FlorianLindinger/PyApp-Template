@@ -52,6 +52,9 @@ from pyapp.DONT_CHANGE.scripts.standalone.file_tools import atomic_json, make_ab
 from pyapp.DONT_CHANGE.scripts.standalone.processes import (
     create_own_job,
     exit_code_looks_like_interpreter_crash,
+    job_process_ids,
+    own_job_name,
+    process_tree,
     terminate_tree,
 )
 
@@ -72,7 +75,7 @@ def app_working_folder(settings: Union[ModuleType, SimpleNamespace], script: str
         if not Path(folder).is_dir():
             raise FileNotFoundError(f'working_directory does not exist or is not a folder: "{folder}"')
         return folder
-    if settings.start_in_shortcut_position:
+    if settings.use_shortcut_start_folder:
         return os.environ.get("PYAPP_START_DIR", str(Path.cwd()))
     return str(Path(script).parent)
 
@@ -85,10 +88,10 @@ def app_environment(
     for key in list(env):
         if key.startswith("PYAPP_"):
             env.pop(key)
-    env.update(settings.environment_for_main_py)
+    env.update(settings.main_environment)
     if os.environ.get("CRASH_RECOVERY") == "1":
         env["CRASH_RECOVERY"] = "1"
-    script_directory = not settings.start_in_shortcut_position
+    script_directory = not settings.use_shortcut_start_folder
     if getattr(settings, "working_directory", ""):
         main_script = main_script_path(settings)
         script_directory = os.path.normcase(app_working_folder(settings, main_script)) == os.path.normcase(
@@ -356,7 +359,7 @@ def launch_crash_cleanup(
         }
         with output.open("ab") as stream:
             child = subprocess.Popen(  # noqa: S603 - explicit developer-configured Python script, no shell
-                [*python, str(script), *getattr(settings, "args_for_main_py", []), *(extra_args or []), "crashed"],
+                [*python, str(script), *getattr(settings, "main_args", []), *(extra_args or []), "crashed"],
                 cwd=cwd,
                 env=recovery_env,
                 stdin=subprocess.DEVNULL,
@@ -508,6 +511,9 @@ def main() -> None:
                 set_terminal_wrap(settings.wrap_terminal_output)
             set_terminal_title(settings.program_name)
             set_terminal_app_id(app_id)
+            from pyapp.DONT_CHANGE.scripts.banner import print_banner
+
+            print_banner()  # above the app's first output; not in the log (it comes from the app's pipe)
             if launch_mode in ("wt", "conhost"):
                 from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import start
 
@@ -552,24 +558,27 @@ def main() -> None:
         # --- 4. Everything the wrapper needs, written as wrapper.json into the run folder.
         config = {
             "script": script,
-            "args": [*settings.args_for_main_py, *extra_args],
+            "args": [*settings.main_args, *extra_args],
             # For pyapp_api.restart(): how this run was started (the shortcut's app ID and window kind).
             "launch_mode": launch_mode,
             "shortcut_app_id": app_id,
             "app_id": window_app_id,
+            "close_to_tray": settings.close_app_window_to_tray,
+            "tray_notification": settings.notify_when_hidden_in_tray,
+            "confirm_on_close": settings.confirm_on_close,
             "app_root": paths.PYTHON_SCRIPTS_DIR,
             "traceback_lines_before": paths.traceback_lines_before,
             "traceback_lines_after": paths.traceback_lines_after,
-            "print_prepend": settings.print_prepend,
-            "input_prepend": settings.input_prepend,
+            "print_prefix": settings.print_prefix,
+            "input_prefix": settings.input_prefix,
             # The browser terminal's UI request file: input() announces itself there.
             "browser_ui": os.environ.get(paths.BROWSER_UI_ENV_VAR, "") if launch_mode == "browser" else "",
-            "foreground_on_first_print": settings.foreground_on_first_print and has_terminal,
+            "bring_to_front_on_first_print": settings.bring_to_front_on_first_print and has_terminal,
             "keyboard_interrupt_action": settings.keyboard_interrupt_action,
             "program_name": settings.program_name,
             "stop_request": str(run_dir / paths.STOP_REQUEST_FILE_NAME),
-            "log_print_prepend": settings.log_print_prepend,
-            "log_input_prepend": settings.log_input_prepend,
+            "log_print_prefix": settings.log_print_prefix,
+            "log_input_prefix": settings.log_input_prefix,
             "log_path": log_path,
             # Output that bypasses Python's streams is captured here and merged into the log.
             "native_output": raw_path,
@@ -607,6 +616,24 @@ def main() -> None:
             stderr=subprocess.STDOUT if log_path else None,
         )
         registry.register(child.pid)
+        # The app's own windows: the project icon; without a terminal also the start state and the taskbar animation.
+        from pyapp.DONT_CHANGE.scripts.desktop.app_window_settings import manage_app_windows
+
+        app_process = child
+        job = own_job_name()
+        watchdog_pid = os.getpid()
+        threading.Thread(
+            target=manage_app_windows,
+            args=(
+                settings,
+                launch_mode,
+                # The venv's python.exe only starts the real Python, which owns the windows, as a child.
+                lambda: (job_process_ids(job) or set(process_tree([app_process.pid]))) - {watchdog_pid},
+                lambda: app_process.poll() is None,
+            ),
+            kwargs={"app_id": app_id},
+            daemon=True,
+        ).start()
         if log_path:
             output = child.stdout
             if not isinstance(output, io.BufferedReader):
@@ -672,6 +699,7 @@ def main() -> None:
                 if not hwnd:
                     raise RuntimeError("No native terminal window was available for the system tray.")
                 tray = MinimizeToTray(hwnd, settings.program_name, paths.ICON_PATH, stop_run, note_ignored)
+                tray.notify = settings.notify_when_hidden_in_tray
                 tray.start()
             except Exception:
                 # Minimize remains ordinary if the shell cannot provide a recovery icon.

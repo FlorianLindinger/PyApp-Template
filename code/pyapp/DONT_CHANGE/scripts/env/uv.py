@@ -96,7 +96,7 @@ def uv_environment(
         and key.upper() not in _OWN_UV_VARIABLES
     }
     if s.python_source == "uv_user":
-        visible = "1" if s.uv_user_python_visible_globally else "0"
+        visible = "1" if s.register_python_globally else "0"
         env.update(UV_MANAGED_PYTHON="1", UV_PYTHON_INSTALL_BIN=visible, UV_PYTHON_INSTALL_REGISTRY=visible)
     elif s.python_source == "system":
         env["UV_PYTHON_PREFERENCE"] = "only-system"

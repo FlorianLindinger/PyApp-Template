@@ -25,7 +25,7 @@ from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 def settings(**overrides: object) -> SimpleNamespace:
     return SimpleNamespace(
         **{
-            "terminal_alpha": None,
+            "terminal_opacity": None,
             "always_on_top": False,
             "hide_minimize_button": False,
             "hide_maximize_button": False,
@@ -53,12 +53,12 @@ class HostCapabilities(unittest.TestCase):
         with mock.patch.object(window.ctypes, "WinDLL") as api:
             for host in ("conhost", "wt", "browser", "no_terminal"):
                 window.configure(settings(), host)
-            window.configure(settings(terminal_alpha=0.8, always_on_top=True), "browser")
+            window.configure(settings(terminal_opacity=0.8, always_on_top=True), "browser")
         api.assert_not_called()
 
     def test_native_customization_uses_a_dedicated_wt_window(self):
         self.assertFalse(window.needs_window(settings()))
-        for options in ({"terminal_alpha": 1}, {"terminal_alpha": 0.8}, {"always_on_top": True}):
+        for options in ({"terminal_opacity": 1}, {"terminal_opacity": 0.8}, {"always_on_top": True}):
             self.assertTrue(window.needs_window(settings(**options)))
         command = wt_command("A; B", "", ["python.exe", "C:\\R;D\\run.py"], dedicated_window=True)
         self.assertEqual(command[:5], ["wt.exe", "--window", "new", "new-tab", "--useApplicationTitle"])
@@ -74,7 +74,7 @@ class NativeWindow(unittest.TestCase):
                 "import sys; from pathlib import Path; from types import SimpleNamespace; "
                 f"sys.path.insert(0, {str(CODE)!r}); "
                 "from pyapp.DONT_CHANGE.scripts.desktop.terminal_window import configure; "
-                "s = SimpleNamespace(terminal_alpha=0.8, always_on_top=True, "
+                "s = SimpleNamespace(terminal_opacity=0.8, always_on_top=True, "
                 "hide_minimize_button=True, hide_maximize_button=True, allow_minimize=False, allow_maximize=False, confirm_on_close='block'); "
                 "configure(s, 'conhost'); "
                 "from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window, set_progress, flash; "
@@ -166,7 +166,7 @@ class NativeWindow(unittest.TestCase):
             window.apply_window_settings(
                 hwnd,
                 settings(
-                    terminal_alpha=alpha,
+                    terminal_opacity=alpha,
                     always_on_top=True,
                     hide_minimize_button=True,
                     hide_maximize_button=True,

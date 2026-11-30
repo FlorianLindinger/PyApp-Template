@@ -34,8 +34,9 @@ class ValidationTests(unittest.TestCase):
             ("working_directory", None),
             ("after_interpreter_crash_script", None),
             ("keyboard_interrupt_action", "block"),
-            ("start_on_windows_start", 1),
+            ("start_with_windows", 1),
             ("show_splash_screen_for_no_terminal_start", "yes"),
+            ("show_program_name_banner", "yes"),
             ("splash_screen_messages", "Loading"),
             ("windows_startup_launch_mode", "gui"),
         ):
@@ -57,20 +58,20 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(s.windows_notification_message_on_success, "Example {app} finished successfully.")
         old = types.SimpleNamespace(program_name="Older {app}")
         config.fill_missing_settings(old)
-        self.assertIsNone(old.terminal_alpha)
+        self.assertIsNone(old.terminal_opacity)
         self.assertEqual(old.title_after_failure, "[Failure] Older {app}")
 
     def test_terminal_alpha_range_and_types(self):
         for value in (None, 0.001, 0.8, 1):
-            with self.subTest(value=value), support.temporary_settings(append([f"terminal_alpha = {value!r}"])) as (
+            with self.subTest(value=value), support.temporary_settings(append([f"terminal_opacity = {value!r}"])) as (
                 _,
                 load,
             ):
                 config.validate(load())
         for expression in ('"0.8"', '""', "True", "0", "-0.1", "1.01", 'float("nan")', 'float("inf")'):
             with self.subTest(expression=expression), support.temporary_settings(
-                append([f"terminal_alpha = {expression}"])
-            ) as (_, load), self.assertRaisesRegex(SettingsError, "terminal_alpha"):
+                append([f"terminal_opacity = {expression}"])
+            ) as (_, load), self.assertRaisesRegex(SettingsError, "terminal_opacity"):
                 config.validate(load())
 
     def test_window_switches_and_close_choices(self):
@@ -92,14 +93,14 @@ class ValidationTests(unittest.TestCase):
             config.validate(load())
 
     def test_start_position_requires_a_boolean(self):
-        with support.temporary_settings(append(['start_in_shortcut_position = "yes"'])) as (_, load):
+        with support.temporary_settings(append(['use_shortcut_start_folder = "yes"'])) as (_, load):
             with self.assertRaises(SettingsError) as raised:
                 config.validate(load())
-            self.assertIn("start_in_shortcut_position", str(raised.exception))
+            self.assertIn("use_shortcut_start_folder", str(raised.exception))
 
     def test_completion_foreground_defaults_and_boolean_validation(self):
         for outcome, default in (("success", False), ("failure", True)):
-            name = "foreground_after_" + outcome
+            name = "bring_to_front_after_" + outcome
             with self.subTest(name=name), support.temporary_settings(lambda text: text) as (_, load):
                 self.assertIs(getattr(load(), name), default)
             with self.subTest(name=name), support.temporary_settings(append([f'{name} = "yes"'])) as (_, load):
@@ -130,13 +131,13 @@ class ValidationTests(unittest.TestCase):
         "user_settings_path",
         "log_path",
         "crash_log_path",
-        "print_prepend",
-        "input_prepend",
-        "log_print_prepend",
-        "log_input_prepend",
+        "print_prefix",
+        "input_prefix",
+        "log_print_prefix",
+        "log_input_prefix",
         "terminal_bg_color",
         "terminal_text_color",
-        "tab_bar_color",
+        "windows_terminal_tab_color",
         *config.SHORTCUT_NAME_SETTINGS,
     )
 
@@ -183,14 +184,14 @@ class ValidationTests(unittest.TestCase):
         bad = [
             'close_after_failure = "no"',
             "play_sound_after_failure = 3",
-            "print_prepend = 5",
+            "print_prefix = 5",
             'terminal_shortcut_name = "  "',
             "stop_timeout_seconds = -1",
             'instance_policy = "sometimes"',
             'main_script_path = "notes.txt"',
-            'environment_for_main_py = {"A": 1}',
+            'main_environment = {"A": 1}',
             'packages = ["requests", "  "]',
-            "error_date_format = 5",
+            "crash_report_date_format = 5",
         ]
         with support.temporary_settings(append(bad)) as (_, load), self.assertRaises(SettingsError) as raised:
             config.validate(load())
@@ -297,16 +298,18 @@ class DefaultsTests(unittest.TestCase):
     def test_missing_settings_get_their_defaults(self):
         def drop(text: str):
             text = re.sub(r"(?m)^start_minimized\b.*\n", "", text)
-            text = re.sub(r"(?m)^foreground_on_first_print\b.*\n", "", text)
+            text = re.sub(r"(?m)^bring_to_front_on_first_print\b.*\n", "", text)
             text = re.sub(r"(?m)^terminal_shortcut_name\b.*\n", "", text)
             return text.replace('program_name = "PyApp-Template"', 'program_name = "Other App"')
 
         with support.temporary_settings(drop) as (_, load):
             module = load()
             filled = config.fill_missing_settings(module)
-            self.assertEqual(sorted(filled), ["foreground_on_first_print", "start_minimized", "terminal_shortcut_name"])
+            self.assertEqual(
+                sorted(filled), ["bring_to_front_on_first_print", "start_minimized", "terminal_shortcut_name"]
+            )
             self.assertIs(module.start_minimized, False)
-            self.assertIs(module.foreground_on_first_print, False)
+            self.assertIs(module.bring_to_front_on_first_print, False)
             self.assertEqual(module.terminal_shortcut_name, "Other App")  # f"{program_name}" of the project
             config.validate(module)
 

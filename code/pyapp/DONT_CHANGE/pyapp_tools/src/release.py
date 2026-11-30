@@ -115,14 +115,7 @@ def write_text(path: Path, text: str, crlf: bool) -> None:
 
 def git(*arguments: str) -> str:
     # Fixed Git commands in the project folder.
-    completed = _git.run(
-        ["git", "-C", str(PROJECT_ROOT), "-c", "core.quotepath=off", *arguments],
-        capture_output=True,
-        check=False,
-    )
-    if completed.returncode:
-        raise RuntimeError(_git.explain(arguments, completed.returncode, completed.stderr))
-    return completed.stdout.decode("utf-8", "replace")
+    return _git.output(PROJECT_ROOT, *arguments).decode("utf-8", "replace")
 
 
 def tracked_launcher_files() -> List[str]:

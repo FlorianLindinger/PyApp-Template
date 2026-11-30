@@ -52,10 +52,10 @@ class CheckAllTests(unittest.TestCase):
         with mock.patch.object(tool.subprocess, "run") as run, mock.patch("sys.stdout", output):
             run.return_value = mock.Mock(returncode=1, stdout=diagnostics.encode("utf-8"))
             self.assertEqual(tool.run_step(step, "", hook=True), 1)
-        self.assertEqual(
-            output.getvalue().splitlines()[0],
-            f'Push blocked: {reason} Review both settings files and commit the correction. Click "Show Command Output" for details.',
-        )
+        first = output.getvalue().splitlines()[0]
+        # The key facts, not the wording: blocked, which files, and where the details are.
+        for key in ("Push blocked", "developer_settings.py", "dev_settings_default.py", "Show Command Output"):
+            self.assertIn(key, first)
         self.assertIn(diagnostics, output.getvalue())
 
     def test_windows_child_line_endings_are_normalized_before_printing(self):
@@ -79,8 +79,10 @@ class CheckAllTests(unittest.TestCase):
         with mock.patch.object(tool.subprocess, "run") as run, mock.patch("sys.stdout", output):
             run.return_value = mock.Mock(returncode=1, stdout=b"Heading\napp.py:12:3: error\n")
             self.assertEqual(tool.run_step(VERIFY, "", hook=True), 1)
-        self.assertTrue(output.getvalue().startswith("Push blocked: Launcher code checks failed"))
-        self.assertIn('Click "Show Command Output" for details.', output.getvalue().splitlines()[0])
+        first = output.getvalue().splitlines()[0]
+        self.assertTrue(first.startswith("Push blocked:"), first)
+        for key in ("Launcher code checks", "Show Command Output"):
+            self.assertIn(key, first)
         self.assertIn("app.py:12:3: error", output.getvalue())
         self.assertEqual(run.call_args.kwargs["stderr"], tool.subprocess.STDOUT)
         self.assertEqual(run.call_args.kwargs["creationflags"], getattr(tool.subprocess, "CREATE_NO_WINDOW", 0))
@@ -90,23 +92,21 @@ class CheckAllTests(unittest.TestCase):
             (
                 "Tests",
                 "FAIL: test_stop_closes_children (Case)\nAssertionError: child survived",
-                "Launcher test failed: stop closes children.",
+                ("stop closes children",),
             ),
-            ("Tests", "Traceback: test runner could not start", "Launcher tests could not complete (exit code 1)."),
-            (
-                VERIFY.label,
-                "Ruff lint   passed\nRuff format FAILED\nPyrefly     FAILED",
-                "Launcher code checks failed: Ruff format, Pyrefly.",
-            ),
-            ("Repository check", "Tracked cache files\n  cache.pyc", "Repository file/path checks failed."),
+            ("Tests", "Traceback: test runner could not start", ("could not complete", "exit code 1")),
+            (VERIFY.label, "Ruff lint   passed\nRuff format FAILED\nPyrefly     FAILED", ("Ruff format", "Pyrefly")),
+            ("Repository check", "Tracked cache files\n  cache.pyc", ("Repository",)),
         )
-        for label, diagnostics, reason in cases:
-            with self.subTest(label=label, reason=reason):
+        for label, diagnostics, keys in cases:
+            with self.subTest(label=label, keys=keys):
                 output = io.StringIO()
                 with mock.patch.object(tool.subprocess, "run") as run, mock.patch("sys.stdout", output):
                     run.return_value = mock.Mock(returncode=1, stdout=diagnostics.encode("utf-8"))
                     self.assertEqual(tool.run_step(tool.Step(label, []), "", hook=True), 1)
-                self.assertIn(reason, output.getvalue().splitlines()[0])
+                first = output.getvalue().splitlines()[0]
+                for key in keys:
+                    self.assertIn(key, first)
                 self.assertIn(diagnostics, output.getvalue())
 
     def test_compatibility_error_explains_the_protected_contract(self):
@@ -143,23 +143,25 @@ class CheckAllTests(unittest.TestCase):
             (
                 "test_batch_and_settings_files_use_crlf",
                 "AssertionError: 5 != 0 : install_requirements.cmd must use CRLF line endings",
-                "install_requirements.cmd needs Windows CRLF line endings. Save with CRLF",
+                ("install_requirements.cmd", "CRLF"),
             ),
             (
                 "test_the_file_tables_name_existing_files",
                 "AssertionError: tests/README.md file table",
-                "README file tables are missing or outdated. Update",
+                ("README", "file table"),
             ),
             (
                 "test_every_test_file_is_in_exactly_one_group",
                 "AssertionError: Lists differ",
-                "Test files are missing from groups.py or listed twice. Register",
+                ("groups.py",),
             ),
         )
-        for name, diagnostic, expected in cases:
+        for name, diagnostic, keys in cases:
             with self.subTest(name=name):
                 reason = tool.test_failure_reason(f"FAIL: {name}\n{diagnostic}", 1)
-                self.assertTrue(reason.startswith(expected), reason)
+                for key in keys:  # the file to repair and what is wrong with it
+                    self.assertIn(key, reason)
+                self.assertNotIn("AssertionError", reason)
 
     def test_multiple_test_failures_are_summarized_without_assertion_dumps(self):
         diagnostics = "\n".join(
@@ -170,10 +172,10 @@ class CheckAllTests(unittest.TestCase):
                 "test_every_test_file_is_in_exactly_one_group",
             )
         )
-        self.assertEqual(
-            tool.test_failure_reason(diagnostics, 1),
-            "3 launcher checks failed: CRLF line endings; README file tables; test-group registration. Fix the failures listed in the details.",
-        )
+        reason = tool.test_failure_reason(diagnostics, 1)
+        for key in ("3 launcher checks", "CRLF line endings", "README file tables", "test-group registration"):
+            self.assertIn(key, reason)
+        self.assertNotIn("FAIL:", reason)
 
     def test_repository_failure_names_the_issue_and_repair(self):
         step = tool.Step("Repository check", [])
@@ -187,7 +189,9 @@ class CheckAllTests(unittest.TestCase):
             "sys.stdout", output
         ):
             self.assertEqual(tool.run_step(VERIFY, "", hook=True), 1)
-        self.assertTrue(output.getvalue().startswith("Push blocked: Cannot start Verify launcher"))
+        first = output.getvalue().splitlines()[0]
+        self.assertTrue(first.startswith("Push blocked:"), first)
+        self.assertIn(VERIFY.label, first)
         self.assertIn("python missing", output.getvalue())
 
     def test_hook_tool_errors_show_context_before_the_raw_exception(self):
@@ -197,9 +201,9 @@ class CheckAllTests(unittest.TestCase):
                 mock.Mock(side_effect=OSError("repository inaccessible")), "Commit blocked: Cannot run the check."
             )
         self.assertEqual(result, 1)
-        self.assertTrue(
-            output.getvalue().startswith('Commit blocked: Cannot run the check. Click "Show Command Output"')
-        )
+        # The caller's context comes first; the raw exception only after it.
+        self.assertTrue(output.getvalue().startswith("Commit blocked: Cannot run the check."))
+        self.assertIn("Show Command Output", output.getvalue().splitlines()[0])
         self.assertIn("repository inaccessible", output.getvalue())
 
     def test_compatibility_assertion_lists_are_not_copied_into_the_popup(self):
@@ -215,8 +219,9 @@ class CheckAllTests(unittest.TestCase):
             check_changelog, "missing_changelog", return_value=[check_changelog.LAUNCHER + "x.py"]
         ), mock.patch("sys.stdout", output):
             self.assertEqual(check_changelog.main([]), 1)
-        self.assertIn("Add a launcher CHANGELOG.md entry", output.getvalue().splitlines()[0])
-        self.assertIn("changes to main", output.getvalue().splitlines()[0])
+        first = output.getvalue().splitlines()[0]
+        for key in ("CHANGELOG.md", "main"):
+            self.assertIn(key, first)
         self.assertIn(check_changelog.LAUNCHER + "x.py", output.getvalue())
 
     def test_locations_in_failed_output_get_links(self):

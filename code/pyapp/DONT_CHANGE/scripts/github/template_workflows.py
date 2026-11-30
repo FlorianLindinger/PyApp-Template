@@ -51,6 +51,8 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
             "f2775988c6677d0ec9822eb4c18b692115e6919c7ba1e390fb533ff1e45c1c92",
         }
     ),
+    # Replaced the weekly workflow (kept above, so older apps still lose it).
+    "pyapp-template-monthly.yml": frozenset({"c060c741745f9ac4e12740f1b8229900d7dca95278f0fabc480306bc05224ed7"}),
 }
 # The same test as the workflows' own condition, but ignoring case and a ".git" ending.
 TEMPLATE_REMOTE = re.compile(r"[/:]PyApp-Template(?:\.git)?/?$", re.IGNORECASE)

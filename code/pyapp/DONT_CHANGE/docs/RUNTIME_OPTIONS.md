@@ -1,7 +1,8 @@
 # Runtime options and host support
 
 `start_maximized = False` maximizes the managed native terminal or browser window when enabled.
-It takes precedence over `start_minimized`; it does not resize windows created by the app.
+It takes precedence over `start_minimized`. Without a terminal, both act on the app's first window instead
+(any GUI framework); later windows open as the app wants.
 Windows Terminal gets a dedicated window for this setting. A browser may reuse an existing
 window, so maximizing it can affect other tabs in that window.
 
@@ -26,7 +27,7 @@ external restore, and recreates it only on the next minimize.
 
 `after_interpreter_crash_script` may point to `main.py`, e.g. `"..\\main.py"`. It runs once
 after a recognized native interpreter crash, in a fresh managed Python with the app's working
-folder/environment. Its arguments are `args_for_main_py`, additional batch-launch arguments,
+folder/environment. Its arguments are `main_args`, additional batch-launch arguments,
 then a final `"crashed"`. For example:
 
 ```python
@@ -51,7 +52,7 @@ ordinary reported exception, not a native crash.
 
 Set `generate_batch_shortcuts_for_args_launch = True`, then run Setup. `batch_shortcuts` in
 the project root contains a `.cmd` counterpart for every enabled project shortcut. Disabled
-shortcut names produce no batch. Start batches append supplied arguments to `args_for_main_py`,
+shortcut names produce no batch. Start batches append supplied arguments to `main_args`,
 preserving empty arguments and quoted spaces through the Python/host handoff. Quote shell
 metacharacters as usual when calling a batch file. Other batches open the matching project
 shortcut. Stale generated batches are removed; unrelated files are preserved and never

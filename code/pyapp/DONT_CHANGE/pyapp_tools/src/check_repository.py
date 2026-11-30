@@ -43,14 +43,9 @@ class Problem(NamedTuple):
 
 def git(*arguments: str, stdin: Optional[str] = None, root: Path = PROJECT_ROOT) -> str:
     """Output of a git command; "" when it fails. Bytes in and out, so Windows adds no CR."""
-    # Fixed Git commands in the project folder.
-    completed = _git.run(
-        ["git", "-C", str(root), "-c", "core.quotepath=off", *arguments],
-        input=None if stdin is None else stdin.encode("utf-8"),
-        capture_output=True,
-        check=False,
-    )
-    return completed.stdout.decode("utf-8", "replace") if completed.returncode in (0, 1) else ""
+    # Fixed Git commands in the project folder. Exit code 1 is a normal answer (e.g. check-ignore: no match).
+    data = None if stdin is None else stdin.encode("utf-8")
+    return _git.output(root, *arguments, data=data, ok_codes=(0, 1), empty_on_failure=True).decode("utf-8", "replace")
 
 
 def tracked_files(root: Path = PROJECT_ROOT) -> List[str]:

@@ -98,8 +98,8 @@ class FallbackStartTests(unittest.TestCase):
         settings = (
             'program_name = "Probe"\n'
             'main_script_path = "..\\\\app\\\\run.py"\n'
-            'args_for_main_py = ["a b"]\n'
-            'environment_for_main_py = {"MODE": "x"}\n'
+            'main_args = ["a b"]\n'
+            'main_environment = {"MODE": "x"}\n'
             'terminal_shortcut_name = f"{program_name}"  # not a literal: skipped, not an error\n'
             'packages = """\nno-such-package-pyapp>=1  # comment\n"""\n'
         )

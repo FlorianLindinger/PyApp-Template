@@ -75,6 +75,33 @@ class ConsoleFontTests(unittest.TestCase):
             banner.print_banner()
         self.assertEqual(printed.call_args[0][0], "App\n===\n")
 
+    def test_a_window_shows_the_banner_once_and_a_new_window_again(self):
+        settings = mock.Mock(program_name="App", show_program_name_banner=True)
+
+        def print_in(console: str) -> bool:
+            """print_banner in a new process (fresh _shown) attached to this console; whether it printed."""
+            with mock.patch.object(banner, "_shown", False), mock.patch.object(
+                banner, "_console_window", return_value=console
+            ), mock.patch.object(banner, "settings", return_value=settings), mock.patch.object(
+                banner, "console_can_show", return_value=False
+            ), mock.patch("builtins.print") as printed:
+                banner.print_banner()
+            return printed.called
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(banner.SHOWN_IN_CONSOLE_ENV, None)
+            self.assertTrue(print_in("100"))  # Setup or the installation in the start window
+            self.assertFalse(print_in("100"))  # a child process in the same window
+            self.assertTrue(print_in("200"))  # the app's own terminal
+
+    def test_the_setting_can_turn_the_banner_off(self):
+        settings = mock.Mock(program_name="App", show_program_name_banner=False)
+        with mock.patch.object(banner, "_shown", False), mock.patch.object(
+            banner, "settings", return_value=settings
+        ), mock.patch("builtins.print") as printed:
+            banner.print_banner()
+        printed.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

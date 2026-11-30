@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import subprocess
-from typing import Any, List, Sequence, Tuple, Union
+from pathlib import Path
+from typing import Any, Container, List, Optional, Sequence, Tuple, Union
 
 MISSING = (
     "Git was not found. Install Git for Windows (https://git-scm.com/download/win), "
@@ -82,3 +83,40 @@ def run(command: List[str], *, check: bool = False, **kwargs: Any) -> subprocess
         return subprocess.run(command, check=check, **kwargs)  # noqa: S603
     except FileNotFoundError:
         raise RuntimeError(MISSING) from None
+
+
+def output(
+    root: Path,
+    *arguments: str,
+    data: Optional[bytes] = None,
+    readable_paths: bool = True,
+    ok_codes: Container[int] = (0,),
+    empty_on_failure: bool = False,
+    **kwargs: Any,
+) -> bytes:
+    """The output of a fixed Git command in root, as bytes (Windows adds no CR).
+
+    Parameters
+    ----------
+    root
+        Repository folder, passed as git -C.
+    data
+        Bytes for Git's standard input; None for none.
+    readable_paths
+        True adds -c core.quotepath=off, so non-ASCII paths are not octal-escaped.
+    ok_codes
+        Exit codes that count as success.
+    empty_on_failure
+        True returns b"" for another exit code; False raises RuntimeError with explain()'s message.
+    kwargs
+        Passed on to subprocess.run (env, creationflags, ...).
+    """
+    options = ["-c", "core.quotepath=off"] if readable_paths else []
+    completed = run(
+        ["git", "-C", str(root), *options, *arguments], input=data, capture_output=True, check=False, **kwargs
+    )
+    if completed.returncode in ok_codes:
+        return completed.stdout
+    if empty_on_failure:
+        return b""
+    raise RuntimeError(explain(arguments, completed.returncode, completed.stderr))

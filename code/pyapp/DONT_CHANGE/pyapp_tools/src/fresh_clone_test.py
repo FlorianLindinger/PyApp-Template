@@ -86,14 +86,7 @@ def batch_command(batch_file: Path, *arguments: str) -> str:
 
 def git(*arguments: str) -> str:
     # Fixed Git commands in the project folder.
-    completed = _git.run(
-        ["git", "-C", str(PROJECT_ROOT), *arguments],
-        capture_output=True,
-        check=False,
-    )
-    if completed.returncode:
-        raise RuntimeError(_git.explain(arguments, completed.returncode, completed.stderr))
-    return completed.stdout.decode("utf-8", "replace")
+    return _git.output(PROJECT_ROOT, *arguments, readable_paths=False).decode("utf-8", "replace")
 
 
 def split_status(status: str) -> Tuple[List[str], List[str]]:

@@ -583,7 +583,7 @@ def set_uv_environment(settings: Settings, source: object) -> None:
     """Mirrors uv_environment in scripts/env/uv.py."""
     for name in (*OWN_UV_VARIABLES, "VIRTUAL_ENV"):
         os.environ.pop(name, None)
-    visible = "1" if setting(settings, "uv_user_python_visible_globally", True) else "0"
+    visible = "1" if setting(settings, "register_python_globally", True) else "0"
     if source == "uv_user":
         os.environ.update(UV_MANAGED_PYTHON="1", UV_PYTHON_INSTALL_BIN=visible, UV_PYTHON_INSTALL_REGISTRY=visible)
     elif source == "local":

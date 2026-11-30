@@ -19,9 +19,11 @@ from typing import Dict, List
 # IMPORTANT:
 #   program identity, Python/packages, logging switches, and multiple instances.
 # MEDIUM:
-#   launch/window behavior, completion actions, taskbar/notifications, shortcuts and logs.
+#   launch/window behavior, completion actions, notifications, shortcuts and logs.
 # LOW:
 #   appearance, shortcut names, Python/uv installation and optional integrations.
+# ADVANCED:
+#   window controls, close confirmation, completion titles and taskbar indicators.
 
 # ========================================
 # ==== IMPORTANT =========================
@@ -68,8 +70,8 @@ enable_log_for_terminal_start = True
 enable_log_for_no_terminal_start = True
 
 # Text added before each print and input in the window. Accepts strftime codes, e.g. "%H:%M:%S | ". "" to disable.
-print_prepend = "%H:%M:%S | "
-input_prepend = "%H:%M:%S > "
+print_prefix = "%H:%M:%S | "
+input_prefix = "%H:%M:%S > "
 
 # --- Started while already running ---
 #   "allow"    start another instance
@@ -90,18 +92,18 @@ instance_policy = "allow"
 main_script_path = "..\\main.py"
 
 # String arguments passed to main.py:
-args_for_main_py: List[str] = []
+main_args: List[str] = []
 
 # Environment variables set for main.py, e.g. {"MY_SETTING": "1"}.
 # PYTHON* variables have no effect on main.py itself, because it runs with -E.
-environment_for_main_py: Dict[str, str] = {}
+main_environment: Dict[str, str] = {}
 
 # Working folder. True: keep the folder Windows starts the shortcut in; False: main script folder.
 # Setup leaves "Start in" empty so it does not pin a moved shortcut to its old folder.
 # Windows chooses the starting folder; True does not locate the .lnk file itself.
-start_in_shortcut_position = False
+use_shortcut_start_folder = False
 # Explicit working folder for main.py: absolute, or relative to this developer_settings.py.
-# "" keeps start_in_shortcut_position above. The folder must already exist; imports are unchanged.
+# "" keeps use_shortcut_start_folder above. The folder must already exist; imports are unchanged.
 working_directory = ""
 
 # Stop shortcut and instance_policy "replace": seconds a running instance gets to close by itself
@@ -117,10 +119,14 @@ keyboard_interrupt_action = "interrupt"
 # Optional non-interactive cleanup script after a detected hard interpreter crash. "" disables it.
 # Absolute, or relative to this file; runs once in a fresh managed Python with the app's working
 # folder/environment. Its stdout/stderr go to a separate .recovery.log; normal crash reporting stays.
-# May point to main.py to rerun it once. Receives args_for_main_py + launch arguments + a final "crashed".
+# May point to main.py to rerun it once. Receives main_args + launch arguments + a final "crashed".
 # The recovery is noninteractive and unwrapped; its own crash is never recovered. An inherited
 # marker also prevents recovery if it invokes the launcher. Use the launcher for a normal later run.
 after_interpreter_crash_script = ""
+# After the app crashed (an error, sys.exit(non-zero), a hard interpreter crash): start it again, the same
+# way, up to this many times in a row (per start by hand); the report shows for 3 s, and the log notes it.
+# 0 never. Not after Ctrl+C, Stop, a missing package or a launcher error.
+restart_after_crash = 0
 
 # --- Terminal host ---
 # True:  classic console (conhost.exe). No tabs, looks more like an app, but text rendering and zoom are worse.
@@ -150,13 +156,13 @@ splash_screen_messages = [
     "Built with PyApp-Template launcher",
 ]
 # Start automatically when this Windows user signs in. Run Setup to apply or remove the Startup shortcut.
-start_on_windows_start = False
+start_with_windows = False
 # Which launcher to use at sign-in: "no_terminal", "terminal" (configured conhost/WT), or "browser".
 windows_startup_launch_mode = "no_terminal"
-# Start with the window minimized:
+# Start with the window minimized. Without a terminal: the app's first window (later ones open normally).
 start_minimized = False
-# Maximize the managed native terminal/browser window on start; takes precedence over start_minimized.
-# This does not resize application-created GUI windows.
+# Maximize the window on start; takes precedence over start_minimized. Terminal: the native terminal or
+# browser window. Without a terminal: the app's first window.
 start_maximized = False
 
 # While main.py runs, request protection against automatic idle sleep / display timeout.
@@ -165,7 +171,7 @@ prevent_sleep = False
 keep_display_awake = False
 # Restore the classic console/browser terminal on the app's first print/error output (once).
 # Hidden starts stay hidden; native Windows Terminal focus is unsupported. Windows may restrict focus.
-foreground_on_first_print = False
+bring_to_front_on_first_print = False
 
 # --- Terminal output ---
 # Wrap long output lines (conhost and WT). False uses Windows native no-wrap mode:
@@ -174,20 +180,7 @@ foreground_on_first_print = False
 # 1,000 columns. The browser remembers a user override. Log files keep the full output.
 wrap_terminal_output = True
 
-# --- Native window controls ---
-# Native terminal window (conhost and Windows Terminal); browser windows are left alone.
-# Alpha affects the entire window, including text: 1 = opaque, 0.8 = 80% opaque; 0 < value <= 1.
-# None preserves the host's default opacity.
-terminal_alpha = None
-# Keep the native terminal above other windows (does not repeatedly take keyboard focus).
-always_on_top = False
-# Classic conhost only; Windows may disable a single button rather than hide it.
-# Windows Terminal draws its own caption buttons, so these do not apply there.
-hide_minimize_button = False
-hide_maximize_button = False
-# Permit the corresponding system-menu commands and caption actions (classic conhost only):
-allow_minimize = True
-allow_maximize = True
+# --- Minimize to system tray ---
 # True: minimizing the native terminal hides it from the taskbar into the system tray near the clock.
 # It keeps running. Click its tray icon (possibly under the hidden-icons arrow) to restore it;
 # right-click for Restore / Stop program. Every minimize requests a Windows notification explaining this.
@@ -195,15 +188,9 @@ allow_maximize = True
 # Works for conhost and a dedicated WT window, including start_minimized. Browser/GUI windows are untouched.
 # allow_minimize=False still disables the normal conhost minimize action; hiding its button removes that route.
 replace_minimize_with_minimize_to_system_tray = False
-# Closing a terminal/tab while the program runs:
-#   "close"   end the program as usual (all hosts)
-#   "block"   disable the classic console's Close command (conhost only; Stop still works)
-#   "prompt"  browser's leave-page confirmation (browser only; requires interaction with the page)
-#   "hide"    close the browser tab but keep running; reopen its address to reconnect (browser only)
-# Unsupported close modes fail before starting. Browser prompts also apply to reload/navigation;
-# browsers may suppress them. Native console close notifications cannot cancel a close.
-# This does not change close_after_* at program completion, Ctrl+C, Stop or Task Manager.
-confirm_on_close = "close"
+# The Windows notification that explains the tray icon, each time a window is hidden into the tray (here and
+# with close_app_window_to_tray). False hides it silently.
+notify_when_hidden_in_tray = True
 
 # --- When the program ends ---
 # success            end of file, sys.exit(0) or sys.exit()
@@ -220,8 +207,8 @@ close_after_keyboard_interrupt = False
 # Restore and bring the classic console/browser terminal forward when it stays open:
 # These do not override close_after_*; native Windows Terminal focus is unsupported.
 # Ctrl+C does not request foreground attention.
-foreground_after_success = False
-foreground_after_failure = True
+bring_to_front_after_success = False
+bring_to_front_after_failure = True
 
 # Open the normal log file:
 open_log_file_after_success = False
@@ -246,23 +233,6 @@ play_sound_after_failure = True
 # "" means no sound. The play_sound_after_* switches above still choose when it plays.
 sound_after_success = r"%WINDIR%\Media\notify.wav"
 sound_after_failure = r"%WINDIR%\Media\Windows Critical Stop.wav"
-# Completion titles are evaluated here; use f-strings to include program_name.
-title_after_success = f"[Finished] {program_name}"
-title_after_failure = f"[Failure] {program_name}"
-title_after_keyboard_interrupt = f"[KeyboardInterrupt] {program_name}"
-
-# --- Taskbar status (native conhost / dedicated Windows Terminal window) ---
-# Show Windows' moving, indeterminate progress indicator while the program runs.
-# This is activity, not a percentage; it is cleared/replaced when the app ends.
-have_running_animation_in_taskbar = False
-
-
-# A steady green (success) or red (failure) indicator, while the completion window stays open:
-highlight_on_success = False
-highlight_on_failure = False
-# Request Windows' attention flashing until the window is activated; does not take focus:
-flash_on_success = False
-flash_on_failure = False
 
 # --- Windows desktop notifications ---
 # Independent of close_after_* and the browser's own switches.
@@ -288,11 +258,16 @@ user_settings_path = "..\\settings.py"
 # Start Menu: a folder named after program_name with all enabled shortcuts:
 start_menu_shortcuts = True
 # Setup also creates matching .cmd entry points in root/batch_shortcuts (same enabled shortcuts).
-# Start batches append their command-line arguments to args_for_main_py. No-terminal batches wait
+# Start batches append their command-line arguments to main_args. No-terminal batches wait
 # for startup acknowledgement; they can briefly show their calling console. Run Setup to apply.
 generate_batch_shortcuts_for_args_launch = False
 # Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code". Example: ["no_terminal"]
 desktop_shortcuts: List[str] = []
+# Right-click menu (jump list) of the app's taskbar button and pinned shortcut, in this order: the same
+# kinds as desktop_shortcuts, "start_modes" (the other enabled ways to start; never a button's own),
+# "separator" (a line) and "project_folder" (Explorer). Switched-off shortcuts are left out. [] for none.
+# Run Setup to apply.
+taskbar_jump_list: List[str] = ["start_modes", "separator", "settings", "logs", "crash_logs", "project_folder", "stop"]
 
 # --- Log files ---
 # Accepts strftime codes, e.g. "log_%Y-%m-%d_%H-%M-%S.txt". "" to disable.
@@ -301,9 +276,9 @@ log_path = "..\\..\\logs\\log_%Y-%m-%d_%H-%M-%S.txt"
 # A relative log_path starts at: False = this file, True = the folder of the starting shortcut.
 log_path_is_relative_to_start_folder_if_relative = False
 
-# Text added before each print and input in the log file (same format as print_prepend):
-log_print_prepend = "%H:%M:%S | "
-log_input_prepend = "%H:%M:%S > "
+# Text added before each print and input in the log file (same format as print_prefix):
+log_print_prefix = "%H:%M:%S | "
+log_input_prefix = "%H:%M:%S > "
 
 # --- Crash logs ---
 # A text file with the error report, written after every failure and after Ctrl+C. It also has everything the app printed, if logging is on.
@@ -316,11 +291,33 @@ crash_log_path_is_relative_to_start_folder_if_relative = False
 
 # --- Error reports ---
 # Date format in crash reports:
-error_date_format = "%Y-%m-%d %H:%M:%S"
+crash_report_date_format = "%Y-%m-%d %H:%M:%S"
 
 # ========================================
 # ==== LOW ===============================
 # ========================================
+
+# --- Banner ---
+# The program name in large ASCII-art letters at the start of the app's terminal (not without one), and
+# at the top of the Setup and dev tools windows and while Python or the packages are being installed.
+# Never twice in the same window. False leaves it out everywhere.
+show_program_name_banner = True
+
+# --- App windows ---
+# Give the app's own windows the project icon (icons/icon.ico) while they show their GUI framework's
+# default (e.g. Tk's feather, the Python icon, or none). Works for any framework; an icon the app sets
+# itself is kept. Also with a terminal, for the app's GUI windows.
+set_app_window_icon = True
+# Give them program_name as title while they show a default one ("tk", "python", "pygame window", or none).
+# A title the app sets itself is kept.
+set_app_window_title = True
+# Open the app's first window where, and as large as, it was when the app last closed (remembered per PC).
+remember_app_window_placement = True
+# The X of the app's first window (and Alt+F4) hides it into the system tray instead of closing the app;
+# its tray icon restores it, the tray's Stop and the Stop shortcut still end it (any framework; pyapp_api.close_to_tray()).
+close_app_window_to_tray = False
+# Title bar of the app's windows: "dark", "light", "windows" (follows Windows' app mode), or "" to leave it.
+app_window_title_bar = "dark"
 
 # --- Terminal colors ---
 # Background color: 0=Black,1=Blue,2=Green,3=Aqua,4=Red,5=Purple,6=Yellow,7=White,8=Gray,9=LightBlue. "" for default:
@@ -330,7 +327,7 @@ terminal_text_color = "F"
 
 # --- Windows Terminal only (use_classic_terminal = False) ---
 # Tab bar color, e.g. "#3B78FF". "" for Windows default.
-tab_bar_color = "#3B78FF"
+windows_terminal_tab_color = "#3B78FF"
 
 # --- Shortcut names ---
 # Shortcut names. "" to disable.
@@ -338,7 +335,7 @@ terminal_shortcut_name = f"{program_name}"
 no_terminal_shortcut_name = f"{program_name} (No-Terminal)"
 browser_terminal_shortcut_name = f"{program_name} (Browser)"
 open_settings_shortcut_name = f"{program_name} (Settings)"
-stop_running_shortcut_name = f"{program_name} (STOP)"
+stop_shortcut_name = f"{program_name} (STOP)"
 open_log_folder_shortcut_name = f"{program_name} (Logs)"
 open_crash_log_folder_shortcut_name = f"{program_name} (Crash-Logs)"
 open_code_shortcut_name = f"{program_name} (Edit-Code)"
@@ -367,7 +364,7 @@ uv_install_if_missing = "global"
 uv_version = ""
 
 # [bootstrap] For python_source = "uv_user": also register the Python in Windows (py launcher) and put python3.x.exe on PATH:
-uv_user_python_visible_globally = True
+register_python_globally = True
 
 # [bootstrap] uv download cache: "global" (uv's per-user cache, or your UV_CACHE_DIR if set) or "local" (code/pyapp/generated/uv-cache, grows over time):
 uv_cache = "global"
@@ -382,6 +379,56 @@ check_for_launcher_updates = False
 # GitHub Actions for this app; Setup creates or removes their files in .github/workflows:
 #   "leaks"    on every push and PR to main: look for secrets and personal data
 github_actions: List[str] = []
+
+# ========================================
+# ==== ADVANCED ==========================
+# ========================================
+# Rarely needed; the defaults suit most apps.
+
+# --- Native window controls ---
+# Native terminal window (conhost and Windows Terminal); browser windows are left alone.
+# Alpha affects the entire window, including text: 1 = opaque, 0.8 = 80% opaque; 0 < value <= 1.
+# None preserves the host's default opacity.
+terminal_opacity = None
+# Keep the native terminal above other windows (does not repeatedly take keyboard focus).
+always_on_top = False
+# Classic conhost only; Windows may disable a single button rather than hide it.
+# Windows Terminal draws its own caption buttons, so these do not apply there.
+hide_minimize_button = False
+hide_maximize_button = False
+# Permit the corresponding system-menu commands and caption actions (classic conhost only):
+allow_minimize = True
+allow_maximize = True
+
+# --- Closing a running terminal or tab ---
+# Closing a terminal/tab while the program runs:
+#   "close"   end the program as usual (all hosts)
+#   "block"   disable the classic console's Close command (conhost only; Stop still works)
+#   "prompt"  browser's leave-page confirmation (browser only; requires interaction with the page)
+#   "hide"    close the browser tab but keep running; reopen its address to reconnect (browser only)
+# Unsupported close modes fail before starting. Browser prompts also apply to reload/navigation;
+# browsers may suppress them. Native console close notifications cannot cancel a close.
+# This does not change close_after_* at program completion, Ctrl+C, Stop or Task Manager.
+confirm_on_close = "close"
+
+# --- Window titles when the program ends ---
+# Completion titles are evaluated here; use f-strings to include program_name.
+title_after_success = f"[Finished] {program_name}"
+title_after_failure = f"[Failure] {program_name}"
+title_after_keyboard_interrupt = f"[KeyboardInterrupt] {program_name}"
+
+# --- Taskbar status (native conhost / dedicated Windows Terminal window) ---
+# Show Windows' moving, indeterminate progress indicator while the program runs.
+# This is activity, not a percentage; it is cleared/replaced when the app ends.
+# Without a terminal it goes on the app's own windows, each once when it appears.
+have_running_animation_in_taskbar = False
+
+# A steady green (success) or red (failure) indicator, while the completion window stays open:
+highlight_on_success = False
+highlight_on_failure = False
+# Request Windows' attention flashing until the window is activated; does not take focus:
+taskbar_flash_on_success = False
+taskbar_flash_on_failure = False
 
 # ========================================
 

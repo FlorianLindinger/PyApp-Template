@@ -66,6 +66,8 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
     "tools": ("test_release.py", "test_tools.py", "test_verify_launcher.py", "test_import_map.py"),
     # Static checks of the shipped files: Python 3.8, line endings, references, what must stay stable.
     "files": ("test_files.py", "test_python38.py", "test_template_contract.py"),
+    # Real uv, PyPI and a second Python download: skipped unless PYAPP_SLOW_TESTS=1 (run_slow_tests.cmd).
+    "slow": ("test_dev_tools_real_uv.py",),
 }
 
 

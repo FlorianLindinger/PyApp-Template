@@ -33,7 +33,7 @@ exit /b %result%
 :main
 call :read_setting uv_install_if_missing install_mode
 call :read_setting python_source python_source
-call :read_setting uv_user_python_visible_globally visible
+call :read_setting register_python_globally visible
 rem Missing means True, as in resolve_runtime.py and the launcher.
 if not defined visible set "visible=True"
 call :find_uv

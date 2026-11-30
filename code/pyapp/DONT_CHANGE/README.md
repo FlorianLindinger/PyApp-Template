@@ -137,7 +137,7 @@ Three Pythons can be involved, but usually they are the same installation:
    unregisters, and calls `process_exit.py` with the outcome. In no-terminal mode a completion
    window only appears when something needs to be shown.
 9. **`scripts\runtime\script_wrapper.py`** runs inside the app Python. It removes the launcher's
-   variables from the environment, sets `sys.argv` (`args_for_main_py`) and `sys.path[0]` exactly
+   variables from the environment, sets `sys.argv` (`main_args`) and `sys.path[0]` exactly
    like `python main.py`, adds the `code` folder immediately after the main script's folder
    when they differ, sets up the log and the print/input prefixes, writes `ready`, and runs
    `main.py` with `runpy`. It records the outcome in `result.json` and, for exceptions
@@ -172,7 +172,7 @@ folder is normally created only when a report is written. Check existence before
 Direct Python starts and Start without launcher do not supply this full set; use
 `os.environ.get("USER_SETTINGS_PATH", "")` if the app must also work that way.
 
-Set `foreground_on_first_print = True` in developer settings to restore and request focus for
+Set `bring_to_front_on_first_print = True` in developer settings to restore and request focus for
 the classic console or browser terminal on the app's first nonempty stdout/stderr write.
 It defaults to `False`, works with prints from imported modules, and attempts attention only
 once across both streams. It does not show a window for hidden launches. Native Windows Terminal
@@ -180,12 +180,12 @@ focus is not supported by this option: its pseudoconsole window is deliberately 
 Windows/browser focus policies may refuse activation. Merely starting or logging silently
 does not trigger it; startup output from the launcher does not count as app output.
 
-Completion has `foreground_after_success = False` and `foreground_after_failure = True`
+Completion has `bring_to_front_after_success = False` and `bring_to_front_after_failure = True`
 by default. Ctrl+C does not count as failure for foreground attention and never requests it
 on completion. These settings restore/request
 focus for the classic console or browser terminal after the report, log-opening and sound
 actions, when the window stays open. They do not override `close_after_*`: for example, use
-`close_after_success = False` with `foreground_after_success = True` to show the finished window.
+`close_after_success = False` with `bring_to_front_after_success = True` to show the finished window.
 Recovery that keeps the window open can also request focus. Windows/browser policies may deny
 focus, and native Windows Terminal focus remains unsupported.
 
@@ -212,7 +212,7 @@ threads absent from the traceback cannot provide their variables.
 ## The other shortcuts
 
 Setup leaves each generated shortcut's **Start in** property empty, so it does not retain an
-old folder after the link is moved. With `start_in_shortcut_position = True`, the app keeps
+old folder after the link is moved. With `use_shortcut_start_folder = True`, the app keeps
 the starting folder Windows supplies. This uses the shortcut's position when Windows starts
 it there; the launcher does not determine the `.lnk` file's physical location. With `False`,
 the app switches to the main script's folder. Direct batch starts keep the caller's starting
@@ -457,6 +457,7 @@ the module that uses them.
 | `import_finder.py` | `standalone/find_imports.py` with the launcher's defaults: the app's code folder (not `pyapp/`), the project environment, `data/import_to_package.txt`. |
 | `desktop/terminal_window.py` | Native terminal alpha, caption buttons, always-on-top and supported close policies; identifies a dedicated WT window by a temporary random title. |
 | `desktop/taskbar_status.py` | When the native terminal shows taskbar activity, green/red completion and attention flashing (from the settings), and the validated window-handle handoff. |
+| `desktop/app_window_settings.py` | The app's own windows, as they appear (any GUI framework): the project icon and name instead of a default icon and title, the last window position, the title bar color; without a terminal also `start_minimized`/`start_maximized` on the first window and the taskbar animation. |
 | `desktop/windows_focus.py` | Finds and activates the windows of a running instance. |
 | `desktop/win_notifications.py` | Silent Windows toasts through a fixed PowerShell WinRT script, escaped plain-text XML, per-outcome switches/templates and blocked-notification diagnostics. Clicking opens the crash log or log; one tag, so a new toast replaces the last. |
 | `desktop/shortcuts.py` | The launcher's shortcuts: which ones, their targets, icons and taskbar identity, the record of created shortcuts, removal of stale ones. |
@@ -474,6 +475,7 @@ the module that uses them.
 | `standalone/python_request.py` | `python_version` ranges and loose requests: what uv gets, what `.python-version` records, when the setting still matches it. |
 | `standalone/shortcut_files.py` | Writes `.lnk` files via COM: target, arguments, icon, "Start in", window mode, AppUserModelID. |
 | `standalone/splash.py` | The splash window: card, gradient title, loading bar and a turning glow in a per-pixel-alpha layered window (Tk and ctypes). |
+| `standalone/jump_list.py` | The tasks in a taskbar button's right-click menu (jump list) for one AppUserModelID, via COM. |
 | `standalone/system_tray.py` | Minimize-to-tray for any window: tray icon, a notification on every minimize, Restore/Stop menu, Explorer recovery and icon cleanup. |
 | `standalone/taskbar.py` | ITaskbarList3 progress states (running animation, full green/red, clear) and FlashWindowEx attention for any window. |
 | `dev_tools/main.py` | Entry point of all dev tools: the command table, the menu, `NO_PAUSE`. |

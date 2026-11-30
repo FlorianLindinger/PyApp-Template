@@ -161,6 +161,10 @@ def cmd_remove_shortcuts(_arguments: List[str]) -> None:
     start_link = read_start_link()
     if start_link and unregister_start_link(start_link):
         print_info(f"Removed the start link {start_link}://")
+    from pyapp.DONT_CHANGE.scripts.desktop.win_notifications import unregister_recorded_app_ids
+
+    if unregister_recorded_app_ids():
+        print_info("Removed the registration for Windows notifications.")
     # Shortcuts that could not be deleted (e.g. open in Explorer) stay recorded for the next try.
     write_created_shortcuts(leftover_shortcuts(previous, removed))
     for path in removed:

@@ -12,12 +12,16 @@ Run them after changing anything in `DONT_CHANGE`, or after updating the templat
 The launchers are in this folder, the test code in `src`. The tests are sorted into groups
 (below), each with its own launcher:
 `run_app_tests.cmd`, `run_setup_tests.cmd`, `run_browser_tests.cmd`, `run_git_tests.cmd`,
-`run_tools_tests.cmd` and `run_files_tests.cmd`. From a terminal, name one or more groups or file
+`run_tools_tests.cmd`, `run_files_tests.cmd` and `run_slow_tests.cmd`. From a terminal, name one or more groups or file
 patterns: `python run_regressions.py browser`, `python run_regressions.py setup git` or
 `python run_regressions.py test_wrapper.py`. `--list` shows the groups, `-q` prints one dot per
 test, and `-j 0` runs the test files in parallel, one process each (about 5 s; the pre-push hook
 uses it). `src/groups.py` defines the groups; a new test file must be added to one of them
 (`test_files.py` checks this).
+
+The `slow` group is the exception to "nothing is downloaded": it runs only with
+`PYAPP_SLOW_TESTS=1` (`run_slow_tests.cmd` sets it) and is skipped otherwise; no GitHub workflow runs it. In PowerShell:
+`$env:PYAPP_SLOW_TESTS = '1'; python run_regressions.py slow`.
 
 `test_windows.py` runs on Windows only. Deleting this folder does not affect the launcher.
 
@@ -119,6 +123,12 @@ folders. They do not register an actual Windows sign-in entry or display a Ctrl+
 | `test_files.py` | CRLF batch and settings files, every referenced script exists, every tool has `main()`, the README file tables, links in every README (files and headings), every test file in a group with its launcher |
 | `test_python38.py` | Python 3.8 compatibility of the launcher: lint targets, syntax and library calls, annotations that runtime type inspection can evaluate |
 | `test_template_contract.py` | what must stay stable: the repository name in the Actions, what existing projects expect in `DONT_CHANGE` (the `PROTECTED_*` lists of `pyapp_settings.py` match the code, files outside use nothing else, nothing was taken off since the last release before a MAJOR version; the fallback start uses only the standard library) |
+
+### `slow`: the dev tools with the real uv
+
+| File | Covers |
+| --- | --- |
+| `test_dev_tools_real_uv.py` | in a copy of the project: `add`, `sync` after a hand edit, `upgrade`, `remove`, `clear-packages` and `change-python` with the real uv, PyPI and a second Python; `developer_settings.py`, `uv.lock` and the environment agree after each step |
 
 Manual release check (not automated): Setup, start twice, Stop on the example window, the
 open shortcuts, the `status`, `change-python` and `make-self-contained` dev tools, a moved and a copied folder.

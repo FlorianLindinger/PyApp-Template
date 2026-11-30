@@ -16,6 +16,7 @@ import re
 import runpy
 import sys
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from types import FrameType
@@ -316,10 +317,10 @@ def _take_native_output() -> None:
 
 def setup_log_prints(
     log_path: Optional[str],
-    print_prepend: Optional[str],
-    log_print_prepend: Optional[str],
-    input_prepend: Optional[str],
-    log_input_prepend: Optional[str],
+    print_prefix: Optional[str],
+    log_print_prefix: Optional[str],
+    input_prefix: Optional[str],
+    log_input_prefix: Optional[str],
     native_output_path: Optional[str] = None,
 ) -> None:
     """Install stdout/stderr splitters and point faulthandler at the log.
@@ -341,10 +342,10 @@ def setup_log_prints(
     # Registered before the application's callbacks, so it runs after them.
     atexit.register(_finish_logging)
     common = {
-        "print_timestamp_format": print_prepend,
-        "log_timestamp_format": log_print_prepend,
-        "input_timestamp_format": input_prepend,
-        "log_input_timestamp_format": log_input_prepend,
+        "print_timestamp_format": print_prefix,
+        "log_timestamp_format": log_print_prefix,
+        "input_timestamp_format": input_prefix,
+        "log_input_timestamp_format": log_input_prefix,
     }
     console_out: Optional[TextIO] = sys.__stdout__
     console_err: Optional[TextIO] = sys.__stderr__
@@ -377,7 +378,7 @@ def _finish_logging() -> None:
             log_file.close()
 
 
-def install_input_prefix(input_prepend: Optional[str], browser_ui: str = "") -> None:
+def install_input_prefix(input_prefix: Optional[str], browser_ui: str = "") -> None:
     """input() bypasses sys.stdout's prefixing, so wrap it.
 
     browser_ui: in the browser terminal, the file of its UI requests: each input() announces
@@ -398,7 +399,7 @@ def install_input_prefix(input_prepend: Optional[str], browser_ui: str = "") -> 
             sys.stdout.write_input_prompt(prompt)
             text = original_input("")
         else:
-            text = original_input(_format_prepend(input_prepend) + str(prompt))
+            text = original_input(_format_prepend(input_prefix) + str(prompt))
         if hasattr(sys.stdout, "complete_input_line"):
             sys.stdout.complete_input_line(text)
         return text
@@ -633,6 +634,8 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
         script=script_path,
         app_root=app_root,
         context_lines=list(context_lines),
+        stop_request=config.get("stop_request", ""),
+        confirm_on_close=config.get("confirm_on_close", ""),
     )
     sys.modules.setdefault("pyapp_api", app_api)
     if os.name == "nt":
@@ -654,6 +657,26 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
 
 
 _close_handler: Optional[object] = None  # kept referenced: ctypes would free a collected callback
+
+
+def close_first_window_to_tray(program_name: str, stop_request: str, notify: bool = True) -> None:
+    """close_app_window_to_tray: wait for the app's first own window, then make its X hide it into the tray."""
+
+    def wait_and_apply() -> None:
+        from pyapp.DONT_CHANGE import pyapp_settings as paths
+        from pyapp.DONT_CHANGE.scripts import app_api_support as support
+
+        while True:
+            hwnd = support.own_gui_window()
+            if hwnd:
+                try:
+                    support.close_to_tray(hwnd, program_name, paths.ICON_PATH, stop_request, notify)
+                except Exception as error:
+                    print(f"Warning: could not make the window close into the tray: {error}")
+                return
+            time.sleep(0.25)
+
+    threading.Thread(target=wait_and_apply, name="PyApp close to tray", daemon=True).start()
 
 
 def run_stop_callbacks() -> None:
@@ -679,10 +702,10 @@ def main() -> None:
     ready_path = config.get("ready")
     app_root = config.get("app_root") or str(Path(script_path).parent)
     context_lines = (int(config.get("traceback_lines_before", 3)), int(config.get("traceback_lines_after", 3)))
-    print_prepend = config.get("print_prepend") or ""
-    input_prepend = config.get("input_prepend") or ""
-    log_print_prepend = config.get("log_print_prepend") or ""
-    log_input_prepend = config.get("log_input_prepend") or ""
+    print_prefix = config.get("print_prefix") or ""
+    input_prefix = config.get("input_prefix") or ""
+    log_print_prefix = config.get("log_print_prefix") or ""
+    log_input_prefix = config.get("log_input_prefix") or ""
     log_path = config.get("log_path") or ""
     for key in list(os.environ):  # launcher protocol is not an application API
         if key.startswith("PYAPP_"):
@@ -699,22 +722,28 @@ def main() -> None:
                 stream.reconfigure(encoding="utf-8", errors="backslashreplace")
         except (ValueError, OSError):
             pass
-    foreground_on_first_print = bool(config.get("foreground_on_first_print"))
+    bring_to_front_on_first_print = bool(config.get("bring_to_front_on_first_print"))
     if (
         log_path
-        or print_prepend
-        or log_print_prepend
-        or input_prepend
-        or log_input_prepend
-        or foreground_on_first_print
+        or print_prefix
+        or log_print_prefix
+        or input_prefix
+        or log_input_prefix
+        or bring_to_front_on_first_print
     ):
         setup_log_prints(
             log_path,
-            print_prepend,
-            log_print_prepend,
-            input_prepend,
-            log_input_prepend,
+            print_prefix,
+            log_print_prefix,
+            input_prefix,
+            log_input_prefix,
             config.get("native_output") or None,
+        )
+    if config.get("close_to_tray") and os.name == "nt":
+        close_first_window_to_tray(
+            str(config.get("program_name", "")),
+            str(config.get("stop_request", "")),
+            config.get("tray_notification", True) is not False,
         )
     if config.get("app_id"):
         # Taskbar grouping of windows created by main.py with the pinned shortcut.
@@ -735,8 +764,8 @@ def main() -> None:
         for stream in (sys.stdout, sys.stderr):
             if isinstance(stream, PipeSplitter):
                 stream.browser_preferences = Path(browser_ui).with_suffix(".preferences.json")
-    if input_prepend or log_input_prepend or browser_ui or hasattr(sys.stdout, "complete_input_line"):
-        install_input_prefix(input_prepend, browser_ui)
+    if input_prefix or log_input_prefix or browser_ui or hasattr(sys.stdout, "complete_input_line"):
+        install_input_prefix(input_prefix, browser_ui)
 
     # --- 3. Import paths: main.py's own folder first, then the code folder (for "import settings").
     # Keep script-local imports first; code-root modules remain importable from nested entry scripts.
@@ -752,7 +781,7 @@ def main() -> None:
     if ready_path:
         with Path(ready_path).open("w", encoding="utf-8") as stream:
             stream.write("ready")
-    if foreground_on_first_print:
+    if bring_to_front_on_first_print:
         on_output = first_output_callback(browser_ui)
         for stream in (sys.stdout, sys.stderr):
             if isinstance(stream, PipeSplitter):

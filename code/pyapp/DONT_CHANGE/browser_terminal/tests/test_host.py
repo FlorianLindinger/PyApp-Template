@@ -32,6 +32,8 @@ import ui
 
 if os.name == "nt":
     import host as browser_terminal
+    import pseudoconsole
+    import terminal_session
 
 PYTHON = getattr(sys, "_base_executable", sys.executable)
 # Modules the package may import besides its own (all of the standard library).
@@ -100,6 +102,19 @@ class SmallPartsTest(unittest.TestCase):
             self.assertEqual(os.environ.get("MYTOOL_SECRET"), "x")
         self.assertEqual(seen, {"url": "http://127.0.0.1:1/t/", "new": 2, "visible": None})
 
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_an_embedding_programs_report_hook_reaches_the_session(self):
+        hook = mock.Mock()
+        with mock.patch.object(browser_terminal, "report_ignored", hook), mock.patch.object(
+            terminal_session, "report_ignored"
+        ):
+            # An invalid setting stops run() before anything starts, after it passed the hook on.
+            with self.assertRaises(ValueError):
+                browser_terminal.run({"confirm_on_close": "invalid"}, ["prog.exe"])
+            session = browser_terminal.Session(browser_terminal.complete_config({}, ["prog.exe"]))
+            session.receive(1, b"not json")
+        hook.assert_called_once_with("browser terminal: message from the page")
+
 
 @unittest.skipUnless(os.name == "nt", "Windows only")
 class SettingsFileTest(unittest.TestCase):
@@ -150,7 +165,7 @@ class OpenInEditorTest(unittest.TestCase):
     # typing.override requires Python 3.12; keep this override dependency-free on 3.8.
     def setUp(self):  # pyrefly: ignore[missing-override-decorator]
         # Opening starts a thread that looks for the new window; these tests start no real window.
-        patcher = mock.patch.object(browser_terminal, "focus_when_shown")
+        patcher = mock.patch.object(terminal_session, "focus_when_shown")
         self.focus = patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -158,28 +173,28 @@ class OpenInEditorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "main.py"
             file.write_text("print(1)\n", encoding="utf-8")
-            with mock.patch.object(browser_terminal, "_vscode", return_value="C:\\Code\\Code.exe"), mock.patch.object(
+            with mock.patch.object(terminal_session, "_vscode", return_value="C:\\Code\\Code.exe"), mock.patch.object(
                 browser_terminal.subprocess, "Popen"
             ) as popen, mock.patch("os.startfile", create=True) as startfile:
-                browser_terminal.open_in_editor(str(file), 9)
+                terminal_session.open_in_editor(str(file), 9)
             self.assertEqual(popen.call_args[0][0], ["C:\\Code\\Code.exe", "--goto", f"{file}:9"])
             startfile.assert_not_called()  # it would run a .py file
-            self.focus.assert_called_once_with("main.py", browser_terminal.VSCODE_EXECUTABLES)
+            self.focus.assert_called_once_with("main.py", terminal_session.VSCODE_EXECUTABLES)
 
     def test_without_vs_code_notepad_opens_it(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "main.py"
             file.write_text("print(1)\n", encoding="utf-8")
-            with mock.patch.object(browser_terminal, "_vscode", return_value=None), mock.patch.object(
+            with mock.patch.object(terminal_session, "_vscode", return_value=None), mock.patch.object(
                 browser_terminal.subprocess, "Popen"
             ) as popen:
-                browser_terminal.open_in_editor(str(file), 9)
+                terminal_session.open_in_editor(str(file), 9)
             self.assertTrue(popen.call_args[0][0][0].lower().endswith("notepad.exe"))
             self.focus.assert_called_once_with("main.py", ("notepad.exe",))
 
     def test_a_path_that_is_no_file_opens_nothing(self):
         with mock.patch.object(browser_terminal.subprocess, "Popen") as popen:
-            browser_terminal.open_in_editor("C:\\does\\not\\exist.py", 1)
+            terminal_session.open_in_editor("C:\\does\\not\\exist.py", 1)
         popen.assert_not_called()
 
 
@@ -249,7 +264,7 @@ class PageButtonsTest(unittest.TestCase):
     # typing.override requires Python 3.12; keep this override dependency-free on 3.8.
     def setUp(self):  # pyrefly: ignore[missing-override-decorator]
         # Opening starts a thread that looks for the new window; these tests start no real window.
-        patcher = mock.patch.object(browser_terminal, "focus_when_shown")
+        patcher = mock.patch.object(terminal_session, "focus_when_shown")
         self.focus = patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -300,7 +315,7 @@ class PageButtonsTest(unittest.TestCase):
         session.window = 123
         session.front_on_input = False
         with mock.patch.object(session, "broadcast") as broadcast, mock.patch.object(
-            browser_terminal, "bring_to_front"
+            terminal_session, "bring_to_front"
         ) as front:
             session._apply_ui_request({"foreground": True})
         broadcast.assert_called_once_with({"t": "front"})
@@ -320,7 +335,7 @@ class PageButtonsTest(unittest.TestCase):
             code = Path(folder) / "main.py"
             code.write_text("print(1)\n", encoding="utf-8")
             session = self.session(code_file=str(code), log_path=folder)
-            with mock.patch.object(browser_terminal, "open_in_editor") as editor, mock.patch.object(
+            with mock.patch.object(terminal_session, "open_in_editor") as editor, mock.patch.object(
                 browser_terminal.subprocess, "Popen"
             ) as popen:
                 # A path sent along by the page is ignored: the host opens what it was told to.
@@ -337,7 +352,7 @@ class PageButtonsTest(unittest.TestCase):
 
     def test_a_clicked_notification_brings_the_browser_window_to_the_front(self):
         session = self.session()
-        with mock.patch.object(browser_terminal, "bring_to_front") as front:
+        with mock.patch.object(terminal_session, "bring_to_front") as front:
             session.handle_message(1, b'{"t": "front"}')  # the window is not known yet
             session.window = 1234
             session.handle_message(1, b'{"t": "front"}')
@@ -352,7 +367,7 @@ class PageButtonsTest(unittest.TestCase):
             self.assertTrue(command[0].lower().endswith("explorer.exe"))
             self.assertEqual(command[1:], [folder])
             self.assertEqual(popen.call_count, 1)
-        with mock.patch.object(browser_terminal, "open_path") as open_path:
+        with mock.patch.object(terminal_session, "open_path") as open_path:
             self.session().handle_message(1, b'{"t": "open", "what": "crash_logs"}')
         open_path.assert_not_called()
 
@@ -381,12 +396,12 @@ class FocusOpenedWindowTest(unittest.TestCase):
         def run_at_once(target: Callable[[], None], daemon: bool) -> mock.Mock:
             return mock.Mock(start=target)  # the waiting thread, run in this one instead
 
-        with mock.patch.object(browser_terminal, "_window_of_program", found), mock.patch.object(
-            browser_terminal, "bring_to_front"
-        ) as front, mock.patch.object(browser_terminal, "FOCUS_WAIT_SECONDS", 1), mock.patch.object(
+        with mock.patch.object(terminal_session, "window_of_program", found), mock.patch.object(
+            terminal_session, "bring_to_front"
+        ) as front, mock.patch.object(terminal_session, "FOCUS_WAIT_SECONDS", 1), mock.patch.object(
             browser_terminal.threading, "Thread", side_effect=run_at_once
         ):
-            browser_terminal.focus_when_shown("main.py", ("Code.exe",))
+            terminal_session.focus_when_shown("main.py", ("Code.exe",))
         found.assert_called_with("main.py", {"code.exe"})
         return front
 
@@ -397,10 +412,10 @@ class FocusOpenedWindowTest(unittest.TestCase):
         self.run_focus([]).assert_not_called()
 
     def test_windows_are_matched_by_program_and_title(self):
-        hwnd = browser_terminal._window_of_program("", {"explorer.exe"})
+        hwnd = pseudoconsole.window_of_program("", {"explorer.exe"})
         if hwnd:  # Explorer's taskbar is always there on a desktop session
-            self.assertEqual(browser_terminal._program_of_window(hwnd), "explorer.exe")
-        self.assertEqual(browser_terminal._window_of_program("no window has this title 9f3c", {"explorer.exe"}), 0)
+            self.assertEqual(pseudoconsole._program_of_window(hwnd), "explorer.exe")
+        self.assertEqual(pseudoconsole.window_of_program("no window has this title 9f3c", {"explorer.exe"}), 0)
 
 
 class PageClient:
@@ -577,7 +592,7 @@ class HostTest(unittest.TestCase):
             encoding="utf-8",
         )
         # A path clicked in the output opens in the editor, at its line.
-        with mock.patch.object(browser_terminal, "open_in_editor") as opened:
+        with mock.patch.object(terminal_session, "open_in_editor") as opened:
             page.send({"t": "o", "path": "C:\\x\\main.py", "line": 9})
             deadline = time.monotonic() + 5
             while not opened.called and time.monotonic() < deadline:

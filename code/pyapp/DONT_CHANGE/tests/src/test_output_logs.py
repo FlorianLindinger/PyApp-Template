@@ -23,7 +23,7 @@ SETTINGS = types.SimpleNamespace(
     enable_crash_log=True,
     crash_log_path="crash.txt",
     crash_log_path_is_relative_to_start_folder_if_relative=False,
-    error_date_format="%Y",
+    crash_report_date_format="%Y",
 )
 
 
@@ -295,7 +295,7 @@ class CompletionForegroundTests(unittest.TestCase):
             setattr(s, "open_log_file_after_" + name, False)
             setattr(s, "play_sound_after_" + name, False)
         for name in ("success", "failure"):
-            setattr(s, "foreground_after_" + name, enabled if outcome in (name, "keyboard_interrupt") else False)
+            setattr(s, "bring_to_front_after_" + name, enabled if outcome in (name, "keyboard_interrupt") else False)
         with mock.patch.multiple(
             process_exit,
             settings=mock.Mock(return_value=s),

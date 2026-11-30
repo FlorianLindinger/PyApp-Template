@@ -19,7 +19,7 @@ class AppEnvironmentTests(unittest.TestCase):
             chosen = root / "chosen folder"
             chosen.mkdir()
             script = root / "main.py"
-            s = self.settings(start_in_shortcut_position=True, working_directory=str(chosen))
+            s = self.settings(use_shortcut_start_folder=True, working_directory=str(chosen))
             self.assertEqual(watchdog.app_working_folder(s, str(script)), str(chosen))
             with mock.patch.object(watchdog.paths, "DEV_SETTINGS_PATH", str(root / "developer_settings.py")):
                 s.working_directory = "chosen folder"
@@ -33,10 +33,10 @@ class AppEnvironmentTests(unittest.TestCase):
         inherited = str(project_location.PROJECT_ROOT / "shortcut location")
         with mock.patch.dict(os.environ, {"PYAPP_START_DIR": inherited}):
             self.assertEqual(
-                watchdog.app_working_folder(self.settings(start_in_shortcut_position=True), str(script)), inherited
+                watchdog.app_working_folder(self.settings(use_shortcut_start_folder=True), str(script)), inherited
             )
             self.assertEqual(
-                watchdog.app_working_folder(self.settings(start_in_shortcut_position=False), str(script)),
+                watchdog.app_working_folder(self.settings(use_shortcut_start_folder=False), str(script)),
                 str(script.parent),
             )
 
@@ -46,12 +46,12 @@ class AppEnvironmentTests(unittest.TestCase):
                 "program_name": "Example {app}",
                 "title_after_success": "[Finished] Example {app}",
                 "title_after_failure": "[Failure] Example {app}",
-                "environment_for_main_py": {"CUSTOM": "kept", "PROGRAM_NAME": "overridden"},
+                "main_environment": {"CUSTOM": "kept", "PROGRAM_NAME": "overridden"},
                 "user_settings_path": "../settings.py",
                 "enable_crash_log": True,
                 "crash_log_path": "crashes/report.txt",
                 "crash_log_path_is_relative_to_start_folder_if_relative": True,
-                "start_in_shortcut_position": False,
+                "use_shortcut_start_folder": False,
                 "close_after_failure": False,
                 "close_after_success": True,
                 **changes,
@@ -91,7 +91,7 @@ class AppEnvironmentTests(unittest.TestCase):
         with mock.patch.object(watchdog, "clean_python_environment", return_value={}):
             env = watchdog.app_environment(self.settings(), False, "", "app-id")
             self.assertEqual(env["QT_FORCE_STDERR_LOGGING"], "1")
-            own = self.settings(environment_for_main_py={"QT_FORCE_STDERR_LOGGING": "0"})
+            own = self.settings(main_environment={"QT_FORCE_STDERR_LOGGING": "0"})
             self.assertEqual(watchdog.app_environment(own, False, "", "app-id")["QT_FORCE_STDERR_LOGGING"], "0")
 
     def test_paths_and_titles_are_resolved_without_creating_folders(self):
@@ -143,7 +143,7 @@ class AppEnvironmentTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
             watchdog, "clean_python_environment", return_value={"PYAPP_RUN_DIR": "internal", "OTHER": "kept"}
         ):
-            env = watchdog.app_environment(self.settings(start_in_shortcut_position=True), True, "", "")
+            env = watchdog.app_environment(self.settings(use_shortcut_start_folder=True), True, "", "")
         self.assertEqual(env["START_DIR"], str(Path.cwd()))
         self.assertEqual(env["WDIR_IS_SCRIPT_DIR"], "0")
         self.assertNotIn("PYAPP_RUN_DIR", env)

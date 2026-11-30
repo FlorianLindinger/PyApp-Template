@@ -31,7 +31,7 @@ abrupt launcher exit.
 
 ## Working folder
 
-`working_directory = ""` preserves `start_in_shortcut_position`. A nonempty value takes
+`working_directory = ""` preserves `use_shortcut_start_folder`. A nonempty value takes
 precedence: use an absolute path or a path relative to `code/pyapp/developer_settings.py`,
 such as `".."` for the code folder. The folder must exist. This changes the app's working
 directory, not its import paths. The Windows/Linux fallback start also honors this setting.
@@ -88,7 +88,7 @@ recovery. See [runtime options](RUNTIME_OPTIONS.md#one-recovery-attempt).
 
 ## Start when signing in to Windows
 
-Set `start_on_windows_start = True` and run Setup. `windows_startup_launch_mode` selects
+Set `start_with_windows = True` and run Setup. `windows_startup_launch_mode` selects
 `"no_terminal"` (default), `"terminal"` (configured conhost/WT), or `"browser"`.
 Setup creates a shortcut in this user's Startup folder, using the existing launchers and
 app identity. A project-specific filename suffix distinguishes copies with the same app name.

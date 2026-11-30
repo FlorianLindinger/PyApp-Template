@@ -63,13 +63,19 @@ from pyapp.DONT_CHANGE.scripts import app_api_support as support
 __all__ = [
     "ask_yes_no",
     "bring_to_front",
+    "check_for_update",
+    "close_behavior",
+    "close_to_tray",
+    "confirm_close",
     "flash",
     "highlight",
+    "instance_count",
     "keep_awake",
     "launched",
     "message_box",
     "minimize_to_tray",
     "notify",
+    "on_close",
     "on_new_start",
     "on_settings_changed",
     "on_stop",
@@ -86,16 +92,46 @@ def launched() -> bool:
     return _launched
 
 
-def notify(title: str, message: str = "", *, open_path: Optional[str] = None) -> bool:
-    """Show a Windows notification under the app's name and icon.
+def notify(title: str, message: str = "", *, open_path: Optional[str] = None, via: str = "toast") -> bool:
+    """Show a Windows notification under the app's name and icon; whether Windows accepted it.
 
-    Clicking it opens ``open_path`` (a file or folder) with its default program, if given.
-    Returns True when Windows accepted it. Needs the Start Menu shortcuts (start_menu_shortcuts),
-    and Windows settings or Do not disturb can still hide it. Without the launcher: False.
+    Parameters
+    ----------
+    title, message
+        The notification's text.
+    open_path
+        A file or folder that a click opens with its default program; None: a click does nothing.
+    via
+        "toast" (default) or "tray", see below.
+
+    Notes
+    -----
+    "toast": a regular Windows notification. It stays in the notification center until the user
+    clears it, so use it for results worth finding later ("Export finished", a failure). Needs
+    Setup to have run once on this PC (it registers the app with Windows); it takes about a
+    second, so call it from a background thread in a GUI.
+
+    "tray": a notification from a small icon the app shows in the notification area for as long
+    as the notification is on screen. Instant and needs no registration, so it also works in a
+    copied folder where Setup never ran; but it disappears with the icon instead of staying in
+    the notification center. Use it for short-lived news ("Connected", "Copied to clipboard").
+
+    Windows settings and Do not disturb can hide either. Without the launcher: False.
     """
+    if via not in ("toast", "tray"):
+        raise ValueError('via must be "toast" or "tray"')
     if not _launched or os.name != "nt":
         return False
     try:
+        if via == "tray":
+            from pyapp.DONT_CHANGE import pyapp_settings as paths
+            from pyapp.DONT_CHANGE.scripts.standalone.system_tray import show_balloon
+
+            def open_it() -> None:
+                if open_path:
+                    os.startfile(open_path)  # noqa: S606 - the app's own file, opened as the user clicked it
+
+            return show_balloon(support.program_name(), title, message, paths.ICON_PATH, open_it if open_path else None)
         from pyapp.DONT_CHANGE.scripts.desktop import win_notifications
 
         app_id = os.environ.get("APP_ID", "")
@@ -202,12 +238,13 @@ def bring_to_front() -> bool:
         return False
 
 
-def minimize_to_tray() -> bool:
+def minimize_to_tray(notify: bool = True) -> bool:
     """Hide the app's window into the system tray (beside the clock); clicking its icon restores it.
 
     From then on, minimizing the window also moves it to the tray. Right-click on the icon offers
     Restore and Stop (Stop closes the window as its X would). Works for the app's own window and the
-    classic console. Without the launcher or a window: False.
+    classic console. ``notify=False`` hides it without the Windows notification that explains the
+    tray icon. Without the launcher or a window: False.
     """
     hwnd = support.own_window() if _launched else 0
     if not hwnd:
@@ -217,11 +254,122 @@ def minimize_to_tray() -> bool:
 
         from pyapp.DONT_CHANGE import pyapp_settings as paths
 
-        support.tray_controller(hwnd, support.program_name(), paths.ICON_PATH)
+        support.tray_controller(hwnd, support.program_name(), paths.ICON_PATH, notify)
         ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE: the controller then moves it to the tray
         return True
     except Exception:
         return False
+
+
+def close_to_tray(notify: bool = True) -> bool:
+    """From now on, the window's X (and Alt+F4) hide it into the system tray instead of closing it.
+
+    For the app's own GUI window, any framework (call it once the window is shown). The tray icon
+    restores it; its Stop, and the Stop shortcut, still close the app. ``notify=False`` hides it
+    without the Windows notification that explains the tray icon. The setting
+    close_app_window_to_tray does the same without code. Without the launcher or a window: False.
+    """
+    hwnd = support.own_gui_window() if _launched else 0
+    if not hwnd:
+        return False
+    try:
+        from pyapp.DONT_CHANGE import pyapp_settings as paths
+
+        support.close_to_tray(
+            hwnd, support.program_name(), paths.ICON_PATH, str(_launch.get("stop_request", "")), notify
+        )
+        return True
+    except Exception:
+        return False
+
+
+def confirm_close(question: Optional[str] = "Do you really want to close {app}?") -> bool:
+    """Ask before the app's window closes with its X (or Alt+F4); ``None`` asks no more.
+
+    E.g. while there is unsaved work: confirm_close() after a change, confirm_close(None) after
+    saving. ``{app}`` in the question becomes the program name. For the app's own GUI window, any
+    framework; the Stop shortcut never asks. With close_to_tray on, the X hides the window and
+    nothing is asked. Without the launcher or a window: False.
+    """
+    hwnd = support.own_gui_window() if _launched else 0
+    if not hwnd:
+        return False
+    name = support.program_name()
+    text = question.replace("{app}", name) if question else None
+    try:
+        support.confirm_close(hwnd, text, name, str(_launch.get("stop_request", "")))
+        return True
+    except Exception:
+        return False
+
+
+def on_close(callback: Optional[Callable[[], bool]]) -> bool:
+    """Let ``callback()`` decide whether the app's window may close with its X (or Alt+F4).
+
+    Return False from it to keep the window open, e.g. after showing your own "Save changes?"
+    dialog; anything else lets it close. ``None`` removes the callback. It runs on the window's
+    own thread before confirm_close's question; a failing callback lets the window close. Any GUI
+    framework; the Stop shortcut never asks. Without the launcher or a window: False.
+    """
+    hwnd = support.own_gui_window() if _launched else 0
+    if not hwnd:
+        return False
+    try:
+        support.on_close(hwnd, callback, str(_launch.get("stop_request", "")))
+        return True
+    except Exception:
+        return False
+
+
+def instance_count() -> int:
+    """How many copies of this app are running now, this one included (0 without the launcher).
+
+    Counts the runs the launcher started from this project folder, whatever their window kind;
+    useful e.g. to open a read-only view in a second copy. instance_policy decides whether a second
+    start runs at all.
+    """
+    if not _launched:
+        return 0
+    try:
+        return support.instance_count()
+    except Exception:
+        return 0
+
+
+def close_behavior() -> Dict[str, Any]:
+    """What closing does now: ``{"question", "on_close", "to_tray", "confirm_on_close"}``.
+
+    question: what confirm_close() asks (None: nothing); on_close: whether an on_close() callback
+    decides; to_tray: whether the X hides the window into the tray (close_to_tray,
+    close_app_window_to_tray); confirm_on_close: the launcher setting for the terminal or browser
+    tab ("close", "block", "prompt", "hide"; "" without the launcher).
+    """
+    behavior = support.close_behavior()
+    behavior["confirm_on_close"] = str(_launch.get("confirm_on_close", "")) if _launched else ""
+    return behavior
+
+
+def check_for_update(repository: str, current_version: str) -> Optional[Dict[str, str]]:
+    """The newest release of a GitHub repository, if it is newer than ``current_version``; else None.
+
+    Parameters
+    ----------
+    repository
+        "owner/name" of the app's GitHub repository, e.g. "you/your-app".
+    current_version
+        The running version, e.g. "1.2.0" (a leading "v" is fine).
+
+    Returns {"version", "date", "url"} (url: the release page to open). Asks GitHub on each call,
+    with a 4 s timeout, so call it in a background thread; None also when offline or the
+    repository has no release. Works without the launcher.
+    """
+    from pyapp.DONT_CHANGE.scripts.github.update_check import fetch_latest, version_key
+
+    latest = fetch_latest(repository)
+    current = version_key(current_version)
+    if latest and current and version_key(latest["version"]) > current:
+        return latest
+    return None
 
 
 def set_title(text: str) -> bool:

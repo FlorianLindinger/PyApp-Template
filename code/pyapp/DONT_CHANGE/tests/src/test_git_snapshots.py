@@ -15,6 +15,7 @@ from unittest import mock
 from project_location import DONT_CHANGE
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools/src"), *sys.path]):
+    import _git
     import git_snapshot as snapshots
 
 
@@ -54,6 +55,18 @@ class GitSnapshotTests(unittest.TestCase):
     def commit(self) -> str:
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "-m", "fixture")
         return self.git("rev-parse", "HEAD").decode().strip()
+
+    def test_shared_git_helper_accepts_only_the_given_exit_codes(self):
+        self.prepare()
+        self.write("ignored.log", "x\n")
+        self.write(".gitignore", "*.log\n")
+        # check-ignore: exit 0 with the matches, exit 1 when nothing matches.
+        self.assertEqual(_git.output(self.root, "check-ignore", "ignored.log"), b"ignored.log\n")
+        self.assertEqual(_git.output(self.root, "check-ignore", "value.txt", ok_codes=(0, 1)), b"")
+        self.assertEqual(_git.output(self.root, "rev-parse", "--verify", "missing", empty_on_failure=True), b"")
+        with self.assertRaises(RuntimeError) as raised:
+            _git.output(self.root, "check-ignore", "value.txt")
+        self.assertIn('"git check-ignore value.txt" failed with exit code 1', str(raised.exception))
 
     def test_index_snapshot_includes_staged_code_config_and_attributes_only(self):
         self.prepare()

@@ -77,7 +77,7 @@ class LaunchModeTest(unittest.TestCase):
                 terminal_shortcut_name="",
                 no_terminal_shortcut_name="",
                 browser_terminal_shortcut_name=name,
-                stop_running_shortcut_name="",
+                stop_shortcut_name="",
                 open_log_folder_shortcut_name="",
                 open_crash_log_folder_shortcut_name="",
                 open_code_shortcut_name="",

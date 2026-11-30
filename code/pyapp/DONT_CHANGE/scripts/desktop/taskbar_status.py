@@ -2,7 +2,8 @@
 
 Which window and when, from the settings; the taskbar calls themselves (ITaskbarList3 progress,
 FlashWindowEx) are in standalone/taskbar.py. The stored window owner is checked before a
-completion subprocess reuses its handle.
+completion subprocess reuses its handle. Without a terminal, the animation goes on the app's own
+windows instead (scripts/desktop/no_terminal_windows.py).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import json
 import os
 from ctypes import wintypes
 from types import ModuleType, SimpleNamespace
-from typing import Union
+from typing import Set, Union
 
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 from pyapp.DONT_CHANGE.scripts.standalone.taskbar import (
@@ -80,10 +81,28 @@ def start(s: Union[ModuleType, SimpleNamespace]) -> None:
         note_ignored("taskbar running animation")
 
 
+def animate_app_window(hwnd: int, _first: bool) -> None:
+    """The running animation on a window of an app without a terminal, once, when it appears.
+
+    Only once, so a progress state the app sets itself later (pyapp_api) is not overwritten.
+    """
+    set_progress(hwnd, TBPF_INDETERMINATE)
+
+
+def clear_app_windows(windows: Set[int]) -> None:
+    """Clear the animation from app windows that outlive the app (another process of its job)."""
+    for hwnd in windows:
+        if ctypes.windll.user32.IsWindow(hwnd):
+            try:
+                set_progress(hwnd, TBPF_NOPROGRESS)
+            except Exception:
+                note_ignored("clear the taskbar animation of an app window")
+
+
 def finish(s: Union[ModuleType, SimpleNamespace], outcome: str, stays_open: bool) -> None:
     """Replace activity with an optional completion highlight/flash; Ctrl+C only clears activity."""
     highlight = outcome in ("success", "failure") and getattr(s, "highlight_on_" + outcome, False)
-    flashing = outcome in ("success", "failure") and getattr(s, "flash_on_" + outcome, False)
+    flashing = outcome in ("success", "failure") and getattr(s, "taskbar_flash_on_" + outcome, False)
     if not (
         getattr(s, "have_running_animation_in_taskbar", False) or os.environ.get(ACTIVITY_ENV) or highlight or flashing
     ):

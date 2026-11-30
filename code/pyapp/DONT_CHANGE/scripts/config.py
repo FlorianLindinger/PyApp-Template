@@ -29,7 +29,7 @@ BOOTSTRAP_SETTINGS = (
     "uv_prefer",
     "uv_install_if_missing",
     "uv_version",
-    "uv_user_python_visible_globally",
+    "register_python_globally",
     "uv_cache",
     "use_system_certificates",
 )
@@ -43,6 +43,7 @@ CHOICES = {
     "uv_install_if_missing": ("global", "local", "never"),
     "uv_cache": ("global", "local"),
     "instance_policy": ("allow", "focus", "prevent", "replace", "ask"),
+    "app_window_title_bar": ("dark", "light", "windows", ""),
 }
 SHORTCUT_KINDS = (
     "terminal",
@@ -58,31 +59,37 @@ SHORTCUT_KINDS = (
 APP_WORKFLOWS = ("leaks",)
 BOOLEANS = (
     "show_splash_screen_for_no_terminal_start",
+    "show_program_name_banner",
+    "set_app_window_icon",
+    "set_app_window_title",
+    "remember_app_window_placement",
+    "close_app_window_to_tray",
+    "notify_when_hidden_in_tray",
     "start_maximized",
     "prevent_sleep",
     "keep_display_awake",
     "generate_batch_shortcuts_for_args_launch",
-    "start_on_windows_start",
+    "start_with_windows",
     "wrap_terminal_output",
     "replace_minimize_with_minimize_to_system_tray",
     "allow_minimize",
     "allow_maximize",
     "highlight_on_success",
     "highlight_on_failure",
-    "flash_on_success",
-    "flash_on_failure",
+    "taskbar_flash_on_success",
+    "taskbar_flash_on_failure",
     "have_running_animation_in_taskbar",
     "windows_notification_on_success",
     "windows_notification_on_failure",
     "hide_minimize_button",
     "hide_maximize_button",
     "always_on_top",
-    "uv_user_python_visible_globally",
+    "register_python_globally",
     "use_system_certificates",
     "start_menu_shortcuts",
-    "start_in_shortcut_position",
+    "use_shortcut_start_folder",
     "start_minimized",
-    "foreground_on_first_print",
+    "bring_to_front_on_first_print",
     "use_classic_terminal",
     "enable_log_for_terminal_start",
     "enable_log_for_no_terminal_start",
@@ -103,7 +110,7 @@ SHORTCUT_NAME_SETTINGS = (
     "no_terminal_shortcut_name",
     "browser_terminal_shortcut_name",
     "open_settings_shortcut_name",
-    "stop_running_shortcut_name",
+    "stop_shortcut_name",
     "open_log_folder_shortcut_name",
     "open_crash_log_folder_shortcut_name",
     "open_code_shortcut_name",
@@ -398,7 +405,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
     for name in BOOLEANS:
         need(name, lambda v: isinstance(v, bool), "use True or False")
     need(
-        "terminal_alpha",
+        "terminal_opacity",
         lambda v: v is None or (_number(v) and math.isfinite(v) and 0 < v <= 1),
         "use None for the host default or a finite number greater than 0 and at most 1 (opaque)",
     )
@@ -423,6 +430,14 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "use a list of " + ", ".join(repr(k) for k in SHORTCUT_KINDS),
     )
     need(
+        "taskbar_jump_list",
+        lambda v: (
+            isinstance(v, (list, tuple))
+            and all(k in (*SHORTCUT_KINDS, "start_modes", "separator", "project_folder") for k in v)
+        ),
+        "use a list of " + ", ".join(repr(k) for k in ("start_modes", "separator", "project_folder", *SHORTCUT_KINDS)),
+    )
+    need(
         "github_actions",
         lambda v: isinstance(v, (list, tuple)) and all(name in APP_WORKFLOWS for name in v),
         "use a list of " + ", ".join(repr(name) for name in APP_WORKFLOWS),
@@ -433,7 +448,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         'use a list of strings, such as ["Warming up ...", "Almost there ..."], or [] for none',
     )
     need(
-        "args_for_main_py",
+        "main_args",
         lambda v: isinstance(v, (list, tuple)) and all(isinstance(a, str) for a in v),
         "use a list of strings",
     )
@@ -448,7 +463,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         if problem:
             problems.append(problem)
     need(
-        "environment_for_main_py",
+        "main_environment",
         lambda v: isinstance(v, dict) and all(isinstance(k, str) and k and isinstance(x, str) for k, x in v.items()),
         'use a dict of text values such as {"MY_SETTING": "1"}',
     )
@@ -489,7 +504,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
     address = get("browser_terminal_address")
     need("browser_terminal_address", lambda v: address_problem(v) is None, address_problem(address) or "")
     need(
-        "tab_bar_color",
+        "windows_terminal_tab_color",
         lambda v: isinstance(v, str) and (v == "" or re.fullmatch(r"#[0-9A-Fa-f]{6}", v)),
         'use a color like "#3B78FF" or "" for the default',
     )
@@ -497,6 +512,11 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "stop_timeout_seconds",
         lambda v: _number(v) and math.isfinite(v) and v >= 0,
         "use 0 (stop immediately) or a finite number of seconds",
+    )
+    need(
+        "restart_after_crash",
+        lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
+        "use 0 (never) or how many restarts in a row, e.g. 2",
     )
 
     for name in SHORTCUT_NAME_SETTINGS:
@@ -526,13 +546,13 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
     for name in ("sound_after_success", "sound_after_failure"):
         need(name, lambda v: isinstance(v, str), 'use a .wav path or "" for no sound')
     for outcome in ("success", "failure"):
-        need("foreground_after_" + outcome, lambda v: isinstance(v, bool), "use True or False")
+        need("bring_to_front_after_" + outcome, lambda v: isinstance(v, bool), "use True or False")
     for name in (
-        "print_prepend",
-        "input_prepend",
-        "log_print_prepend",
-        "log_input_prepend",
-        "error_date_format",
+        "print_prefix",
+        "input_prefix",
+        "log_print_prefix",
+        "log_input_prefix",
+        "crash_report_date_format",
         "log_path",
         "crash_log_path",
     ):
@@ -541,9 +561,9 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             problem = _strftime_problem(value)
             if problem:
                 problems.append(f"{name} = {value!r}: {problem}")
-    for name in ("print_prepend", "input_prepend", "log_print_prepend", "log_input_prepend"):
+    for name in ("print_prefix", "input_prefix", "log_print_prefix", "log_input_prefix"):
         need(name, lambda v: isinstance(v, str), 'use a text such as "%H:%M:%S | " or "" to disable')
-    need("error_date_format", lambda v: isinstance(v, str), 'use a date format such as "%Y-%m-%d %H:%M:%S"')
+    need("crash_report_date_format", lambda v: isinstance(v, str), 'use a date format such as "%Y-%m-%d %H:%M:%S"')
 
     if problems:
         raise SettingsError(

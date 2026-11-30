@@ -1,7 +1,8 @@
 """Minimal Windows COM helpers (ctypes, no pywin32): GUIDs, HRESULTs and the AppUserModelID.
 
-Shared by scripts/desktop/shortcuts.py (the ID stored in a .lnk) and console_tools.py (the ID
-of the console window), so pinned shortcuts and their windows group together in the taskbar.
+Shared by scripts/desktop/shortcuts.py (the ID stored in a .lnk), console_tools.py (the ID of
+the console window) and app_window_settings.py (the ID and relaunch command of the app's own
+windows), so pinned shortcuts and their windows group together in the taskbar.
 
 Standalone: copy this file anywhere. Standard library only (ctypes); Windows only.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 import ctypes
 import uuid
 from ctypes import wintypes
-from typing import Protocol
+from typing import Dict, Protocol, Tuple
 
 HRESULT = ctypes.c_long
 # COM method pointer type (stdcall); CFUNCTYPE only so the module imports on non-Windows tools.
@@ -85,7 +86,12 @@ class _IPropertyStoreVTable(ctypes.Structure):
 IPropertyStore._fields_ = [("vtable", ctypes.POINTER(_IPropertyStoreVTable))]
 
 IID_PROPERTY_STORE = guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")
-PKEY_APP_USER_MODEL_ID = PROPERTYKEY(guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5)
+_APP_USER_MODEL = "9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"
+PKEY_APP_USER_MODEL_ID = PROPERTYKEY(guid(_APP_USER_MODEL), 5)
+# What pinning a window to the taskbar stores when no shortcut with the window's ID exists.
+PKEY_RELAUNCH_COMMAND = PROPERTYKEY(guid(_APP_USER_MODEL), 2)
+PKEY_RELAUNCH_ICON = PROPERTYKEY(guid(_APP_USER_MODEL), 3)
+PKEY_RELAUNCH_DISPLAY_NAME = PROPERTYKEY(guid(_APP_USER_MODEL), 4)
 
 
 def check_hresult(result: int, action: str) -> None:
@@ -118,14 +124,48 @@ def co_uninitialize(needed: bool) -> None:
 
 def set_app_user_model_id(store: PropertyStoreReference, app_id: str) -> None:
     """Write System.AppUserModel.ID into a property store, commit it and release the store."""
+    set_strings(store, {"System.AppUserModel.ID": (PKEY_APP_USER_MODEL_ID, app_id)})
+
+
+def set_strings(store: PropertyStoreReference, values: Dict[str, Tuple[PROPERTYKEY, str]]) -> None:
+    """Write string properties ({name for errors: (key, value)}), commit them and release the store."""
     try:
-        value = PROPVARIANT()
-        value.vt = VT_LPWSTR
-        value.string_value = app_id
-        check_hresult(
-            store.contents.vtable.contents.SetValue(store, ctypes.byref(PKEY_APP_USER_MODEL_ID), ctypes.byref(value)),
-            "SetValue(System.AppUserModel.ID)",
-        )
+        for name, (key, text) in values.items():
+            value = PROPVARIANT()
+            value.vt = VT_LPWSTR
+            value.string_value = text
+            check_hresult(
+                store.contents.vtable.contents.SetValue(store, ctypes.byref(key), ctypes.byref(value)),
+                f"SetValue({name})",
+            )
         check_hresult(store.contents.vtable.contents.Commit(store), "Commit(IPropertyStore)")
     finally:
         store.contents.vtable.contents.Release(store)
+
+
+def set_window_strings(hwnd: int, values: Dict[str, Tuple[PROPERTYKEY, str]]) -> None:
+    """Set string properties of any top-level window (also another process's), e.g. its AppUserModel.ID.
+
+    The window's frame is redrawn afterwards, so the taskbar picks up a new identity at once.
+    """
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    shell32.SHGetPropertyStoreForWindow.argtypes = [
+        wintypes.HWND,
+        ctypes.POINTER(GUID),
+        ctypes.POINTER(PropertyStorePointer),
+    ]
+    shell32.SHGetPropertyStoreForWindow.restype = HRESULT
+    should_uninitialize = co_initialize()
+    try:
+        store = PropertyStorePointer()
+        check_hresult(
+            shell32.SHGetPropertyStoreForWindow(
+                wintypes.HWND(hwnd), ctypes.byref(IID_PROPERTY_STORE), ctypes.byref(store)
+            ),
+            f"SHGetPropertyStoreForWindow for hwnd 0x{hwnd:016X}",
+        )
+        set_strings(store, values)
+    finally:
+        co_uninitialize(should_uninitialize)
+    # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+    ctypes.WinDLL("user32", use_last_error=True).SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)

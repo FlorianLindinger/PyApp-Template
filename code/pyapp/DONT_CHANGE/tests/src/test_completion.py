@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, Protocol
+from typing import Dict, List, Optional, Protocol, Tuple
 from unittest import mock
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
@@ -38,8 +38,8 @@ def settings(**changes: object) -> SimpleNamespace:
             "enable_crash_log": False,
             "play_sound_after_success": False,
             "play_sound_after_failure": False,
-            "foreground_after_success": False,
-            "foreground_after_failure": False,
+            "bring_to_front_after_success": False,
+            "bring_to_front_after_failure": False,
             **changes,
         }
     )
@@ -101,8 +101,8 @@ class TaskbarTests(unittest.TestCase):
             have_running_animation_in_taskbar=True,
             highlight_on_success=True,
             highlight_on_failure=True,
-            flash_on_success=True,
-            flash_on_failure=True,
+            taskbar_flash_on_success=True,
+            taskbar_flash_on_failure=True,
         )
         for outcome, state in (
             ("success", taskbar.TBPF_NORMAL),
@@ -120,7 +120,7 @@ class TaskbarTests(unittest.TestCase):
                 self.assertEqual(flash.call_count, 0 if outcome == "keyboard_interrupt" else 1)
 
     def test_closing_clears_animation_instead_of_leaving_completion_attention(self):
-        s = settings(have_running_animation_in_taskbar=True, highlight_on_failure=True, flash_on_failure=True)
+        s = settings(have_running_animation_in_taskbar=True, highlight_on_failure=True, taskbar_flash_on_failure=True)
         with mock.patch.object(taskbar, "terminal_window", return_value=123), mock.patch.object(
             taskbar, "set_progress"
         ) as progress, mock.patch.object(taskbar, "flash") as flash:
@@ -138,7 +138,7 @@ class TaskbarTests(unittest.TestCase):
         with mock.patch.object(taskbar, "terminal_window", return_value=123), mock.patch.object(
             taskbar, "set_progress", side_effect=OSError("progress denied")
         ), mock.patch.object(taskbar, "note_ignored"), mock.patch.object(taskbar, "flash") as flash:
-            taskbar.finish(settings(flash_on_failure=True), "failure", True)
+            taskbar.finish(settings(taskbar_flash_on_failure=True), "failure", True)
             flash.assert_called_once_with(123)
 
     def test_defaults_no_window_and_denied_shell_do_not_interrupt_completion(self):
@@ -156,6 +156,195 @@ class TaskbarTests(unittest.TestCase):
         ) as ignored:
             taskbar.finish(settings(highlight_on_success=True), "success", True)
             ignored.assert_called_once()
+
+    def run_app_windows(
+        self, launch_mode: str = "no_terminal", app_id: str = "", **settings: object
+    ) -> Dict[str, mock.Mock]:
+        """manage_app_windows over three polls: no window yet, the main window, then a second one."""
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings, windows_focus
+
+        values = {
+            "program_name": "App",
+            "start_minimized": False,
+            "start_maximized": False,
+            "have_running_animation_in_taskbar": False,
+            "set_app_window_icon": False,
+            "set_app_window_title": False,
+            "remember_app_window_placement": False,
+            "app_window_title_bar": "",
+        }
+        found = mock.Mock(side_effect=[[], [5], [5, 6]])
+        polls = iter([True, True, True, False])
+        process_ids = mock.Mock(return_value={42})
+        with mock.patch.object(windows_focus, "app_windows", found), mock.patch.object(
+            taskbar, "set_progress"
+        ) as progress, mock.patch.object(app_window_settings, "show_window") as show, mock.patch.object(
+            ctypes.windll.user32, "IsWindow", side_effect=[False, True]
+        ):
+            app_window_settings.manage_app_windows(
+                SimpleNamespace(**{**values, **settings}),
+                launch_mode,
+                process_ids,
+                lambda: next(polls),
+                poll_seconds=0,
+                app_id=app_id,
+            )
+        return {"found": found, "progress": progress, "show": show, "process_ids": process_ids}
+
+    def test_without_a_terminal_each_app_window_gets_the_animation_once(self):
+        mocks = self.run_app_windows(have_running_animation_in_taskbar=True)
+        mocks["found"].assert_called_with({42})
+        self.assertEqual(
+            mocks["progress"].call_args_list,
+            [
+                mock.call(5, taskbar.TBPF_INDETERMINATE),
+                mock.call(6, taskbar.TBPF_INDETERMINATE),
+                mock.call(6, taskbar.TBPF_NOPROGRESS),  # 5 closed with the app; 6 outlived it
+            ],
+        )
+        self.assertEqual(mocks["process_ids"].call_count, 3)  # the process list is asked again on every poll
+        mocks["show"].assert_not_called()
+
+    def test_without_a_terminal_the_start_state_applies_to_the_first_window_only(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings
+
+        mocks = self.run_app_windows(start_minimized=True)
+        mocks["show"].assert_called_once_with(5, app_window_settings.SW_SHOWMINNOACTIVE)
+        mocks["progress"].assert_not_called()
+        mocks = self.run_app_windows(start_minimized=True, start_maximized=True)  # maximized wins
+        mocks["show"].assert_called_once_with(5, app_window_settings.SW_MAXIMIZE)
+
+    def test_without_window_settings_no_window_is_looked_for(self):
+        self.run_app_windows()["found"].assert_not_called()
+        # With a terminal, the start state and the animation belong to the terminal, not to the app's windows.
+        mocks = self.run_app_windows("conhost", start_maximized=True, have_running_animation_in_taskbar=True)
+        mocks["found"].assert_not_called()
+
+    def test_the_project_icon_replaces_only_a_default_icon(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows
+
+        # Icon handles and their pixels: 99 is python.exe's own icon, 12 an icon the app chose.
+        pixels = {99: b"python", 12: b"own icon"}
+
+        def file_icons(file: Path) -> List[int]:
+            return [99] if file.name == "python.exe" else []
+
+        def render(handle: int) -> bytes:
+            return pixels.get(handle, b"generic")
+
+        for shown, replaced in ((0, True), (99, True), (12, False)):
+            with tempfile.TemporaryDirectory() as folder, self.subTest(shown=shown):
+                icon_file = Path(folder) / "icon.ico"
+                icon_file.write_bytes(b"ico")
+                program = str(Path(folder) / "python.exe")
+                with mock.patch.object(windows, "_window_icon", return_value=shown), mock.patch.object(
+                    windows, "_program_of_window", return_value=program
+                ), mock.patch.object(windows, "_file_icons", side_effect=file_icons), mock.patch.object(
+                    windows, "_render", side_effect=render
+                ), mock.patch.object(windows, "_user32"), mock.patch.object(
+                    windows, "_load_icon", side_effect=[1, 2]
+                ), mock.patch.object(windows, "_send") as send:
+                    windows.ProjectIcon(str(icon_file)).apply(5, True)
+                expected = [
+                    mock.call(5, windows.WM_SETICON, windows.ICON_SMALL, 1),
+                    mock.call(5, windows.WM_SETICON, windows.ICON_BIG, 2),
+                ]
+                self.assertEqual(send.call_args_list, expected if replaced else [])
+
+    def test_the_title_bar_setting_chooses_dark_light_or_windows(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows
+
+        for setting, windows_dark, expected in (
+            ("dark", False, True),
+            ("light", True, False),
+            ("windows", True, True),
+            ("windows", False, False),
+        ):
+            with self.subTest(setting=setting, windows_dark=windows_dark), mock.patch.object(
+                windows, "set_title_bar_theme"
+            ) as theme, mock.patch.object(windows, "windows_uses_dark_mode", return_value=windows_dark):
+                self.run_app_windows(app_window_title_bar=setting)
+            self.assertEqual(theme.call_args_list, [mock.call(5, expected), mock.call(6, expected)])
+        with mock.patch.object(windows, "set_title_bar_theme") as theme:
+            self.run_app_windows(app_window_title_bar="")
+        theme.assert_not_called()
+
+    def test_the_first_window_reopens_where_it_was_last_closed(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows
+
+        window = {"rect": (10, 10, 410, 310), "show": windows.SW_SHOWNORMAL, "on_screen": True}
+
+        def get_placement(hwnd: int) -> Optional[Tuple[Tuple[int, int, int, int], int, int]]:
+            return (window["rect"], window["show"], 0) if hwnd == 5 else None
+
+        def set_placement(_hwnd: int, rect: Tuple[int, int, int, int], show: int) -> None:
+            window.update(rect=rect, show=show)
+
+        def on_screen(_rect: Tuple[int, int, int, int]) -> bool:
+            return window["on_screen"] is True
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            windows, "_get_placement", get_placement
+        ), mock.patch.object(windows, "_set_placement", set_placement), mock.patch.object(
+            windows, "_on_screen", on_screen
+        ):
+            saved = Path(folder) / "placement.json"
+            closing = windows.RememberedPlacement(str(saved))
+            closing.restore(5, True)  # nothing saved yet: the window keeps its place
+            self.assertEqual(window["rect"], (10, 10, 410, 310))
+            window.update(rect=(100, 50, 900, 650), show=windows.SW_SHOWMAXIMIZED)  # the user moves and maximizes it
+            closing.record()
+            closing.save()
+            self.assertEqual(json.loads(saved.read_text()), {"rect": [100, 50, 900, 650], "maximized": True})
+
+            window.update(rect=(0, 0, 300, 200), show=windows.SW_SHOWNORMAL)  # the next start
+            windows.RememberedPlacement(str(saved)).restore(6, False)  # not the first window
+            self.assertEqual(window["rect"], (0, 0, 300, 200))
+            windows.RememberedPlacement(str(saved)).restore(5, True)
+            self.assertEqual((window["rect"], window["show"]), ((100, 50, 900, 650), windows.SW_SHOWMAXIMIZED))
+
+            window.update(rect=(0, 0, 300, 200), on_screen=False)  # e.g. its monitor was unplugged
+            windows.RememberedPlacement(str(saved)).restore(5, True)
+            self.assertEqual(window["rect"], (0, 0, 300, 200))
+
+    def test_every_app_window_gets_the_shortcuts_taskbar_identity_and_relaunch_command(self):
+        from pyapp.DONT_CHANGE.scripts.standalone import com_tools as com
+
+        rows = [
+            ("terminal", "App", "C:\\icon.ico", "C:\\B\\W.bat", "app.1", "app.1", ""),
+            ("no_terminal", "App (No-Terminal)", "C:\\icon.ico", "C:\\B\\N.bat", "app.1", "app.1W", ""),
+        ]
+        with mock.patch(
+            "pyapp.DONT_CHANGE.scripts.desktop.shortcuts.shortcut_definitions", return_value=rows
+        ), mock.patch.object(com, "set_window_strings") as set_strings:
+            self.run_app_windows(app_id="app.1")
+        self.assertEqual([call.args[0] for call in set_strings.call_args_list], [5, 6])  # every window
+        values = set_strings.call_args.args[1]
+        self.assertEqual(values["System.AppUserModel.ID"][1], "app.1W")  # the no-terminal shortcut's identity
+        self.assertIn('"C:\\B\\N.bat" "app.1"', values["System.AppUserModel.RelaunchCommand"][1])
+        self.assertEqual(values["System.AppUserModel.RelaunchDisplayNameResource"][1], "App (No-Terminal)")
+        with mock.patch.object(com, "set_window_strings") as set_strings:
+            self.run_app_windows()  # not started from a shortcut: no identity to give
+        set_strings.assert_not_called()
+        # Started in a mode whose shortcut is switched off (a batch entry point): the identity only.
+        with mock.patch(
+            "pyapp.DONT_CHANGE.scripts.desktop.shortcuts.shortcut_definitions", return_value=rows[:1]
+        ), mock.patch.object(com, "set_window_strings") as set_strings:
+            self.run_app_windows(app_id="app.1")
+        self.assertEqual(list(set_strings.call_args.args[1]), ["System.AppUserModel.ID"])
+        self.assertEqual(set_strings.call_args.args[1]["System.AppUserModel.ID"][1], "app.1W")
+
+    def test_the_program_name_replaces_only_a_default_title(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows
+
+        for title, replaced in (("", True), ("tk", True), ("Python", True), ("pygame window", True), ("Editor", False)):
+            with self.subTest(title=title), mock.patch.object(
+                windows, "_window_title", return_value=title
+            ), mock.patch.object(windows, "_program_of_window", return_value="C:\\py\\python.exe"), mock.patch.object(
+                windows, "_set_title"
+            ) as set_title:
+                windows.ProgramNameTitle("My App").apply(5, True)
+            self.assertEqual(set_title.call_args_list, [mock.call(5, "My App")] if replaced else [])
 
 
 def helper(returncode: int, stdout: str = "", slow: bool = False) -> mock.Mock:
@@ -209,12 +398,26 @@ class NotificationTests(unittest.TestCase):
             if problem is None:
                 self.fail("Blocked notifications must return a problem.")
             self.assertIn("DisabledForUser", problem)
-        with mock.patch.object(notifications, "show") as show, mock.patch.object(notifications, "print_warn") as warn:
+        # The app is registered with Windows by Setup, so notifications no longer need Start Menu shortcuts.
+        with mock.patch.object(notifications, "show", return_value=None) as show:
             notifications.complete(
                 settings(windows_notification_on_success=True, start_menu_shortcuts=False), "success", None, None, None
             )
-            show.assert_not_called()
-            self.assertIn("Start Menu", warn.call_args[0][0])
+            show.assert_called_once()
+
+    def test_setup_registers_the_app_ids_and_removes_stale_ones(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            notifications.paths, "REGISTERED_APP_IDS_PATH", str(Path(folder) / "ids.json")
+        ), mock.patch.object(notifications, "register_app_ids") as register, mock.patch.object(
+            notifications, "unregister_app_ids"
+        ) as unregister:
+            notifications.sync_app_ids(["old.1", "old.1W"], "App")
+            notifications.sync_app_ids(["new.2", "new.2W"], "App")  # e.g. after moving the folder
+            register.assert_called_with(["new.2", "new.2W"], "App")
+            unregister.assert_called_with(["old.1", "old.1W"])
+            self.assertEqual(notifications.unregister_recorded_app_ids(), ["new.2", "new.2W"])  # remove-shortcuts
+            self.assertFalse((Path(folder) / "ids.json").exists())
+            self.assertEqual(notifications.unregister_recorded_app_ids(), [])
 
     def test_completion_formats_custom_text_even_when_closing_and_after_crash_log_is_written(self):
         s = settings(
@@ -347,6 +550,35 @@ class CrashSharingTests(unittest.TestCase):
 
 
 class CompletionSettingsTests(unittest.TestCase):
+    def test_a_crash_restarts_the_app_up_to_the_limit_in_a_row(self):
+        s = SimpleNamespace(program_name="App", restart_after_crash=2)
+        restarts_env, recovery_env = process_exit.CRASH_RESTARTS_ENV, "PYAPP_CRASH_RECOVERY_NOTICE"
+        cases: List[Tuple[Dict[str, str], bool, Optional[str]]] = [
+            ({}, True, "1"),  # the first crash after a start by hand
+            ({restarts_env: "1"}, True, "2"),
+            ({restarts_env: "2"}, False, "2"),  # the limit is reached
+            ({recovery_env: "recovered"}, False, None),  # after_interpreter_crash_script ran
+        ]
+        for environment, restarts, count in cases:
+            with tempfile.TemporaryDirectory() as folder, self.subTest(environment=environment), mock.patch.dict(
+                os.environ, environment, clear=False
+            ), mock.patch("pyapp.DONT_CHANGE.scripts.app_api_support.start_after_exit") as start, mock.patch(
+                "time.sleep"
+            ), mock.patch("builtins.print"):
+                for name in (restarts_env, recovery_env):
+                    if name not in environment:
+                        os.environ.pop(name, None)  # patch.dict restores it afterwards
+                log = Path(folder) / "log.txt"
+                self.assertIs(process_exit.restart_after_crash(s, str(log)), restarts)
+                self.assertEqual(start.called, restarts)
+                self.assertEqual(os.environ.get(process_exit.CRASH_RESTARTS_ENV), count)
+                if restarts:
+                    self.assertIn(f"({count} of 2)", log.read_text(encoding="utf-8"))
+        with mock.patch("builtins.print"):
+            self.assertFalse(
+                process_exit.restart_after_crash(SimpleNamespace(program_name="App", restart_after_crash=0), None)
+            )
+
     def test_completion_focus_and_wait_policy_for_each_outcome_close_and_recovery_combination(self):
         # A hidden terminal is restored only by an explicit completion foreground request.
         for outcome in ("success", "failure", "keyboard_interrupt"):
@@ -356,8 +588,8 @@ class CompletionSettingsTests(unittest.TestCase):
                         s = settings(
                             **{
                                 "close_after_" + outcome: close,
-                                "foreground_after_success": foreground,
-                                "foreground_after_failure": foreground,
+                                "bring_to_front_after_success": foreground,
+                                "bring_to_front_after_failure": foreground,
                             }
                         )
                         with self.subTest(
@@ -423,7 +655,7 @@ class CompletionSettingsTests(unittest.TestCase):
     def test_new_settings_are_validated_and_old_files_receive_defaults(self):
         for name, value in (
             ("highlight_on_failure", "yes"),
-            ("flash_on_success", 1),
+            ("taskbar_flash_on_success", 1),
             ("allow_minimize", None),
             ("have_running_animation_in_taskbar", "yes"),
             ("windows_notification_on_failure", 1),

@@ -83,6 +83,12 @@ REPORT_PATH = str(Path(os.environ.get("PYAPP_RUN_DIR", paths.TEMPORARY_DIR)) / "
 
 # Failures and Ctrl+C: black background (bright white text) so the colored traceback stays readable.
 FAILURE_COLORS = "0F"
+# How many crash restarts happened in a row since the app was started by hand (restart_after_crash).
+# Each restart inherits it, raised by one; a new start from a shortcut begins at 0.
+CRASH_RESTARTS_ENV = "PYAPP_CRASH_RESTARTS"
+RESTART_DELAY_SECONDS = 3
+# How this run was started, for a crash restart: (launch mode, app ID); set by main().
+_launch: Tuple[str, str] = ("conhost", "")
 
 OUTCOMES = {
     "success": {
@@ -135,7 +141,7 @@ def error_summary(report: Dict[str, Any], limit: int = 200) -> str:
 def print_report(report: Optional[Dict[str, Any]]) -> None:
     if report:
         colors, width = _report_style()
-        print("\n".join(render(report, colors=colors, date_format=settings().error_date_format, width=width)))
+        print("\n".join(render(report, colors=colors, date_format=settings().crash_report_date_format, width=width)))
 
 
 def append_printed_output(crash_log: str, log_path: Optional[str]) -> None:
@@ -177,7 +183,7 @@ def write_crash_log(
     if message:
         lines.append(message)
     if report:
-        lines += render(report, colors=False, date_format=s.error_date_format)
+        lines += render(report, colors=False, date_format=s.crash_report_date_format)
     lines.append("=" * 30)
     (Path(path).parent).mkdir(parents=True, exist_ok=True)
     with Path(path).open("w", encoding="utf-8") as stream:
@@ -246,7 +252,7 @@ def save_and_open_variables(report: Dict[str, Any], crash_log: Optional[str] = N
 def shareable_report(report: Dict[str, Any]) -> str:
     """The report as plain text for sending to the developer: no variable values, no colors."""
     s = settings()
-    lines = render({**report, "variables": []}, colors=False, date_format=s.error_date_format)
+    lines = render({**report, "variables": []}, colors=False, date_format=s.crash_report_date_format)
     return f"{s.program_name} crashed.\n\n" + "\n".join(lines).strip() + "\n"
 
 
@@ -475,8 +481,12 @@ def complete(
     report: Optional[Dict[str, Any]] = None,
     message: Optional[str] = None,
     keep_open: bool = False,
+    restartable: bool = False,
 ) -> Optional[str]:
-    """Run the configured actions for success/failure/crash/keyboard_interrupt."""
+    """Run the configured actions for success/failure/crash/keyboard_interrupt.
+
+    restartable: a failure of the app itself (not of the launcher), which restart_after_crash may restart.
+    """
     # outcome is "success", "failure" or "keyboard_interrupt" (Ctrl+C). Each setting exists once per
     # outcome, e.g. close_after_success; getattr(s, "close_after_" + outcome) reads the matching one.
     s = settings()
@@ -532,7 +542,7 @@ def complete(
     from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status, win_notifications
 
     win_notifications.complete(s, outcome, message, log_path, crash_log)
-    if stays_open and outcome in ("success", "failure") and getattr(s, "foreground_after_" + outcome, False):
+    if stays_open and outcome in ("success", "failure") and getattr(s, "bring_to_front_after_" + outcome, False):
         try:
             if in_browser_terminal():
                 browser_terminal_ui(foreground=True)
@@ -543,9 +553,43 @@ def complete(
             # Attention is cosmetic; reporting and recovery must still run if Windows denies it.
             note_ignored("foreground after " + outcome)
     taskbar_status.finish(s, outcome, stays_open)
+    if restartable and outcome == "failure" and restart_after_crash(s, log_path):
+        return crash_log  # the report stayed on screen for a moment; the new start follows
     if stays_open and not keep_open:
         wait_for_report(report, crash_log)
     return crash_log
+
+
+def restart_after_crash(s: Any, log_path: Optional[str]) -> bool:
+    """Start the app again after its crash, up to restart_after_crash times in a row; whether it does.
+
+    Not after a hard crash that after_interpreter_crash_script already handled, so the app does not
+    run twice. The new start waits until this window has closed.
+    """
+    done = int(os.environ.get(CRASH_RESTARTS_ENV, "0") or 0)
+    limit = s.restart_after_crash
+    if done >= limit or os.environ.get("PYAPP_CRASH_RECOVERY_NOTICE"):
+        if limit and done >= limit:
+            print_warn(
+                f"Not restarted again: {done} restart(s) after crashes in a row (restart_after_crash = {limit})."
+            )
+        return False
+    note = f"Restarting {s.program_name} after the crash ({done + 1} of {limit}) in {RESTART_DELAY_SECONDS} s ..."
+    print_info(note)
+    if log_path:
+        try:
+            with Path(log_path).open("a", encoding="utf-8") as log:
+                log.write(note + "\n")
+        except OSError:
+            note_ignored("note the crash restart in the log")
+    from pyapp.DONT_CHANGE.scripts.app_api_support import start_after_exit
+
+    os.environ[CRASH_RESTARTS_ENV] = str(done + 1)  # inherited by the new start
+    start_after_exit(*_launch)
+    import time
+
+    time.sleep(RESTART_DELAY_SECONDS)
+    return True
 
 
 def main() -> None:
@@ -559,6 +603,8 @@ def main() -> None:
         else (paths.NO_TERMINAL_APP_ID_SUFFIX if new_terminal_was_created else "")
     )
     os.environ["PYAPP_NOTIFICATION_APP_ID"] = app_id + suffix if app_id else ""
+    global _launch
+    _launch = ("browser" if in_browser_terminal() else "no_terminal" if new_terminal_was_created else "conhost", app_id)
     script_name = Path(script_path).name
     recovery_notice = os.environ.get("PYAPP_CRASH_RECOVERY_NOTICE", "")
     if recovery_notice:
@@ -576,6 +622,7 @@ def main() -> None:
             log_path,
             None,
             f'"{script_name}" {"crashed" if crashed else "ended unexpectedly"} without a completion report (exit status {native}, 0x{native & 0xFFFFFFFF:08X}).{hint}',
+            restartable=True,
         )
         return
 
@@ -608,6 +655,7 @@ def main() -> None:
             log_path,
             None,
             f'"{script_name}" failed, but its traceback could not be loaded. {problem}',
+            restartable=True,
         )
         return
 
@@ -622,6 +670,7 @@ def main() -> None:
                 log_path,
                 report,
                 f'The Python interpreter crashed while running "{script_name}" (exit code {code}).',
+                restartable=True,
             )
         else:
             complete(
@@ -629,6 +678,7 @@ def main() -> None:
                 log_path,
                 report,
                 f'"{script_name}" exited with error code {code}.',
+                restartable=True,
             )
     elif kind == "ModuleNotFoundError" and report.get("missing_module"):
         missing = report["missing_module"]
@@ -649,7 +699,7 @@ def main() -> None:
         )
     else:
         # SyntaxError and every other exception: the error itself on the first line.
-        complete("failure", log_path, report, f'"{script_name}" failed: {error_summary(report)}')
+        complete("failure", log_path, report, f'"{script_name}" failed: {error_summary(report)}', restartable=True)
 
 
 if __name__ == "__main__":

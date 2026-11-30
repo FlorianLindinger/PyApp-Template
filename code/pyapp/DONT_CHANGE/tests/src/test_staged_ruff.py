@@ -49,13 +49,11 @@ class StagedRuffTests(unittest.TestCase):
             tool, "git", return_value=b"import os\n"
         ), mock.patch.object(tool, "problems_in", return_value=[diagnostic]), mock.patch("sys.stdout", output):
             self.assertEqual(tool.main(["ruff"]), 1)
-        self.assertEqual(
-            output.getvalue().splitlines()[0],
-            "Commit blocked: Ruff: "
-            + diagnostic
-            + '. Fix and stage the reported code. Click "Show Command Output" for details.',
-        )
-        self.assertIn("Review and stage the corrected files", output.getvalue())
+        first = output.getvalue().splitlines()[0]
+        self.assertTrue(first.startswith("Commit blocked:"), first)
+        for key in (diagnostic, "Show Command Output"):
+            self.assertIn(key, first)
+        self.assertIn("stage", output.getvalue())
 
     def test_format_only_popup_is_short_and_details_list_every_file(self):
         names = [PREFIX + "a.py", PREFIX + "b.py", PREFIX + "c.py"]

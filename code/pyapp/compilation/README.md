@@ -25,7 +25,7 @@ old file stays behind; `--keep` builds into a new folder with the date and time 
 This builds the **app entry script**, not the complete PyApp launcher. Logging, tray controls,
 the browser terminal, recovery, Stop shortcuts and developer settings are not automatically
 embedded. A compiled GUI needs its own diagnostics. Compilation does not protect embedded secrets.
-`args_for_main_py` and `environment_for_main_py` are launch settings, not compiler options:
+`main_args` and `main_environment` are launch settings, not compiler options:
 provide the required runtime arguments/environment when starting the executable.
 
 ## Presets

@@ -295,37 +295,13 @@ def set_terminal_app_id(app_id: str) -> None:
         return
     try:
         import ctypes
-        from ctypes import wintypes
 
         from pyapp.DONT_CHANGE.scripts.standalone import com_tools as com
 
         hwnd = int(ctypes.windll.kernel32.GetConsoleWindow() or 0)
         if not hwnd:
             return
-        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
-        shell32.SHGetPropertyStoreForWindow.argtypes = [
-            wintypes.HWND,
-            ctypes.POINTER(com.GUID),
-            ctypes.POINTER(com.PropertyStorePointer),
-        ]
-        shell32.SHGetPropertyStoreForWindow.restype = com.HRESULT
-        should_uninitialize = com.co_initialize()
-        try:
-            store = com.PropertyStorePointer()
-            com.check_hresult(
-                shell32.SHGetPropertyStoreForWindow(
-                    wintypes.HWND(hwnd), ctypes.byref(com.IID_PROPERTY_STORE), ctypes.byref(store)
-                ),
-                f"SHGetPropertyStoreForWindow for hwnd 0x{hwnd:016X}",
-            )
-            com.set_app_user_model_id(store, app_id)
-        finally:
-            com.co_uninitialize(should_uninitialize)
-        # Redraw the frame so the taskbar picks up the new identity.
-        SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED = 0x1, 0x2, 0x4, 0x10, 0x20
-        ctypes.WinDLL("user32", use_last_error=True).SetWindowPos(
-            hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
-        )
+        com.set_window_strings(hwnd, {"System.AppUserModel.ID": (com.PKEY_APP_USER_MODEL_ID, app_id)})
     except Exception:
         note_ignored("set_terminal_app_id")
 

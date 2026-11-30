@@ -21,12 +21,54 @@ from pyapp.DONT_CHANGE.scripts.dev_tools import housekeeping
 
 
 class ShortcutTests(unittest.TestCase):
+    def test_each_start_buttons_jump_list_offers_the_other_start_modes_and_the_chosen_shortcuts(self):
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        rows = [
+            ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
+            ("no_terminal", "App (No-Terminal)", "app.ico", "N.bat", "app.1", "app.1W", ""),
+            ("browser_terminal", "", "app.ico", "B.bat", "app.1", "app.1B", ""),  # switched off
+            ("logs", "App (Logs)", "log.ico", "L.bat", "", None, ""),
+            ("stop", "App (STOP)", "stop.ico", "Q.bat", "", None, ""),
+        ]
+        # settings: no shortcut, left out; "terminal" listed again must not appear twice; a separator
+        # never comes first, last or twice in a row.
+        entries = ["start_modes", "separator", "stop", "logs", "settings", "terminal"]
+        s = SimpleNamespace(taskbar_jump_list=[*entries, "separator", "separator", "project_folder", "separator"])
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks:
+            shown = shortcuts.sync_jump_lists(s, "app.1")
+        lists = {call.args[0]: [task.title or "---" for task in call.args[1]] for call in set_tasks.call_args_list}
+        rest = ["---", "App (STOP)", "App (Logs)", "---", "Open project folder"]
+        self.assertEqual(
+            lists,
+            {"app.1": ["App (No-Terminal)", *rest], "app.1W": ["App", *rest]},  # never a button's own start mode
+        )
+        self.assertEqual(shown, lists["app.1"])
+        stop, folder = set_tasks.call_args.args[1][2], set_tasks.call_args.args[1][-1]
+        self.assertEqual((stop.program, stop.arguments, stop.icon), (shortcuts.CONHOST_EXE, '"Q.bat"', "stop.ico"))
+        self.assertTrue(folder.program.lower().endswith("explorer.exe"))
+        self.assertEqual(folder.arguments, f'"{shortcuts.SHORTCUT_OUTPUT_DIR}"')
+        # The only start mode enabled: no other start modes, so no separator in front of the rest.
+        s.taskbar_jump_list = ["start_modes", "separator", "logs"]
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=[rows[0], rows[3]]), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks:
+            self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), ["App (Logs)"])
+        s.taskbar_jump_list = []
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks:
+            self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])
+        self.assertEqual(set_tasks.call_args.args[1], [])  # an empty list removes earlier tasks
+
     def test_windows_startup_is_opt_in_and_each_mode_uses_the_existing_launcher(self):
-        s = SimpleNamespace(start_on_windows_start=False)
+        s = SimpleNamespace(start_with_windows=False)
         with mock.patch.object(shortcuts, "special_folder") as folder:
             self.assertIsNone(shortcuts.create_windows_startup_shortcut(s, "app.copy"))
             folder.assert_not_called()
-        s = SimpleNamespace(program_name="Example", start_on_windows_start=True)
+        s = SimpleNamespace(program_name="Example", start_with_windows=True)
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
             shortcuts, "special_folder", return_value=folder
         ), mock.patch.object(shortcuts, "generate_shortcut", return_value="created.lnk") as create:
@@ -43,9 +85,7 @@ class ShortcutTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows shell links")
     def test_startup_link_is_owned_recorded_and_removed_without_touching_an_unrelated_file(self):
-        s = SimpleNamespace(
-            program_name="Example", start_on_windows_start=True, windows_startup_launch_mode="no_terminal"
-        )
+        s = SimpleNamespace(program_name="Example", start_with_windows=True, windows_startup_launch_mode="no_terminal")
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
             shortcuts, "special_folder", return_value=folder
         ), mock.patch.object(shortcuts, "CREATED_SHORTCUTS_LIST_PATH", str(Path(folder) / "created.json")):
@@ -54,11 +94,11 @@ class ShortcutTests(unittest.TestCase):
             self.assertTrue(Path(created).is_file())
             self.assertTrue(shortcuts.is_generated_shortcut(created))
             shortcuts.write_created_shortcuts([created])
-            s.start_on_windows_start = False
+            s.start_with_windows = False
             self.assertIsNone(shortcuts.create_windows_startup_shortcut(s, "app.copy"))
             self.assertEqual(shortcuts.remove_shortcuts(shortcuts.read_created_shortcuts()), [created])
             Path(created).write_text("handmade", encoding="utf-8")
-            s.start_on_windows_start = True
+            s.start_with_windows = True
             with self.assertRaisesRegex(FileExistsError, "unrelated"):
                 shortcuts.create_windows_startup_shortcut(s, "app.copy")
             self.assertEqual(Path(created).read_text(encoding="utf-8"), "handmade")
@@ -112,7 +152,7 @@ class ShortcutTests(unittest.TestCase):
             "no_terminal_shortcut_name",
             "browser_terminal_shortcut_name",
             "open_settings_shortcut_name",
-            "stop_running_shortcut_name",
+            "stop_shortcut_name",
             "open_log_folder_shortcut_name",
             "open_crash_log_folder_shortcut_name",
             "open_code_shortcut_name",

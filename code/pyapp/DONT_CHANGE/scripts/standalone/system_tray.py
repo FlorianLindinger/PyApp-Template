@@ -1,5 +1,7 @@
 """Keep a native terminal recoverable in the Windows notification area when it is minimized.
 
+show_balloon() is the other use of the notification area: one notification from a temporary icon.
+
 The terminal belongs to conhost/WT, so its window procedure cannot be subclassed from Python.
 A small message loop observes only its minimized state. The tray icon must exist before hiding
 the terminal, and cleanup restores hidden windows so a failed controller cannot strand them.
@@ -15,7 +17,7 @@ import ctypes
 import threading
 import uuid
 from ctypes import wintypes
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 from .com_tools import GUID
 
@@ -100,6 +102,7 @@ class MinimizeToTray:
         self.name = name
         self.icon_path = icon_path
         self.on_stop = on_stop
+        self.notify = True  # False: hide into the tray without the explaining notification
         self.hwnd = 0
         self.icon = 0
         self.owns_icon = False
@@ -218,6 +221,8 @@ class MinimizeToTray:
             self._add_icon()
         self.user.ShowWindow(self.target, SW_HIDE)
         self.hidden = True
+        if not self.notify:
+            return
         # A queued notice would be misleading after restore; let Shell discard it if busy.
         data = self._data(NIF_INFO | NIF_REALTIME)
         data.szInfoTitle = _short_text(self.name, 63)
@@ -393,3 +398,127 @@ class MinimizeToTray:
             self.user.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
         if self.thread.is_alive() and self.thread is not threading.current_thread():
             self.thread.join(timeout=5)
+
+
+NIN_BALLOONHIDE = 0x0403
+NIN_BALLOONTIMEOUT = 0x0404
+NIN_BALLOONUSERCLICK = 0x0405
+
+
+def show_balloon(
+    name: str,
+    title: str,
+    message: str,
+    icon_path: str,
+    on_click: Optional[Callable[[], None]] = None,
+    seconds: float = 20.0,
+) -> bool:
+    """Show one notification from a temporary tray icon; whether Windows accepted it.
+
+    The icon appears in the notification area while the notification shows and is removed when it
+    is clicked, closed or timed out (after ``seconds`` at the latest), together with the notification.
+    No registration is needed. ``on_click`` runs on a background thread. Returns within a second.
+    """
+    accepted: List[bool] = []
+    ready = threading.Event()
+
+    def run() -> None:
+        user = ctypes.WinDLL("user32", use_last_error=True)
+        shell = ctypes.WinDLL("shell32", use_last_error=True)
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        user.CreateWindowExW.restype = wintypes.HWND
+        user.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
+        user.CreateWindowExW.argtypes += [ctypes.c_int] * 4 + [
+            wintypes.HWND,
+            wintypes.HMENU,
+            wintypes.HINSTANCE,
+            ctypes.c_void_p,
+        ]
+        user.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user.DefWindowProcW.restype = ctypes.c_ssize_t
+        user.LoadImageW.argtypes = [
+            wintypes.HINSTANCE,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        ]
+        user.LoadImageW.restype = wintypes.HANDLE
+        user.LoadIconW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+        user.LoadIconW.restype = wintypes.HICON
+        user.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+        user.SetTimer.restype = ctypes.c_size_t
+        user.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+        user.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+        user.DestroyWindow.argtypes = [wintypes.HWND]
+        user.DestroyIcon.argtypes = [wintypes.HICON]
+        user.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASS)]
+        user.UnregisterClassW.argtypes = [wintypes.LPCWSTR, wintypes.HINSTANCE]
+        kernel.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        kernel.GetModuleHandleW.restype = wintypes.HMODULE
+        shell.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
+        instance = kernel.GetModuleHandleW(None)
+        class_name = "PyAppBalloon" + uuid.uuid4().hex
+        data = NOTIFYICONDATA()
+        data.cbSize = ctypes.sizeof(data)
+        data.uID = 1
+        data.uCallbackMessage = WM_TRAY
+
+        def finish(hwnd: int) -> None:
+            shell.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(data))
+            user.DestroyWindow(hwnd)
+
+        def procedure(hwnd: int, msg: int, wparam: int, lparam: int) -> int:
+            event = lparam & 0xFFFF  # NOTIFYICON_VERSION_4: the event in the low word
+            if msg == WM_TRAY and event == NIN_BALLOONUSERCLICK:
+                if on_click is not None:
+                    threading.Thread(target=on_click, daemon=True).start()
+                finish(hwnd)
+            elif (msg == WM_TRAY and event in (NIN_BALLOONTIMEOUT, NIN_BALLOONHIDE)) or msg == WM_TIMER:
+                finish(hwnd)
+            elif msg == WM_DESTROY:
+                user.PostQuitMessage(0)
+            return user.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        callback = WNDPROC(procedure)  # referenced until the loop ends
+        window_class = WNDCLASS()
+        window_class.lpfnWndProc = callback
+        window_class.hInstance = instance
+        window_class.lpszClassName = class_name
+        icon = 0
+        try:
+            if not user.RegisterClassW(ctypes.byref(window_class)):
+                return
+            hwnd = user.CreateWindowExW(0, class_name, "", 0, 0, 0, 0, 0, None, None, instance, None)
+            icon = user.LoadImageW(None, icon_path, 1, 0, 0, 0x10 | 0x40) or 0  # LR_LOADFROMFILE | LR_DEFAULTSIZE
+            data.hWnd = hwnd
+            data.hIcon = icon or user.LoadIconW(None, ctypes.c_void_p(32512))
+            data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+            data.szTip = _short_text(name, 127)
+            if not hwnd or not shell.Shell_NotifyIconW(NIM_ADD, ctypes.byref(data)):
+                return
+            data.uVersion = 4
+            shell.Shell_NotifyIconW(NIM_SETVERSION, ctypes.byref(data))
+            data.uFlags = NIF_INFO
+            data.szInfoTitle = _short_text(title, 63)
+            data.szInfo = _short_text(message or " ", 255)
+            data.hBalloonIcon = data.hIcon
+            data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON
+            accepted.append(bool(shell.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(data))))
+            ready.set()
+            if not accepted[0]:
+                finish(hwnd)
+            user.SetTimer(hwnd, 1, int(seconds * 1000), None)
+            msg = wintypes.MSG()
+            while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                user.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            if icon:
+                user.DestroyIcon(icon)
+            user.UnregisterClassW(class_name, instance)
+            ready.set()
+
+    threading.Thread(target=run, name="PyApp tray notification", daemon=True).start()
+    ready.wait(1)
+    return bool(accepted and accepted[0])

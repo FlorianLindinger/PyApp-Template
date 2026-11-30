@@ -59,7 +59,7 @@ def validate_close_mode(s: Union[ModuleType, SimpleNamespace], mode: str) -> Non
 def needs_window(s: Union[ModuleType, SimpleNamespace]) -> bool:
     """Whether WT needs a dedicated window to avoid changing unrelated tabs."""
     return (
-        s.terminal_alpha is not None
+        s.terminal_opacity is not None
         or s.always_on_top
         or getattr(s, "start_maximized", False)
         or any(
@@ -69,8 +69,8 @@ def needs_window(s: Union[ModuleType, SimpleNamespace]) -> bool:
                 "have_running_animation_in_taskbar",
                 "highlight_on_success",
                 "highlight_on_failure",
-                "flash_on_success",
-                "flash_on_failure",
+                "taskbar_flash_on_success",
+                "taskbar_flash_on_failure",
             )
         )
     )
@@ -135,10 +135,10 @@ def apply_window_settings(hwnd: int, s: Union[ModuleType, SimpleNamespace], clas
         if not user.SetWindowLongW(hwnd, index, value) and ctypes.get_last_error():
             raise ctypes.WinError(ctypes.get_last_error())
 
-    if s.terminal_alpha is not None:
+    if s.terminal_opacity is not None:
         extended = user.GetWindowLongW(hwnd, GWL_EXSTYLE)
         set_style(GWL_EXSTYLE, extended | WS_EX_LAYERED)
-        if not user.SetLayeredWindowAttributes(hwnd, 0, max(1, round(s.terminal_alpha * 255)), LWA_ALPHA):
+        if not user.SetLayeredWindowAttributes(hwnd, 0, max(1, round(s.terminal_opacity * 255)), LWA_ALPHA):
             raise ctypes.WinError(ctypes.get_last_error())
     allow_minimize = getattr(s, "allow_minimize", True)
     allow_maximize = getattr(s, "allow_maximize", True)

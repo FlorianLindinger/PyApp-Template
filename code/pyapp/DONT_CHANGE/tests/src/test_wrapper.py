@@ -156,7 +156,7 @@ class WrapperTests(unittest.TestCase):
                     'import helper\nprint("main")\n',
                     extra_files={"helper.py": 'import sys\nprint("imported", file=sys.stderr)\n'},
                     browser_ui=str(request_file),
-                    foreground_on_first_print=enabled,
+                    bring_to_front_on_first_print=enabled,
                 )
                 self.assertEqual(code, 0)
                 self.assertEqual(
@@ -438,7 +438,7 @@ class WrapperTests(unittest.TestCase):
         folder = Path(self.temporary_folder())
         log = folder / "log.txt"
         code, output, _ = self.run_app(
-            "print('hello')\n", log_path=str(log), print_prepend="P| ", log_print_prepend="L| "
+            "print('hello')\n", log_path=str(log), print_prefix="P| ", log_print_prefix="L| "
         )
         self.assertEqual(code, 0)
         self.assertIn("P| hello", output)

@@ -217,7 +217,7 @@ class RuntimeOptions(unittest.TestCase):
             script = root / "main.py"
             script.write_text("pass\n", encoding="utf-8")
             s = SimpleNamespace(
-                after_interpreter_crash_script=str(script), main_script_path=str(script), args_for_main_py=["a"]
+                after_interpreter_crash_script=str(script), main_script_path=str(script), main_args=["a"]
             )
             with mock.patch.object(bg_watchdog.subprocess, "Popen") as create, mock.patch.object(
                 bg_watchdog.threading, "Thread"

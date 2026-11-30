@@ -26,12 +26,7 @@ NO_COMMIT = "0" * 40
 
 def git(*arguments: str) -> str:
     # Fixed, read-only Git commands in the project folder.
-    completed = _git.run(
-        ["git", "-C", str(PROJECT_ROOT), "-c", "core.quotepath=off", *arguments],
-        capture_output=True,
-        check=False,
-    )
-    return completed.stdout.decode("utf-8", "replace") if completed.returncode == 0 else ""
+    return _git.output(PROJECT_ROOT, *arguments, empty_on_failure=True).decode("utf-8", "replace")
 
 
 def changed_files(local: str, remote: str) -> List[str]:

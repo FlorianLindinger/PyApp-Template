@@ -27,14 +27,7 @@ LAUNCHER_PREFIX = "code/pyapp/DONT_CHANGE/"
 
 def git(*arguments: str) -> bytes:
     # Fixed Git commands in the project folder.
-    completed = _git.run(
-        ["git", "-C", str(PROJECT_ROOT), *arguments],
-        capture_output=True,
-        check=False,
-    )
-    if completed.returncode:
-        raise RuntimeError(_git.explain(arguments, completed.returncode, completed.stderr))
-    return completed.stdout
+    return _git.output(PROJECT_ROOT, *arguments, readable_paths=False)
 
 
 def staged_python_files() -> List[str]:

@@ -49,19 +49,15 @@ def git(
     if source_index and "GIT_INDEX_FILE" in os.environ:
         # Partial/path-only commits may give the hook a temporary index rather than .git/index.
         env["GIT_INDEX_FILE"] = str(Path(os.environ["GIT_INDEX_FILE"]).absolute())
-    completed = _git.run(
-        ["git", "-C", str(root), *arguments],
+    return _git.output(
+        root,
+        *arguments,
+        data=data,
+        readable_paths=False,
+        empty_on_failure=optional,
         env=env,
-        input=data,
-        capture_output=True,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        check=False,
     )
-    if completed.returncode:
-        if optional:
-            return b""
-        raise RuntimeError(_git.explain(arguments, completed.returncode, completed.stderr))
-    return completed.stdout
 
 
 def validate_entries(entries: bytes) -> None:

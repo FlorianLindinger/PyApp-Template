@@ -17,6 +17,7 @@ from typing import Any, Dict, Iterable, List, Optional, Protocol, Tuple, Union
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
     BROWSER_APP_ID_SUFFIX,
+    CONHOST_EXE,
     CRASH_LOG_ICON_PATH,
     CREATED_SHORTCUTS_LIST_PATH,
     DEV_SETTINGS_PATH,
@@ -37,6 +38,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     SHORTCUT_OUTPUT_DIR,
     SHORTCUT_SIGNATURE,
     STOP_ICON_PATH,
+    WINDOWS_DIR,
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import print_warn
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import (
@@ -92,6 +94,16 @@ def generate_shortcut(
         show_minimized=start_minimized,
         app_id=app_id,
     )
+
+
+# The shortcut kinds that start the app; each has its own taskbar identity.
+START_KINDS = ("terminal", "no_terminal", "browser_terminal")
+# In taskbar_jump_list besides shortcut kinds: the other enabled ways to start the app, a line
+# between groups, and the project folder in Explorer.
+JUMP_LIST_START_MODES = "start_modes"
+JUMP_LIST_SEPARATOR = "separator"
+JUMP_LIST_PROJECT_FOLDER = "project_folder"
+JUMP_LIST_ENTRIES = (JUMP_LIST_START_MODES, JUMP_LIST_SEPARATOR, JUMP_LIST_PROJECT_FOLDER)
 
 
 def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) -> str:
@@ -170,13 +182,56 @@ def read_created_shortcuts() -> List[str]:
     return list(_read_created_shortcuts_file().get("shortcuts", []))
 
 
+def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[str]:
+    """Write taskbar_jump_list into the right-click menu of every start shortcut's taskbar button.
+
+    Each way to start the app (terminal, no terminal, browser) has its own taskbar identity, so
+    each gets its own list: "start_modes" stands for the other enabled ways to start, and a
+    button never offers its own. Switched-off shortcuts (name "") are left out. Returns the
+    titles written for the first button ([] after removing them).
+    """
+    from pyapp.DONT_CHANGE.scripts.standalone.jump_list import SEPARATOR, Task, set_tasks
+
+    definitions = shortcut_definitions(s, app_id)
+    rows = {row[0]: row for row in definitions if row[1]}
+    starts = [row for row in definitions if row[0] in START_KINDS and row[1] and row[5]]
+    folder = Task(
+        "Open project folder",
+        WINDOWS_DIR + "\\explorer.exe",
+        f'"{SHORTCUT_OUTPUT_DIR}"',
+        WINDOWS_DIR + "\\explorer.exe",
+    )
+    shown: List[str] = []
+    for own_kind, *_rest, own_app_id, _description in starts:
+        tasks: List[Task] = []
+        for entry in s.taskbar_jump_list:
+            if entry == JUMP_LIST_SEPARATOR:
+                if tasks and tasks[-1] != SEPARATOR:  # never first or twice in a row
+                    tasks.append(SEPARATOR)
+                continue
+            if entry == JUMP_LIST_PROJECT_FOLDER:
+                tasks.append(folder)
+                continue
+            for kind in [k for k in START_KINDS if k != own_kind] if entry == JUMP_LIST_START_MODES else [entry]:
+                row = rows.get(kind)
+                if row and kind != own_kind and all(task.title != row[1] for task in tasks):
+                    _kind, name, icon, launcher, args, _app_id, _ = row
+                    arguments = " ".join(f'"{part}"' for part in (launcher, args) if part)
+                    tasks.append(Task(name, CONHOST_EXE, arguments, icon))
+        while tasks and tasks[-1] == SEPARATOR:  # never last
+            tasks.pop()
+        set_tasks(own_app_id or "", tasks)
+        shown = shown or [task.title or "---" for task in tasks]
+    return shown
+
+
 def create_windows_startup_shortcut(s: Union[ModuleType, SimpleNamespace], app_id: str) -> Optional[str]:
     """Create the opt-in sign-in shortcut; Setup records it with its other owned shortcuts.
 
     A project-specific suffix keeps copies with the same display name from overwriting each
     other. The existing shortcut record removes stale names/locations or a disabled entry.
     """
-    if not getattr(s, "start_on_windows_start", False):
+    if not getattr(s, "start_with_windows", False):
         return None
     launchers = {
         "terminal": (LAUNCHER_TERMINAL, app_id),
@@ -312,7 +367,7 @@ def shortcut_definitions(
         ),
         (
             "stop",
-            s.stop_running_shortcut_name,
+            s.stop_shortcut_name,
             STOP_ICON_PATH,
             LAUNCHER_STOP,
             "",

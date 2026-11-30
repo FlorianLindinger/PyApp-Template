@@ -31,7 +31,7 @@ for /f "usebackq eol=# tokens=1,* delims=:= " %%A in ("%~dp0..\..\..\developer_s
     if "%%A"=="uv_prefer" set "PYAPP_S_3=%%B"
     if "%%A"=="uv_install_if_missing" set "PYAPP_S_4=%%B"
     if "%%A"=="uv_version" set "PYAPP_S_5=%%B"
-    if "%%A"=="uv_user_python_visible_globally" set "PYAPP_S_6=%%B"
+    if "%%A"=="register_python_globally" set "PYAPP_S_6=%%B"
     if "%%A"=="uv_cache" set "PYAPP_S_7=%%B"
     if "%%A"=="use_system_certificates" set "PYAPP_S_8=%%B"
 )

@@ -16,7 +16,7 @@ import time
 import traceback
 import uuid
 from pathlib import Path
-from typing import Any, Callable, List
+from typing import Any, Callable, Dict, List, Optional
 
 DONT_CHANGE = Path(__file__).resolve().parents[1]
 # Forwarded starts: a listener file per running app, and one small JSON file per forwarded start.
@@ -35,6 +35,27 @@ def program_name() -> str:
 
 def own_window() -> int:
     """This app's taskbar window: its own visible top-level window, else the classic console window."""
+    if os.name != "nt":
+        return 0
+    found = own_gui_window()
+    if found:
+        return found
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetConsoleWindow.restype = wintypes.HWND
+    console = kernel.GetConsoleWindow() or 0
+    name = ctypes.create_unicode_buffer(64)
+    user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    if console and user.GetClassNameW(console, name, 64) and name.value == "ConsoleWindowClass":
+        return console
+    return 0
+
+
+def own_gui_window() -> int:
+    """This process's own visible, unowned top-level window (not a console), or 0."""
     if os.name != "nt":
         return 0
     import ctypes
@@ -59,16 +80,7 @@ def own_window() -> int:
         return True
 
     user.EnumWindows(callback_type(check), 0)
-    if found:
-        return found[0]
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.GetConsoleWindow.restype = wintypes.HWND
-    console = kernel.GetConsoleWindow() or 0
-    name = ctypes.create_unicode_buffer(64)
-    user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    if console and user.GetClassNameW(console, name, 64) and name.value == "ConsoleWindowClass":
-        return console
-    return 0
+    return found[0] if found else 0
 
 
 def with_taskbar(action: Callable[[Any, Any, int], None]) -> bool:
@@ -178,7 +190,7 @@ def load_icon(icon_path: str) -> int:
 _tray_controller: Any = None
 
 
-def tray_controller(hwnd: int, name: str, icon_path: str) -> Any:
+def tray_controller(hwnd: int, name: str, icon_path: str, notify: bool = True) -> Any:
     """The tray controller for this window (one per app), started on first use.
 
     It is the launcher's own minimize-to-tray code (scripts/system_tray.py): while it runs, minimizing
@@ -193,12 +205,66 @@ def tray_controller(hwnd: int, name: str, icon_path: str) -> Any:
         def close_window() -> None:
             import ctypes
 
+            _really_close.set()  # past close_to_tray, if it is on
             ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, like the window's X
 
         controller = MinimizeToTray(hwnd, name, icon_path, close_window, note_ignored)
         controller.start()
         _tray_controller = controller
+    _tray_controller.notify = notify  # the last call decides
     return _tray_controller
+
+
+# The window whose X (WM_CLOSE) this process intercepts, with its window procedure and what the X
+# does: "to_tray" (close_to_tray), "callback" (on_close) and "question" (confirm_close). Kept
+# referenced, since Windows calls the ctypes callback for as long as the window exists.
+_close_hook: Dict[str, Any] = {}
+# Set before a close that must really close the window: the tray's Stop.
+_really_close = threading.Event()
+
+
+def close_to_tray(hwnd: int, name: str, icon_path: str, stop_request: str = "", notify: bool = True) -> None:
+    """Make the window's X (and Alt+F4) minimize it into the system tray instead of closing it.
+
+    Stop still closes it: the tray's Stop, and the Stop shortcut, which writes ``stop_request``
+    before it asks the window to close.
+    """
+    tray_controller(hwnd, name, icon_path, notify)  # from now on, minimizing moves the window to the tray
+    _install_close_hook(hwnd, stop_request)
+    _close_hook["to_tray"] = True
+
+
+def confirm_close(hwnd: int, question: Optional[str], title: str, stop_request: str = "") -> None:
+    """Ask ``question`` (Yes/No) before the window closes with its X; None asks no more.
+
+    Stop never asks. With close_to_tray on, the X hides the window instead and nothing is asked.
+    """
+    _install_close_hook(hwnd, stop_request)
+    _close_hook.update(question=question, title=title)
+
+
+def on_close(hwnd: int, callback: Optional[Callable[[], bool]], stop_request: str = "") -> None:
+    """Let ``callback()`` decide whether the window may close with its X (False keeps it open); None removes it."""
+    _install_close_hook(hwnd, stop_request)
+    _close_hook["on_close"] = callback
+
+
+def close_behavior() -> Dict[str, Any]:
+    """What the X of the hooked window does now: {"to_tray": bool, "on_close": bool, "question": str or None}."""
+    return {
+        "to_tray": bool(_close_hook.get("to_tray")),
+        "on_close": _close_hook.get("on_close") is not None,
+        "question": _close_hook.get("question"),
+    }
+
+
+def instance_count() -> int:
+    """How many runs of this app (this project folder) the launcher has registered as running."""
+    from pyapp.DONT_CHANGE import pyapp_settings as paths
+    from pyapp.DONT_CHANGE.scripts.runtime_state import ProcessRegistry
+
+    records, _stale = ProcessRegistry(paths.PROCESS_REGISTRY_DIR).records()
+    return len(records)
 
 
 # ------------------------------------------------------------------ settings file
@@ -336,3 +402,70 @@ def forward_start(arguments: List[str], start_folder: str) -> int:
         temporary.replace(target)
         delivered += 1
     return delivered
+
+
+# --- Private helpers ---
+
+
+def _install_close_hook(hwnd: int, stop_request: str) -> None:
+    """Replace the window's procedure once, so this process decides what its X does (see _close_hook).
+
+    Works for any GUI framework: Windows lets a process replace the procedure of its own windows.
+    """
+    if _close_hook.get("hwnd") == hwnd:
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    procedure_type = ctypes.WINFUNCTYPE(
+        ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+    )
+    user.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+    user.SetWindowLongPtrW.restype = ctypes.c_void_p
+    user.CallWindowProcW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user.CallWindowProcW.restype = ctypes.c_ssize_t
+
+    def procedure(window: int, message: int, wparam: int, lparam: int) -> int:
+        stopping = _really_close.is_set() or bool(stop_request and Path(stop_request).exists())
+        if message == 0x0010 and not stopping:  # WM_CLOSE
+            if _close_hook.get("to_tray"):
+                user.ShowWindow(window, 6)  # SW_MINIMIZE: the tray controller then hides it into the tray
+                return 0
+            if not _callback_allows_close():
+                return 0
+            question = _close_hook.get("question")
+            if question and not _yes(window, question, _close_hook.get("title") or ""):
+                return 0
+        return user.CallWindowProcW(_close_hook["previous"], window, message, wparam, lparam)
+
+    callback = procedure_type(procedure)
+    _close_hook.clear()
+    _close_hook.update(hwnd=hwnd, callback=callback)
+    previous = user.SetWindowLongPtrW(hwnd, -4, ctypes.cast(callback, ctypes.c_void_p))  # GWLP_WNDPROC
+    if not previous:
+        _close_hook.clear()
+        raise ctypes.WinError(ctypes.get_last_error())
+    _close_hook["previous"] = previous
+
+
+def _yes(owner: int, question: str, title: str) -> bool:
+    """A Yes/No dialog in front of the window; whether Yes was chosen."""
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+    return user.MessageBoxW(owner, question, title, 0x24) == 6  # MB_YESNO | MB_ICONQUESTION; IDYES
+
+
+def _callback_allows_close() -> bool:
+    """on_close's answer; True without one. A failing callback is reported and does not trap the user."""
+    callback = _close_hook.get("on_close")
+    if callback is None:
+        return True
+    try:
+        return callback() is not False
+    except Exception:
+        traceback.print_exc()
+        return True

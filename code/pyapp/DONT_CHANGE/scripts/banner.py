@@ -1,11 +1,13 @@
 """The program name in ASCII art at the top of windows that stay open for a while.
 
-Shown once per process by Setup, the dev tools and the first-time installation of Python or
-packages. The font is data/fonts/pyapp-grid.tlf.
+Shown by Setup, the dev tools, the first-time installation of Python or packages, and at the
+start of an app with a terminal; never twice in the same window, and not at all when
+show_program_name_banner is False. The font is data/fonts/pyapp-grid.tlf.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 import unicodedata
 from pathlib import Path
@@ -15,6 +17,9 @@ from pyapp.DONT_CHANGE.pyapp_settings import BANNER_FONT_PATH
 from pyapp.DONT_CHANGE.scripts.config import settings
 
 _shown = False
+# The console window that shows the banner already. Child processes inherit it: one in the same
+# window does not print it again, one in a new window (the app's terminal) does.
+SHOWN_IN_CONSOLE_ENV = "PYAPP_BANNER_CONSOLE"
 HARD_BLANK = "\x7f"  # how the font marks a space that belongs to a character
 
 
@@ -160,13 +165,18 @@ def console_can_show(text: str) -> bool:
 
 
 def print_banner() -> None:
-    """Print the program name in the banner font, once per process; never raises."""
+    """Print the program name in the banner font, once per process and window; never raises."""
     global _shown
     if _shown:
         return
     _shown = True
     try:
+        console = _console_window()
+        if console and os.environ.get(SHOWN_IN_CONSOLE_ENV) == console:
+            return
         s = settings()
+        if not s.show_program_name_banner:
+            return
         rows = render(s.program_name)
         columns = shutil.get_terminal_size((120, 30)).columns
         plain = [s.program_name, "=" * len(s.program_name)]
@@ -175,10 +185,21 @@ def print_banner() -> None:
         elif not _can_show("".join({character for row in rows for character in row if ord(character) > 127})):
             rows = plain  # the window's font would show the block characters as boxes
         print("\n".join(rows) + "\n", flush=True)
+        if console:
+            os.environ[SHOWN_IN_CONSOLE_ENV] = console
     except Exception:
         from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 
         note_ignored("print_banner")
+
+
+def _console_window() -> str:
+    """This process's console window handle as text; "" without a console or outside Windows."""
+    if os.name != "nt":
+        return ""
+    import ctypes
+
+    return str(ctypes.windll.kernel32.GetConsoleWindow() or "")
 
 
 def _can_show(text: str) -> bool:

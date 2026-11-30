@@ -85,6 +85,14 @@ interpreter crashes, `sys.exit(1)` and errors in worker threads are reported too
 output of native code and child processes; after a hard crash, the raw output of its last moments
 is kept as well.
 
+**Helpers instead of Windows API code.** `import pyapp_api` gives your app notifications (a regular
+one that stays in the notification center, or `via="tray"` for short news without any setup), taskbar
+progress, flashing, dialogs, minimize or close to the tray, a question before closing (`confirm_close`,
+or your own decision with `on_close`; `close_behavior()` reads it back), the number of running copies
+(`instance_count`), keeping the PC awake, restarts, and
+`check_for_update("you/your-app", version)`, which tells you about a newer GitHub release. Every
+function also works, or quietly does nothing, without the launcher.
+
 **Ready to share.** `.gitignore` keeps environments and machine-specific files out of Git, the
 license files are set up, and updates reach users through `git pull` or copied files. Updating the
 template itself means replacing one folder.
@@ -106,8 +114,27 @@ Python console and your app, all with default names and icons.
 the app runs, and everything it prints still goes to the log. If the app fails, a window opens with
 the full error and a crash log is written. If it ends normally, nothing appears.
 
+**Your icon and name on any GUI, without code.** Windows that still show their framework's default
+icon (Tk's feather, the Python icon) or title (`tk`, `python`) get your app's icon and name, whether
+they come from Tkinter, Qt, wx or anything else; an icon or title your app sets itself is kept. The
+app's window also reopens where, and as large as, it was last closed, and gets a dark title bar (or
+light, or as Windows' app mode says). Without a terminal, the app's own window also starts minimized
+or maximized as the settings say, and shows the taskbar's running animation.
+
 **No vanishing windows.** After a crash, the window stays open with a readable report, and the
-*(STOP)* shortcut ends every running instance.
+*(STOP)* shortcut ends every running instance. If you want, the app restarts itself after a crash
+(`restart_after_crash`).
+
+**A taskbar jump list.** Right-click the app's taskbar button or pinned shortcut: its jump list starts
+the app the other ways (without a terminal, in the browser) and, below a line, opens the settings, the
+logs, the crash logs or the project folder, or stops the app (`taskbar_jump_list`).
+
+**Notifications without a Start Menu entry.** Setup registers the app with Windows, so its
+notifications show with its name and icon even when `start_menu_shortcuts` is off.
+
+**One taskbar entry that knows the app.** Every window of the app, also those of its child
+processes, groups under the pinned shortcut, and pinning a running window pins the shortcut.
+The app's window can close into the tray instead of ending the app (`close_app_window_to_tray`).
 
 **A terminal in the browser, if they like.** See [the browser terminal](#the-browser-terminal): sharp
 text, search, saving the output, clickable file paths and notifications, with the same real console
@@ -151,7 +178,7 @@ its resolved path is available as `USER_SETTINGS_PATH`. It does not change impor
 folder to `sys.path`. The launcher and fallback starts always include the `code` folder on the
 app's import path, even when the main script is in a subfolder; the main script's folder takes
 precedence. This lets a nested entry script use `import settings` for `code/settings.py`.
-`start_in_shortcut_position = True` keeps the starting folder Windows supplies; `False` uses
+`use_shortcut_start_folder = True` keeps the starting folder Windows supplies; `False` uses
 the main script's folder. `working_directory` overrides this with an absolute path or a path
 relative to `developer_settings.py`; `""` preserves the existing behavior.
 Setup leaves shortcuts' **Start in** empty, avoiding a saved folder
@@ -226,7 +253,8 @@ Replace `code/pyapp/icons/icon.png` with your image and run `regenerate icons.cm
 with every size Windows shows, from 16 to 256 px. The small sizes are not left to Windows' quick
 downscaling, which makes thin lines jagged or washed out: 16 to 48 px are averaged in linear light,
 so thin bright lines keep their strength, and 16 to 32 px are sharpened a little. Then run Setup
-again so the shortcuts pick them up.
+again so the shortcuts pick them up. Your app's windows get `icon.ico` too, without code
+(`set_app_window_icon`).
 
 ### Talking to the launcher
 
@@ -251,11 +279,11 @@ app_name = os.environ.get("PROGRAM_NAME", "My App")
 icon_path = os.environ.get("ICON_PATH")  # None without the launcher
 ```
 
-Taskbar grouping is already set up. To pass your own values, use `args_for_main_py` and
-`environment_for_main_py`.
+Taskbar grouping is already set up. To pass your own values, use `main_args` and
+`main_environment`.
 
 Qt's own messages, including the reason for a `qFatal()` crash, go to stderr and therefore into the
-log; set `QT_FORCE_STDERR_LOGGING` to `"0"` in `environment_for_main_py` to turn that off.
+log; set `QT_FORCE_STDERR_LOGGING` to `"0"` in `main_environment` to turn that off.
 
 ### Coding agents
 
@@ -374,7 +402,7 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `close_after_success`, `close_after_failure` | Whether the window closes or waits for Enter |
 | `open_crash_log_after_failure`, `play_sound_after_failure` | What happens after an error |
 | `use_classic_terminal` | Classic console, or Windows Terminal with tabs |
-| `terminal_alpha` | Entire native window opacity: `None` keeps the host default, `0.8` means 80%, `1` is opaque |
+| `terminal_opacity` | Entire native window opacity: `None` keeps the host default, `0.8` means 80%, `1` is opaque |
 | `always_on_top` | Keep the native terminal above other windows without taking keyboard focus |
 | `hide_minimize_button`, `hide_maximize_button` | Remove classic conhost caption styles; Windows may disable a single button instead of hiding it |
 | `confirm_on_close` | `"close"` everywhere; `"block"` for conhost; `"prompt"` / `"hide"` for the browser |
@@ -382,20 +410,28 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `wrap_terminal_output` | Wrap terminal output (default `True`); browser gear menu can change it live. Native `False` can overwrite the rightmost column; browser `False` uses horizontal scrolling up to 1,000 columns. Logs retain full lines. |
 | `replace_minimize_with_minimize_to_system_tray` | Hide the minimized native terminal from the taskbar into the system tray; request a Windows notification on every minimize |
 | `highlight_on_success`, `highlight_on_failure` | Steady green/red taskbar indicator while the completion window stays open |
-| `flash_on_success`, `flash_on_failure` | Windows taskbar attention flashing until the terminal is activated |
-| `have_running_animation_in_taskbar` | Moving indeterminate taskbar progress indicator while the app runs |
+| `taskbar_flash_on_success`, `taskbar_flash_on_failure` | Windows taskbar attention flashing until the terminal is activated |
+| `have_running_animation_in_taskbar` | Moving indeterminate taskbar progress indicator while the app runs (without a terminal: on the app's own windows) |
+| `set_app_window_icon` | The project icon on the app's own windows while they show a GUI framework's default icon (any framework) |
+| `set_app_window_title` | `program_name` as the title of the app's own windows while they show a default title (`tk`, `python`, none) |
+| `remember_app_window_placement` | The app's first window reopens where, and as large as, it was last closed (per PC; not off-screen) |
+| `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon, each time a window is hidden into the tray (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
+| `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
+| `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
+| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"start_modes"` (the other enabled ways to start), `"separator"`, `"settings"`, `"logs"`, `"project_folder"`, ...; run Setup to apply |
+| `app_window_title_bar` | Title bar of the app's windows: `"dark"` (default), `"light"`, `"windows"` (follows Windows' app mode), `""` leaves it |
 | `title_after_success`, `title_after_failure`, `title_after_keyboard_interrupt` | Completion titles evaluated as f-strings directly in developer settings |
 | `sound_after_success`, `sound_after_failure` | WAV paths used by `play_sound_after_*`; `""` disables, environment variables expand |
 | `windows_notification_on_success`, `windows_notification_on_failure` | Windows completion notification switches, including runs that close immediately |
 | `windows_notification_title`, `windows_notification_message_on_*` | Use f-strings for the program name; optional runtime fields: `{outcome}`, `{message}`, `{log_path}`, `{crash_log_path}` |
 | `browser_terminal_address` | The browser terminal's address (`""`: automatic and stable) |
-| `print_prepend`, `input_prepend` | Timestamps or other text before each line |
+| `print_prefix`, `input_prefix` | Timestamps or other text before each line |
 | `log_path`, `crash_log_path` | Log locations; both accept date codes |
 | `stop_timeout_seconds` | How long the app gets to close before it is terminated |
 | `working_directory` | Existing absolute or developer-settings-relative working folder; `""` keeps the usual folder selection |
 | `keyboard_interrupt_action` | Ctrl+C: `"interrupt"`, `"ignore"` or `"confirm"` (Windows dialog); explicit Stop still works |
 | `after_interpreter_crash_script` | Optional noninteractive cleanup script after a recognized hard interpreter crash; separate recovery output log |
-| `start_on_windows_start`, `windows_startup_launch_mode` | Per-user Windows sign-in shortcut; run Setup to apply/remove it. Modes: `"no_terminal"`, `"terminal"`, `"browser"` |
+| `start_with_windows`, `windows_startup_launch_mode` | Per-user Windows sign-in shortcut; run Setup to apply/remove it. Modes: `"no_terminal"`, `"terminal"`, `"browser"` |
 | `main_script_path` | Which file to run, if not `main.py` |
 | `packages`, `requirements_path` | The packages the app needs |
 
@@ -451,7 +487,7 @@ A new notification replaces the previous one of the same app instead of piling u
 | `uv_prefer` | `"global"` or `"local"`: which uv to use when both exist |
 | `uv_install_if_missing` | `"global"` (for your Windows user, added to your user PATH), `"local"` (downloaded into the project and checked against its published SHA-256) or `"never"` |
 | `uv_version` | `""` (latest), an exact version such as `"0.11.32"`, or a range such as `">=0.9,<1"` |
-| `uv_user_python_visible_globally` | For `"uv_user"`: register the Python with the `py` launcher and put it on PATH |
+| `register_python_globally` | For `"uv_user"`: register the Python with the `py` launcher and put it on PATH |
 | `uv_cache` | `"global"` (per-user cache) or `"local"` (inside the project) |
 | `use_system_certificates` | Use the Windows certificate store, which some company proxies require |
 
@@ -527,7 +563,11 @@ Everything stays in the project folder, except, with the default settings:
 - If your uv cannot provide the requested Python, a newer uv is placed in `%LOCALAPPDATA%\PyApp-Template\uv` (not on PATH).
 - A Start Menu folder holds the shortcuts.
 - With the browser shortcut, the start link `<name>://` is registered for your Windows user (`HKCU\Software\Classes`).
+- The app's taskbar identities are registered for your Windows user (`HKCU\Software\Classes\AppUserModelId`),
+  with its name and icon, so Windows shows its notifications even without Start Menu shortcuts.
+- Explorer keeps the taskbar jump list for each of the app's taskbar identities.
 
+The dev tool `remove-shortcuts` removes the shortcuts, the start link and the registration again.
 To keep uv, Python and its cache inside the project, set `python_source`, `uv_prefer`,
 `uv_install_if_missing` and `uv_cache` to `"local"`. To skip the Start Menu folder, set
 `start_menu_shortcuts = False`.

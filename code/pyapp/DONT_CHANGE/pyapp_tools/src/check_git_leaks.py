@@ -169,12 +169,8 @@ def file_name_findings(path: str, where: str) -> List[Finding]:
 
 def git(*arguments: str) -> str:
     """Run Git in the project; paths stay readable (no octal escapes for non-ASCII names)."""
-    command = ["git", "-C", str(PROJECT_ROOT), "-c", "core.quotepath=off", *arguments]
     # Fixed Git commands; their output is only read.
-    completed = _git.run(command, capture_output=True, check=False)
-    if completed.returncode:
-        raise RuntimeError(_git.explain(arguments, completed.returncode, completed.stderr))
-    return completed.stdout.decode("utf-8", "replace")
+    return _git.output(PROJECT_ROOT, *arguments).decode("utf-8", "replace")
 
 
 def decoded_text(data: bytes) -> Optional[str]:

@@ -375,6 +375,100 @@ class SelfContainedTests(unittest.TestCase):
                 config["home"] = "D:/shared/uv/python/cpython-3.14"  # a shared Python outside the folder
                 self.assertFalse(self_contained.is_self_contained(local))
 
+    def make(
+        self, *, confirmed: bool = True, venv_is_local: bool = False, python_inside: bool = True
+    ) -> Dict[str, Any]:
+        """Run cmd_make_self_contained in a temporary folder with uv, Python and the environment mocked."""
+        import io
+        import os
+
+        from pyapp.DONT_CHANGE.scripts.dev_tools import self_contained
+        from pyapp.DONT_CHANGE.scripts.errors import SetupError
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        shared_uv = root / "shared" / "uv.exe"
+        shared_uv.parent.mkdir()
+        for name in ("uv.exe", "uvx.exe"):  # uvw.exe is missing, as in some uv installs
+            (shared_uv.parent / name).write_bytes(b"exe " + name.encode())
+        local_uv_dir = root / "generated" / "uv"
+        (local_uv_dir / "old.exe").parent.mkdir(parents=True)
+        (local_uv_dir / "old.exe").touch()  # an older copy is replaced
+        pythons = root / "generated" / "pythons"
+        python = (pythons if python_inside else root / "shared") / "cpython-3.14" / "python.exe"
+        venv_home = str(pythons / "cpython-3.14") if venv_is_local else "D:/shared/uv/python/cpython-3.14"
+        s = types.SimpleNamespace(python_version="3.14", uv_prefer="global", uv_install_if_missing="local")
+        s.python_source = "uv_user"
+        mocks: Dict[str, Any] = {}
+        patches = {
+            "settings": mock.Mock(return_value=s),
+            "confirm": mock.Mock(return_value=confirmed),
+            "refuse_mutation_while_running": mock.Mock(),
+            "prepare": mock.Mock(),
+            "uv_exe": mock.Mock(return_value=str(shared_uv)),
+            "uv_version": mock.Mock(return_value="0.11.0"),
+            "read_python_version_file": mock.Mock(return_value="3.14"),
+            "find_python": mock.Mock(return_value=str(python)),
+            "install_python": mock.Mock(),
+            "interpreter_version": mock.Mock(return_value="3.14.6"),
+            "write_python_version_file": mock.Mock(),
+            "set_requires_python": mock.Mock(),
+            "ensure_lock": mock.Mock(),
+            "read_venv_config": mock.Mock(return_value={"home": venv_home}),
+            "build_venv": mock.Mock(),
+            "sync": mock.Mock(),
+            "invalidate_runtime_cache": mock.Mock(),
+            "edit_settings": mock.Mock(return_value=[]),
+            "print_settings_diff": mock.Mock(),
+        }
+        with mock.patch.multiple(self_contained, **patches), mock.patch.multiple(
+            self_contained.paths,
+            LOCAL_UV_DIR=str(local_uv_dir),
+            LOCAL_UV_EXE=str(local_uv_dir / "uv.exe"),
+            LOCAL_PYTHONS_DIR=str(pythons),
+        ), mock.patch.dict(os.environ), mock.patch("sys.stdout", io.StringIO()):
+            mocks.update(patches)
+            try:
+                self_contained.cmd_make_self_contained([])
+            except SetupError as error:
+                mocks["error"] = error
+            mocks["PYAPP_UV"] = os.environ.get("PYAPP_UV")
+        mocks["local_uv_dir"] = local_uv_dir
+        return mocks
+
+    def test_declining_changes_nothing(self):
+        mocks = self.make(confirmed=False)
+        mocks["prepare"].assert_not_called()
+        mocks["build_venv"].assert_not_called()
+        mocks["edit_settings"].assert_not_called()
+        self.assertTrue((mocks["local_uv_dir"] / "old.exe").is_file())
+
+    def test_copies_uv_rebuilds_on_the_local_python_and_changes_only_differing_settings(self):
+        mocks = self.make()
+        local_uv_dir = mocks["local_uv_dir"]
+        self.assertEqual(sorted(path.name for path in local_uv_dir.iterdir()), ["uv.exe", "uvx.exe"])
+        self.assertFalse(local_uv_dir.with_name("uv.staging").exists())
+        self.assertEqual(mocks["PYAPP_UV"], str(local_uv_dir / "uv.exe"))
+        mocks["build_venv"].assert_called_once()
+        self.assertIs(mocks["build_venv"].call_args.kwargs["locked"], True)
+        self.assertEqual(mocks["build_venv"].call_args.kwargs["s"].python_source, "local")
+        mocks["sync"].assert_not_called()
+        # uv_install_if_missing is already "local": only the two others change.
+        mocks["edit_settings"].assert_called_once_with({"uv_prefer": "local", "python_source": "local"})
+
+    def test_an_environment_already_on_the_local_python_is_only_synced(self):
+        mocks = self.make(venv_is_local=True)
+        mocks["build_venv"].assert_not_called()
+        mocks["sync"].assert_called_once()
+        self.assertIs(mocks["sync"].call_args.kwargs["exact"], True)
+
+    def test_a_python_outside_the_folder_stops_before_the_settings_change(self):
+        mocks = self.make(python_inside=False)
+        self.assertIn("did not install Python", str(mocks.get("error")))
+        mocks["build_venv"].assert_not_called()
+        mocks["edit_settings"].assert_not_called()
+
 
 class AppTestsTests(unittest.TestCase):
     """dev tool run-tests: the app's tests folders and how they are run."""

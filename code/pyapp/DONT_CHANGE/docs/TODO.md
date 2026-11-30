@@ -1,5 +1,49 @@
 # TODO
 
+i guess just api that cna be triggered by button
+button for report problem or sugggest feature. and send a leak checked travvack and crash log and so on. somehwo even if disabled? risy for too large file? maybe max size if not explicitly endabled?
+with program name and version with template.. look at camaconda, veriosn pyrgton...
+
+Setting for title
+
+why: if not pyapp_api.notify("Hello", "A notification from the example app."):
+            print("Notifications need the launcher and Start Menu shortcuts.")? how to fix and warn?
+-> creat one separtly?
+what is drawback in older other toast veriat=
+
+offer both verison of windoiws notoficaitons
+
+can i cahgne how it appears in taskbar: so no python but name of app?
+
+can i remove the warning for system tray after i re maximize?
+
+waht was point of syncing genrated stuff again for apps? should i differnetiat btweeen stuff an app wants to share and what not. how does dev know they shouild syync that?????? is that even expected bahvior?? kind of confusuing and more syncing that necessry???
+
+what does splash_message_index.txt
+
+should i not syny uv lock and python veriosn and so on in the template when it is tempalte? can i chekc for that safely even if soehonw deosnt rename and makes app??? clean off if onlöine?
+
+ask ai what fatues is shoudl show off in main. exalpe
+
+add to system tray to main example
+
+add api for resetting gui defualt pos and shape and inidivduaal or like params for reseto or seomthing
+
+minimize and flash doesnt seem to wrok
+
+can i make the windwios in the taskbar not disapepr and appear so much on start?
+can i make the GUI not appear on side and then move to preoviopus pos?
+
+opt in featuer:
+some way to prompt to write issue on gitbub on crash with crash report after chekcing for leak
+.more like these i guess
+
+cut down main.py
+
+ask for more API ideas and generally ideas even overkill
+
+ask again if feature parity is as much as possib between modes
+
 Add codon compilation? Support pyinstaller?
 
 Pypy and numba?
@@ -83,7 +127,23 @@ compilation:
 
 ## 1. Release validation and publishing
 
-- Test: Silent crash while minimized: no earlier prints, then an exception. Verify foreground_after_failure restores the window.
+**Manual tests that no automated test covers:**
+- Click a Windows notification and both buttons (opening the log and crash log was only checked as
+  XML that Windows accepted).
+- A clean PC: Windows Sandbox (built into Windows 11 Pro; on Home use a VM) has no Python, uv or Git.
+  Download the zip, run Setup, start every shortcut.
+- A user name with non-ASCII characters or a space, and a project inside a OneDrive-synced
+  Documents folder (Files On-Demand, file locks during sync). Both are very common.
+- A company-locked PC if you can get one: PowerShell Constrained Language Mode or blocked script
+  execution (the notification helper and the toast fail), AppLocker, a proxy that needs
+  `use_system_certificates`.
+- Windows 10 (claimed to work, untested), and SmartScreen's warning on a downloaded `.cmd`.
+- Pin a shortcut to the taskbar, crash the app, check it stays on the pin; then move the folder,
+  run Setup, re-pin.
+
+  -----
+
+- Test: Silent crash while minimized: no earlier prints, then an exception. Verify bring_to_front_after_failure restores the window.
 - Test on Windows: Setup, start twice (second start fast), Stop on the example window (closes
   by itself), Logs/Settings/Edit main.py shortcuts, the `status`, `change-python` and
   `make-self-contained` dev tools, a failing `main.py` (black window, traceback, "(no Terminal)" grouping).

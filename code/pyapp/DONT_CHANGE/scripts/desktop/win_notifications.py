@@ -1,7 +1,8 @@
 """Windows toast notifications using the installed Windows PowerShell WinRT bridge.
 
-No Python packages or registry changes are needed. Setup must have created the Start Menu
-shortcut with its AppUserModelID. Windows/Do not disturb retain control over delivery.
+No Python packages are needed. Windows shows a toast only for an app it knows: Setup registers the
+app's AppUserModelIDs with a name and icon in the user's registry (register_app_ids), so this works
+without Start Menu shortcuts. Windows/Do not disturb retain control over delivery.
 
 Clicking the notification opens the crash log (or the log); its buttons open either one. Each is
 a file:/// link that Windows opens with the file's default program, so nothing has to be
@@ -12,12 +13,13 @@ one in the notification center instead of piling up.
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import re
 import subprocess
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Dict, Optional, Union
+from typing import Dict, List, Optional, Union
 from xml.etree import ElementTree as ET
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
@@ -53,7 +55,7 @@ try {
     $notifier.Show($toast)
 } catch {
     [Console]::WriteLine('Windows notification failed: ' + $_.Exception.Message +
-        '. Run Setup with Start Menu shortcuts enabled; check Windows notification settings.')
+        '. Run Setup (it registers the app with Windows); check Windows notification settings.')
     exit 1
 }
 """
@@ -74,6 +76,52 @@ def notification_image() -> Optional[str]:
         note_ignored("read icon.png for the notification")
     default = Path(paths.DEFAULT_ICON_DIR) / "default_icon.png"
     return str(default) if default.is_file() else None
+
+
+# Where Windows looks up an unpackaged app's name and icon for its notifications (per user).
+APP_ID_REGISTRY_KEY = "Software\\Classes\\AppUserModelId\\"
+
+
+def register_app_ids(app_ids: List[str], display_name: str) -> None:
+    """Let Windows show notifications for these AppUserModelIDs, under ``display_name`` and the app's icon.
+
+    Without this (or a Start Menu shortcut carrying the ID), Windows accepts a toast and drops it.
+    """
+    import winreg
+
+    icon = notification_image()
+    for app_id in app_ids:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, APP_ID_REGISTRY_KEY + app_id) as key:
+            winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, display_name)
+            if icon:
+                winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, icon)
+
+
+def unregister_app_ids(app_ids: List[str]) -> None:
+    """Remove what register_app_ids wrote; IDs that are not registered are skipped."""
+    import winreg
+
+    for app_id in app_ids:
+        with contextlib.suppress(FileNotFoundError):
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, APP_ID_REGISTRY_KEY + app_id)
+
+
+def sync_app_ids(app_ids: List[str], display_name: str) -> None:
+    """Register these IDs, unregister the ones registered before that are no longer used, and record them."""
+    import json
+
+    previous = _recorded_app_ids()
+    register_app_ids(app_ids, display_name)
+    unregister_app_ids([app_id for app_id in previous if app_id not in app_ids])
+    Path(paths.REGISTERED_APP_IDS_PATH).write_text(json.dumps(sorted(app_ids)), encoding="utf-8")
+
+
+def unregister_recorded_app_ids() -> List[str]:
+    """Remove every registration Setup recorded (dev tool remove-shortcuts); the IDs removed."""
+    previous = _recorded_app_ids()
+    unregister_app_ids(previous)
+    Path(paths.REGISTERED_APP_IDS_PATH).unlink(missing_ok=True)
+    return previous
 
 
 def _file_link(path: Optional[str]) -> Optional[str]:
@@ -187,9 +235,6 @@ def complete(
     try:
         title = render_text(s.windows_notification_title, values)
         text = render_text(getattr(s, "windows_notification_message_on_" + outcome), values)
-        if not s.start_menu_shortcuts:
-            print_warn("Windows notifications need Start Menu shortcuts. Enable start_menu_shortcuts and run Setup.")
-            return
         problem = show(
             title,
             text,
@@ -214,3 +259,13 @@ def render_text(text: str, values: Dict[str, str]) -> str:
     f-strings. A general str.format() here would reinterpret literal braces in those values.
     """
     return re.sub(r"(?<!\{)\{(outcome|message|log_path|crash_log_path)\}(?!\})", lambda match: values[match[1]], text)
+
+
+def _recorded_app_ids() -> List[str]:
+    """The IDs sync_app_ids registered last time ([] if none are recorded)."""
+    import json
+
+    try:
+        return [str(item) for item in json.loads(Path(paths.REGISTERED_APP_IDS_PATH).read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        return []

@@ -40,6 +40,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     shortcut_filename,
     shortcut_targets,
     special_folder,
+    sync_jump_lists,
     write_created_shortcuts,
 )
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
@@ -177,6 +178,20 @@ def main() -> None:
             )
         for where, names in names_by_places.items():
             print(f"  {styled('+', ANSI_GOOD)} {len(names)} in {where}  {styled(', '.join(names), ANSI_DIM)}")
+        try:
+            from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_APP_ID_SUFFIX, NO_TERMINAL_APP_ID_SUFFIX
+            from pyapp.DONT_CHANGE.scripts.desktop.win_notifications import sync_app_ids
+
+            # Every way to start has its own identity; notifications use the one of the running start.
+            sync_app_ids([app_id, app_id + NO_TERMINAL_APP_ID_SUFFIX, app_id + BROWSER_APP_ID_SUFFIX], s.program_name)
+        except OSError as error:
+            print_warn(f"Could not register the app for Windows notifications: {error}")
+        try:
+            titles = sync_jump_lists(s, app_id)
+            if titles:
+                print(f"  {styled('+', ANSI_GOOD)} taskbar jump list  {styled(', '.join(titles), ANSI_DIM)}")
+        except OSError as error:
+            print_warn(f"Could not write the taskbar jump list: {error}")
         startup_shortcut = create_windows_startup_shortcut(s, app_id)
         if startup_shortcut:
             created.append(startup_shortcut)

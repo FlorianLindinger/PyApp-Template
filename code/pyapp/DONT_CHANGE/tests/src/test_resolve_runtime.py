@@ -407,7 +407,7 @@ class CompanyPcTests(unittest.TestCase):
 
 
 USER_CACHE = r"D:\my-uv-cache"
-UV_SETTINGS = {"python_source": "uv_user", "uv_user_python_visible_globally": True, "use_system_certificates": False}
+UV_SETTINGS = {"python_source": "uv_user", "register_python_globally": True, "use_system_certificates": False}
 # uv variables a user may have set for all programs.
 USER_UV_VARIABLES = {
     "UV_CACHE_DIR": USER_CACHE,

@@ -119,7 +119,7 @@ node --test browser_terminal/tests/test_web.cjs
 
 | File | Origin |
 | --- | --- |
-| `host.py`, `ui.py`, `settings.py`, `__main__.py`, `tests/`, `web/index.html`, `web/terminal.js` | PyApp-Template launcher, MIT License (`LICENSE.txt`) |
+| `host.py`, `pseudoconsole.py`, `web_server.py`, `terminal_session.py`, `ui.py`, `settings.py`, `__main__.py`, `tests/`, `web/index.html`, `web/terminal.js` | PyApp-Template launcher, MIT License (`LICENSE.txt`) |
 | `web/xterm.js`, `web/xterm.css` | [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 (`@xterm/xterm`), unchanged |
 | `web/addon-fit.js` | `@xterm/addon-fit` 0.10.0, unchanged |
 | `web/addon-web-links.js` | `@xterm/addon-web-links` 0.11.0, unchanged |
