@@ -1,12 +1,22 @@
 # TODO
 
+Add codon compilation? Support pyinstaller?
+
+Pypy and numba?
+
+
+is thert check for gitgub actions newer voersion woth it?
+
+in splashj it shoudl disaply verion it getrs from where?
+
 how woulld it generate a shortcut to captures for example . add some system to add shortucts with defualt icon
+
+a text box with diameters, ellipticity, angle and fit error?
 
 more ideas for hooks and wrokflows
 
 add api for package adding and deletion and so on so app can work with venv.
 and i guess not adding peremanteöly
-
 
 hwo should new apps add hooks? should i make a folder that auto detects soemhing palced inside to then register it?
 
