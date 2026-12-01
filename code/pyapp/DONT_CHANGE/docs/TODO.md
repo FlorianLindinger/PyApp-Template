@@ -1,16 +1,7 @@
 # TODO
 
-do i really want the .python-version in template nad uv.lock?
-hwo to have every local copy of template whilte it is template and not for app soemhow not sync that
-
-
-do i have now a way to check for ruff pyrefly problems beofre i can commit and or push
 
 think about more options for git and github
-
-
-
-
 
 test browser
 
