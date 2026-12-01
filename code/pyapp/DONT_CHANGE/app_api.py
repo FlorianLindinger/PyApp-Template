@@ -55,7 +55,6 @@ import json
 import os
 import sys
 import traceback
-import uuid
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from pyapp.DONT_CHANGE.scripts import app_api_support as support
@@ -555,7 +554,7 @@ def report_error(error: Optional[BaseException] = None, note: str = "") -> Optio
         from pyapp.DONT_CHANGE.scripts.runtime import _pyapp as protocol
         from pyapp.DONT_CHANGE.scripts.runtime import process_exit
 
-        report_file = support.FORWARD_DIR.parent / f"handled-{uuid.uuid4().hex[:12]}.json"
+        report_file = support.FORWARD_DIR.parent / f"handled-{os.urandom(6).hex()}.json"
         report_file.parent.mkdir(parents=True, exist_ok=True)
         try:
             protocol.save_report(

@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -538,6 +539,106 @@ class CompilationTools(unittest.TestCase):
                 (output / compilation.MARKER).write_text("owned", encoding="utf-8")
                 compilation.cmd_clean_compilation([])
                 self.assertFalse(output.exists())
+
+
+class PrestartedWatchdog(unittest.TestCase):
+    """A no-terminal start runs the watchdog early; it waits for start_program.py's launch.json."""
+
+    def test_watchdog_started_after_the_checks_does_not_wait(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PYAPP_LAUNCHER_PID", None)
+            self.assertTrue(bg_watchdog.wait_for_launcher(Path("missing")))
+
+    def test_go_arriving_later_applies_the_launchers_environment_changes(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(
+            os.environ, {"PYAPP_LAUNCHER_PID": str(os.getpid()), "PYAPP_LAUNCH_MODE": "no_terminal"}
+        ):
+            decision = {"go": True, "set": {"PYAPP_APP_PYTHON": "python"}, "unset": ["PYAPP_LAUNCH_MODE"]}
+            timer = threading.Timer(
+                0.1, lambda: (Path(folder) / "launch.json").write_text(json.dumps(decision), encoding="utf-8")
+            )
+            timer.start()
+            self.addCleanup(timer.cancel)
+            self.assertTrue(bg_watchdog.wait_for_launcher(Path(folder)))
+            self.assertEqual(os.environ["PYAPP_APP_PYTHON"], "python")
+            self.assertNotIn("PYAPP_LAUNCH_MODE", os.environ)
+            self.assertNotIn("PYAPP_LAUNCHER_PID", os.environ)
+
+    def test_cancel_or_a_launcher_that_ended_undecided_stops_the_watchdog(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "launch.json").write_text('{"go": false}', encoding="utf-8")
+            with mock.patch.dict(os.environ, {"PYAPP_LAUNCHER_PID": str(os.getpid())}):
+                self.assertFalse(bg_watchdog.wait_for_launcher(Path(folder)))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(
+            os.environ, {"PYAPP_LAUNCHER_PID": "1"}
+        ), mock.patch.object(bg_watchdog, "_open_for_waiting", return_value=0):
+            self.assertFalse(bg_watchdog.wait_for_launcher(Path(folder)))
+
+    def test_only_no_terminal_starts_early_and_release_sends_the_changes(self):
+        from pyapp.DONT_CHANGE.scripts.actions import start_program
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            start_program.paths, "RUNS_DIR", folder
+        ), mock.patch.object(start_program.subprocess, "Popen") as popen, mock.patch.dict(
+            os.environ, {"PYAPP_LAUNCH_MODE": "conhost", "KEPT": "1"}
+        ), mock.patch.object(sys, "argv", ["start_program.py", "app.id"]):
+            self.assertIsNone(start_program.prestart_watchdog())
+            popen.assert_not_called()
+
+            os.environ["PYAPP_LAUNCH_MODE"] = "no_terminal"
+            prestarted = start_program.prestart_watchdog()
+            if prestarted is None:
+                self.fail("a no-terminal start should start its watchdog early")
+            command = popen.call_args.args[0]
+            self.assertEqual(command[-2:], ["app.id", "no_terminal"])
+            self.assertEqual(popen.call_args.kwargs["creationflags"], subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(popen.call_args.kwargs["env"]["PYAPP_RUN_DIR"], str(prestarted.run_dir))
+
+            del os.environ["PYAPP_LAUNCH_MODE"]  # popped by main() after the early start
+            run_variables = {name: prestarted.env[name] for name in ("PYAPP_RUN_DIR", "PYAPP_START_DIR")}
+            prestarted.release({**os.environ, **run_variables, "PYAPP_APP_PYTHON": "p"})
+            prestarted.cancel()  # no effect after release
+            decision = json.loads((prestarted.run_dir / "launch.json").read_text(encoding="utf-8"))
+            self.assertTrue(decision["go"])
+            self.assertEqual(decision["set"], {"PYAPP_APP_PYTHON": "p"})
+            self.assertEqual(set(decision["unset"]), {"PYAPP_LAUNCH_MODE", "PYAPP_LAUNCHER_PID"})
+
+    def test_launch_releases_the_prestarted_watchdog_and_main_cancels_on_failure(self):
+        from pyapp.DONT_CHANGE.scripts.actions import start_program
+
+        settings = config.settings()
+        with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ))
+            stack.enter_context(mock.patch.object(start_program, "settings", return_value=settings))
+            stack.enter_context(mock.patch.object(start_program, "validate"))
+            stack.enter_context(mock.patch.object(start_program, "resolve_mode", return_value="no_terminal"))
+            stack.enter_context(mock.patch.object(start_program, "set_terminal_appearance_once"))
+            stack.enter_context(mock.patch.object(start_program, "decide", return_value="allow"))
+            registry = stack.enter_context(mock.patch.object(start_program, "ProcessRegistry"))
+            registry.return_value.records.return_value = ((), ())
+            stack.enter_context(mock.patch.object(start_program, "delete_finished_run_folders"))
+            stack.enter_context(mock.patch("pyapp.DONT_CHANGE.scripts.hidden_caches.hide_cache_folders"))
+            stack.enter_context(
+                mock.patch.object(start_program, "startup_splash", return_value=contextlib.nullcontext())
+            )
+            app = SimpleNamespace(exe="app-python.exe", flags=())
+            stack.enter_context(mock.patch.object(start_program, "ensure_environment", return_value=app))
+            popen = stack.enter_context(mock.patch.object(start_program.subprocess, "Popen"))
+            wait = stack.enter_context(mock.patch.object(start_program, "wait_for_watchdog", return_value=0))
+            prestarted = mock.Mock(run_dir=Path(folder))
+
+            self.assertEqual(start_program.launch(prestarted), 0)
+            popen.assert_not_called()
+            env = prestarted.release.call_args.args[0]
+            self.assertEqual(env["PYAPP_RUN_DIR"], folder)
+            self.assertEqual(json.loads(env["PYAPP_APP_PYTHON"])["exe"], "app-python.exe")
+            wait.assert_called_once_with(prestarted.process, Path(folder), "no_terminal")
+
+            with mock.patch.object(start_program, "_prestarted", prestarted), mock.patch.object(
+                start_program, "launch", side_effect=RuntimeError("settings")
+            ), self.assertRaisesRegex(RuntimeError, "settings"):
+                start_program.main()
+            prestarted.cancel.assert_called_once()
 
 
 class StartupSplash(unittest.TestCase):

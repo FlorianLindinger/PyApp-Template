@@ -2,10 +2,13 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Dict, List, Optional
 from unittest import mock
 
 import project_location
@@ -148,6 +151,56 @@ class AppEnvironmentTests(unittest.TestCase):
         self.assertEqual(env["WDIR_IS_SCRIPT_DIR"], "0")
         self.assertNotIn("PYAPP_RUN_DIR", env)
         self.assertEqual(env["OTHER"], "kept")
+
+
+class VenvInterpreterTests(unittest.TestCase):
+    """The watchdog starts the venv's base Python itself instead of the venv's redirector python.exe."""
+
+    def venv(self, root: Path, config: str) -> str:
+        scripts = root / "Scripts"
+        scripts.mkdir(parents=True)
+        (root / "pyvenv.cfg").write_text(config, encoding="utf-8")
+        return str(scripts / "python.exe")
+
+    def test_only_a_cpython_venv_of_this_launchers_python_is_started_directly(self):
+        home = str(Path(sys.executable).parent)
+        with tempfile.TemporaryDirectory() as folder:
+            exe = self.venv(Path(folder) / "own", f"home = {home}\nimplementation = CPython\n")
+            self.assertEqual(
+                watchdog.venv_interpreter(exe),
+                (str(Path(home, "python.exe")), {"__PYVENV_LAUNCHER__": exe}),
+            )
+            for name, config in (
+                ("other", f"home = {folder}\n"),
+                ("pypy", f"home = {home}\nimplementation = PyPy\n"),
+                ("no-home", "implementation = CPython\n"),
+            ):
+                with self.subTest(name):
+                    exe = self.venv(Path(folder) / name, config)
+                    self.assertEqual(watchdog.venv_interpreter(exe), (exe, {}))
+            self.assertEqual(
+                watchdog.venv_interpreter(str(Path(folder) / "app.exe")), (str(Path(folder) / "app.exe"), {})
+            )
+
+    @unittest.skipUnless(os.name == "nt" and Path(sys.executable).name.lower() == "python.exe", "Windows venv launcher")
+    def test_the_app_sees_the_same_interpreter_as_through_the_venvs_python_exe(self):
+        probe = "import json, os, sys; print(json.dumps([sys.executable, sys.prefix, sys.path, '__PYVENV_LAUNCHER__' in os.environ]))"
+
+        def run(command: List[str], env: Optional[Dict[str, str]] = None) -> str:
+            # Only this test's own interpreter and the venv it has just created.
+            return subprocess.run(command, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603
+
+        with tempfile.TemporaryDirectory() as folder:
+            venv = Path(folder).resolve() / "app env"
+            run([sys.executable, "-I", "-m", "venv", "--without-pip", str(venv)])
+            exe = str(venv / "Scripts" / "python.exe")
+            interpreter, variables = watchdog.venv_interpreter(exe)
+            self.assertNotEqual(interpreter, exe)
+            flags = ["-E", "-s", "-X", "utf8", "-c", probe]
+            through_venv = run([exe, *flags])
+            direct = run([interpreter, *flags], {**os.environ, **variables})
+            self.assertEqual(json.loads(direct), json.loads(through_venv))
+            self.assertFalse(json.loads(direct)[3])
 
 
 if __name__ == "__main__":

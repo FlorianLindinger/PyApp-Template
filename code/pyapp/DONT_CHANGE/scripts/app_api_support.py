@@ -9,12 +9,10 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import subprocess
 import sys
 import threading
 import time
 import traceback
-import uuid
 from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional
@@ -265,6 +263,8 @@ def show_in_explorer(folder: str, select: str = "") -> bool:
     if select and Path(select).is_file():
         # Explorer reads "/select," and the path as one argument, so the command line is built here;
         # both parts are the launcher's own paths.
+        import subprocess
+
         subprocess.Popen(f'"{explorer}" /select,"{select}"')  # noqa: S603
         return True
     if not folder:
@@ -344,6 +344,8 @@ def start_after_exit(launch_mode: str, app_id: str) -> None:
     folder = os.environ.get("START_DIR") or str(Path.cwd())
     flags = 0x00000008 | 0x00000200 | 0x01000000  # DETACHED_PROCESS, NEW_PROCESS_GROUP, BREAKAWAY_FROM_JOB
     # A fixed helper with the paths as arguments; the restart runs the launcher's own shortcut target.
+    import subprocess
+
     subprocess.Popen(  # noqa: S603
         [sys.executable, "-I", "-c", RESTART_HELPER, str(os.getpid()), str(batch), app_id, folder],
         creationflags=flags,
@@ -411,7 +413,7 @@ def forward_start(arguments: List[str], start_folder: str) -> int:
             with contextlib.suppress(OSError):
                 listener.unlink()
             continue
-        target = FORWARD_DIR / f"{pid}-{time.time_ns()}-{uuid.uuid4().hex[:6]}.json"
+        target = FORWARD_DIR / f"{pid}-{time.time_ns()}-{os.urandom(3).hex()}.json"
         # Written under another name first, so the listener never reads a half-written file.
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps({"arguments": list(arguments), "start_folder": start_folder}), encoding="utf-8")

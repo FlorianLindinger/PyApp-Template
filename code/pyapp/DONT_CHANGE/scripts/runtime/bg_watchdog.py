@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
 # Last, so app modules named like standard-library modules (code/random.py, ...) cannot shadow them.
 sys.path.append(str(Path(__file__).resolve().parents[4]))
@@ -75,6 +75,36 @@ def app_working_folder(settings: Union[ModuleType, SimpleNamespace], script: str
     if settings.use_shortcut_start_folder:
         return os.environ.get("PYAPP_START_DIR", str(Path.cwd()))
     return str(Path(script).parent)
+
+
+def venv_interpreter(exe: str) -> Tuple[str, Dict[str, str]]:
+    """The interpreter that runs `exe`, a venv's python.exe, without its redirector process.
+
+    A venv's Scripts\\python.exe only starts the base python.exe with __PYVENV_LAUNCHER__ set to its
+    own path and waits for it. Doing that here saves a process start; the app sees the same
+    sys.executable, sys.prefix and sys.path, and Python removes the variable at startup.
+    Returns (exe, {}) unless pyvenv.cfg names this launcher's own CPython as the venv's base.
+    """
+    path = Path(exe)
+    unchanged: Tuple[str, Dict[str, str]] = (exe, {})
+    if path.name.lower() != "python.exe" or path.parent.name.lower() != "scripts":
+        return unchanged
+    config: Dict[str, str] = {}
+    try:
+        for line in (path.parent.parent / "pyvenv.cfg").read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition("=")
+            if separator:
+                config[key.strip().lower()] = value.strip()
+    except OSError:
+        return unchanged
+    home = config.get("home", "")
+    if not home or config.get("implementation", "CPython").lower() != "cpython":
+        return unchanged
+    # Only the launcher's own interpreter is known to be the one the redirector would start.
+    base = str(Path(home, "python.exe"))
+    if os.path.normcase(os.path.realpath(base)) != os.path.normcase(os.path.realpath(sys.executable)):
+        return unchanged
+    return base, {"__PYVENV_LAUNCHER__": str(path)}
 
 
 def app_environment(
@@ -258,6 +288,37 @@ def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float
 def acknowledge(run_dir: Path, **payload: object) -> None:
     """Atomically publish watchdog startup status for the waiting launcher."""
     atomic_json(run_dir / "startup.json", payload)
+
+
+def wait_for_launcher(run_dir: Path, poll_seconds: float = 0.01) -> bool:
+    """Wait for start_program.py's decision when it started this watchdog early; True: run the app.
+
+    start_program.py starts the no-terminal watchdog before checking the settings and the
+    environment (PrestartedWatchdog), so this process's start overlaps that work. It then writes
+    launch.json: go, with the environment changes since this process started, or cancel. If the
+    launcher ends without a decision (killed, crashed), this watchdog ends too.
+    """
+    launcher_pid = os.environ.pop("PYAPP_LAUNCHER_PID", "")
+    if not launcher_pid:
+        return True  # started by the launcher after its checks, with the final environment
+    decision_path = run_dir / paths.LAUNCH_DECISION_FILE_NAME
+    launcher = _open_for_waiting(int(launcher_pid))
+    try:
+        while True:
+            decision = _read_launch_decision(decision_path)
+            if decision is None and not _wait_for_exit(launcher, poll_seconds):
+                continue
+            # The launcher may have decided just before it ended.
+            decision = decision or _read_launch_decision(decision_path) or {"go": False}
+            break
+    finally:
+        _close_handle(launcher)
+    if not decision.get("go"):
+        return False
+    os.environ.update(decision.get("set", {}))
+    for name in decision.get("unset", []):
+        os.environ.pop(name, None)
+    return True
 
 
 def successful_application_exit(mode: int, run_dir: Path) -> bool:
@@ -459,6 +520,8 @@ def main() -> None:
     """Own registration, launch, logging and completion handling for one application run."""
     # --- 1. What start_program.py passed on: the app ID (taskbar identity), the window kind, and
     # the run folder in DONT_CHANGE\tmp\runs where the processes of this run exchange small files.
+    if not wait_for_launcher(Path(os.environ["PYAPP_RUN_DIR"])):
+        return  # the launcher cancelled the start, failed or ended before releasing this watchdog
     app_id, launch_mode = sys.argv[1:3]
     os.environ.pop("CRASH_RECOVERY_NOTICE", None)
     if app_id == paths.EMPTY_ARG_INDICATOR:
@@ -600,9 +663,10 @@ def main() -> None:
         # Run the launcher helper or configured app interpreter with a controlled argument list.
         # --- 5. Start the app: the app's Python runs script_wrapper.py, which runs main.py. With a
         # log, the app's output comes back here through a pipe and is copied to the window and the log.
+        interpreter, venv_variables = venv_interpreter(app_python["exe"])
         child = subprocess.Popen(  # noqa: S603
             [
-                app_python["exe"],
+                interpreter,
                 *app_python["flags"],
                 "-X",
                 "faulthandler",
@@ -611,7 +675,7 @@ def main() -> None:
                 str(run_dir / "wrapper.json"),
             ],
             cwd=cwd,
-            env=env,
+            env={**env, **venv_variables},
             stdout=subprocess.PIPE if log_path else None,
             stderr=subprocess.STDOUT if log_path else None,
         )
@@ -627,7 +691,7 @@ def main() -> None:
             args=(
                 settings,
                 launch_mode,
-                # The venv's python.exe only starts the real Python, which owns the windows, as a child.
+                # Without venv_interpreter, the venv's python.exe only starts the real Python as a child.
                 lambda: (job_process_ids(job) or set(process_tree([app_process.pid]))) - {watchdog_pid},
                 lambda: app_process.poll() is None,
             ),
@@ -800,6 +864,47 @@ def main() -> None:
             tray.close(activate=False)
         if registered:
             registry.remove()
+
+
+# --- Private helpers ---
+
+
+def _read_launch_decision(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        decision = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # not written yet (it is replaced atomically)
+        return None
+    return decision if isinstance(decision, dict) else None
+
+
+def _open_for_waiting(pid: int) -> int:
+    """A handle to wait for the process (0 if it has ended); a PID alone could be reused."""
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    return kernel.OpenProcess(0x00100000, False, pid) or 0  # SYNCHRONIZE
+
+
+def _wait_for_exit(handle: int, seconds: float) -> bool:
+    """True when the process has ended (or no handle), after waiting at most `seconds`."""
+    if not handle:
+        return True
+    import ctypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    return kernel.WaitForSingleObject(handle, int(seconds * 1000)) != 0x102  # not WAIT_TIMEOUT
+
+
+def _close_handle(handle: int) -> None:
+    if handle:
+        import ctypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel.CloseHandle(handle)
 
 
 if __name__ == "__main__":

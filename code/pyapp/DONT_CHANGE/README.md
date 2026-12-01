@@ -111,6 +111,10 @@ Three Pythons can be involved, but usually they are the same installation:
    It then reserves a run folder `tmp\runs\<id>\` and starts the watchdog in a new console
    (`conhost.exe` or `wt.exe`), in the browser terminal (below) or hidden, and waits until the watchdog writes
    `startup.json` ("started", "cancelled" or an error). Then this window closes.
+   A `no_terminal` start is the exception: before its own imports and checks, `start_program.py`
+   reserves the run folder and starts the hidden watchdog, which loads while the launcher works and
+   then waits for `launch.json` (go, with the final environment changes, or cancel; it also ends
+   when the launcher ends without deciding). A visible terminal is never started before the checks.
    From the browser terminal shortcut (`B\B.bat`, mode `browser`), **`scripts\runtime\browser_host.py`**
    runs hidden: it starts the self-contained **`browser_terminal`** package (see its README; it can
    be copied into other projects) with the launcher's diagnostics log. The
@@ -129,7 +133,10 @@ Three Pythons can be involved, but usually they are the same installation:
    every process the app starts, see [Process control](#process-control-and-stop)), registers
    the run in `tmp\running\` under the instance policy, sets the console's title, icon, colors
    and taskbar identity, opens the log file, and starts the app Python with
-   `script_wrapper.py --config tmp\runs\<id>\wrapper.json`. It shows the app's output in the
+   `script_wrapper.py --config tmp\runs\<id>\wrapper.json`. When the `.venv` is a CPython venv of
+   the launcher's own Python, it starts that base `python.exe` directly with `__PYVENV_LAUNCHER__`
+   set, as the venv's `python.exe` would (one process start less; `sys.executable`, `sys.prefix` and
+   `sys.path` are the same). It shows the app's output in the
    console; the wrapper writes the log. Output that bypasses Python's streams (native code, child
    processes) goes to `output.log` in the run folder (`tmp\runs\<id>`) first, which the wrapper merges into
    the log as it arrives; after a failure with output the watchdog moves it next to the log as
@@ -383,7 +390,7 @@ ASCII art (`scripts/banner.py`). The batch/Python bootstrap and the
 | `pyapp_settings.py` | Every internal path and constant (`LAUNCHER_VERSION`, folders, icon paths, file names, defaults). Imported by almost everything; changes nothing on import. |
 | `ruff.toml`, `pyrefly.toml` | Lint and type-check settings for this folder only (Python 3.8, Windows, 120 columns). |
 | `.gitignore` | Keeps `tmp/`, caches and `__pycache__` out of Git. |
-| `tmp/` | Created at runtime, never committed: `runtime.cmd` (bootstrap cache), `environment.ok`/`.lock`, `bootstrap.lock`, `running/` (registry), `runs/<id>/` (per-run files: `wrapper.json`, `ready`, `startup.json`, `result.json`, `traceback.json`, `bootstrap.log`, `stop-requested`; deleted by a launch, Stop or Setup when no instance is running and the folder is at least 5 minutes old), `diagnostics.log`. Safe to delete while the app is not running. |
+| `tmp/` | Created at runtime, never committed: `runtime.cmd` (bootstrap cache), `environment.ok`/`.lock`, `bootstrap.lock`, `running/` (registry), `runs/<id>/` (per-run files: `launch.json`, `wrapper.json`, `ready`, `startup.json`, `result.json`, `traceback.json`, `bootstrap.log`, `stop-requested`; deleted by a launch, Stop or Setup when no instance is running and the folder is at least 5 minutes old), `diagnostics.log`. Safe to delete while the app is not running. |
 
 ### `B/` – entry points: the shortcut targets (short names keep the shortcut command line short) and `run.bat`
 

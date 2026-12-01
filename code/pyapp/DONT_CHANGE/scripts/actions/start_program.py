@@ -7,10 +7,11 @@ The watchdog then owns the app process and reports its outcome.
 from __future__ import annotations
 
 from types import ModuleType, SimpleNamespace
-from typing import List, Optional, Union
+from typing import TYPE_CHECKING, Dict, List, Optional, Union
 
 fail_message = "Failed to start the program: {e}"
 
+import contextlib
 import json
 import os
 import subprocess
@@ -19,6 +20,107 @@ import time
 from pathlib import Path
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
+
+# Popen became subscriptable in 3.9; runtime inspection on 3.8 uses the class.
+if TYPE_CHECKING:
+    BinaryProcess = subprocess.Popen[bytes]
+else:
+    BinaryProcess = subprocess.Popen
+
+
+def new_run_dir() -> Path:
+    """Create a folder for one run (DONT_CHANGE\\tmp\\runs\\<random name>).
+
+    The processes of the run exchange files there, such as the startup status and the crash report.
+    """
+    # Keep run paths short; mkdir reserves the name even with concurrent launches.
+    while True:
+        run_dir = Path(paths.RUNS_DIR) / os.urandom(6).hex()
+        try:
+            run_dir.mkdir(parents=True)
+        except FileExistsError:
+            continue
+        return run_dir
+
+
+def watchdog_command(app_id: str, mode: str) -> List[str]:
+    """The command that runs the watchdog, before any wrapping for the chosen window."""
+    # -I -S: ignore installed packages (the launcher uses only Python's standard library);
+    # -X faulthandler: print a Python traceback even on a hard crash.
+    return [
+        sys.executable,
+        "-I",
+        "-S",
+        "-X",
+        "utf8",
+        "-X",
+        "faulthandler",
+        paths.WATCHDOG_PATH,
+        app_id or paths.EMPTY_ARG_INDICATOR,
+        mode,
+    ]
+
+
+class PrestartedWatchdog:
+    """A hidden watchdog started before the launcher's own work; it runs once released.
+
+    Its interpreter start and imports overlap this process's imports, the settings check and the
+    environment check. It waits for launch.json in its run folder (see bg_watchdog.wait_for_launcher).
+    """
+
+    def __init__(self, app_id: str) -> None:
+        self.run_dir = new_run_dir()
+        self.env = dict(os.environ)
+        self.env["PYAPP_RUN_DIR"] = str(self.run_dir)
+        self.env["PYAPP_START_DIR"] = self.env.get("PYAPP_START_DIR", str(Path.cwd()))
+        self.env["PYAPP_LAUNCHER_PID"] = str(os.getpid())
+        self.decided = False
+        with (self.run_dir / "bootstrap.log").open("w", encoding="utf-8") as diagnostics:
+            # The launcher's own interpreter and watchdog script, with separate arguments.
+            self.process = subprocess.Popen(  # noqa: S603
+                watchdog_command(app_id, "no_terminal"),
+                env=self.env,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stdout=diagnostics,
+                stderr=diagnostics,
+            )
+
+    def release(self, env: Dict[str, str]) -> None:
+        """Let the watchdog run with `env`, the environment a watchdog started now would get."""
+        changed = {name: value for name, value in env.items() if self.env.get(name) != value}
+        removed = [name for name in self.env if name not in env]
+        self._decide({"go": True, "set": changed, "unset": removed})
+
+    def cancel(self) -> None:
+        """Tell the watchdog to end without starting the app (no effect after release)."""
+        # On failure it still ends on its own once this process has ended.
+        with contextlib.suppress(OSError):
+            self._decide({"go": False})
+
+    def _decide(self, payload: Dict[str, object]) -> None:
+        if self.decided:
+            return
+        self.decided = True
+        from pyapp.DONT_CHANGE.scripts.standalone.file_tools import atomic_json
+
+        atomic_json(self.run_dir / paths.LAUNCH_DECISION_FILE_NAME, payload)
+
+
+def prestart_watchdog() -> Optional[PrestartedWatchdog]:
+    """Start the watchdog of a no-terminal launch at once; None for other launches or on failure."""
+    if (os.environ.get("PYAPP_LAUNCH_MODE", "") or (sys.argv[2] if len(sys.argv) > 2 else "")) != "no_terminal":
+        return None
+    try:
+        return PrestartedWatchdog(sys.argv[1] if len(sys.argv) > 1 else "")
+    except OSError:
+        return None  # main() starts it the usual way and reports a real problem there
+
+
+# Before the imports below: entrypoint.py runs this file as "_pyapp_entry", while tests and tools
+# that import it start nothing. Only the hidden no-terminal watchdog may start before the settings
+# are checked; a terminal window must not appear for a launch that then fails or is cancelled.
+_prestarted = prestart_watchdog() if __name__ == "_pyapp_entry" else None
+
 from pyapp.DONT_CHANGE.scripts.config import settings, terminal_color_code, validate
 from pyapp.DONT_CHANGE.scripts.console_tools import print_warn
 from pyapp.DONT_CHANGE.scripts.desktop.splash import startup_splash
@@ -139,6 +241,16 @@ def browser_command(s: Union[ModuleType, SimpleNamespace], run_dir: Path, comman
 
 def main() -> int:
     """Apply the instance policy, prepare the environment, start the watchdog and wait for it."""
+    prestarted = _prestarted
+    try:
+        return launch(prestarted)
+    finally:
+        if prestarted is not None:
+            prestarted.cancel()  # cancelled, failed or stopped before the watchdog was released
+
+
+def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
+    """The steps of main(); `prestarted` is a no-terminal watchdog already waiting to be released."""
     # --- 1. What to start and how. sys.argv is the list of command-line arguments: [script, app ID, ...].
     # The app ID is the taskbar identity Setup wrote into the shortcut. os.environ holds the
     # environment variables; PYAPP_LAUNCH_MODE was set by the B\*.bat file (terminal, no_terminal, ...).
@@ -194,14 +306,10 @@ def main() -> int:
 
         # --- 4. A folder for this run (DONT_CHANGE\tmp\runs\<random name>): the processes of this run
         # exchange files there, such as the startup status and the crash report.
-        # Keep run paths short; mkdir reserves the name even with concurrent launches.
-        while True:
-            run_dir = Path(paths.RUNS_DIR) / os.urandom(6).hex()
-            try:
-                run_dir.mkdir(parents=True)
-            except FileExistsError:
-                continue
-            break
+        if prestarted is not None and mode != "no_terminal":
+            prestarted.cancel()
+            prestarted = None
+        run_dir = prestarted.run_dir if prestarted is not None else new_run_dir()
         # Information for the watchdog travels as environment variables, which a started process inherits.
         env = os.environ.copy()
         env["PYAPP_RUN_DIR"] = str(run_dir)
@@ -211,20 +319,12 @@ def main() -> int:
         # application arguments; JSON preserves empty strings and quoted spaces across hosts.
         extra = sys.argv[2:] if os.environ.pop("PYAPP_BATCH_ARGUMENTS", "") == "1" else []
         env["PYAPP_EXTRA_ARGS"] = json.dumps(extra)
-        # --- 5. The command that starts the watchdog. -I -S: ignore installed packages (the launcher uses
-        # only Python's standard library); -X faulthandler: print a Python traceback even on a hard crash.
-        args = [
-            sys.executable,
-            "-I",
-            "-S",
-            "-X",
-            "utf8",
-            "-X",
-            "faulthandler",
-            paths.WATCHDOG_PATH,
-            app_id or paths.EMPTY_ARG_INDICATOR,
-            mode,
-        ]
+        if prestarted is not None:
+            # Already running hidden; it continues with the environment it would have been started with.
+            prestarted.release(env)
+            return wait_for_watchdog(prestarted.process, run_dir, mode)
+        # --- 5. The command that starts the watchdog.
+        args = watchdog_command(app_id, mode)
         # Window options for the new process; 7 means "minimized, without taking the focus".
         startup = subprocess.STARTUPINFO()
         if s.start_minimized and not s.start_maximized:
@@ -260,24 +360,29 @@ def main() -> int:
                 stdout=diagnostics if hidden else None,
                 stderr=diagnostics if hidden else None,
             )
-            deadline = time.monotonic() + paths.STARTUP_ACKNOWLEDGEMENT_TIMEOUT_SECONDS
-            while time.monotonic() < deadline:
-                # Before reading the status: a watchdog that cancels the launch writes "cancelled" and
-                # exits at once, which must not look like an exit before startup.
-                # wt.exe may exit after handing its command to an existing terminal window.
-                exited = mode != "wt" and child.poll() is not None
-                try:
-                    status = json.loads((run_dir / "startup.json").read_text(encoding="utf-8"))
-                except (OSError, ValueError):  # not written yet, or being replaced right now
-                    status = None
-                if status:
-                    if status["status"] in {"started", "cancelled"}:
-                        return 0
-                    raise RuntimeError(status.get("message", "Watchdog startup failed"))
-                if exited:
-                    raise RuntimeError("The watchdog exited before startup. See " + str(run_dir / "bootstrap.log"))
-                time.sleep(0.05)
-        raise TimeoutError("No startup acknowledgement. See " + str(run_dir))
+        return wait_for_watchdog(child, run_dir, mode)
+
+
+def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
+    """Wait until the watchdog writes startup.json: 0 for "started" or "cancelled", else raise."""
+    deadline = time.monotonic() + paths.STARTUP_ACKNOWLEDGEMENT_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        # Before reading the status: a watchdog that cancels the launch writes "cancelled" and
+        # exits at once, which must not look like an exit before startup.
+        # wt.exe may exit after handing its command to an existing terminal window.
+        exited = mode != "wt" and child.poll() is not None
+        try:
+            status = json.loads((run_dir / "startup.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # not written yet, or being replaced right now
+            status = None
+        if status:
+            if status["status"] in {"started", "cancelled"}:
+                return 0
+            raise RuntimeError(status.get("message", "Watchdog startup failed"))
+        if exited:
+            raise RuntimeError("The watchdog exited before startup. See " + str(run_dir / "bootstrap.log"))
+        time.sleep(0.05)
+    raise TimeoutError("No startup acknowledgement. See " + str(run_dir))
 
 
 # --- Private helpers ---

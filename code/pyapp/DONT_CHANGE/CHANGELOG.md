@@ -28,6 +28,8 @@ The first versioned release; it contains every change below.
 - The startup benchmark measures classic console, Windows Terminal, browser, and no-terminal launches against direct Python. The configured terminal shortcut remains selectable with `--targets terminal`.
 - The launcher and watchdog defer traceback reporting and raw-output recovery imports until an error needs them, reducing warm startup overhead.
 - Fewer standard-library imports on every start: `shutil` (and with it the bz2/lzma/zstd modules), `platform`, `tempfile`, `secrets`, `unicodedata` and `uuid` are imported only where they are used; random file and folder names come from `os.urandom`.
+- Faster no-terminal starts (about 0.1 s here): `start_program.py` starts the hidden watchdog before its own imports, settings check and environment check, and releases it through the run folder's `launch.json` (go with the final environment changes, or cancel). The watchdog also ends when the launcher ends without deciding. Terminal and browser starts are unchanged, so no window appears for a start that then fails.
+- Faster app start in every mode (about 25 ms with a terminal, 80 ms without here): the watchdog starts the venv's base `python.exe` itself with `__PYVENV_LAUNCHER__` instead of going through the venv's redirecting `python.exe` (`bg_watchdog.venv_interpreter`; only for a CPython venv of the launcher's own Python). The app sees the same `sys.executable`, `sys.prefix` and `sys.path`; the app's process is now the Python itself, without the redirector in between. `pyapp_api` no longer imports `subprocess` and `uuid` at startup.
 
 ### 2026-11-30
 

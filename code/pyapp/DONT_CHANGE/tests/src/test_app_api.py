@@ -143,10 +143,8 @@ class WithoutLauncherTests(unittest.TestCase):
             self.assertTrue(ran.wait(2))
 
     def test_open_log_selects_this_runs_log_and_open_crash_logs_creates_the_folder(self):
-        from pyapp.DONT_CHANGE.scripts import app_api_support
-
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app_api, "_launched", True), mock.patch.object(
-            app_api_support.subprocess, "Popen"
+            subprocess, "Popen"
         ) as popen, mock.patch("os.startfile", create=True) as startfile:
             log = Path(folder) / "logs" / "log.txt"
             log.parent.mkdir()
@@ -473,7 +471,7 @@ class WindowsTests(unittest.TestCase):
     def test_restart_starts_the_same_shortcut_target_after_this_run(self):
         launch = {"launch_mode": "no_terminal", "app_id": "my-app"}
         with mock.patch.object(app_api, "_launched", True), mock.patch.dict(app_api._launch, launch), mock.patch.object(
-            app_api_support.subprocess, "Popen"
+            subprocess, "Popen"
         ) as start, self.assertRaises(SystemExit) as ended:
             app_api.restart()
         self.assertEqual(ended.exception.code, 0)
