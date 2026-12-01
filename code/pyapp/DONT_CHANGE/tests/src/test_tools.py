@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import shutil
 import sys
 import tempfile
 import unittest
@@ -12,8 +13,10 @@ from unittest import mock
 from project_location import DONT_CHANGE
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
+    import _git
     import _ui
     import fresh_clone_test as clone_tool
+    import ignore_local_environment_pins as pins_tool
     import test_all_pythons as python_tool
 
 
@@ -24,6 +27,58 @@ def assigned_values(source: str):
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
             values[node.targets[0].id] = ast.literal_eval(node.value)
     return values
+
+
+@unittest.skipUnless(shutil.which("git"), "Git required")
+class HideGeneratedPinsTests(unittest.TestCase):
+    def make_repository(self, root: Path) -> Path:
+        _git.output(root, "init", "-q")
+        ignore = root / pins_tool.IGNORE_PATH
+        ignore.parent.mkdir(parents=True)
+        pyapp_ignore = ignore.parent.parent / ".gitignore"
+        pyapp_ignore.write_bytes(b"/generated/*\n!/generated/.python-version\n!/generated/uv.lock\n")
+        for name in pins_tool.PINS:
+            (ignore.parent / name).write_bytes(b"keep")
+        return ignore
+
+    def test_round_trip_hides_only_the_pins_and_preserves_a_custom_rule(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            ignore = self.make_repository(root)
+            original = b"# existing local rule\n/other"
+            ignore.write_bytes(original)
+            status = ["status", "--short", "--untracked-files=all", "--", "code/pyapp/generated"]
+            before = _git.output(root, *status)
+            self.assertIn(b"uv.lock", before)
+            self.assertIn(b".python-version", before)
+
+            pins_tool.set_hidden(root, True)
+            after = ignore.read_bytes()
+            self.assertEqual(_git.output(root, *status), b"")
+            pins_tool.set_hidden(root, True)
+            self.assertEqual(ignore.read_bytes(), after)
+            pins_tool.set_hidden(root, False)
+            self.assertEqual(ignore.read_bytes(), original)
+            self.assertEqual(_git.output(root, *status), before)
+            for name in pins_tool.PINS:
+                self.assertEqual((ignore.parent / name).read_bytes(), b"keep")
+
+    def test_existing_template_only_rules_are_reversible(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            ignore = self.make_repository(root)
+            ignore.write_bytes(b"# Local to this PyApp Template checkout.\r\n/.python-version\r\n/uv.lock\r\n")
+            pins_tool.set_hidden(root, False)
+            self.assertFalse(ignore.exists())
+
+    def test_hiding_a_tracked_pin_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            ignore = self.make_repository(root)
+            _git.output(root, "add", "code/pyapp/generated/uv.lock")
+            with self.assertRaisesRegex(RuntimeError, "already tracks"):
+                pins_tool.set_hidden(root, True)
+            self.assertFalse(ignore.exists())
 
 
 class FreshCloneTests(unittest.TestCase):

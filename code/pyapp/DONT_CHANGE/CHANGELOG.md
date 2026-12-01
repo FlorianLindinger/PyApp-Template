@@ -9,6 +9,9 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-01
 
+- Add `ignore_local_environment_pins.bat [--off]` to hide untracked Python and uv pins locally in the
+  template checkout. Other clones can still commit their own pins.
+
 - Developer Tools can check the app with Ruff, Pyrefly or both. Each run can select Ruff rules
   and the Pyrefly preset. The checks use the app's folder exclusions and saved files.
 
