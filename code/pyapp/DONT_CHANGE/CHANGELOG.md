@@ -23,6 +23,7 @@ The first versioned release; it contains every change below.
 - `pyapp_api.on_stop` callbacks also run when Windows signs out or shuts down: a hidden window of the app's process answers `WM_ENDSESSION` (works with and without a GUI), the console handler takes the logoff/shutdown events, and Windows shows the app as saving while they run.
 - New `pyapp_api.open_log()` (log folder with this run's log selected) and `open_crash_logs()` (crash log folder, created if missing), like the Logs and Crash-Logs shortcuts.
 - New `pyapp_api.check_for_update(repository, current_version)`: the newest GitHub release if newer, else None (`update_check.fetch_latest` takes the repository now).
+- The startup benchmark measures classic console, Windows Terminal, browser, and no-terminal launches against direct Python. The configured terminal shortcut remains selectable with `--targets terminal`.
 
 ### 2026-11-30
 

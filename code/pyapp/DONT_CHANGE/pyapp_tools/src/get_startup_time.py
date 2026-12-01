@@ -1,12 +1,15 @@
 """Measure how long the launcher takes until main.py runs (Windows only).
 
 The project is copied into a temporary folder (logs, shortcuts and DONT_CHANGE/tmp left out);
-main.py in the copy is replaced by a probe that only writes a marker file. The copy is then
-started the way its shortcuts start it, and the time until the marker appears is measured:
+main.py in the copy is replaced by a probe that only writes a marker file. The time until the
+marker appears is measured for each target:
 
-    terminal     B\\W.bat in a new console (the normal shortcut)
-    no_terminal  B\\N.bat (the "(no Terminal)" shortcut)
-    direct       .venv\\Scripts\\python.exe main.py: no launcher at all, the floor to compare with
+    conhost      classic console, explicitly selected through the launcher bootstrap
+    wt           Windows Terminal, skipped if wt.exe is unavailable
+    browser      B\\B.bat (opens the terminal in the default browser)
+    no_terminal  B\\N.bat (the "(No-Terminal)" shortcut)
+    direct       .venv\\Scripts\\python.exe main.py, the baseline
+    terminal     B\\W.bat (uses the project's configured terminal, opt-in)
 
 Every target is started once untimed first, so the runtime cache, the environment check and the
 .venv of the copy are ready (the first launch after a change is slower by design). The project
@@ -25,7 +28,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Set
+from typing import TYPE_CHECKING, Dict, List, Set, Tuple
 
 import _ui
 from _paths import CODE_DIR, PROJECT_ROOT, STARTUP_BENCHMARK_WORK_DIR
@@ -36,7 +39,8 @@ if TYPE_CHECKING:
 else:
     BinaryProcess = subprocess.Popen
 
-TARGETS = ("terminal", "no_terminal", "direct")
+DEFAULT_TARGETS = ("conhost", "wt", "no_terminal", "browser", "direct")
+TARGETS = (*DEFAULT_TARGETS, "terminal")
 LEFT_OUT_IN_PROJECT_ROOT = {"logs", "crash logs", ".git"}
 PROBE = """import os
 with open({marker!r}, "w") as marker:
@@ -77,14 +81,22 @@ def main_script_in(copy_root: Path) -> Path:
     return copy_root / "code" / Path(main_script_path()).relative_to(CODE_DIR)
 
 
-def commands(copy_root: Path, app_id: str, script: Path) -> Dict[str, List[str]]:
+def commands(copy_root: Path, app_id: str, script: Path) -> Dict[str, Tuple[List[str], Dict[str, str]]]:
+    """Build launch commands and the environment overrides for each target."""
     code = copy_root / "code"
-    entry_batches = code / "pyapp" / "DONT_CHANGE" / "B"
+    launcher = code / "pyapp" / "DONT_CHANGE"
+    entry_batches = launcher / "B"
+    scripts = launcher / "scripts"
+    bootstrap = ["conhost.exe", str(scripts / "bootstrap" / "run.bat"), app_id]
+    entry_script = str(scripts / "actions" / "start_program.py")
     return {
-        # The same targets as the shortcuts Setup creates.
-        "terminal": ["conhost.exe", str(entry_batches / "W.bat"), app_id],
-        "no_terminal": ["conhost.exe", str(entry_batches / "N.bat"), app_id],
-        "direct": [str(code / "pyapp" / "generated" / ".venv" / "Scripts" / "python.exe"), str(script)],
+        # W.bat selects the terminal from settings. Pass explicit modes to the same bootstrap.
+        "conhost": (bootstrap, {"PYAPP_ENTRY_SCRIPT": entry_script, "PYAPP_LAUNCH_MODE": "conhost"}),
+        "wt": (bootstrap, {"PYAPP_ENTRY_SCRIPT": entry_script, "PYAPP_LAUNCH_MODE": "wt"}),
+        "terminal": (["conhost.exe", str(entry_batches / "W.bat"), app_id], {}),
+        "no_terminal": (["conhost.exe", str(entry_batches / "N.bat"), app_id], {}),
+        "browser": (["conhost.exe", str(entry_batches / "B.bat"), app_id], {}),
+        "direct": ([str(code / "pyapp" / "generated" / ".venv" / "Scripts" / "python.exe"), str(script)], {}),
     }
 
 
@@ -104,15 +116,20 @@ def stop_tree(process: BinaryProcess, wait_seconds: float) -> None:
         process.wait()
 
 
-def run_once(command: List[str], marker: Path, timeout: float, cwd: Path) -> float:
+def run_once(command: List[str], overrides: Dict[str, str], marker: Path, timeout: float, cwd: Path) -> float:
     """Seconds from starting the command until the probe wrote its marker."""
     if marker.exists():
         marker.unlink()
+    env = {**os.environ, "PYAPP_START_DIR": str(cwd), "PYAPP_ENTRYPOINT_NO_PAUSE": "1", **overrides}
     start = time.perf_counter()
     # Run the benchmark command or terminate only its recorded child PID.
-    process = subprocess.Popen(command, cwd=str(cwd), creationflags=subprocess.CREATE_NEW_CONSOLE)  # noqa: S603
+    process = subprocess.Popen(  # noqa: S603
+        command, cwd=str(cwd), env=env, creationflags=subprocess.CREATE_NEW_CONSOLE
+    )
     try:
         while not marker.exists():
+            if process.poll() not in (None, 0):
+                raise RuntimeError(f"Launcher exited with code {process.returncode} before the probe ran")
             if time.perf_counter() - start > timeout:
                 raise TimeoutError(f"main.py did not run within {timeout:g} s: {subprocess.list2cmdline(command)}")
             time.sleep(0.002)
@@ -130,7 +147,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds per launch (the warm-up gets 10x)")
-    parser.add_argument("--targets", nargs="+", choices=TARGETS, default=list(TARGETS))
+    parser.add_argument("--targets", nargs="+", choices=TARGETS, default=list(DEFAULT_TARGETS))
     parser.add_argument("--keep", action="store_true", help="keep the temporary project copy")
     arguments = parser.parse_args()
     if arguments.runs < 1:
@@ -148,21 +165,33 @@ def main() -> int:
     all_commands = commands(copy_root, app_id_for(copy_root), script)
 
     results: Dict[str, List[float]] = {}
+    failed = False
     try:
         for target in arguments.targets:
-            command = all_commands[target]
+            if target == "wt" and not shutil.which("wt.exe"):
+                _ui.warn("Skipping wt: Windows Terminal (wt.exe) was not found.")
+                continue
+            command, overrides = all_commands[target]
             _ui.step(f"{target}: warming up ...")
-            run_once(command, marker, arguments.timeout * 10, copy_root)
-            results[target] = []
-            for index in range(arguments.runs):
-                results[target].append(run_once(command, marker, arguments.timeout, copy_root))
-                _ui.progress(f"{target}: run {index + 1}/{arguments.runs}: {results[target][-1] * 1000:.0f} ms")
+            try:
+                run_once(command, overrides, marker, arguments.timeout * 10, copy_root)
+                samples = []
+                for index in range(arguments.runs):
+                    samples.append(run_once(command, overrides, marker, arguments.timeout, copy_root))
+                    _ui.progress(f"{target}: run {index + 1}/{arguments.runs}: {samples[-1] * 1000:.0f} ms")
+            except (OSError, RuntimeError) as error:
+                _ui.error(f"{target}: {error}")
+                failed = True
+            else:
+                results[target] = samples
     finally:
         if marker.exists():
             marker.unlink()
         if not arguments.keep:
             shutil.rmtree(copy_root, ignore_errors=True)
 
+    if not results:
+        return 1
     _ui.heading(f"Until main.py runs (ms, {arguments.runs} run{'s' if arguments.runs > 1 else ''})")
     _ui.table(
         ("median", "min", "max", "target"),
@@ -180,13 +209,13 @@ def main() -> int:
         floor = statistics.median(results["direct"])
         overheads = [
             (target, f"{(statistics.median(results[target]) - floor) * 1000:.0f} ms")
-            for target in ("terminal", "no_terminal")
-            if target in results
+            for target in results
+            if target != "direct"
         ]
         if overheads:
             _ui.heading("Launcher overhead (compared with direct)")
             _ui.fields(overheads)
-    return 0
+    return int(failed)
 
 
 if __name__ == "__main__":
