@@ -397,7 +397,12 @@ use_system_certificates = False
 check_for_launcher_updates = False
 # GitHub Actions for this app; Setup creates or removes their files in .github/workflows:
 #   "leaks"    on every push and PR to main: look for secrets and personal data
+#   "checks"   on pushes and PRs to main and in its merge queue: app Ruff and Pyrefly checks
 github_actions: List[str] = []
+
+# Extra folders to skip for Ruff and Pyrefly in local app checks and GitHub Actions.
+# Paths are relative to the repository root, for example ["code/vendor", "code/tests/fixtures"].
+app_check_exclude_folders: List[str] = []
 
 # ========================================
 # ==== ADVANCED ==========================

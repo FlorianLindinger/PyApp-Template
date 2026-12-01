@@ -198,6 +198,9 @@ def complete_config(config: Dict[str, Any], command: List[str]) -> Dict[str, Any
     window_file       where the handle of the browser window is written once it is found
     ui_env_var        name of that variable (default ui.ENV_VAR)
     hidden_env_prefixes   variables with these prefixes are not passed on to the browser
+    ready_env_var     start the command at once, while the browser opens (default "": once the page
+                      reported its size); the command gets the path of a file in this variable
+                      and must write nothing until that file exists, i.e. the console has the page's size
     options           the page's behavior (zoom, scrollback, cursor, the gear menu's defaults);
                       default: from settings.py, which also gives theme, font and scroll their defaults
     wrap_output       initial live Wrap lines preference (default: settings.py WRAP_OUTPUT);
@@ -224,6 +227,7 @@ def complete_config(config: Dict[str, Any], command: List[str]) -> Dict[str, Any
     config.setdefault("window_file", str(state / "browser-window.json"))
     config.setdefault("ui_env_var", ui.ENV_VAR)
     config.setdefault("hidden_env_prefixes", [])
+    config.setdefault("ready_env_var", "")
     config.setdefault("icon", "")
     config.setdefault("host_name", "127.0.0.1")
     config.setdefault("port", 0)
@@ -287,6 +291,14 @@ def run(config: Dict[str, Any], command: List[str]) -> int:
     hosts.update({f"{config['host_name']}:{port}", f"127.0.0.1:{port}"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=session.follow_ui_requests, args=(ui_file,), daemon=True).start()
+    early: Optional[PseudoConsole] = None
+    ready_file = Path(config["state_dir"]) / "console-ready"
+    if config["ready_env_var"]:
+        # The command starts now, while the browser opens, and waits for ready_file before it
+        # writes anything; the pseudoconsole gets the page's size before that file appears.
+        env[config["ready_env_var"]] = str(ready_file)
+        early = PseudoConsole(command, env, INITIAL_COLUMNS, INITIAL_ROWS, config.get("cwd"))
+        threading.Thread(target=session.pump_output, args=(early,), daemon=True).start()
     open_browser(f"http://{config['host_name']}:{port}/{config['key']}/", tuple(config["hidden_env_prefixes"]))
     # The command starts at the page's size (see INITIAL_COLUMNS).
     started = time.monotonic()
@@ -297,6 +309,8 @@ def run(config: Dict[str, Any], command: List[str]) -> int:
             if time.monotonic() - connected_at > FIRST_SIZE_SECONDS:
                 break
         elif time.monotonic() - started > CONNECT_TIMEOUT_SECONDS:
+            if early is not None:
+                _end_unseen(early)
             server.shutdown()
             user32.MessageBoxW(
                 None,
@@ -306,11 +320,17 @@ def run(config: Dict[str, Any], command: List[str]) -> int:
             )
             return 1
     columns, rows = session.first_size or (INITIAL_COLUMNS, INITIAL_ROWS)
-    console = PseudoConsole(command, env, columns, rows, config.get("cwd"))
+    if early is None:
+        console = PseudoConsole(command, env, columns, rows, config.get("cwd"))
+    else:
+        console = early
+        console.resize(columns, rows)
+        ready_file.write_bytes(b"")
     session.console = console
     session.started_at = int(time.time() * 1000)
     session.broadcast({"t": "started", "at": session.started_at})
-    threading.Thread(target=session.pump_output, args=(console,), daemon=True).start()
+    if early is None:
+        threading.Thread(target=session.pump_output, args=(console,), daemon=True).start()
     code: Optional[int] = None
     while code is None:
         code = console.wait(0.25)

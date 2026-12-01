@@ -127,12 +127,27 @@ the files they use.
 | `update-python` | Installs the newest patch release of the project's Python (with a loose `python_version` also a newer minor version) and rebuilds the environment if needed. |
 | `compilation` | Opens the compilation menu; see [compilation/](compilation/README.md). |
 | `test-linux` | Starts the app on Linux inside WSL (Windows' built-in Linux) so you can see it run. Offers to install WSL with Ubuntu (administrator rights, maybe a restart) and Python with tkinter in Linux first. The app's packages are not installed there. |
+| `check-ruff [--ruff-level LEVEL]` | Check app lint and formatting. |
+| `check-pyrefly [--pyrefly-preset PRESET]` | Type-check the app using its Python environment. |
+| `check-ruff-pyrefly [--ruff-level LEVEL] [--pyrefly-preset PRESET]` | Run both checks. |
 | `run-tests [arguments]` | Runs the app's tests in `code/tests`; arguments go to pytest or unittest. |
 | `status` | Settings, uv, Python, environment, lock file, shortcuts and errors the launcher ignored on purpose. Works without uv. |
 | `clean` | Deletes logs, crash logs or per-run diagnostics. |
 | `remove-shortcuts` | Removes every shortcut Setup created. Run Setup to create them again. |
 | `make-self-contained` | Copies uv and Python into `generated/` and switches the settings to them, so the folder runs on other PCs without internet. Shows what it changes and asks first. |
 | `test` | The launcher's own tests (`DONT_CHANGE/tests`), for template development. |
+
+**App checks.** The menu asks for the selected tools' levels on each run. Press Enter to use
+`project`. Command-line invocations also default to `project` and accept these options:
+
+- Ruff levels are `project` (project configuration or Ruff defaults), `basic` (`E4,E7,E9,F`),
+  and `strict` (`E,F,I,B,UP`). The last two set Ruff's lint rule selection for this run.
+  Formatting is checked at every level.
+- Pyrefly presets are `project` (project configuration or the `default` preset), `basic`,
+  `default`, `strict` and `all`.
+
+The tools check the saved working files and use `app_check_exclude_folders` from
+`developer_settings.py`. They leave the source files untouched.
 
 Typical workflows:
 

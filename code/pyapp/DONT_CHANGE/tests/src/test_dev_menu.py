@@ -1,5 +1,6 @@
 """The dev tools menu offers every command exactly once."""
 
+import sys
 import tempfile
 import types
 import unittest
@@ -8,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import project_location  # also makes this checkout's code importable
+from pyapp.DONT_CHANGE.scripts.dev_tools import app_checks
 from pyapp.DONT_CHANGE.scripts.dev_tools import main as dev_tools
 
 
@@ -59,6 +61,40 @@ class MenuTests(unittest.TestCase):
 
     def test_headings_belong_to_commands(self):
         self.assertLessEqual(set(dev_tools.HEADINGS), set(dev_tools.COMMANDS))
+
+
+class AppCheckMenuTests(unittest.TestCase):
+    def test_combined_menu_choice_passes_both_levels_to_the_checker(self):
+        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
+        selection = str(names.index("check-ruff-pyrefly") + 1)
+        with mock.patch.object(dev_tools, "ask", side_effect=[selection, ""]), mock.patch.object(
+            app_checks, "ask", side_effect=["3", "4"]
+        ), mock.patch.object(
+            app_checks, "prepare", return_value=types.SimpleNamespace(exe="app-python")
+        ), mock.patch.object(
+            app_checks.subprocess, "run", return_value=types.SimpleNamespace(returncode=0)
+        ) as run, mock.patch.object(dev_tools, "wait_for_enter"), mock.patch("builtins.print"):
+            dev_tools.cmd_menu([])
+        self.assertEqual(
+            run.call_args.args[0][3:],
+            ["app-python", "True", "strict", "--working", "--ruff-select", "E,F,I,B,UP"],
+        )
+
+    def test_ruff_cli_uses_project_rules_and_needs_no_app_environment(self):
+        with mock.patch.object(app_checks, "prepare") as prepare, mock.patch.object(
+            app_checks.subprocess, "run", return_value=types.SimpleNamespace(returncode=0)
+        ) as run, mock.patch("builtins.print"):
+            dev_tools.run_command("check-ruff", [])
+        prepare.assert_not_called()
+        self.assertEqual(run.call_args.args[0][3:], [sys.executable, "True", "off", "--working"])
+
+    def test_cancelled_preset_does_not_prepare_or_check_the_app(self):
+        with mock.patch.object(app_checks, "ask", return_value="q"), mock.patch.object(
+            app_checks, "prepare"
+        ) as prepare, mock.patch.object(app_checks.subprocess, "run") as run, mock.patch("builtins.print"):
+            dev_tools.run_command("check-pyrefly", ["--choose"])
+        prepare.assert_not_called()
+        run.assert_not_called()
 
 
 class CancelTests(unittest.TestCase):

@@ -22,6 +22,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     styled,
     wait_for_enter,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cmd_check_ruff, cmd_check_ruff_pyrefly
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
     cmd_clean_compilation,
@@ -106,6 +107,9 @@ COMMANDS = {
     "clean": cmd_clean,
     "remove-shortcuts": cmd_remove_shortcuts,
     "status": cmd_status,
+    "check-ruff": cmd_check_ruff,
+    "check-pyrefly": cmd_check_pyrefly,
+    "check-ruff-pyrefly": cmd_check_ruff_pyrefly,
     "run-tests": cmd_run_tests,
     "test": cmd_test,
 }
@@ -131,6 +135,7 @@ MENU_GROUPS = (
     ),
     ("Python", ("change-python", "update-python")),
     ("Compilation", ("compilation",)),
+    ("App checks", ("check-ruff", "check-pyrefly", "check-ruff-pyrefly")),
     ("Project", ("run-tests", "status", "clean", "remove-shortcuts", "make-self-contained", "test")),
 )
 SUBMENU_GROUPS = {
@@ -140,7 +145,12 @@ SUBMENU_GROUPS = {
     ),
 }
 # Arguments a command gets when it is chosen in the menu (on the command line it gets none).
-MENU_ARGUMENTS = {"compile-app": ["--choose"]}
+MENU_ARGUMENTS = {
+    "compile-app": ["--choose"],
+    "check-ruff": ["--choose"],
+    "check-pyrefly": ["--choose"],
+    "check-ruff-pyrefly": ["--choose"],
+}
 # For the commands that do not start with a heading of their own.
 HEADINGS = {
     "add": "Add packages",

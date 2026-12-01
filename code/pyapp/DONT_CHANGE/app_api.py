@@ -4,30 +4,49 @@ Only the standard library, Python 3.8+. Every function is safe to call when the 
 the launcher (``python main.py``): launcher features then do nothing and return a neutral value,
 so the same code runs both ways. The dialogs need no launcher and always work on Windows.
 
-What is available (details in each function's docstring):
+Function overview (see each function's docstring for details)
 
-    launched()                              True when started by the launcher (a shortcut)
-    notify(title, message, open_path=None)  Windows notification under the app's name; a click opens open_path
-    on_stop(callback)                       run callback() when the app is ended from outside
-                                            (Stop shortcut, replacing start, Ctrl+C, the window's X)
-    set_progress(fraction, state="normal")  progress on the taskbar button; None removes it
-    set_overlay(icon_path, description="")  small badge (.ico) on the taskbar button; None removes it
-    highlight(color="normal")               colour the whole taskbar button ("normal" green, "error" red,
-                                            "paused" yellow); None removes it
-    flash()                                 flash the taskbar button until the user switches to the app
-    bring_to_front()                        show the app's window in front (Windows may only flash it)
-    minimize_to_tray()                      hide the app's window into the tray (click the icon to restore);
-                                            from then on minimizing it does the same
-    set_title(text)                         the console window's title (also the browser terminal's tab)
-    message_box(text, title=None, kind="info")  OK dialog ("info", "warning", "error")
-    ask_yes_no(question, title=None)        Yes/No dialog; True for Yes
-    keep_awake(display=False)               "with" block during which the PC does not sleep
-    on_settings_changed(callback)           run callback() after the user saved code/settings.py
-                                            ("import settings" then already shows the new values)
-    report_error(error=None, note="")       crash log for a caught error; the app keeps running
-    restart()                               end this run and start the app again the same way
-    on_new_start(callback)                  receive the arguments of later starts (instance_policy
-                                            "focus" or "prevent"), e.g. a file to open
+    App lifecycle and settings
+        launched()                          Check whether the app started through the launcher.
+        instance_count()                    Count running instances of this app.
+        on_new_start(callback)              Handle the arguments and folder of later starts.
+        on_stop(callback)                   Run cleanup on external stop, sign-out or shutdown.
+        on_settings_changed(callback)       React when the user saves code/settings.py.
+        restart()                           End this run and relaunch the app.
+        keep_awake(display=False)           Prevent sleep within a with block.
+
+    Windows and the taskbar
+        bring_to_front()                    Bring the app window forward or flash its button.
+        flash()                             Flash the taskbar button until the user switches to it.
+        set_title(text)                     Set the console window or browser terminal tab title.
+        set_progress(fraction, state="normal")
+                                            Set taskbar progress. None clears it.
+        set_overlay(icon_path, description="")
+                                            Set a taskbar icon badge. None clears it.
+        highlight(color="normal")           Colour the taskbar button. None clears it.
+        minimize_to_tray(notify=True)       Hide the window in the tray when minimized.
+        close_to_tray(notify=True)          Hide the window in the tray when closed.
+        confirm_close(question="Do you really want to close {app}?")
+                                            Ask before closing. None stops asking.
+        on_close(callback)                  Let a callback decide whether the window may close.
+        close_behavior()                    Read the current window and terminal closing settings.
+
+    Notifications and dialogs
+        notify(title, message="", *, open_path=None, via="toast")
+                                            Show a Windows toast or tray notification.
+        message_box(text, title=None, *, kind="info")
+                                            Show an OK dialog.
+        ask_yes_no(question, title=None)    Show a Yes/No dialog and return True for Yes.
+
+    Logs, issue reports and updates
+        report_error(error=None, note="")   Write a crash report for a caught error.
+        open_log()                          Open this run's log in Explorer.
+        open_crash_logs()                   Open the crash log folder in Explorer.
+        report_issue(kind="either", *, title="", description="", include_log=True,
+                     attach="clipboard", extra=None)
+                                            Open a prefilled bug report or feature request.
+        check_for_update(repository, current_version)
+                                            Return the GitHub release if newer, otherwise None.
 
 Example:
 

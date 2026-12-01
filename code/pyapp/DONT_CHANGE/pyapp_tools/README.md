@@ -34,6 +34,54 @@ their exact locations, and leak values stay masked. A push leak message requests
 the affected commits, while a commit message requests corrected staged files.
 Use **Show Command Output** for every affected file, clickable locations and full repair steps.
 
+## Optional app checks on main
+
+Enable the Git hooks with `enable_git_hooks.bat`, then run this from your app repository:
+
+```powershell
+git config --local pyapp.checkAppOnMain true
+```
+
+Set `pyapp.appCheckTiming` to choose when the app checks run:
+
+| Value | When it checks |
+| --- | --- |
+| `pre-commit` (default) | On local `main`, checks the staged snapshot. |
+| `pre-push` | When the push targets remote `main`, checks the commit being sent. For example, `git push origin dev:main` is checked. |
+| `both` | Runs the app checks at both times. |
+
+For example, use `git config --local pyapp.appCheckTiming both` to enable both timings.
+
+The selected hook blocks if an enabled checker reports a failure or cannot run. Ruff lint and
+format check `code/` with the app's configuration and exclude the launcher, its `pyapp_api.py`
+forwarder, generated files and builds. Pyrefly uses its default preset for app code unless a
+submitted `pyrefly.toml` or `[tool.pyrefly]` in `pyproject.toml` defines the project scope and
+rules. Put that configuration at the repository root or under `code/`. Its project scope should
+cover your app files and exclude the launcher. Pyrefly queries the app environment made by
+Setup when available.
+
+Set `app_check_exclude_folders = ["code/vendor", "code/tests/fixtures"]` in
+`developer_settings.py` to skip those folders and their contents in both local app hooks and
+GitHub Actions. Use paths relative to the repository root. These exclusions add to the checkers'
+own exclusions. Pyrefly 1.5 or newer is needed to add folders to a Pyrefly project configuration.
+
+Both checkers are enabled by default when you opt in. Set either preference independently:
+
+| Local Git setting | Values |
+| --- | --- |
+| `pyapp.checkAppRuff` | `true` (default) or `false`. Controls both Ruff lint and formatting. |
+| `pyapp.appPyreflyPreset` | `project` (default), `basic`, `default`, `strict`, `all`, or `off`. An explicit preset overrides the app's preset. Explicit error settings in the app configuration still apply. |
+
+For example, to run only strict Pyrefly:
+
+```powershell
+git config --local pyapp.checkAppRuff false
+git config --local pyapp.appPyreflyPreset strict
+```
+
+Turn off this per-clone switch with `git config --local pyapp.checkAppOnMain false`. Both hooks
+run locally. Merges on GitHub use the repository's own checks.
+
 ## GitHub Actions
 
 The template's own workflows (`.github/workflows/pyapp-template-launcher-tests.yml` and

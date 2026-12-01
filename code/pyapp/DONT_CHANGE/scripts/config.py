@@ -9,7 +9,7 @@ import math
 import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import ModuleType, SimpleNamespace
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Union
 
@@ -58,7 +58,8 @@ SHORTCUT_KINDS = (
 # taskbar_jump_list entries besides the shortcut kinds (scripts/desktop/shortcuts.py JUMP_LIST_ENTRIES).
 JUMP_LIST_EXTRAS = ("start_modes", "separator", "project_folder", "report_problem", "request_feature")
 # GitHub Actions an app can choose in github_actions; one data/workflows/<name>.yml each.
-APP_WORKFLOWS = ("leaks",)
+APP_WORKFLOWS = ("leaks", "checks")
+APP_CHECK_EXCLUDES_HELP = "use a list of repository-relative folder paths without wildcards, commas or '..'"
 BOOLEANS = (
     "show_splash_screen_for_no_terminal_start",
     "show_program_name_banner",
@@ -224,6 +225,21 @@ def requirement_key(requirement: str) -> str:
     """The normalized project name of a requirement, e.g. "Pillow_SIMD>=9" -> "pillow-simd"."""
     match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", requirement)
     return re.sub(r"[-_.]+", "-", match.group(1) if match else requirement).lower()
+
+
+def app_check_excludes(value: object) -> Optional[List[str]]:
+    """Normalize app checker paths, or return None for an invalid setting."""
+    if not isinstance(value, (list, tuple)):
+        return None
+    folders: List[str] = []
+    for item in value:
+        if not isinstance(item, str) or re.search(r'[\x00-\x1f*?\[\]{},<>:"|!]', item):
+            return None
+        folder = PurePosixPath(item.replace("\\", "/"))
+        if not folder.parts or folder.is_absolute() or ".." in folder.parts:
+            return None
+        folders.append(folder.as_posix())
+    return folders
 
 
 def settings() -> ModuleType:
@@ -441,6 +457,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: isinstance(v, (list, tuple)) and all(name in APP_WORKFLOWS for name in v),
         "use a list of " + ", ".join(repr(name) for name in APP_WORKFLOWS),
     )
+    need("app_check_exclude_folders", lambda v: app_check_excludes(v) is not None, APP_CHECK_EXCLUDES_HELP)
     need(
         "splash_screen_messages",
         lambda v: isinstance(v, (list, tuple)) and all(isinstance(m, str) for m in v),

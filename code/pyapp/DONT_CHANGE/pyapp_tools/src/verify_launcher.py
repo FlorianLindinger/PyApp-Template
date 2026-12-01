@@ -9,9 +9,11 @@ Uses the launcher's own ruff.toml and pyrefly.toml (Python 3.8, 120 columns). Us
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import _ui
@@ -40,9 +42,9 @@ def tool_version(executable: str) -> Optional[Tuple[int, ...]]:
     return tuple(int(part) for part in match.groups()) if match else None
 
 
-def tool_command(tool: str) -> List[str]:
+def tool_command(tool: str, *, minimum: Optional[Tuple[int, ...]] = None) -> List[str]:
     """The tool from PATH if it is new enough, else a new enough one through uvx."""
-    minimum = MINIMUM_VERSIONS[tool]
+    minimum = minimum or MINIMUM_VERSIONS[tool]
     installed = shutil.which(tool)
     version = tool_version(installed) if installed else None
     if installed and version is not None and version >= minimum:
@@ -50,6 +52,9 @@ def tool_command(tool: str) -> List[str]:
     uvx = shutil.which("uvx")
     if uvx:
         return [uvx, "--from", f"{tool}>={version_text(minimum)}", tool]
+    uv = os.environ.get("PYAPP_UV")
+    if uv and Path(uv).is_file():
+        return [uv, "tool", "run", "--from", f"{tool}>={version_text(minimum)}", tool]
     if installed:
         found = version_text(version) if version else "of unknown version"
         raise FileNotFoundError(

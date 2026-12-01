@@ -127,6 +127,9 @@ PROTECTED_DEV_TOOL_COMMANDS = [
     "menu",
     "list-packages",
     "run-tests",
+    "check-ruff",
+    "check-pyrefly",
+    "check-ruff-pyrefly",
     "add",
     "remove",
     "clear-packages",
@@ -369,6 +372,8 @@ TEST_RUNNER_PATH = DONT_CHANGE_DIR + "\\tests\\src\\run_regressions.py"  # the d
 
 BROWSER_TERMINAL_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\browser_host.py"
 BROWSER_UI_ENV_VAR = "PYAPP_BROWSER_TERMINAL_UI"
+# Names the file the browser terminal creates once its console has the page's size.
+BROWSER_READY_ENV_VAR = "PYAPP_BROWSER_CONSOLE_READY"
 BROWSER_CONFIG_FILE_NAME = "browser-terminal.json"
 BROWSER_UI_FILE_NAME = "browser-ui.jsonl"
 BROWSER_WINDOW_FILE_NAME = "browser-window.json"

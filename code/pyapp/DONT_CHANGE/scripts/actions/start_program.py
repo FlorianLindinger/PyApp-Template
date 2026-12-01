@@ -230,6 +230,8 @@ def browser_command(s: Union[ModuleType, SimpleNamespace], run_dir: Path, comman
         "ui_file": str(run_dir / paths.BROWSER_UI_FILE_NAME),
         "window_file": str(run_dir / paths.BROWSER_WINDOW_FILE_NAME),
         "ui_env_var": paths.BROWSER_UI_ENV_VAR,
+        # The watchdog starts while the browser opens and waits for the console (wait_for_browser_console).
+        "ready_env_var": paths.BROWSER_READY_ENV_VAR,
         # The browser may outlive this run (when it was not running yet).
         "hidden_env_prefixes": ["PYAPP_"],
     }

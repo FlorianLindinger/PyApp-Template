@@ -617,6 +617,31 @@ class HostTest(unittest.TestCase):
         self.assertLessEqual(abs(started / 1000 - time.time()), 60)
         self.assertGreaterEqual(exit_message["at"], started)
 
+    def test_with_ready_env_var_the_program_starts_before_the_page_and_gets_its_size(self):
+        program = (
+            "import os, sys, time\n"
+            "ready = os.environ['MY_READY']\n"
+            "open(os.path.join(os.path.dirname(ready), 'started'), 'w').close()\n"
+            "while not os.path.exists(ready):\n"
+            "    time.sleep(0.01)\n"
+            "size = os.get_terminal_size()\n"
+            "print('size', size.columns, size.lines, flush=True)\n"
+        )
+        path, port, result = self.start(program, ready_env_var="MY_READY")
+        deadline = time.monotonic() + 20
+        while not (self.run_dir / "started").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue((self.run_dir / "started").exists(), "the program did not start before a page connected")
+        self.assertFalse((self.run_dir / "console-ready").exists())
+        page = PageClient(port, path + "ws")
+        self.addCleanup(page.close)
+        page.send({"t": "r", "c": 100, "r": 30})
+        self.assertTrue(page.wait_for(b"size 100 30"), page.output)
+        deadline = time.monotonic() + 20
+        while "code" not in result and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(result.get("code"), 0)
+
     def test_only_the_page_may_connect(self):
         path, port, result = self.start("import time; time.sleep(30)")
         foreign = PageClient(port, path + "ws", origin="http://example.com")

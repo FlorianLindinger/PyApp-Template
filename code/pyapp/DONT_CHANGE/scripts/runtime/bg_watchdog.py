@@ -321,6 +321,22 @@ def wait_for_launcher(run_dir: Path, poll_seconds: float = 0.01) -> bool:
     return True
 
 
+def wait_for_browser_console(poll_seconds: float = 0.01, limit_seconds: float = 120) -> None:
+    """In the browser terminal, wait until its console has the page's size, before any output.
+
+    The browser terminal starts this watchdog while the browser opens (its ready_env_var), so this
+    process's start overlaps the page's loading. Output written before the console is resized to
+    the page would be partly overwritten. The host ends this process if no page ever connects;
+    after limit_seconds it continues anyway.
+    """
+    ready = os.environ.pop(paths.BROWSER_READY_ENV_VAR, "")
+    if not ready:
+        return
+    deadline = time.monotonic() + limit_seconds
+    while not Path(ready).exists() and time.monotonic() < deadline:
+        time.sleep(poll_seconds)
+
+
 def successful_application_exit(mode: int, run_dir: Path) -> bool:
     """Normal return, or SystemExit with None/integer zero."""
     if mode == ExitMode.SUCCESS:
@@ -522,6 +538,7 @@ def main() -> None:
     # the run folder in DONT_CHANGE\tmp\runs where the processes of this run exchange small files.
     if not wait_for_launcher(Path(os.environ["PYAPP_RUN_DIR"])):
         return  # the launcher cancelled the start, failed or ended before releasing this watchdog
+    wait_for_browser_console()
     app_id, launch_mode = sys.argv[1:3]
     os.environ.pop("CRASH_RECOVERY_NOTICE", None)
     if app_id == paths.EMPTY_ARG_INDICATOR:

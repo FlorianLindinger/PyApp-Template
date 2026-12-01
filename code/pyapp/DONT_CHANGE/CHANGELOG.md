@@ -9,6 +9,21 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-01
 
+- Developer Tools can check the app with Ruff, Pyrefly or both. Each run can select Ruff rules
+  and the Pyrefly preset. The checks use the app's folder exclusions and saved files.
+
+- Set `app_check_exclude_folders` to skip repository-relative folders in Ruff and Pyrefly for
+  both the local app hooks and the GitHub app-check workflow.
+
+- Set `github_actions = ["checks"]` to generate a GitHub Actions workflow for Ruff lint, Ruff
+  format and Pyrefly on app code. The `PyApp app checks` job can be required for merging into
+  `main` and runs for its pull requests, pushes and merge queue.
+
+- Opt in to Ruff lint, Ruff formatting and Pyrefly app checks with `pyapp.checkAppOnMain`.
+  Set `pyapp.appCheckTiming` to `pre-commit` (default), `pre-push` or `both`. Pre-commit checks
+  staged files on local `main`. Pre-push checks the commit sent to remote `main` from any branch.
+  Disable Ruff with `pyapp.checkAppRuff` or select the Pyrefly preset (including `off`) with `pyapp.appPyreflyPreset`.
+
 - New `pyapp_api.report_issue(kind, *, title, description, include_log, attach, extra)`: a prefilled problem report (`"bug"`), feature request (`"feature"`) or `"either"` on `issue_repository`, with system lines and the app's last printed lines cleaned of secrets and personal data (`scripts/standalone/leak_patterns.py`, now shared with the leak check); the full report goes to the clipboard or a file shown in Explorer. New setting `issue_log_lines` (default 300): the last printed lines kept in memory only, also with logs off, at most 1000 characters each. New form `.github/ISSUE_TEMPLATE/feedback.yml`; jump list entries `"report_problem"` and `"request_feature"` (default, left out without a repository). The clipboard code moved to `scripts/standalone/clipboard.py`.
 - Replace `crash_report_issue_url` with `issue_repository`: `""` finds the GitHub repository in the project's git remote `origin` (an app that kept the template's remote does not report to the template), `"you/your-app"` names it, an `https://` address is any other issue form. GitHub issues open the new forms in `.github/ISSUE_TEMPLATE` (`bug.yml` with the report in its `log` field, `feature.yml`). Existing `crash_report_issue_url` values are no longer read.
 - Taskbar grouping: every window of the app, also those of child processes, gets the starting shortcut's AppUserModelID and its relaunch command, icon and name, so it groups with the pinned shortcut and "Pin to taskbar" pins the shortcut instead of python.exe (`com_tools.set_window_strings`, also used for the console window now).

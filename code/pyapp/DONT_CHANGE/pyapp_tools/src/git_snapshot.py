@@ -13,13 +13,14 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, Generator, List, Optional
+from typing import Dict, Generator, List, Optional, Tuple
 
 import _git
-from _paths import PROJECT_ROOT
+from _paths import PROJECT_ROOT, VENV_PYTHON
 
 LAUNCHER = Path("code/pyapp/DONT_CHANGE")
 SNAPSHOT_ENV = "PYAPP_CHECKING_GIT_SNAPSHOT"
+MAIN_REF = "refs/heads/main"
 
 
 def clean_environment() -> Dict[str, str]:
@@ -163,7 +164,9 @@ def run(
 
 
 def commit_checks(root: Path = PROJECT_ROOT) -> int:
-    """Leaks, Ruff (including its staged configuration), settings and compatibility on the index."""
+    """Check the index with the launcher checks and the optional app checks on main."""
+    branch = git(root, "symbolic-ref", "--quiet", "HEAD", optional=True).decode("utf-8", "replace").strip()
+    app_checks = _app_check_options(root, "pre-commit") if branch == MAIN_REF else None
     with checkout(root) as snapshot:
         source = snapshot / LAUNCHER / "pyapp_tools" / "src"
         commands = (
@@ -172,6 +175,8 @@ def commit_checks(root: Path = PROJECT_ROOT) -> int:
             [sys.executable, "-B", str(snapshot / LAUNCHER / "scripts" / "settings_defaults.py"), "--staged"],
             [sys.executable, "-B", str(source / "check_protected.py")],
         )
+        if app_checks is not None:
+            commands += (_app_check_command(root, snapshot, app_checks),)
         for command in commands:
             code = run(root, snapshot, command)
             if code:
@@ -186,21 +191,22 @@ def commit_checks(root: Path = PROJECT_ROOT) -> int:
 
 def push_checks(refs: str, root: Path = PROJECT_ROOT) -> int:
     """Run the complete submitted pre-push pipeline for every distinct non-deletion local tip."""
-    revisions: List[str] = []
+    revisions: Dict[str, bool] = {}
     for line in refs.splitlines():
         if not line.strip():
             continue
         fields = line.split()
         if len(fields) != 4:
             raise ValueError("Invalid pre-push input: expected four fields per ref.")
-        revision = fields[1]
+        _, revision, destination, _ = fields
         # rev-parse rejects non-commit/tag targets before any submitted Python is executed.
         if set(revision) == {"0"}:
             continue
         resolved = git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
-        if resolved not in revisions:
-            revisions.append(resolved)
-    for revision in revisions:
+        revisions[resolved] = revisions.get(resolved, False) or destination == MAIN_REF
+
+    app_checks = _app_check_options(root, "pre-push") if any(revisions.values()) else None
+    for revision, targets_main in revisions.items():
         with checkout(root, revision) as snapshot:
             checker = snapshot / LAUNCHER / "pyapp_tools" / "src" / "check_all.py"
             code = run(
@@ -212,6 +218,10 @@ def push_checks(refs: str, root: Path = PROJECT_ROOT) -> int:
             )
             if code:
                 return code
+            if targets_main and app_checks is not None:
+                code = run(root, snapshot, _app_check_command(root, snapshot, app_checks, pushing=True))
+                if code:
+                    return code
     return 0
 
 
@@ -219,6 +229,47 @@ def main() -> int:
     if sys.argv[1:] != ["--committing"]:
         raise SystemExit("Usage: git_snapshot.py --committing")
     return commit_checks()
+
+
+# --- Private helpers ---
+
+
+def _app_check_options(root: Path, hook: str) -> Optional[Tuple[bool, str]]:
+    """Read app checker preferences from the source clone for the selected hook."""
+    if _local_config(root, "pyapp.checkAppOnMain", "--type=bool") != "true":
+        return None
+
+    timing = _local_config(root, "pyapp.appCheckTiming").lower() or "pre-commit"
+    if timing not in ("pre-commit", "pre-push", "both"):
+        raise ValueError("pyapp.appCheckTiming must be pre-commit, pre-push, or both")
+    if timing not in (hook, "both"):
+        return None
+
+    ruff = _local_config(root, "pyapp.checkAppRuff", "--type=bool") != "false"
+    pyrefly = _local_config(root, "pyapp.appPyreflyPreset").lower() or "project"
+    presets = ("project", "off", "basic", "default", "strict", "all")
+    if pyrefly not in presets:
+        raise ValueError(f"pyapp.appPyreflyPreset must be one of {', '.join(presets)}")
+    return (ruff, pyrefly) if ruff or pyrefly != "off" else None
+
+
+def _app_check_command(root: Path, snapshot: Path, options: Tuple[bool, str], *, pushing: bool = False) -> List[str]:
+    ruff, pyrefly = options
+    checker = snapshot / LAUNCHER / "pyapp_tools" / "src" / "check_app.py"
+    python = root / VENV_PYTHON.relative_to(PROJECT_ROOT)
+    interpreter = str(python) if python.is_file() else sys.executable
+    command = [sys.executable, "-B", str(checker), interpreter, str(ruff), pyrefly]
+    if pushing:
+        command.append("--pushing")
+    return command
+
+
+def _local_config(root: Path, key: str, *options: str) -> str:
+    return (
+        _git.output(root, "config", "--local", *options, "--get", key, ok_codes=(0, 1), env=clean_environment())
+        .decode("utf-8")
+        .strip()
+    )
 
 
 if __name__ == "__main__":

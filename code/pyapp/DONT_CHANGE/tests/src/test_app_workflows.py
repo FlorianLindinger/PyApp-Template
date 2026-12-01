@@ -53,9 +53,34 @@ class SettingTests(unittest.TestCase):
         for name in config.APP_WORKFLOWS:
             self.assertTrue((DONT_CHANGE / "data" / "workflows" / f"{name}.yml").is_file(), name)
 
+    def test_app_checks_can_be_enabled_alongside_leaks(self):
+        def enable_both(text: str):
+            return text + 'github_actions = ["leaks", "checks"]\r\n'
+
+        with support.temporary_settings(enable_both) as (_, load), tempfile.TemporaryDirectory() as folder:
+            settings = load()
+            config.validate(settings)
+            source = DONT_CHANGE / "data/workflows"
+            target = Path(folder) / ".github/workflows"
+            self.assertEqual(
+                sync_app_workflows(settings.github_actions, str(source), str(target)), (["leaks", "checks"], [])
+            )
+            self.assertEqual((target / "pyapp-app-checks.yml").read_bytes(), (source / "checks.yml").read_bytes())
+            self.assertEqual(sync_app_workflows(["leaks"], str(source), str(target)), ([], ["checks"]))
+            self.assertTrue((target / "pyapp-app-leaks.yml").is_file())
+            self.assertFalse((target / "pyapp-app-checks.yml").exists())
+
     def test_the_default_is_off(self):
         with support.temporary_settings() as (_, load):
             self.assertEqual(load().github_actions, [])
+
+    def test_app_checker_exclusions_must_be_relative_folders(self):
+        self.assertEqual(
+            config.app_check_excludes([r"code\vendor", "code/tests/fixtures/"]), ["code/vendor", "code/tests/fixtures"]
+        )
+        for value in (["../outside"], ["D:/absolute"], ["/absolute"], ["code/**"], ["."], "code/vendor"):
+            with self.subTest(value=value):
+                self.assertIsNone(config.app_check_excludes(value))
 
     def test_unknown_names_are_reported(self):
         def bad(text: str):

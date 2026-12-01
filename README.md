@@ -540,16 +540,31 @@ give it a command in a terminal, e.g. `"Open Developer Tools Menu.cmd" add reque
 | `make-self-contained` | Put uv, Python and packages into this folder for offline use |
 | `export` | Write a pinned `requirements.txt` from `uv.lock` |
 | `compilation` | Build an `.exe` (or a Linux version); settings in `code/pyapp/compilation` |
+| `check-ruff` / `check-pyrefly` / `check-ruff-pyrefly` | Check the app's saved code with selectable levels |
 | `run-tests` / `status` / `clean` / `remove-shortcuts` | Tests, state, cleanup and shortcut removal |
 
 The [code/pyapp guide](code/pyapp/README.md#developer-tools) describes every command and typical workflows.
 
 ### GitHub Actions
 
-`github_actions` in `developer_settings.py` lists ready-made workflows for your app; Setup adds
-their files to `.github/workflows` and removes the ones you take out of the list. `"leaks"` checks
-every push and pull request to `main` for secrets and personal data such as home-folder paths and
-email addresses.
+`github_actions` in `developer_settings.py` lists ready-made workflows for your app. For example,
+set `github_actions = ["leaks", "checks"]` and run Setup. Commit the generated files in
+`.github/workflows` along with the app's `generated/uv.lock` and `generated/.python-version`.
+
+- `"leaks"` scans pushes and pull requests to `main` for secrets and personal data.
+- `"checks"` runs Ruff lint, Ruff format and Pyrefly in the app's Windows environment on pushes
+  and pull requests to `main` and in its merge queue. It uses the app's committed checker
+  configuration. Both checkers run for every pull request to `main`. To skip folders in both
+  GitHub Actions and the local app hooks, set `app_check_exclude_folders = ["code/vendor"]` in
+  `developer_settings.py`. Use paths relative to the repository root.
+
+Once the workflow has run successfully on GitHub, add **PyApp app checks** as a required status
+check in the branch ruleset or protection rule for `main`. See
+[GitHub's required status check rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging).
+
+Setup updates its generated workflow files and removes them when you take the corresponding name
+out of `github_actions`. To customize a generated workflow, rename its file and remove the name
+from the setting.
 
 ### Linux
 
@@ -650,7 +665,7 @@ None of these is needed to run your app:
 | `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |
 | `code/pyapp/icons/*.cmd` | Icon helpers. To regenerate without them: `code\pyapp\DONT_CHANGE\B\run.bat icons`. |
 | `code/pyapp/DONT_CHANGE/tests`, `.../browser_terminal/tests` | The launcher's and the browser terminal's own tests. |
-| `code/pyapp/DONT_CHANGE/pyapp_tools` | Tools for maintaining the template (release, tests on all Pythons, leak check, Git hooks). Delete `tests` with it; keep it if `github_actions` contains `"leaks"`. |
+| `code/pyapp/DONT_CHANGE/pyapp_tools` | Tools for maintaining the template (release, tests on all Pythons, leak check, Git hooks). Delete `tests` with it; keep it for the Developer Tools app checks or if `github_actions` contains `"leaks"` or `"checks"`. |
 
 Anything deleted inside `DONT_CHANGE` returns when you update the launcher; delete it again then.
 Keep `LICENSE.md` and `code/pyapp/DONT_CHANGE/LICENSE.md`.

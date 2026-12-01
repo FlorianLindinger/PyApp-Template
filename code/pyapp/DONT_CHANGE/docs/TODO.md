@@ -1,10 +1,18 @@
 # TODO
 
-add all opening modes to startiup spped test
+do i really want the .python-version in template nad uv.lock?
+hwo to have every local copy of template whilte it is template and not for app soemhow not sync that
 
-have functin overview ontop of API
 
-fix slow startup
+do i have now a way to check for ruff pyrefly problems beofre i can commit and or push
+
+think about more options for git and github
+
+
+
+
+
+test browser
 
 test git report button
 
@@ -21,9 +29,7 @@ why: if not pyapp_api.notify("Hello", "A notification from the example app."):
 -> creat one separtly?
 what is drawback in older other toast veriat=
 
-offer both verison of windoiws notoficaitons
-
-can i cahgne how it appears in taskbar: so no python but name of app?
+can i cahgne how it appears in taskmanager: so no python but name of app?
 
 can i remove the warning for system tray after i re maximize?
 

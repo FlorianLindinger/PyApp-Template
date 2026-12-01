@@ -81,7 +81,7 @@ class ToolVersionTests(unittest.TestCase):
 
         with mock.patch.object(verify_launcher.shutil, "which", side_effect=which), mock.patch.object(
             verify_launcher.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, f"ruff {version}\n", "")
-        ):
+        ), mock.patch.dict(verify_launcher.os.environ, {"PYAPP_UV": ""}):
             return verify_launcher.tool_command("ruff")
 
     def test_a_new_enough_tool_on_path_is_used(self):
@@ -89,6 +89,15 @@ class ToolVersionTests(unittest.TestCase):
 
     def test_an_older_tool_is_replaced_by_a_new_enough_one_through_uvx(self):
         self.assertEqual(self.command("0.16.10"), ["C:\\bin\\uvx.exe", "--from", "ruff>=0.17.0", "ruff"])
+
+    def test_bootstrap_uv_can_run_tools_without_uvx(self):
+        with mock.patch.object(verify_launcher.shutil, "which", return_value=None), mock.patch.dict(
+            verify_launcher.os.environ, {"PYAPP_UV": "C:\\bin\\uv.exe"}
+        ), mock.patch.object(verify_launcher.Path, "is_file", return_value=True):
+            self.assertEqual(
+                verify_launcher.tool_command("ruff"),
+                ["C:\\bin\\uv.exe", "tool", "run", "--from", "ruff>=0.17.0", "ruff"],
+            )
 
     def test_an_older_tool_without_uvx_is_an_error_that_names_the_minimum(self):
         with self.assertRaises(FileNotFoundError) as raised:
