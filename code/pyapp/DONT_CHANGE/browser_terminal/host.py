@@ -27,30 +27,34 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import socket
 import subprocess
 import sys
 import threading
 import time
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set
 
 # Imported as a package (python -m, an embedding program) or the folder run as a script (__main__.py).
 # Type checkers see only the package imports: both branches bind the same classes.
 if TYPE_CHECKING:
     from . import terminal_session, ui
+    from .opener import open_browser
     from .pseudoconsole import MB_ICONERROR, PseudoConsole, kernel32, user32
     from .terminal_session import OPENABLE, Session
     from .web_server import make_handler, start_server
 else:
     try:
         from . import terminal_session, ui
+        from .opener import open_browser
         from .pseudoconsole import MB_ICONERROR, PseudoConsole, kernel32, user32
         from .terminal_session import OPENABLE, Session
         from .web_server import make_handler, start_server
     except ImportError:
         import terminal_session
         import ui
+        from opener import open_browser
         from pseudoconsole import MB_ICONERROR, PseudoConsole, kernel32, user32
         from terminal_session import OPENABLE, Session
         from web_server import make_handler, start_server
@@ -147,29 +151,6 @@ report_ignored: Callable[[str], None] = terminal_session.report_ignored
 
 
 # ---------------------------------------------------------------- browser
-
-
-def open_browser(url: str, hidden_env_prefixes: Tuple[str, ...] = ()) -> None:
-    """Open the page in a new tab of the default browser.
-
-    A browser that was not running yet outlives this run and keeps the environment it was started
-    with: variables starting with hidden_env_prefixes are left out of it.
-    """
-    import webbrowser
-
-    hidden = tuple(prefix.upper() for prefix in hidden_env_prefixes)
-    removed = {key: value for key, value in os.environ.items() if hidden and key.upper().startswith(hidden)}
-    # webbrowser starts the browser through the Windows shell, which takes no environment of its
-    # own; the variables leave this process's environment for that moment (the command's
-    # environment was copied before).
-    for key in removed:
-        del os.environ[key]
-    try:
-        opened = webbrowser.open(url, new=2)  # 2: a new tab
-    finally:
-        os.environ.update(removed)
-    if not opened:
-        raise RuntimeError("No browser found to open the terminal page.")
 
 
 # ---------------------------------------------------------------- main
@@ -276,8 +257,12 @@ def complete_config(config: Dict[str, Any], command: List[str]) -> Dict[str, Any
     return config
 
 
-def run(config: Dict[str, Any], command: List[str]) -> int:
-    """Run command in a pseudoconsole shown in the browser; returns its exit code."""
+def run(config: Dict[str, Any], command: List[str], listener: Optional[socket.socket] = None) -> int:
+    """Run command in a pseudoconsole shown in the browser; returns its exit code.
+
+    listener: a socket from opener.listen() whose page the caller has already opened in the
+    browser, with the host_name and key that config holds; the page is then not opened again.
+    """
     # The other modules report through terminal_session, so an embedding program's hook reaches them.
     terminal_session.report_ignored = report_ignored
     config = complete_config(config, command)
@@ -286,7 +271,7 @@ def run(config: Dict[str, Any], command: List[str]) -> int:
     env[config["ui_env_var"]] = str(ui_file)
     session = Session(config)
     hosts: Set[str] = set()
-    server = start_server(int(config["port"]), make_handler(session, config["key"], hosts))
+    server = start_server(int(config["port"]), make_handler(session, config["key"], hosts), listener)
     port = server.server_address[1]
     hosts.update({f"{config['host_name']}:{port}", f"127.0.0.1:{port}"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -299,7 +284,8 @@ def run(config: Dict[str, Any], command: List[str]) -> int:
         env[config["ready_env_var"]] = str(ready_file)
         early = PseudoConsole(command, env, INITIAL_COLUMNS, INITIAL_ROWS, config.get("cwd"))
         threading.Thread(target=session.pump_output, args=(early,), daemon=True).start()
-    open_browser(f"http://{config['host_name']}:{port}/{config['key']}/", tuple(config["hidden_env_prefixes"]))
+    if listener is None:
+        open_browser(f"http://{config['host_name']}:{port}/{config['key']}/", tuple(config["hidden_env_prefixes"]))
     # The command starts at the page's size (see INITIAL_COLUMNS).
     started = time.monotonic()
     connected_at = 0.0
@@ -376,8 +362,11 @@ def _close_pages(session: Session) -> None:
         time.sleep(0.05)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    """Command line: [--config FILE] [--title TEXT] [--cwd DIR] [--host-name NAME] [--port N] [--key TEXT] [-- COMMAND ...]."""
+def main(argv: Optional[List[str]] = None, listener: Optional[socket.socket] = None) -> int:
+    """Command line: [--config FILE] [--title TEXT] [--cwd DIR] [--host-name NAME] [--port N] [--key TEXT] [-- COMMAND ...].
+
+    listener: an already opened page's socket, passed on to run().
+    """
     import argparse
 
     arguments = list(sys.argv[1:] if argv is None else argv)
@@ -405,7 +394,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             config[key] = getattr(options, key)
     command = command or [os.environ.get("COMSPEC", "cmd.exe")]
     try:
-        return run(config, command)
+        return run(config, command, listener)
     except Exception:
         traceback.print_exc()
         user32.MessageBoxW(

@@ -32,6 +32,7 @@ import ui
 
 if os.name == "nt":
     import host as browser_terminal
+    import opener
     import pseudoconsole
     import terminal_session
 
@@ -92,15 +93,28 @@ class SmallPartsTest(unittest.TestCase):
     def test_the_page_opens_in_a_tab_without_the_hidden_variables(self):
         seen: Dict[str, Any] = {}
 
+        def fake_startfile(url: str) -> None:
+            seen.update(url=url, visible=os.environ.get("MYTOOL_SECRET"))
+
         def fake_open(url: str, new: int) -> bool:
-            seen.update(url=url, new=new, visible=os.environ.get("MYTOOL_SECRET"))
+            seen.update(fallback=url, new=new)
             return True
 
-        with mock.patch.dict(os.environ, {"MYTOOL_SECRET": "x"}), mock.patch("webbrowser.open", fake_open):
+        with mock.patch.dict(os.environ, {"MYTOOL_SECRET": "x"}), mock.patch(
+            "os.startfile", fake_startfile, create=True
+        ), mock.patch("webbrowser.open", fake_open):
+            os.environ.pop("BROWSER", None)
             browser_terminal.open_browser("http://127.0.0.1:1/t/", ("MYTOOL_",))
             # Hidden only while the browser starts, which may outlive the run; back afterwards.
             self.assertEqual(os.environ.get("MYTOOL_SECRET"), "x")
-        self.assertEqual(seen, {"url": "http://127.0.0.1:1/t/", "new": 2, "visible": None})
+        # The shell's default browser, as webbrowser's first choice on Windows, without its slow setup.
+        self.assertEqual(seen, {"url": "http://127.0.0.1:1/t/", "visible": None})
+        seen.clear()
+        with mock.patch("os.startfile", side_effect=OSError("no default browser"), create=True), mock.patch(
+            "webbrowser.open", fake_open
+        ):
+            browser_terminal.open_browser("http://127.0.0.1:1/t/")
+        self.assertEqual(seen, {"fallback": "http://127.0.0.1:1/t/", "new": 2})
 
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_an_embedding_programs_report_hook_reaches_the_session(self):
@@ -616,6 +630,40 @@ class HostTest(unittest.TestCase):
         started = next(m["at"] for m in page.messages if m["t"] == "started")
         self.assertLessEqual(abs(started / 1000 - time.time()), 60)
         self.assertGreaterEqual(exit_message["at"], started)
+
+    def test_a_page_opened_before_the_host_runs_is_served_on_its_socket(self):
+        busy = socket.socket()
+        busy.bind(("127.0.0.1", 0))
+        self.addCleanup(busy.close)
+        taken = busy.getsockname()[1]
+        listener = opener.listen(taken)
+        port = listener.getsockname()[1]
+        self.assertEqual(port, taken + 1)
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir, True)
+        config = {"title": "T", "state_dir": run_dir, "host_name": "127.0.0.1", "key": "early-key-123456"}
+        result: Dict[str, int] = {}
+        with mock.patch.object(browser_terminal, "open_browser") as opened, mock.patch.object(
+            browser_terminal.Session, "find_window"
+        ):
+            thread = threading.Thread(
+                target=lambda: result.setdefault(
+                    "code", browser_terminal.run(config, [PYTHON, "-c", "print('served', flush=True)"], listener)
+                ),
+                daemon=True,
+            )
+            thread.start()
+            self.addCleanup(thread.join, 30)
+            page = PageClient(port, "/early-key-123456/ws")
+            self.addCleanup(page.close)
+            self.assertEqual(page.status, 101)
+            page.send({"t": "r", "c": 80, "r": 24})
+            self.assertTrue(page.wait_for(b"served"), page.output)
+            deadline = time.monotonic() + 20
+            while "code" not in result and time.monotonic() < deadline:
+                time.sleep(0.05)
+        self.assertEqual(result.get("code"), 0)
+        opened.assert_not_called()
 
     def test_with_ready_env_var_the_program_starts_before_the_page_and_gets_its_size(self):
         program = (

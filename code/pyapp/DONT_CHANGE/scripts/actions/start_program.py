@@ -383,7 +383,7 @@ def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
             raise RuntimeError(status.get("message", "Watchdog startup failed"))
         if exited:
             raise RuntimeError("The watchdog exited before startup. See " + str(run_dir / "bootstrap.log"))
-        time.sleep(0.05)
+        time.sleep(0.01)  # this window, and the splash after its minimum time, close once acknowledged
     raise TimeoutError("No startup acknowledgement. See " + str(run_dir))
 
 

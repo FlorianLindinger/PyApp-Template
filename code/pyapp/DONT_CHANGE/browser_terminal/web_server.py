@@ -14,7 +14,7 @@ import socket
 import struct
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Set, Tuple
 
 if TYPE_CHECKING:
     from .terminal_session import Session
@@ -246,12 +246,21 @@ class Server(http.server.ThreadingHTTPServer):
     allow_reuse_address = False
 
 
-def start_server(port: int, handler: type) -> Server:
+def start_server(port: int, handler: type, listener: Optional[socket.socket] = None) -> Server:
     """The server on 127.0.0.1: on port, else the next free of the following 20, else any free port.
 
     A fixed port keeps a bookmarked address valid; a second instance of the same program then
-    gets the next one.
+    gets the next one. listener: a socket already listening (opener.listen), used instead.
     """
+    if listener is not None:
+        server = Server(listener.getsockname(), handler, bind_and_activate=False)
+        server.socket.close()
+        server.socket = listener
+        # What HTTPServer.server_bind() would have set.
+        host, server.server_port = listener.getsockname()[:2]
+        server.server_name = socket.getfqdn(host)
+        server.server_address = listener.getsockname()
+        return server
     if port:
         for candidate in range(port, min(port + 21, 65536)):
             try:

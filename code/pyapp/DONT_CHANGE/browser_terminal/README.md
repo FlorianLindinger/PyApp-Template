@@ -65,6 +65,12 @@ terminal display, without inserting line breaks into the app's saved log.
 
 From Python: `from browser_terminal import host; host.run({"title": "My tool"}, ["python", "my_tool.py"])`.
 
+To start sooner, a program can bind the port and open the page before it imports the host:
+`listener = opener.listen(port)` and `opener.open_browser(url)` (`opener.py` is cheap to import), then
+`host.run(config, command, listener)` with the same `host_name` and `key`. With the setting
+`ready_env_var`, the command also starts while the browser opens; it must write nothing until the file
+named in that variable exists, because the console gets the page's size only then.
+
 By default, closing the tab ends the program (after 5 seconds, so a reload does not),
 and the tab closes when the program ends. The page is served on 127.0.0.1 only, behind a secret
 key in the address, and only that page may connect.
@@ -119,7 +125,7 @@ node --test browser_terminal/tests/test_web.cjs
 
 | File | Origin |
 | --- | --- |
-| `host.py`, `pseudoconsole.py`, `web_server.py`, `terminal_session.py`, `ui.py`, `settings.py`, `__main__.py`, `tests/`, `web/index.html`, `web/terminal.js` | PyApp-Template launcher, MIT License (`LICENSE.txt`) |
+| `host.py`, `opener.py`, `pseudoconsole.py`, `web_server.py`, `terminal_session.py`, `ui.py`, `settings.py`, `__main__.py`, `tests/`, `web/index.html`, `web/terminal.js` | PyApp-Template launcher, MIT License (`LICENSE.txt`) |
 | `web/xterm.js`, `web/xterm.css` | [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 (`@xterm/xterm`), unchanged |
 | `web/addon-fit.js` | `@xterm/addon-fit` 0.10.0, unchanged |
 | `web/addon-web-links.js` | `@xterm/addon-web-links` 0.11.0, unchanged |

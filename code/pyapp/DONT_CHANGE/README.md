@@ -120,7 +120,10 @@ Three Pythons can be involved, but usually they are the same installation:
    be copied into other projects) with the launcher's diagnostics log. The
    package starts the watchdog in a Windows pseudoconsole (ConPTY), serves its page (xterm.js,
    bundled) on `127.0.0.1` with a random port and token, streams the console over a WebSocket and
-   opens the page in a new tab of the default browser. It finds the browser window by the page's
+   opens the page in a new tab of the default browser. To start sooner, `browser_host.py` binds the
+   port and opens the page before it loads the package (the browser's request waits for the server),
+   and the watchdog starts while the page loads; it waits until the console has the page's size
+   (`PYAPP_BROWSER_CONSOLE_READY`) before it writes anything. It finds the browser window by the page's
    unique first title, brings it to the front, and stores its handle in the run folder (`browser-window.json`, used by `instance_policy = "focus"`).
    Its address is stable per project copy (`scripts\browser_links.py`): `http://<name>.localhost:<port>/<key>/`
    with a port derived from the taskbar identity and a per-PC key in `generated\browser_terminal_key.txt`

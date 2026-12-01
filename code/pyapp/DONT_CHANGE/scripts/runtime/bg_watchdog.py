@@ -750,7 +750,7 @@ def main() -> None:
                 child.terminate()
                 child.wait(timeout=10)
                 raise TimeoutError("The application wrapper did not become ready")
-            time.sleep(0.02)
+            time.sleep(0.01)  # short: the launcher's start window closes only after the acknowledgement
         acknowledge(
             run_dir,
             status="started" if (run_dir / "ready").exists() else "failed",
