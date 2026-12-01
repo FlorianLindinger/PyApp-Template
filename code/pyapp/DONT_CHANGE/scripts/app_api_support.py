@@ -258,6 +258,21 @@ def close_behavior() -> Dict[str, Any]:
     }
 
 
+def show_in_explorer(folder: str, select: str = "") -> bool:
+    """Open ``folder`` in Explorer (created if missing), with the file ``select`` selected if it exists."""
+    explorer = os.environ.get("WINDIR", "C:\\Windows") + "\\explorer.exe"
+    if select and Path(select).is_file():
+        # Explorer reads "/select," and the path as one argument, so the command line is built here;
+        # both parts are the launcher's own paths.
+        subprocess.Popen(f'"{explorer}" /select,"{select}"')  # noqa: S603
+        return True
+    if not folder:
+        return False
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    os.startfile(folder)  # noqa: S606 - the launcher's own log folder
+    return True
+
+
 def instance_count() -> int:
     """How many runs of this app (this project folder) the launcher has registered as running."""
     from pyapp.DONT_CHANGE import pyapp_settings as paths

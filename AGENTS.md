@@ -50,9 +50,10 @@ input as "cancel", so pass the arguments it needs.
   into the environment: such a package is not recorded, and the next exact sync removes it.
 - **Python version:** change `python_version` only when asked. Switching needs a migration that
   `dev change-python` runs, and it asks questions.
-- **Launcher helpers:** prefer `import pyapp_api` (notifications, `on_stop` for saving on Stop or
-  close, taskbar progress, dialogs, `keep_awake`, `report_error`, `restart`, `close_to_tray`,
-  `confirm_close` / `on_close` / `close_behavior`, `instance_count`, `check_for_update`) over writing your own;
+- **Launcher helpers:** prefer `import pyapp_api` (notifications, `on_stop` for saving on Stop, close,
+  sign-out or shutdown, taskbar progress, dialogs, `keep_awake`, `report_error`, `restart`, `close_to_tray`,
+  `confirm_close` / `on_close` / `close_behavior`, `instance_count`, `open_log`, `open_crash_logs`,
+  `check_for_update`) over writing your own;
   every function is safe without the launcher. See the README section on `pyapp_api`.
 - **Values from the launcher:** read them with a fallback, e.g.
   `os.environ.get("PROGRAM_NAME", "My App")` or `os.environ.get("ICON_PATH")`, so the app also

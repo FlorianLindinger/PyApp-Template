@@ -89,7 +89,8 @@ is kept as well.
 one that stays in the notification center, or `via="tray"` for short news without any setup), taskbar
 progress, flashing, dialogs, minimize or close to the tray, a question before closing (`confirm_close`,
 or your own decision with `on_close`; `close_behavior()` reads it back), the number of running copies
-(`instance_count`), keeping the PC awake, restarts, and
+(`instance_count`), buttons that open the logs (`open_log`, `open_crash_logs`), `on_stop` for saving
+when the app is stopped or Windows signs out or shuts down, keeping the PC awake, restarts, and
 `check_for_update("you/your-app", version)`, which tells you about a newer GitHub release. Every
 function also works, or quietly does nothing, without the launcher.
 

@@ -20,6 +20,8 @@ The first versioned release; it contains every change below.
 - New `pyapp_api.on_close(callback)` (the callback decides whether the X may close the window; it runs before `confirm_close`'s question) and `pyapp_api.instance_count()`.
 - New setting `notify_when_hidden_in_tray` (default `True`) and `notify` parameter of `pyapp_api.minimize_to_tray()` / `close_to_tray()`: hide into the tray without the explaining notification.
 - `pyapp_api.notify(..., via="tray")`: a notification from a temporary tray icon (`system_tray.show_balloon`), instant and without registration, gone with the icon; `via="toast"` (default) stays in the notification center. The docstring explains when to use which.
+- `pyapp_api.on_stop` callbacks also run when Windows signs out or shuts down: a hidden window of the app's process answers `WM_ENDSESSION` (works with and without a GUI), the console handler takes the logoff/shutdown events, and Windows shows the app as saving while they run.
+- New `pyapp_api.open_log()` (log folder with this run's log selected) and `open_crash_logs()` (crash log folder, created if missing), like the Logs and Crash-Logs shortcuts.
 - New `pyapp_api.check_for_update(repository, current_version)`: the newest GitHub release if newer, else None (`update_check.fetch_latest` takes the repository now).
 
 ### 2026-11-30

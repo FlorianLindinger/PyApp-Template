@@ -60,6 +60,8 @@ class WithoutLauncherTests(unittest.TestCase):
         )
         self.assertFalse(app_api.on_close(lambda: True))
         self.assertEqual(app_api.instance_count(), 0)
+        self.assertFalse(app_api.open_log())
+        self.assertFalse(app_api.open_crash_logs())
         self.assertFalse(app_api.set_title("Working"))
         self.assertFalse(app_api.on_settings_changed(lambda: None))
         self.assertIsNone(app_api.report_error(ValueError("x")))
@@ -111,6 +113,53 @@ class WithoutLauncherTests(unittest.TestCase):
         toast.assert_not_called()
         self.assertEqual(balloon.call_args.args[1:3], ("Copied", "to the clipboard"))
         self.assertIsNone(balloon.call_args.args[4])  # no open_path: a click opens nothing
+
+    @unittest.skipUnless(os.name == "nt", "Windows sessions")
+    def test_sign_out_and_shutdown_run_the_stop_callbacks(self):
+        import ctypes
+
+        runtime = str(DONT_CHANGE / "scripts" / "runtime")
+        with mock.patch.object(sys, "path", [runtime, *sys.path]):
+            from pyapp.DONT_CHANGE.scripts.runtime import script_wrapper
+        ran = threading.Event()
+        with mock.patch.object(script_wrapper, "run_stop_callbacks", side_effect=ran.set):
+            script_wrapper.watch_session_end()
+            user = ctypes.windll.user32
+            user.FindWindowW.restype = ctypes.c_void_p
+            deadline = time.monotonic() + 5
+            hwnd = None
+            while not hwnd and time.monotonic() < deadline:
+                hwnd = user.FindWindowW("PyAppSessionEnd", None)
+                time.sleep(0.05)
+            self.assertTrue(hwnd, "the hidden session window was not created")
+            user.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+            self.assertEqual(user.SendMessageW(hwnd, 0x0011, 0, 0), 1)  # WM_QUERYENDSESSION: never refused
+            self.assertFalse(ran.is_set())
+            user.SendMessageW(hwnd, 0x0016, 0, 0)  # WM_ENDSESSION, but the end was cancelled
+            self.assertFalse(ran.is_set())
+            user.SendMessageW(hwnd, 0x0016, 1, 0)  # WM_ENDSESSION: the session ends
+            self.assertTrue(ran.wait(2))
+
+    def test_open_log_selects_this_runs_log_and_open_crash_logs_creates_the_folder(self):
+        from pyapp.DONT_CHANGE.scripts import app_api_support
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app_api, "_launched", True), mock.patch.object(
+            app_api_support.subprocess, "Popen"
+        ) as popen, mock.patch("os.startfile", create=True) as startfile:
+            log = Path(folder) / "logs" / "log.txt"
+            log.parent.mkdir()
+            log.write_text("x")
+            crash_logs = Path(folder) / "crash logs"
+            environment = {"LOG_DIR": str(log.parent), "LOG_PATH": str(log), "CRASH_LOG_DIR": str(crash_logs)}
+            with mock.patch.dict(os.environ, environment):
+                self.assertTrue(app_api.open_log())
+                self.assertTrue(app_api.open_crash_logs())
+            self.assertIn(f'/select,"{log}"', popen.call_args.args[0])
+            self.assertTrue(crash_logs.is_dir())  # like the shortcut: created before it opens
+            startfile.assert_called_once_with(str(crash_logs))
+            with mock.patch.dict(os.environ, {"LOG_DIR": "", "LOG_PATH": "", "CRASH_LOG_DIR": ""}):
+                self.assertFalse(app_api.open_log())  # logging off for this run
+                self.assertFalse(app_api.open_crash_logs())
 
     def test_an_update_is_a_newer_release_only(self):
         from pyapp.DONT_CHANGE.scripts.github import update_check

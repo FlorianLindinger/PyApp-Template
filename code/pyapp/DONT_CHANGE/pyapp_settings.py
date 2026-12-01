@@ -161,6 +161,8 @@ PROTECTED_APP_API_NAMES = [
     "confirm_close",
     "instance_count",
     "on_close",
+    "open_crash_logs",
+    "open_log",
     "set_title",
     "message_box",
     "ask_yes_no",

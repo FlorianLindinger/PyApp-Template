@@ -643,9 +643,10 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
             import ctypes
 
             def on_close(event: int) -> int:
-                # 2 = CTRL_CLOSE_EVENT (the window's X): Windows ends this process a few seconds
-                # after this returns, so the callbacks run here, in the handler's own thread.
-                if event == 2:
+                # 2 = CTRL_CLOSE_EVENT (the window's X), 5/6 = sign-out/shutdown (only delivered to
+                # processes without a GUI): Windows ends this process a few seconds after this
+                # returns, so the callbacks run here, in the handler's own thread.
+                if event in (2, 5, 6):
                     run_stop_callbacks()
                 return 0
 
@@ -654,6 +655,7 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
             ctypes.windll.kernel32.SetConsoleCtrlHandler(_close_handler, True)
         except Exception:  # noqa: S110 - nothing to report to the app; on_stop then covers Stop and Ctrl+C
             pass
+        watch_session_end()
 
 
 _close_handler: Optional[object] = None  # kept referenced: ctypes would free a collected callback
@@ -677,6 +679,79 @@ def close_first_window_to_tray(program_name: str, stop_request: str, notify: boo
             time.sleep(0.25)
 
     threading.Thread(target=wait_and_apply, name="PyApp close to tray", daemon=True).start()
+
+
+def watch_session_end() -> None:
+    """Run the on_stop callbacks when Windows signs out or shuts down, for apps with or without a GUI.
+
+    Windows announces the end of the session to every top-level window (WM_ENDSESSION) and ends the
+    process about five seconds later, so a hidden window of this process listens. While the
+    callbacks run, Windows lists the app as "saving" on its shutdown screen.
+    """
+
+    def run() -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        user = ctypes.WinDLL("user32", use_last_error=True)
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        procedure_type = ctypes.WINFUNCTYPE(
+            ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+        )
+
+        class WindowClass(ctypes.Structure):
+            _fields_ = (
+                ("style", wintypes.UINT),
+                ("lpfnWndProc", procedure_type),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE),
+                ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HBRUSH),
+                ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR),
+            )
+
+        user.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user.DefWindowProcW.restype = ctypes.c_ssize_t
+        user.RegisterClassW.argtypes = [ctypes.POINTER(WindowClass)]
+        user.CreateWindowExW.restype = wintypes.HWND
+        user.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
+        user.CreateWindowExW.argtypes += [ctypes.c_int] * 4
+        user.CreateWindowExW.argtypes += [wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p]
+        user.ShutdownBlockReasonCreate.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
+        user.ShutdownBlockReasonDestroy.argtypes = [wintypes.HWND]
+        user.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+        user.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+        kernel.GetModuleHandleW.restype = wintypes.HMODULE
+
+        def procedure(hwnd: int, message: int, wparam: int, lparam: int) -> int:
+            if message == 0x0011:  # WM_QUERYENDSESSION: never refuse the end of the session
+                return 1
+            if message == 0x0016 and wparam:  # WM_ENDSESSION, and it really ends
+                user.ShutdownBlockReasonCreate(hwnd, "Saving ...")
+                try:
+                    run_stop_callbacks()
+                finally:
+                    user.ShutdownBlockReasonDestroy(hwnd)
+                return 0
+            return user.DefWindowProcW(hwnd, message, wparam, lparam)
+
+        callback = procedure_type(procedure)  # referenced for the thread's lifetime
+        window_class = WindowClass()
+        window_class.lpfnWndProc = callback
+        window_class.hInstance = kernel.GetModuleHandleW(None)
+        window_class.lpszClassName = "PyAppSessionEnd"
+        user.RegisterClassW(ctypes.byref(window_class))
+        # A hidden top-level window: message-only windows do not receive the session broadcasts.
+        if not user.CreateWindowExW(0, "PyAppSessionEnd", "", 0, 0, 0, 0, 0, None, None, window_class.hInstance, None):
+            return
+        message = wintypes.MSG()
+        while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            user.DispatchMessageW(ctypes.byref(message))
+
+    threading.Thread(target=run, name="PyApp session end", daemon=True).start()
 
 
 def run_stop_callbacks() -> None:

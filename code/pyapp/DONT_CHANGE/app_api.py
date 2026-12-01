@@ -79,6 +79,8 @@ __all__ = [
     "on_new_start",
     "on_settings_changed",
     "on_stop",
+    "open_crash_logs",
+    "open_log",
     "report_error",
     "restart",
     "set_overlay",
@@ -144,10 +146,11 @@ def on_stop(callback: Callable[[], None]) -> None:
     """Run ``callback()`` when the app is ended from outside: save data, release hardware.
 
     Covers the Stop shortcut and a replacing start (a console app gets a KeyboardInterrupt, a GUI a
-    request to close its windows), Ctrl+C, and closing the window with X. The callbacks run once,
-    in the order registered, after main.py has ended (for X: right away, on another thread).
-    Keep them short: Stop ends the app by force after stop_timeout_seconds, and Windows ends a
-    closed window's processes about five seconds after the X. A normal end runs nothing.
+    request to close its windows), Ctrl+C, closing the window with X, and Windows signing out or
+    shutting down. The callbacks run once, in the order registered, after main.py has ended (for X
+    and sign-out/shutdown: right away, on another thread). Keep them short: Stop ends the app by
+    force after stop_timeout_seconds, and Windows ends the process about five seconds after the X
+    or the end of the session. A normal end runs nothing.
     """
     _stop_callbacks.append(callback)
 
@@ -317,6 +320,32 @@ def on_close(callback: Optional[Callable[[], bool]]) -> bool:
     try:
         support.on_close(hwnd, callback, str(_launch.get("stop_request", "")))
         return True
+    except Exception:
+        return False
+
+
+def open_log() -> bool:
+    """Open the log folder in Explorer with this run's log file selected, like the Logs shortcut.
+
+    E.g. behind a "Show log" button. False when logging is off for this run or without the launcher.
+    """
+    if not _launched:
+        return False
+    try:
+        return support.show_in_explorer(os.environ.get("LOG_DIR", ""), os.environ.get("LOG_PATH", ""))
+    except Exception:
+        return False
+
+
+def open_crash_logs() -> bool:
+    """Open the crash log folder in Explorer, like the Crash-Logs shortcut (created if missing).
+
+    False when crash logs are off (enable_crash_log) or without the launcher.
+    """
+    if not _launched:
+        return False
+    try:
+        return support.show_in_explorer(os.environ.get("CRASH_LOG_DIR", ""))
     except Exception:
         return False
 
