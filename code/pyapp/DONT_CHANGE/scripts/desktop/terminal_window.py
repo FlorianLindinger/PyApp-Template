@@ -8,7 +8,6 @@ require host-owned close handling; do not advertise a console control handler as
 from __future__ import annotations
 
 import ctypes
-import secrets
 import time
 from ctypes import wintypes
 from types import ModuleType, SimpleNamespace
@@ -188,6 +187,8 @@ def configure(s: Union[ModuleType, SimpleNamespace], mode: str) -> None:
     kernel.GetConsoleWindow.restype = wintypes.HWND
     kernel.SetConsoleTitleW.argtypes = [wintypes.LPCWSTR]
     if mode == "wt":
+        import secrets
+
         marker = "PyApp-window-" + secrets.token_hex(16)
         if not kernel.SetConsoleTitleW(marker):
             raise ctypes.WinError(ctypes.get_last_error())

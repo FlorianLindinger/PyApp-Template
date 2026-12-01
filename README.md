@@ -85,6 +85,13 @@ interpreter crashes, `sys.exit(1)` and errors in worker threads are reported too
 output of native code and child processes; after a hard crash, the raw output of its last moments
 is kept as well.
 
+**Problem reports and feature requests.** `pyapp_api.report_issue("bug")` (or `"feature"`, or
+`"either"`) opens a prefilled issue in the browser: by default on the GitHub repository of the project's git
+remote. A problem report includes the app's last printed lines, kept in memory also when logs are off,
+with secrets, home folders, e-mail addresses and the PC's and user's names removed; the full report
+goes to the clipboard or a file to drag in. The user sees everything before sending. The taskbar
+jump list offers the same as *Report a problem* and *Request a feature*.
+
 **Helpers instead of Windows API code.** `import pyapp_api` gives your app notifications (a regular
 one that stays in the notification center, or `via="tray"` for short news without any setup), taskbar
 progress, flashing, dialogs, minimize or close to the tray, a question before closing (`confirm_close`,
@@ -419,7 +426,8 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon, each time a window is hidden into the tray (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
 | `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
 | `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
-| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"start_modes"` (the other enabled ways to start), `"separator"`, `"settings"`, `"logs"`, `"project_folder"`, ...; run Setup to apply |
+| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"start_modes"` (the other enabled ways to start), `"separator"`, `"settings"`, `"logs"`, `"project_folder"`, `"report_problem"`, `"request_feature"`, ...; run Setup to apply |
+| `issue_log_lines` | How many of the app's last printed lines `pyapp_api.report_issue()` can include, kept in memory (also with logs off); `0`: none |
 | `app_window_title_bar` | Title bar of the app's windows: `"dark"` (default), `"light"`, `"windows"` (follows Windows' app mode), `""` leaves it |
 | `title_after_success`, `title_after_failure`, `title_after_keyboard_interrupt` | Completion titles evaluated as f-strings directly in developer settings |
 | `sound_after_success`, `sound_after_failure` | WAV paths used by `play_sound_after_*`; `""` disables, environment variables expand |
@@ -507,9 +515,10 @@ Settings marked `[bootstrap]` are read before any Python exists, so keep them on
   app does not end normally and something was written to it.
 - **Crash log:** the error report, written after every failure and Ctrl+C.
 - **Sending a crash to you:** the crash window offers *c* to copy the report (on by default,
-  `crash_report_copy_button`) and, if you set `crash_report_issue_url` (e.g.
-  `"https://github.com/you/your-app/issues/new"`), *i* to open a pre-filled issue form. Variable values are
-  never included; paths and the error message are, and the user sees the text before sending it.
+  `crash_report_copy_button`) and *i* to open a prefilled issue on `issue_repository`: by default the
+  GitHub repository of the project's git remote, or one you name (`"you/your-app"`, or any `https://` issue
+  form). GitHub gets the forms in `.github/ISSUE_TEMPLATE`. Variable values are never included; paths and
+  the error message are, and the user sees the text before sending it.
 
 Logging turns stdout and stderr into pipes. If your app needs a real console, set
 `enable_log_for_terminal_start = False`.

@@ -55,6 +55,8 @@ SHORTCUT_KINDS = (
     "crash_logs",
     "open_code",
 )
+# taskbar_jump_list entries besides the shortcut kinds (scripts/desktop/shortcuts.py JUMP_LIST_ENTRIES).
+JUMP_LIST_EXTRAS = ("start_modes", "separator", "project_folder", "report_problem", "request_feature")
 # GitHub Actions an app can choose in github_actions; one data/workflows/<name>.yml each.
 APP_WORKFLOWS = ("leaks",)
 BOOLEANS = (
@@ -431,11 +433,8 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
     )
     need(
         "taskbar_jump_list",
-        lambda v: (
-            isinstance(v, (list, tuple))
-            and all(k in (*SHORTCUT_KINDS, "start_modes", "separator", "project_folder") for k in v)
-        ),
-        "use a list of " + ", ".join(repr(k) for k in ("start_modes", "separator", "project_folder", *SHORTCUT_KINDS)),
+        lambda v: isinstance(v, (list, tuple)) and all(k in (*SHORTCUT_KINDS, *JUMP_LIST_EXTRAS) for k in v),
+        "use a list of " + ", ".join(repr(k) for k in (*JUMP_LIST_EXTRAS, *SHORTCUT_KINDS)),
     )
     need(
         "github_actions",
@@ -534,9 +533,17 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             notification = "windows_notification_message_on_" + outcome
             need(notification, lambda v: isinstance(v, str), "use text with optional runtime notification fields")
     need(
-        "crash_report_issue_url",
-        lambda v: isinstance(v, str) and (v == "" or v.startswith("https://")),
-        'use an https:// address of an issue form, or "" for none',
+        "issue_repository",
+        lambda v: (
+            isinstance(v, str)
+            and (v == "" or v.startswith("https://") or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v) is not None)
+        ),
+        'use "" (the git remote), a GitHub repository like "you/your-app", or an https:// issue form',
+    )
+    need(
+        "issue_log_lines",
+        lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100_000,
+        "use 0 (none) or a number of lines up to 100000",
     )
     need(
         "windows_notification_title",

@@ -103,7 +103,9 @@ START_KINDS = ("terminal", "no_terminal", "browser_terminal")
 JUMP_LIST_START_MODES = "start_modes"
 JUMP_LIST_SEPARATOR = "separator"
 JUMP_LIST_PROJECT_FOLDER = "project_folder"
-JUMP_LIST_ENTRIES = (JUMP_LIST_START_MODES, JUMP_LIST_SEPARATOR, JUMP_LIST_PROJECT_FOLDER)
+# The issue forms of issue_repository in the browser (left out when no repository is found).
+JUMP_LIST_ISSUES = {"report_problem": ("Report a problem", "bug"), "request_feature": ("Request a feature", "feature")}
+JUMP_LIST_ENTRIES = (JUMP_LIST_START_MODES, JUMP_LIST_SEPARATOR, JUMP_LIST_PROJECT_FOLDER, *JUMP_LIST_ISSUES)
 
 
 def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) -> str:
@@ -211,6 +213,14 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 continue
             if entry == JUMP_LIST_PROJECT_FOLDER:
                 tasks.append(folder)
+                continue
+            if entry in JUMP_LIST_ISSUES:
+                from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url
+
+                label, kind = JUMP_LIST_ISSUES[entry]
+                url = new_issue_url(s, kind)
+                if url:  # Explorer hands an address to the default browser
+                    tasks.append(Task(label, WINDOWS_DIR + "\\explorer.exe", f'"{url}"', ICON_PATH))
                 continue
             for kind in [k for k in START_KINDS if k != own_kind] if entry == JUMP_LIST_START_MODES else [entry]:
                 row = rows.get(kind)

@@ -9,6 +9,8 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-01
 
+- New `pyapp_api.report_issue(kind, *, title, description, include_log, attach, extra)`: a prefilled problem report (`"bug"`), feature request (`"feature"`) or `"either"` on `issue_repository`, with system lines and the app's last printed lines cleaned of secrets and personal data (`scripts/standalone/leak_patterns.py`, now shared with the leak check); the full report goes to the clipboard or a file shown in Explorer. New setting `issue_log_lines` (default 300): the last printed lines kept in memory only, also with logs off, at most 1000 characters each. New form `.github/ISSUE_TEMPLATE/feedback.yml`; jump list entries `"report_problem"` and `"request_feature"` (default, left out without a repository). The clipboard code moved to `scripts/standalone/clipboard.py`.
+- Replace `crash_report_issue_url` with `issue_repository`: `""` finds the GitHub repository in the project's git remote `origin` (an app that kept the template's remote does not report to the template), `"you/your-app"` names it, an `https://` address is any other issue form. GitHub issues open the new forms in `.github/ISSUE_TEMPLATE` (`bug.yml` with the report in its `log` field, `feature.yml`). Existing `crash_report_issue_url` values are no longer read.
 - Taskbar grouping: every window of the app, also those of child processes, gets the starting shortcut's AppUserModelID and its relaunch command, icon and name, so it groups with the pinned shortcut and "Pin to taskbar" pins the shortcut instead of python.exe (`com_tools.set_window_strings`, also used for the console window now).
 - New setting `taskbar_jump_list` (default settings, logs, crash logs, stop): Setup writes these shortcuts into the right-click menu of every start shortcut's taskbar button (`scripts/standalone/jump_list.py`).
 - New setting `restart_after_crash` (default `0`): after a crash of the app, start it again the same way, up to that many times in a row per start by hand; the report shows for 3 s and the log notes the restart. Not after Ctrl+C, Stop, a missing package, a launcher error or a handled `after_interpreter_crash_script`.
@@ -24,6 +26,8 @@ The first versioned release; it contains every change below.
 - New `pyapp_api.open_log()` (log folder with this run's log selected) and `open_crash_logs()` (crash log folder, created if missing), like the Logs and Crash-Logs shortcuts.
 - New `pyapp_api.check_for_update(repository, current_version)`: the newest GitHub release if newer, else None (`update_check.fetch_latest` takes the repository now).
 - The startup benchmark measures classic console, Windows Terminal, browser, and no-terminal launches against direct Python. The configured terminal shortcut remains selectable with `--targets terminal`.
+- The launcher and watchdog defer traceback reporting and raw-output recovery imports until an error needs them, reducing warm startup overhead.
+- Fewer standard-library imports on every start: `shutil` (and with it the bz2/lzma/zstd modules), `platform`, `tempfile`, `secrets`, `unicodedata` and `uuid` are imported only where they are used; random file and folder names come from `os.urandom`.
 
 ### 2026-11-30
 

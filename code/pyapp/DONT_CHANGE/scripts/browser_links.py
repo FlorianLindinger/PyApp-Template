@@ -15,7 +15,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import re
-import secrets
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Optional, Tuple, Union
@@ -75,6 +74,8 @@ def key() -> str:
             return existing
     except OSError:
         pass
+    import secrets
+
     value = secrets.token_urlsafe(18)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(value + "\n", encoding="utf-8")

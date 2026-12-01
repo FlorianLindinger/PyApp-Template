@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -36,6 +35,8 @@ def uv_exe() -> str:
         return path
     if Path(LOCAL_UV_EXE).is_file():
         return LOCAL_UV_EXE
+    import shutil
+
     found = shutil.which("uv")
     if found:
         return found

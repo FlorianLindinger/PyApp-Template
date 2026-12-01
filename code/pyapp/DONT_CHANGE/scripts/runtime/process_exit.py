@@ -74,6 +74,7 @@ try:
         variable_dump,
     )
     from pyapp.DONT_CHANGE.scripts.runtime_state import unique_log_path
+    from pyapp.DONT_CHANGE.scripts.standalone.clipboard import copy_to_clipboard
     from pyapp.DONT_CHANGE.scripts.standalone.processes import exit_code_looks_like_interpreter_crash
     from pyapp.DONT_CHANGE.scripts.traceback_render import render, rule_line
 except Exception as import_error:
@@ -256,73 +257,11 @@ def shareable_report(report: Dict[str, Any]) -> str:
     return f"{s.program_name} crashed.\n\n" + "\n".join(lines).strip() + "\n"
 
 
-def copy_to_clipboard(text: str) -> bool:
-    """Put text on the Windows clipboard as Unicode text; False if the clipboard is unavailable.
+def issue_form_url(s: Any, report: Dict[str, Any]) -> str:
+    """The new-issue address for this crash (issue_repository), with the report filled in; "" for none."""
+    from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url
 
-    The clipboard API directly, not clip.exe: clip.exe keeps an invisible byte-order mark at the
-    start of the pasted text.
-    """
-    if os.name != "nt":
-        return False
-    import ctypes
-    import time
-    from ctypes import wintypes
-
-    user32 = ctypes.WinDLL("user32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
-    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
-    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
-    user32.OpenClipboard.argtypes = [wintypes.HWND]
-    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
-    user32.SetClipboardData.restype = wintypes.HANDLE
-    data = text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-16-le") + b"\0\0"
-    for _ in range(20):  # another program may hold the clipboard for a moment
-        if user32.OpenClipboard(None):
-            break
-        time.sleep(0.05)
-    else:
-        return False
-    try:
-        user32.EmptyClipboard()
-        memory = kernel32.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE: Windows owns it once set
-        if not memory:
-            return False
-        pointer = kernel32.GlobalLock(memory)
-        if not pointer:
-            kernel32.GlobalFree(memory)
-            return False
-        ctypes.memmove(pointer, data, len(data))
-        kernel32.GlobalUnlock(memory)
-        if not user32.SetClipboardData(13, memory):  # CF_UNICODETEXT
-            kernel32.GlobalFree(memory)
-            return False
-        return True
-    finally:
-        user32.CloseClipboard()
-
-
-# GitHub (and most issue forms) reject addresses longer than about 8000 characters.
-ISSUE_URL_LIMIT = 7500
-
-
-def issue_form_url(base: str, report: Dict[str, Any]) -> str:
-    """The issue form's address with title and body filled in; a long report is shortened."""
-    from urllib.parse import quote
-
-    title = error_summary(report, limit=120)
-    body = "```text\n" + shareable_report(report) + "```\n"
-    separator = "&" if "?" in base else "?"
-
-    def address(text: str) -> str:
-        return f"{base}{separator}title={quote(title)}&body={quote(text)}"
-
-    while len(address(body)) > ISSUE_URL_LIMIT and len(body) > 200:
-        body = body[: int(len(body) * 0.8)].rstrip() + "\n... (shortened; please attach the crash log)\n```\n"
-    return address(body)
+    return new_issue_url(s, "bug", error_summary(report, limit=120), {"log": shareable_report(report)})
 
 
 def wait_for_report(report: Optional[Dict[str, Any]], crash_log: Optional[str] = None) -> None:
@@ -334,7 +273,8 @@ def wait_for_report(report: Optional[Dict[str, Any]], crash_log: Optional[str] =
     has_error = bool(report and report.get("chain"))  # something worth sending
     if has_error and getattr(s, "crash_report_copy_button", True):
         options.append(("c", "copy the report to send it to the developer"))
-    if has_error and getattr(s, "crash_report_issue_url", ""):
+    issue_url = issue_form_url(s, report) if has_error and report else ""
+    if issue_url:
         options.append(("i", "report it on the issue page (you see the text before sending)"))
     if not options:
         wait_for_enter()
@@ -354,10 +294,10 @@ def wait_for_report(report: Optional[Dict[str, Any]], crash_log: Optional[str] =
                 print_success("The report is on the clipboard: paste it into an email or message.")
             else:
                 print_error("Could not copy the report; the crash log has the same text.")
-        elif answer == "i" and report and getattr(s, "crash_report_issue_url", ""):
+        elif answer == "i" and issue_url:
             import webbrowser
 
-            webbrowser.open(issue_form_url(s.crash_report_issue_url, report))
+            webbrowser.open(issue_url)
             print_info("The issue form opened in the browser. Check the text, then submit it there.")
 
 

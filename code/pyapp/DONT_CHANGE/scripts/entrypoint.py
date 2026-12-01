@@ -11,7 +11,6 @@ import contextlib
 import os
 import runpy
 import sys
-import traceback
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
@@ -99,6 +98,8 @@ def run_file(path: Union[str, Path], arguments: Sequence[str] = ()) -> int:
         description = namespace.get("fail_message", "Tool failed: {e}")
         print(file=sys.stderr)
         _print_error(description.format(e=error))
+        import traceback
+
         traceback.print_exc()
         acknowledge_failure()
         return 1

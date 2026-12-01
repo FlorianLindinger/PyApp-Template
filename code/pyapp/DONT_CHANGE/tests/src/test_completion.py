@@ -514,26 +514,65 @@ class CrashSharingTests(unittest.TestCase):
         self.assertNotIn("hunter2", text)
 
     def test_the_issue_form_is_prefilled_and_stays_under_the_address_limit(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
         report = crash_report()
         report["chain"][0]["exception_only"] = ["ValueError: " + "x" * 20000]  # type: ignore[index]
-        with mock.patch.object(process_exit, "settings", return_value=settings()):
-            url = process_exit.issue_form_url("https://github.com/you/app/issues/new", report)
-        self.assertTrue(url.startswith("https://github.com/you/app/issues/new?title=ValueError"))
-        self.assertIn("&body=", url)
-        self.assertLessEqual(len(url), process_exit.ISSUE_URL_LIMIT)
-        self.assertIn("shortened", unquote(url))
-        self.assertNotIn("hunter2", unquote(url))
+        for repository, start, field in (
+            ("you/app", "https://github.com/you/app/issues/new?template=bug.yml&title=ValueError", "&log="),
+            ("https://example.org/new", "https://example.org/new?title=ValueError", "&body="),  # any other form
+        ):
+            s = settings(issue_repository=repository)
+            with self.subTest(repository=repository), mock.patch.object(process_exit, "settings", return_value=s):
+                url = process_exit.issue_form_url(s, report)
+            self.assertTrue(url.startswith(start), url[:120])
+            self.assertIn(field, url)
+            self.assertLessEqual(len(url), issues.URL_LIMIT)
+            self.assertIn("shortened", unquote(url))
+            self.assertNotIn("hunter2", unquote(url))
+
+    def test_the_repository_is_found_in_the_project_folders_git_remote(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
+        cases = (
+            ("https://github.com/you/your-app.git", "My App", "you/your-app"),
+            ("git@github.com:you/your-app.git", "My App", "you/your-app"),
+            ("https://gitlab.com/you/your-app.git", "My App", ""),  # not GitHub
+            (
+                "https://github.com/FlorianLindinger/PyApp-Template.git",
+                "My App",
+                "",
+            ),  # an app that kept the template's remote
+            (
+                "https://github.com/FlorianLindinger/PyApp-Template.git",
+                "PyApp-Template",
+                "FlorianLindinger/PyApp-Template",
+            ),
+        )
+        for url, name, expected in cases:
+            with tempfile.TemporaryDirectory() as folder, self.subTest(url=url, name=name):
+                (Path(folder) / ".git").mkdir()
+                config = f'[core]\n\tbare = false\n[remote "origin"]\n\turl = {url}\n'
+                (Path(folder) / ".git" / "config").write_text(config)
+                self.assertEqual(issues.detected_repository(folder, name), expected)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(issues.detected_repository(folder, "My App"), "")  # a copy from a zip: no git
 
     def test_only_the_enabled_options_are_offered(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
         for copy, issue, expected in (
-            (True, "", ["v", "c"]),
+            (True, "", ["v", "c"]),  # no git remote found
             (False, "", ["v"]),
             (True, "https://example.org/new", ["v", "c", "i"]),
+            (True, "you/app", ["v", "c", "i"]),
         ):
-            s = settings(crash_report_copy_button=copy, crash_report_issue_url=issue)
+            s = settings(crash_report_copy_button=copy, issue_repository=issue)
             with self.subTest(copy=copy, issue=issue), mock.patch.object(
                 process_exit, "settings", return_value=s
-            ), mock.patch.object(process_exit, "ask", return_value="") as ask:
+            ), mock.patch.object(issues, "detected_repository", return_value=""), mock.patch.object(
+                process_exit, "ask", return_value=""
+            ) as ask:
                 process_exit.wait_for_report(crash_report())
             prompt = ask.call_args.args[0]
             for key in ("v", "c", "i"):

@@ -9,10 +9,12 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
 from typing import Any, Callable, List, Tuple
 from unittest import mock
+from urllib.parse import unquote
 
 import support  # noqa: F401 - makes the template importable
 from project_location import CODE, DONT_CHANGE
@@ -160,6 +162,74 @@ class WithoutLauncherTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"LOG_DIR": "", "LOG_PATH": "", "CRASH_LOG_DIR": ""}):
                 self.assertFalse(app_api.open_log())  # logging off for this run
                 self.assertFalse(app_api.open_crash_logs())
+
+    def test_the_recent_output_keeps_only_the_last_lines_and_cuts_long_ones(self):
+        from pyapp.DONT_CHANGE.scripts import app_api_support as api_support
+
+        with mock.patch.object(api_support, "_output", api_support.deque(maxlen=0)), mock.patch.object(
+            api_support, "_partial_line", [""]
+        ):
+            api_support.record_output("ignored while off\n")
+            api_support.record_output_lines(3)
+            for number in range(10):
+                api_support.record_output(f"line {number}\n")
+            api_support.record_output("x" * 5000 + "\npartial")  # a crazy print and an unfinished line
+            lines = api_support.recent_output()
+        self.assertEqual(lines[:2], ["line 8", "line 9"])
+        self.assertEqual(len(lines[2]), api_support.OUTPUT_LINE_LIMIT)
+        self.assertEqual(lines[3], "partial")
+
+    def test_the_problem_report_is_cleaned_before_anything_leaves(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
+        # Fake secret and personal data, built from parts so this file itself passes the leak check.
+        token = "ghp_" + "a" * 36
+        home, mail = "C:\\Users\\" + "bob", "bob" + "@company.com"
+        output = [f"token {token}", f"{home}\\Documents\\data.csv not found", f"mail {mail}"]
+        text = issues.problem_report("bug", system={"App": "Example"}, output=output, private=["Secret Project"])
+        for leaked in (token, "bob", "company.com"):
+            self.assertNotIn(leaked, text)
+        self.assertIn("%USERPROFILE%\\Documents\\data.csv", text)
+        self.assertIn("App: Example", text)
+        self.assertNotIn("Last output", issues.problem_report("feature", system={}, output=output))
+        self.assertEqual(issues.problem_report("bug", system={}, output=output, lines=1).count("\n"), 1)
+
+    def test_report_issue_opens_the_prefilled_form_and_copies_the_full_report(self):
+        from pyapp.DONT_CHANGE.scripts import app_api_support as api_support
+
+        with self.assertRaises(ValueError):
+            app_api.report_issue("question")  # reported also without the launcher
+        s = types.SimpleNamespace(issue_repository="you/app", program_name="Example")
+        output = ["working", "C:\\Users\\" + "bob" + "\\file.txt failed"]  # built from parts: see above
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app_api, "_launched", True), mock.patch(
+            "pyapp.DONT_CHANGE.scripts.config.settings", return_value=s
+        ), mock.patch.object(api_support, "recent_output", return_value=output), mock.patch(
+            "webbrowser.open", return_value=True
+        ) as browser, mock.patch(
+            "pyapp.DONT_CHANGE.scripts.standalone.clipboard.copy_to_clipboard"
+        ) as clipboard, mock.patch.object(api_support, "DONT_CHANGE", Path(folder)), mock.patch.object(
+            api_support, "show_in_explorer"
+        ) as explorer:
+            self.assertTrue(app_api.report_issue("bug", title="Crash on save", description="It crashed"))
+            url = unquote(browser.call_args.args[0])
+            self.assertTrue(
+                url.startswith("https://github.com/you/app/issues/new?template=bug.yml&title=Crash on save")
+            )
+            self.assertIn("what-happened=It crashed", url)
+            self.assertIn("file.txt failed", url)
+            self.assertNotIn("bob", url)
+            self.assertIn("file.txt failed", clipboard.call_args.args[0])
+            self.assertTrue(app_api.report_issue("feature", attach="folder"))
+            self.assertIn("template=feature.yml", browser.call_args.args[0])
+            self.assertNotIn("log=", browser.call_args.args[0])  # no output for a wish
+            explorer.assert_not_called()
+            self.assertTrue(app_api.report_issue("either", attach="folder"))
+            saved = Path(explorer.call_args.args[1])
+            self.assertEqual(saved.parent, Path(folder) / "tmp" / "reports")
+            self.assertNotIn("bob", saved.read_text(encoding="utf-8"))
+            s.issue_repository = "https://example.org/form"
+            self.assertTrue(app_api.report_issue("bug"))
+            self.assertTrue(browser.call_args.args[0].startswith("https://example.org/form?"))
 
     def test_an_update_is_a_newer_release_only(self):
         from pyapp.DONT_CHANGE.scripts.github import update_check
@@ -320,7 +390,7 @@ class ForwardedStartTests(unittest.TestCase):
 
 
 class WrapperTests(unittest.TestCase):
-    def run_app(self, source: str) -> Tuple[int, str, Path]:
+    def run_app(self, source: str, **extra: Any) -> Tuple[int, str, Path]:
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
         script = folder / "main.py"
@@ -338,6 +408,7 @@ class WrapperTests(unittest.TestCase):
             "app_root": str(CODE),
             "launch_mode": "conhost",
             "shortcut_app_id": "test-app",
+            **extra,
         }
         (run / "wrapper.json").write_text(json.dumps(config), encoding="utf-8")
         # Test subprocesses execute fixed fixture/helper code using the local interpreter.
@@ -350,6 +421,21 @@ class WrapperTests(unittest.TestCase):
             check=False,
         )
         return process.returncode, process.stdout + process.stderr, folder
+
+    def test_the_last_printed_lines_are_kept_for_issue_reports(self):
+        source = (
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from pyapp.DONT_CHANGE.scripts import app_api_support\n"
+            "for number in range(10):\n"
+            "    print('line', number)\n"
+            "print('error line', file=sys.stderr)\n"
+            "Path('recent.txt').write_text('|'.join(app_api_support.recent_output()))\n"
+        )
+        code, output, folder = self.run_app(source, issue_log_lines=3)
+        self.assertEqual(code, 0, output)
+        self.assertEqual((folder / "recent.txt").read_text(), "line 8|line 9|error line")
+        self.assertIn("line 0", output)  # still printed as usual
 
     def test_main_py_imports_pyapp_api_and_on_stop_runs_after_ctrl_c(self):
         source = (

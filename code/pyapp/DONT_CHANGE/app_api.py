@@ -82,6 +82,7 @@ __all__ = [
     "open_crash_logs",
     "open_log",
     "report_error",
+    "report_issue",
     "restart",
     "set_overlay",
     "set_progress",
@@ -346,6 +347,53 @@ def open_crash_logs() -> bool:
         return False
     try:
         return support.show_in_explorer(os.environ.get("CRASH_LOG_DIR", ""))
+    except Exception:
+        return False
+
+
+def report_issue(
+    kind: str = "either",
+    *,
+    title: str = "",
+    description: str = "",
+    include_log: bool = True,
+    attach: Optional[str] = "clipboard",
+    extra: Optional[Dict[str, str]] = None,
+) -> bool:
+    """Open a prefilled problem report or feature request for the app in the browser.
+
+    E.g. behind a "Report a problem" or "Request a feature" menu entry. Goes to issue_repository
+    (by default the GitHub repository of the project's git remote); the user sees and can edit
+    everything there before submitting. Nothing is sent by itself.
+
+    Parameters
+    ----------
+    kind
+        "bug" (report a problem), "feature" (request a feature) or "either" (the user says which).
+    title, description
+        Prefill the issue's title and the user's own description; "" leaves them empty.
+    include_log
+        Add the app's last printed lines (issue_log_lines, also when logs are off), cleaned of
+        secrets and personal data; not for "feature".
+    attach
+        The full cleaned report, for problems: "clipboard" (paste it into the issue), "folder"
+        (a file shown in Explorer, to drag into the issue) or None.
+    extra
+        App-specific lines for the system section, e.g. {"Version": "1.2.0", "Camera": "XY-1"}.
+
+    Returns False when there is nowhere to report (no repository found), no browser, or without
+    the launcher.
+    """
+    if kind not in ("bug", "feature", "either"):
+        raise ValueError('kind must be "bug", "feature" or "either"')
+    if attach not in ("clipboard", "folder", None):
+        raise ValueError('attach must be "clipboard", "folder" or None')
+    if not _launched:
+        return False
+    try:
+        return support.report_issue(
+            kind, title, description, include_log, attach, dict(extra or {}), str(_launch.get("launch_mode", ""))
+        )
     except Exception:
         return False
 

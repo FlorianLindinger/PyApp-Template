@@ -22,7 +22,6 @@ import json
 import math
 import os
 import time
-import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, Union
 
@@ -311,5 +310,5 @@ def unique_log_path(path: Optional[str], run_id: Optional[str] = None) -> str:
         return ""
     p = Path(path)
     # Keep 48 random bits while avoiding a full UUID in Windows log paths.
-    suffix = (run_id or uuid.uuid4().hex)[:12]
+    suffix = (run_id or os.urandom(6).hex())[:12]
     return str(p.with_name(p.stem + "_" + suffix + p.suffix))

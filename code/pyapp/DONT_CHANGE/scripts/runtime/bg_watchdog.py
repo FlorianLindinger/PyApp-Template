@@ -11,13 +11,11 @@ import contextlib
 import io
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
-import traceback
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
@@ -41,11 +39,10 @@ from pyapp.DONT_CHANGE.scripts.launcher_ui import (
     get_log_path,
     set_settings_colors,
 )
-from pyapp.DONT_CHANGE.scripts.runtime._pyapp import (
+from pyapp.DONT_CHANGE.scripts.runtime._pyapp_exit import (
     EXIT_MODE_FOR_WRAPPER_EXIT,
     ExitMode,
     exit_code_is_success,
-    save_report,
 )
 from pyapp.DONT_CHANGE.scripts.runtime_state import ProcessRegistry, clean_python_environment, unique_log_path
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import atomic_json, make_abs_path_relative_to_file
@@ -315,6 +312,8 @@ def keep_raw_output(raw_path: str, log_path: str, mode: int, run_dir: Path) -> N
         except OSError:
             # A child program of the app may still have it open, which forbids moving it on
             # Windows: keep a copy as evidence; the run folder is deleted with the next launch.
+            import shutil
+
             shutil.copyfile(raw, target)
     except OSError:
         note_ignored("keep or remove the raw output")
@@ -566,6 +565,7 @@ def main() -> None:
             "close_to_tray": settings.close_app_window_to_tray,
             "tray_notification": settings.notify_when_hidden_in_tray,
             "confirm_on_close": settings.confirm_on_close,
+            "issue_log_lines": settings.issue_log_lines,
             "app_root": paths.PYTHON_SCRIPTS_DIR,
             "traceback_lines_before": paths.traceback_lines_before,
             "traceback_lines_after": paths.traceback_lines_after,
@@ -772,7 +772,11 @@ def main() -> None:
         # sound, sends the notification and closes or keeps the window, as the settings say.
         handle_exit(settings, mode, app_id, has_terminal, log_path, script, run_dir, native)
     except Exception as error:
+        import traceback
+
         try:
+            from pyapp.DONT_CHANGE.scripts.runtime._pyapp import save_report
+
             save_report(error, __file__, str(run_dir / "traceback.json"))
         except Exception:
             note_ignored("save_report after a watchdog error")

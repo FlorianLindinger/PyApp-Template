@@ -8,12 +8,9 @@ from __future__ import annotations
 
 import contextlib
 import os
-import platform
 import re
-import shutil
 import subprocess
 import sys
-import uuid
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Dict, List, Mapping, NamedTuple, Optional, Tuple, Union
@@ -256,7 +253,7 @@ def build_venv(
     base_python: str, *, locked: bool = True, s: Optional[Union[ModuleType, SimpleNamespace]] = None
 ) -> None:
     """Build a new venv beside the old one, fill it, then swap it in (the old one stays until then)."""
-    staging = VENV_DIR + ".staging-" + uuid.uuid4().hex[:8]
+    staging = VENV_DIR + ".staging-" + os.urandom(4).hex()
     try:
         show_setup_window()
         print_step(f"Creating the app environment for Python {version_text(interpreter_version(base_python))}...")
@@ -269,6 +266,8 @@ def build_venv(
         swap_in_venv(staging)
     finally:
         if Path(staging).is_dir():
+            import shutil
+
             shutil.rmtree(staging, ignore_errors=True)
 
 
@@ -289,13 +288,15 @@ def remove_abandoned_venvs(min_age_seconds: float = 3600) -> None:
     for folder in [*parent.glob(name + ".staging-*"), *parent.glob(name + ".previous-*")]:
         try:
             if folder.is_dir() and now - folder.stat().st_mtime >= min_age_seconds:
+                import shutil
+
                 shutil.rmtree(folder, ignore_errors=True)
         except OSError:
             pass  # tidying only
 
 
 def swap_in_venv(staging: str) -> None:
-    previous = VENV_DIR + ".previous-" + uuid.uuid4().hex[:8]
+    previous = VENV_DIR + ".previous-" + os.urandom(4).hex()
     if Path(VENV_DIR).is_dir():
         Path(VENV_DIR).rename(previous)
     try:
@@ -305,6 +306,8 @@ def swap_in_venv(staging: str) -> None:
             Path(previous).rename(VENV_DIR)
         raise
     if Path(previous).is_dir():
+        import shutil
+
         shutil.rmtree(previous, ignore_errors=True)
         if Path(previous).is_dir():
             print_warn(f'The old environment could not be deleted completely: "{previous}"')
@@ -570,6 +573,8 @@ def install_problem(name: str, s: Optional[Union[ModuleType, SimpleNamespace]] =
     if "not found in the package registry" in err:
         return f'there is no package "{name}" on PyPI.'
     if _NO_BUILD_HERE.search(err):
+        import platform
+
         version = ".".join(str(part) for part in app_base_version()[:2])
         machine = {"AMD64": "64-bit", "ARM64": "ARM64", "x86": "32-bit"}.get(platform.machine(), platform.machine())
         return f"it does not exist for Python {version} on Windows ({machine})."

@@ -63,6 +63,26 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])
         self.assertEqual(set_tasks.call_args.args[1], [])  # an empty list removes earlier tasks
 
+    def test_the_jump_list_offers_the_issue_forms_only_with_a_repository(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
+        s = SimpleNamespace(
+            taskbar_jump_list=["report_problem", "request_feature"], issue_repository="you/app", program_name="App"
+        )
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks:
+            self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), ["Report a problem", "Request a feature"])
+            report, request = set_tasks.call_args.args[1]
+            self.assertTrue(report.program.lower().endswith("explorer.exe"))
+            self.assertEqual(report.arguments, '"https://github.com/you/app/issues/new?template=bug.yml"')
+            self.assertIn("template=feature.yml", request.arguments)
+            s.issue_repository = ""
+            with mock.patch.object(issues, "detected_repository", return_value=""):
+                self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])  # nowhere to report
+
     def test_windows_startup_is_opt_in_and_each_mode_uses_the_existing_launcher(self):
         s = SimpleNamespace(start_with_windows=False)
         with mock.patch.object(shortcuts, "special_folder") as folder:

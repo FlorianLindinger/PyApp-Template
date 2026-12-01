@@ -15,8 +15,9 @@ import threading
 import time
 import traceback
 import uuid
+from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, List, Optional
 
 DONT_CHANGE = Path(__file__).resolve().parents[1]
 # Forwarded starts: a listener file per running app, and one small JSON file per forwarded start.
@@ -417,6 +418,79 @@ def forward_start(arguments: List[str], start_folder: str) -> int:
         temporary.replace(target)
         delivered += 1
     return delivered
+
+
+# ------------------------------------------------------------------ recent output, for issue reports
+
+# The app's last printed lines (issue_log_lines; empty: not recorded), kept in memory only. Each line
+# is cut at OUTPUT_LINE_LIMIT characters, so even a print loop costs at most lines x limit.
+OUTPUT_LINE_LIMIT = 1000
+_output: Deque[str] = deque(maxlen=0)
+_partial_line = [""]
+
+
+def record_output_lines(lines: int) -> None:
+    """Keep the last ``lines`` printed lines from now on (0: none)."""
+    global _output
+    _output = deque(_output, maxlen=max(0, lines))
+
+
+def record_output(text: str) -> None:
+    """Add printed text to the recent output; an unfinished line waits for its end."""
+    if not _output.maxlen or not text:
+        return
+    *complete, _partial_line[0] = (_partial_line[0] + text).split("\n")
+    _output.extend(line.rstrip("\r")[:OUTPUT_LINE_LIMIT] for line in complete)
+    _partial_line[0] = _partial_line[0][:OUTPUT_LINE_LIMIT]
+
+
+def report_issue(
+    kind: str,
+    title: str,
+    description: str,
+    include_log: bool,
+    attach: Optional[str],
+    extra: Dict[str, str],
+    launch_mode: str,
+) -> bool:
+    """pyapp_api.report_issue: open the prefilled issue, and copy or save the full cleaned report."""
+    import platform
+    import webbrowser
+
+    from pyapp.DONT_CHANGE.scripts.config import settings
+    from pyapp.DONT_CHANGE.scripts.github import issues
+
+    s = settings()
+    system = {"App": s.program_name, **extra, "Python": platform.python_version(), "Windows": platform.platform()}
+    system["Started"] = {"no_terminal": "without a terminal", "browser": "in the browser"}.get(
+        launch_mode, "in a terminal"
+    )
+    output = recent_output() if include_log else []
+    short = issues.problem_report(kind, system=system, output=output, lines=issues.ISSUE_OUTPUT_LINES)
+    fields = {issues.DESCRIPTION_FIELDS[kind]: description} if description else {}
+    if kind != "feature":
+        fields["log"] = short
+    url = issues.new_issue_url(s, kind, title, fields)
+    if not url:
+        return False
+    if attach and kind != "feature" and output:
+        full = issues.problem_report(kind, system=system, output=output)
+        if attach == "clipboard":
+            from pyapp.DONT_CHANGE.scripts.standalone.clipboard import copy_to_clipboard
+
+            copy_to_clipboard(full)
+        else:  # "folder": a file to drag into the issue
+            folder = DONT_CHANGE / "tmp" / "reports"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / time.strftime("report_%Y-%m-%d_%H-%M-%S.txt")
+            path.write_text(full, encoding="utf-8")
+            show_in_explorer(str(folder), str(path))
+    return bool(webbrowser.open(url))
+
+
+def recent_output() -> List[str]:
+    """The recorded lines, oldest first, with the unfinished last one."""
+    return [*list(_output), *([_partial_line[0]] if _partial_line[0] else [])]
 
 
 # --- Private helpers ---

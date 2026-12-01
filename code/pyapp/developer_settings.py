@@ -210,12 +210,19 @@ open_log_file_after_keyboard_interrupt = False
 # Open the crash log (Ctrl+C does not count):
 open_crash_log_after_failure = False
 
-# Let the people using the app send you a crash: the crash window offers to copy the report
-# (c), and to open a pre-filled issue form in the browser (i) when the address is set, e.g.
-# "https://github.com/you/your-app/issues/new". Variable values are never included; paths and the
-# error message are, so the user sees the text before sending it. "" for no issue form.
+# Let the people using the app send you a crash: the crash window offers to copy the report (c), and
+# to open a prefilled issue on issue_repository (i). Variable values are never included; paths and the
+# error message are, so the user sees the text before sending it.
 crash_report_copy_button = True
-crash_report_issue_url = ""
+# Where problem reports and feature requests go:
+#   ""              the GitHub repository of this folder's git remote "origin", found by itself (a copy
+#                   without git, e.g. from a zip, has none: then write the repository here)
+#   "you/your-app"  that GitHub repository, with the forms in .github/ISSUE_TEMPLATE (bug, feature)
+#   "https://..."   any other issue form; the report goes into its title and body
+issue_repository = ""
+# How many of the app's last printed lines pyapp_api.report_issue() can include, cleaned of secrets and
+# personal data. Kept in memory only (at most 1000 characters per line), also when logs are off. 0: none.
+issue_log_lines = 300
 
 # Play the default Windows sound:
 play_sound_after_success = False
@@ -257,9 +264,21 @@ generate_batch_shortcuts_for_args_launch = False
 desktop_shortcuts = []
 # Right-click menu (jump list) of the app's taskbar button and pinned shortcut, in this order: the same
 # kinds as desktop_shortcuts, "start_modes" (the other enabled ways to start; never a button's own),
-# "separator" (a line) and "project_folder" (Explorer). Switched-off shortcuts are left out. [] for none.
-# Run Setup to apply.
-taskbar_jump_list = ["start_modes", "separator", "settings", "logs", "crash_logs", "project_folder", "stop"]
+# "separator" (a line), "project_folder" (Explorer), and "report_problem" / "request_feature" (the issue
+# forms of issue_repository in the browser; left out without one). Switched-off shortcuts are left out.
+# [] for none. Run Setup to apply.
+taskbar_jump_list = [
+    "start_modes",
+    "separator",
+    "settings",
+    "logs",
+    "crash_logs",
+    "project_folder",
+    "stop",
+    "separator",
+    "report_problem",
+    "request_feature",
+]
 
 # --- Log files ---
 # Accepts strftime codes, e.g. "log_%Y-%m-%d_%H-%M-%S.txt". "" to disable.

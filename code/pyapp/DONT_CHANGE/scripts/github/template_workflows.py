@@ -69,16 +69,12 @@ def is_template_repository(root: str) -> bool:
         return False  # a downloaded copy: an app
     if not git.is_dir():
         return True  # a worktree or submodule: its configuration is elsewhere, so keep everything
-    try:
-        config = (git / "config").read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    if not (git / "config").is_file():
         return True
-    # Read without Git, which may be missing: the url of [remote "origin"].
-    section = re.search(r'(?ms)^\s*\[remote\s+"origin"\]\s*$(.*?)(?=^\s*\[|\Z)', config)
-    if section is None:
-        return False  # no origin: a local app repository
-    urls = re.findall(r"(?m)^\s*url\s*=\s*(.+?)\s*$", section.group(1))
-    return not urls or any(TEMPLATE_REMOTE.search(url.strip('"')) for url in urls)
+    from pyapp.DONT_CHANGE.scripts.github.issues import origin_urls
+
+    # Read without Git, which may be missing: the url of [remote "origin"]; none: a local app repository.
+    return any(TEMPLATE_REMOTE.search(url) for url in origin_urls(root))
 
 
 def removable_template_workflows(root: str = SHORTCUT_OUTPUT_DIR) -> List[Path]:

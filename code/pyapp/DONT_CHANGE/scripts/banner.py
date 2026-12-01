@@ -8,8 +8,6 @@ show_program_name_banner is False. The font is data/fonts/pyapp-grid.tlf.
 from __future__ import annotations
 
 import os
-import shutil
-import unicodedata
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -70,6 +68,8 @@ def render(text: str) -> List[str]:
     glyphs = load_font()
     height = len(next(iter(glyphs.values())))
     result = [""] * height
+    import unicodedata
+
     for character in unicodedata.normalize("NFC", text):
         rows = glyphs.get(character)
         if rows is None:
@@ -178,6 +178,8 @@ def print_banner() -> None:
         if not s.show_program_name_banner:
             return
         rows = render(s.program_name)
+        import shutil
+
         columns = shutil.get_terminal_size((120, 30)).columns
         plain = [s.program_name, "=" * len(s.program_name)]
         if not rows or max(len(row) for row in rows) >= columns:

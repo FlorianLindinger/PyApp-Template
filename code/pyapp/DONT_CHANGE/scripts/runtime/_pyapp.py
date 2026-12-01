@@ -18,33 +18,16 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+if __package__:
+    from . import _pyapp_exit
+else:
+    # script_wrapper.py imports this module from its own script directory.
+    import _pyapp_exit
 
-class WrapperExit:
-    """Exit codes of script_wrapper.py (the process that runs main.py)."""
-
-    SUCCESS = 0  # main.py finished; result.json written
-    APP_FAILED = 1  # exception/SystemExit(non-zero)/Ctrl+C in main.py; traceback.json written
-    WRAPPER_FAILED = 2  # the wrapper itself failed; traceback.json written
-    INIT_FAILED = 3  # the wrapper failed before it could write reports
-
-
-class ExitMode:
-    """Outcome the watchdog passes to process_exit.py (independent of the wrapper's exit codes)."""
-
-    SUCCESS = 10
-    APP_EXIT = 11  # see traceback.json: SystemExit, exception, Ctrl+C
-    WRAPPER_ERROR = 12
-    WATCHDOG_ERROR = 13
-    NO_REPORT = 14  # the interpreter ended without its completion report (native crash, os._exit, ...)
-
-
-# How the watchdog reports a wrapper exit code that came with a matching result.json.
-# WrapperExit.INIT_FAILED writes no result.json and therefore becomes ExitMode.NO_REPORT.
-EXIT_MODE_FOR_WRAPPER_EXIT = {
-    WrapperExit.SUCCESS: ExitMode.SUCCESS,
-    WrapperExit.APP_FAILED: ExitMode.APP_EXIT,
-    WrapperExit.WRAPPER_FAILED: ExitMode.WRAPPER_ERROR,
-}
+EXIT_MODE_FOR_WRAPPER_EXIT = _pyapp_exit.EXIT_MODE_FOR_WRAPPER_EXIT
+ExitMode = _pyapp_exit.ExitMode
+WrapperExit = _pyapp_exit.WrapperExit
+exit_code_is_success = _pyapp_exit.exit_code_is_success
 
 
 def _launcher_files() -> Set[str]:
@@ -268,8 +251,3 @@ def save_report(
         json.dump(report, stream)
     Path(temporary).replace(output_path)
     return report
-
-
-def exit_code_is_success(code: object) -> bool:
-    """Only None and integer zero (including False) count as a successful SystemExit."""
-    return code is None or (isinstance(code, int) and code == 0)

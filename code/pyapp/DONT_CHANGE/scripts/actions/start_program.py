@@ -13,11 +13,9 @@ fail_message = "Failed to start the program: {e}"
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
-import uuid
 from pathlib import Path
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
@@ -41,7 +39,7 @@ def resolve_mode(s: Union[ModuleType, SimpleNamespace], requested: str) -> str:
         mode = "conhost" if s.use_classic_terminal else "wt"
     if mode not in {"conhost", "wt", "browser", "no_terminal"}:
         raise ValueError("Unknown launch mode: " + mode)
-    if mode == "wt" and not shutil.which("wt.exe"):
+    if mode == "wt" and not _wt_installed():
         print_warn("Windows Terminal (wt.exe) is not installed; using the classic terminal instead.")
         mode = "conhost"
     return mode
@@ -198,7 +196,7 @@ def main() -> int:
         # exchange files there, such as the startup status and the crash report.
         # Keep run paths short; mkdir reserves the name even with concurrent launches.
         while True:
-            run_dir = Path(paths.RUNS_DIR) / uuid.uuid4().hex[:12]
+            run_dir = Path(paths.RUNS_DIR) / os.urandom(6).hex()
             try:
                 run_dir.mkdir(parents=True)
             except FileExistsError:
@@ -280,3 +278,13 @@ def main() -> int:
                     raise RuntimeError("The watchdog exited before startup. See " + str(run_dir / "bootstrap.log"))
                 time.sleep(0.05)
         raise TimeoutError("No startup acknowledgement. See " + str(run_dir))
+
+
+# --- Private helpers ---
+
+
+def _wt_installed() -> bool:
+    # shutil pulls in the compression modules; import it only for Windows Terminal starts.
+    import shutil
+
+    return shutil.which("wt.exe") is not None

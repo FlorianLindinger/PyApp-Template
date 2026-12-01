@@ -34,6 +34,8 @@ except Exception:  # the watchdog shows this output, also for launches without a
     sys.exit(3)  # WrapperExit.INIT_FAILED: the protocol module itself failed to load
 
 log_file = None
+# app_api_support.record_output once issue_log_lines records output (see record_recent_output).
+record_output: Optional[Callable[[str], None]] = None
 report_path = None
 result_path = None
 
@@ -141,6 +143,8 @@ class PipeSplitter:
             data = str(data)
         if data == "":
             return 0
+        if record_output is not None:
+            record_output(data)
         if self.on_output is not None:
             self.on_output()
         _take_native_output()
@@ -754,6 +758,37 @@ def watch_session_end() -> None:
     threading.Thread(target=run, name="PyApp session end", daemon=True).start()
 
 
+class RecordingStream:
+    """Passes everything to the stream and keeps a copy of the text for issue reports."""
+
+    def __init__(self, stream: TextIO, record: Callable[[str], None]) -> None:
+        self._stream = stream
+        self._record = record
+
+    def write(self, data: str) -> int:
+        self._record(data)
+        return self._stream.write(data)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._stream, name)
+
+
+def record_recent_output(lines: int) -> None:
+    """issue_log_lines: keep the last printed lines in memory for pyapp_api.report_issue()."""
+    global record_output
+    if not lines:
+        return
+    from pyapp.DONT_CHANGE.scripts import app_api_support
+
+    app_api_support.record_output_lines(lines)
+    record_output = app_api_support.record_output
+    # The PipeSplitters of a log or prefixes record themselves; plain console streams get a thin wrapper.
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None and not isinstance(stream, PipeSplitter):
+            setattr(sys, name, RecordingStream(stream, app_api_support.record_output))
+
+
 def run_stop_callbacks() -> None:
     """Run the callbacks main.py registered with pyapp_api.on_stop (after a requested stop)."""
     app_api = sys.modules.get("pyapp_api")
@@ -848,6 +883,7 @@ def main() -> None:
     code_folder = os.path.normpath(str(Path(app_root).absolute()))
     if os.path.normcase(code_folder) != os.path.normcase(sys.path[0]):
         sys.path.insert(1, code_folder)
+    record_recent_output(int(config.get("issue_log_lines") or 0))  # needs the code folder for its import
 
     register_app_api(config, script_path, app_root, context_lines)
     pending_background_error = capture_background_errors(

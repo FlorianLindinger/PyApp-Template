@@ -163,6 +163,7 @@ PROTECTED_APP_API_NAMES = [
     "on_close",
     "open_crash_logs",
     "open_log",
+    "report_issue",
     "set_title",
     "message_box",
     "ask_yes_no",

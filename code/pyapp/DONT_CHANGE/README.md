@@ -464,6 +464,7 @@ the module that uses them.
 | `desktop/batch_shortcuts.py` | Optional matching `.cmd` entry points with app arguments; preserves unrelated files. |
 | `desktop/splash.py` | The launcher's side of the startup splash: when to show it, the icon (decided from the file's bytes, without decoding) and this start's line of `splash_screen_messages`; starts `standalone/splash.py` as its own process. |
 | `github/app_workflows.py` | The GitHub Actions an app can switch on (`github_actions` in the settings); Setup copies them from `data/workflows/`. |
+| `github/issues.py` | `issue_repository`: the app's GitHub repository (found in the git remote `origin` when empty) or issue form, and the address of a prefilled problem report or feature request. |
 | `github/template_workflows.py` | Removes the template's own `.github/workflows/pyapp-template-*.yml` from an app, only when they are unchanged and alone. |
 | `github/update_check.py` | `check_for_launcher_updates`: asks GitHub at most once a day for a newer launcher release and tells the developer in Setup and the developer menu; choices are stored in `tmp/update_check.json`, never in the settings. |
 | `standalone/com_tools.py` | Minimal COM helpers with `ctypes` (GUIDs, property store, AppUserModelID). |
@@ -475,6 +476,8 @@ the module that uses them.
 | `standalone/python_request.py` | `python_version` ranges and loose requests: what uv gets, what `.python-version` records, when the setting still matches it. |
 | `standalone/shortcut_files.py` | Writes `.lnk` files via COM: target, arguments, icon, "Start in", window mode, AppUserModelID. |
 | `standalone/splash.py` | The splash window: card, gradient title, loading bar and a turning glow in a per-pixel-alpha layered window (Tk and ctypes). |
+| `standalone/clipboard.py` | Puts text on the Windows clipboard (the crash window's copy, `pyapp_api.report_issue`). |
+| `standalone/leak_patterns.py` | Secrets and personal data in text, and text with them removed; shared by the leak check and issue reports. |
 | `standalone/jump_list.py` | The tasks in a taskbar button's right-click menu (jump list) for one AppUserModelID, via COM. |
 | `standalone/system_tray.py` | Minimize-to-tray for any window: tray icon, a notification on every minimize, Restore/Stop menu, Explorer recovery and icon cleanup. |
 | `standalone/taskbar.py` | ITaskbarList3 progress states (running animation, full green/red, clear) and FlashWindowEx attention for any window. |

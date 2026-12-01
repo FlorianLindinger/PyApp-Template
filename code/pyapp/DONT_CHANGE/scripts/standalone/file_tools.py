@@ -9,7 +9,6 @@ import json
 import os
 import threading
 import time
-import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TypeVar, Union
 
@@ -77,7 +76,7 @@ def atomic_json(path: Union[str, Path], payload: object) -> None:
     """Write JSON through a unique sibling file and atomically replace the destination."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+    temp = path.with_name(path.name + "." + os.urandom(16).hex() + ".tmp")
     try:
         temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         Path(temp).replace(path)

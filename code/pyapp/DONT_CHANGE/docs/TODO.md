@@ -2,9 +2,13 @@
 
 add all opening modes to startiup spped test
 
+have functin overview ontop of API
+
 fix slow startup
 
+test git report button
 
+does modern winddwos mternial look normal?
 
 i guess just api that cna be triggered by button
 button for report problem or sugggest feature. and send a leak checked travvack and crash log and so on. somehwo even if disabled? risy for too large file? maybe max size if not explicitly endabled?
