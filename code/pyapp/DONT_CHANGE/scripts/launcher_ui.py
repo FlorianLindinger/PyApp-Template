@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, List, Optional, Tuple
 
-from pyapp.DONT_CHANGE.backend_settings import (
+from pyapp.DONT_CHANGE.pyapp_settings import (
     DEV_SETTINGS_DIR,
     ICON_PATH,
     PROCESS_REGISTRY_DIR,
     RUNS_DIR,
 )
-from pyapp.DONT_CHANGE.scripts.config import settings
+from pyapp.DONT_CHANGE.scripts.config import settings, terminal_color_code
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_DIM,
     enable_ansi,
@@ -27,12 +28,14 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     set_terminal_colors as _set_terminal_colors,
 )
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
-from pyapp.DONT_CHANGE.scripts.file_tools import (
+from pyapp.DONT_CHANGE.scripts.standalone.file_tools import (
     remove_tree_inside,
 )
 
 _TERMINAL_APPEARANCE_WAS_SET = False
-# Raw-output companion of each log file (written by the watchdog as log_path + this suffix).
+# Raw-output companion of a log file (log_path + this suffix): output that bypasses Python's
+# streams, kept as evidence after a failure; while the app runs it is written to the run folder
+# (pyapp_settings.RAW_OUTPUT_FILE_NAME) by the app process itself (script_wrapper.NativeOutput).
 OUTPUT_LOG_SUFFIX = ".output.log"
 # A run that is starting or has just ended is not registered as running but still uses its folder.
 RUN_FOLDER_IN_USE_SECONDS = 300
@@ -64,7 +67,7 @@ def set_terminal_appearance_once(app_id: str) -> None:
 def set_settings_colors() -> None:
     """Apply terminal_bg_color + terminal_text_color from developer_settings.py (both empty: unchanged)."""
     s = settings()
-    _set_terminal_colors((s.terminal_bg_color or "") + (s.terminal_text_color or ""))
+    _set_terminal_colors(terminal_color_code(s.terminal_bg_color, s.terminal_text_color))
 
 
 def get_log_path(log_path: Optional[str], is_relative_to_start_folder_if_relative: bool) -> str:
@@ -95,7 +98,9 @@ def get_log_folder_path(log_path: Optional[str], is_relative_to_start_folder_if_
     return str(Path(resolved).parent) if resolved else None
 
 
-def stop_running_instances(timeout: float = 0.0, report: Optional[Callable[[str], object]] = None):
+def stop_running_instances(
+    timeout: float = 0.0, report: Optional[Callable[[str], object]] = None
+) -> Tuple[int, int, List[str]]:
     """Stop verified application instances (graceful first, see ProcessRegistry.stop)."""
     from pyapp.DONT_CHANGE.scripts.runtime_state import ProcessRegistry
 
@@ -117,9 +122,8 @@ def delete_finished_run_folders() -> None:
                 e.path for e in entries if e.is_dir(follow_symlinks=False) and e.stat().st_mtime < newest_allowed
             ]
         for folder in folders:
-            try:
+            # e.g. a file is open in an editor: tried again next time
+            with contextlib.suppress(OSError):
                 remove_tree_inside(folder, RUNS_DIR)
-            except OSError:
-                pass  # e.g. a file is open in an editor: tried again next time
     except Exception:
         note_ignored("delete_finished_run_folders")

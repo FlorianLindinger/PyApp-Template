@@ -10,12 +10,11 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import List, Match, Optional, Sequence, Tuple, Union
+from typing import Iterator, List, Match, Optional, Sequence, Tuple, Union
 
-from pyapp.DONT_CHANGE.backend_settings import PYPROJECT_PATH
+from pyapp.DONT_CHANGE.pyapp_settings import PYPROJECT_PATH
 from pyapp.DONT_CHANGE.scripts.config import settings
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
 
@@ -34,6 +33,9 @@ dependencies = {dependencies}
 
 [tool.uv]
 package = false
+# uv locks for every platform at once and would otherwise accept a release without a Windows build
+# (e.g. pyqt5-qt5 5.15.19 for PyQt5); the launcher only runs on 64-bit Windows.
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
 """
 
 
@@ -51,18 +53,25 @@ def write_pyproject(text: str) -> None:
         stream.write(text)
 
 
+def toml_string(value: str) -> str:
+    """A TOML basic string.
+
+    JSON's escapes are TOML's, with two exceptions handled here: ASCII escaping would turn a
+    character beyond U+FFFF into a surrogate pair, which TOML rejects, so non-ASCII text stays as
+    it is; and DEL, which JSON leaves unescaped, is a control character that TOML requires escaped.
+    """
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007F")
+
+
 def render_pyproject(packages: Sequence[str], requires: str) -> str:
-    """pyproject.toml text for a package list (JSON strings are valid TOML basic strings here)."""
-    if packages:
-        dependencies = "[\n" + "".join(f"    {json.dumps(p)},\n" for p in packages) + "]"
-    else:
-        dependencies = "[]"
+    """pyproject.toml text for a package list."""
+    dependencies = "[\n" + "".join(f"    {toml_string(p)},\n" for p in packages) + "]" if packages else "[]"
     return PYPROJECT_TEMPLATE.format(
         marker=GENERATED_FROM_MARKER, base=json.dumps(list(packages)), requires=requires, dependencies=dependencies
     )
 
 
-def _recorded_packages(text: str):
+def _recorded_packages(text: str) -> Optional[List[str]]:
     """The package list the file was generated from, or None if the marker line is missing."""
     for line in text.splitlines():
         if line.startswith(GENERATED_FROM_MARKER):
@@ -76,16 +85,16 @@ def _recorded_packages(text: str):
 
 def reconcile_pyproject(
     s: Optional[Union[ModuleType, SimpleNamespace]] = None, version: Optional[Tuple[int, ...]] = None
-):
+) -> Union[ModuleType, SimpleNamespace]:
     """Generate pyproject.toml from developer_settings.py; copy edits made to the file into the settings.
 
     version: the project's Python, used for requires-python (default: keep the file's value, or the
     launcher's own Python on the first run). Returns the settings module, reloaded if it was edited.
     """
-    from pyapp.DONT_CHANGE.scripts.config import set_list_setting
+    from pyapp.DONT_CHANGE.scripts.config import all_packages, requirements_file_entries, set_list_setting
 
     s = s or settings()
-    wanted = list(s.packages)
+    wanted = all_packages(s)
     requires = requires_python_for(version) if version else None
     if Path(PYPROJECT_PATH).is_file():
         text = read_pyproject()
@@ -98,21 +107,61 @@ def reconcile_pyproject(
                 "Copied package changes made in pyproject.toml (e.g. with uv add) into developer_settings.py: "
                 + _change_summary(wanted, in_file)
             )
-            set_list_setting("packages", in_file)
+            # The packages of requirements_path stay in that file, which the launcher never writes.
+            from_file = requirements_file_entries(s)
+            removed_from_file = [p for p in from_file if p not in in_file]
+            if removed_from_file:
+                print_warn(
+                    "Kept because they are in the requirements_path file (remove them there): "
+                    + ", ".join(removed_from_file)
+                )
+            set_list_setting("packages", [p for p in in_file if p not in from_file])
             s = settings()
-            wanted = list(s.packages)
-        elif in_file != recorded and in_file != wanted:
+            wanted = all_packages(s)
+        elif in_file not in (recorded, wanted):
             ignored = [p for p in in_file if p not in wanted]
             print_warn(
                 "The packages were changed both in developer_settings.py and in pyproject.toml; "
                 "developer_settings.py wins." + (" Not taken over: " + ", ".join(ignored) if ignored else "")
             )
         requires = requires or current_requires_python(text)
-    requires = requires or requires_python_for(sys.version_info[:2])
+    if not requires:
+        from pyapp.DONT_CHANGE.scripts.env.pythons import app_base_version
+
+        requires = requires_python_for(app_base_version()[:2])
     new_text = render_pyproject(wanted, requires)
     if not Path(PYPROJECT_PATH).is_file() or read_pyproject() != new_text:
+        _warn_about_dropped_sources(read_pyproject() if Path(PYPROJECT_PATH).is_file() else "")
         write_pyproject(new_text)
     return s
+
+
+def _warn_about_dropped_sources(text: str) -> None:
+    """Say so when regenerating drops the sources that e.g. "uv add --git" wrote.
+
+    They are not kept on purpose: pyproject.toml is not committed, so another PC would silently
+    get the packages from PyPI instead. A direct reference in "packages" is committed and works
+    everywhere.
+    """
+    if re.search(r"(?m)^\[tool\.uv\.sources", text):
+        print_warn(
+            "pyproject.toml had package sources ([tool.uv.sources], e.g. from uv add --git); they are not kept. "
+            'Put the package into "packages" as a direct reference instead, e.g. '
+            '"pkg @ git+https://github.com/org/pkg@v1.0".'
+        )
+    # uv add --dev / --group / --optional write these; only [project] dependencies are copied back.
+    groups = [
+        table
+        for table in ("dependency-groups", "project.optional-dependencies")
+        if re.search(rf"(?m)^\[{re.escape(table)}\]", text)
+    ]
+    if groups:
+        print_warn(
+            "pyproject.toml had "
+            + " and ".join(f"[{table}]" for table in groups)
+            + " (e.g. from uv add --dev or --optional); they are not kept, and their packages are removed by the "
+            'next sync. Put the packages into "packages" (plain uv add) instead.'
+        )
 
 
 def _change_summary(old: Sequence[str], new: Sequence[str]) -> str:
@@ -120,7 +169,9 @@ def _change_summary(old: Sequence[str], new: Sequence[str]) -> str:
     return ", ".join(changes) or "new order"
 
 
-def set_requires_python(version: Tuple[int, ...], s: Optional[Union[ModuleType, SimpleNamespace]] = None):
+def set_requires_python(
+    version: Tuple[int, ...], s: Optional[Union[ModuleType, SimpleNamespace]] = None
+) -> Union[ModuleType, SimpleNamespace]:
     """Point requires-python at the interpreter's minor version (and regenerate pyproject.toml)."""
     return reconcile_pyproject(s, version)
 
@@ -171,7 +222,7 @@ def _toml_string_value(match: Match[str]) -> str:
         return basic
 
 
-def _toml_tokens(text: str, start: int, end: int):
+def _toml_tokens(text: str, start: int, end: int) -> Iterator[Tuple[str, int, str]]:
     """Yield (kind, position, string value) for "string", "[" and "]" between start and end; skips comments."""
     index = start
     while index < end:
@@ -191,7 +242,7 @@ def _toml_tokens(text: str, start: int, end: int):
         index += 1
 
 
-def _dependencies_span(text: str):
+def _dependencies_span(text: str) -> Optional[Tuple[int, int]]:
     """Locate the value of dependencies = [...] inside [project]."""
     project = re.search(r"(?m)^\[project\]\s*$", text)
     if not project:
@@ -215,8 +266,10 @@ def _dependencies_span(text: str):
 
 def clear_dependencies() -> None:
     """Empty the package list in developer_settings.py (and pyproject.toml)."""
-    from pyapp.DONT_CHANGE.scripts.config import set_list_setting
+    from pyapp.DONT_CHANGE.scripts.config import requirements_file_entries, set_list_setting
 
     if set_list_setting("packages", []):
         print_info('Emptied "packages" in developer_settings.py.')
+    if requirements_file_entries(settings()):
+        print_info("The packages of the requirements_path file stay; empty that file to remove them too.")
     reconcile_pyproject(settings())

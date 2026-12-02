@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from pathlib import Path
@@ -42,6 +43,32 @@ def enable_ansi() -> None:
         note_ignored("enable_ansi")
 
 
+def set_terminal_wrap(enabled: bool) -> None:
+    """Set native conhost/ConPTY autowrap; no-wrap overwrites the rightmost cell, not a scroll buffer.
+
+    The watchdog calls this before starting the app. Pipes/files have no console mode and are
+    deliberately skipped, so logging and redirected output are never truncated or reformatted.
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetStdHandle.argtypes = [wintypes.DWORD]
+        kernel.GetStdHandle.restype = wintypes.HANDLE
+        kernel.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        for handle_id in (-11, -12):
+            handle = kernel.GetStdHandle(handle_id)
+            mode = wintypes.DWORD()
+            if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+                desired = mode.value | 2 if enabled else mode.value & ~2  # ENABLE_WRAP_AT_EOL_OUTPUT
+                if not kernel.SetConsoleMode(handle, desired):
+                    raise ctypes.WinError(ctypes.get_last_error())
+    except Exception:
+        note_ignored("set terminal output wrapping")
+
+
 def show_console() -> None:
     """Restore and focus this process's console window (shortcuts start it minimized)."""
     unminimize_terminal()
@@ -49,12 +76,14 @@ def show_console() -> None:
 
 
 def styled(msg: Any, style: str) -> str:
-    """Color only for an interactive console; redirected output stays plain."""
+    """Color supported terminals/CI logs; respect explicit color opt-in and opt-out."""
     try:
         interactive = sys.stdout is not None and sys.stdout.isatty()
     except Exception:
         interactive = False
-    if not interactive:
+    forced = os.environ.get("FORCE_COLOR", "")
+    color = interactive or forced not in ("", "0") or os.environ.get("GITHUB_ACTIONS") == "true"
+    if "NO_COLOR" in os.environ or forced == "0" or not color:
         return str(msg)
     enable_ansi()
     return f"{style}{msg}{ANSI_RESET}"
@@ -105,10 +134,8 @@ def ask(question: str) -> str:
 
 def wait_for_enter(message: str = "Press Enter to close this window.") -> None:
     """Keep the window open until Enter (no-op without an interactive console)."""
-    try:
+    with contextlib.suppress(EOFError, KeyboardInterrupt):
         input(styled(message, ANSI_DIM))
-    except (EOFError, KeyboardInterrupt):
-        pass
 
 
 def print_fields(rows: Iterable[Union[Tuple[str, object], Tuple[str, object, bool]]], indent: int = 2) -> None:
@@ -152,7 +179,9 @@ def set_terminal_title(title: Optional[str]) -> None:
     try:
         import ctypes
 
-        clean_name = title.replace("\r\n", "").replace("\r", "")
+        clean_name = title.replace("\r", "").replace("\n", "")
+        if in_browser_terminal():
+            browser_terminal_ui(title=clean_name)
         ctypes.windll.kernel32.SetConsoleTitleW(clean_name)
     except Exception:
         note_ignored("set_terminal_title")
@@ -162,14 +191,16 @@ def set_terminal_icon(icon_path: Optional[str]) -> None:
     """Best-effort icon update of the current Windows terminal icon"""
     if icon_path in ("", None):
         return
-    else:
-        icon_path = os.path.normpath(icon_path)
+    icon_path = os.path.normpath(icon_path)
+    if in_browser_terminal():
+        browser_terminal_ui(icon=icon_path)  # the page's favicon
+        return
 
     import ctypes
     from ctypes import wintypes
 
     try:
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type:ignore
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         hwnd = int(kernel32.GetConsoleWindow() or 0)
         if not hwnd:
             return
@@ -264,49 +295,31 @@ def set_terminal_app_id(app_id: str) -> None:
         return
     try:
         import ctypes
-        from ctypes import wintypes
 
-        from pyapp.DONT_CHANGE.scripts import com_tools as com
+        from pyapp.DONT_CHANGE.scripts.standalone import com_tools as com
 
         hwnd = int(ctypes.windll.kernel32.GetConsoleWindow() or 0)
         if not hwnd:
             return
-        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
-        shell32.SHGetPropertyStoreForWindow.argtypes = [
-            wintypes.HWND,
-            ctypes.POINTER(com.GUID),
-            ctypes.POINTER(com.PropertyStorePointer),
-        ]
-        shell32.SHGetPropertyStoreForWindow.restype = com.HRESULT
-        should_uninitialize = com.co_initialize()
-        try:
-            store = com.PropertyStorePointer()
-            com.check_hresult(
-                shell32.SHGetPropertyStoreForWindow(
-                    wintypes.HWND(hwnd), ctypes.byref(com.IID_PROPERTY_STORE), ctypes.byref(store)
-                ),
-                f"SHGetPropertyStoreForWindow for hwnd 0x{hwnd:016X}",
-            )
-            com.set_app_user_model_id(store, app_id)
-        finally:
-            com.co_uninitialize(should_uninitialize)
-        # Redraw the frame so the taskbar picks up the new identity.
-        SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED = 0x1, 0x2, 0x4, 0x10, 0x20
-        ctypes.WinDLL("user32", use_last_error=True).SetWindowPos(
-            hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
-        )
+        com.set_window_strings(hwnd, {"System.AppUserModel.ID": (com.PKEY_APP_USER_MODEL_ID, app_id)})
     except Exception:
         note_ignored("set_terminal_app_id")
 
 
 def unminimize_terminal() -> None:
-    """Restore the current console window when Windows exposes its handle."""
+    """Restore the owned terminal, including a hidden dedicated WT window, without shrinking it."""
     try:
         import ctypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        hwnd = int(kernel32.GetConsoleWindow() or 0)
-        if not hwnd:
+        if "PYAPP_TERMINAL_WINDOW" in os.environ:
+            from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
+
+            hwnd = terminal_window(include_hidden=True)
+        else:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            hwnd = int(kernel32.GetConsoleWindow() or 0)
+        # Only a minimized window: SW_RESTORE would also shrink a window the user maximized.
+        if not hwnd or not ctypes.windll.user32.IsIconic(hwnd):
             return
         ctypes.windll.user32.ShowWindow(hwnd, 9)  # 9 means unminimized
     except Exception:
@@ -318,11 +331,27 @@ def foreground_terminal() -> None:
     try:
         import ctypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        hwnd = int(kernel32.GetConsoleWindow() or 0)
+        if "PYAPP_TERMINAL_WINDOW" in os.environ:
+            from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
+
+            hwnd = terminal_window(include_hidden=True)
+        else:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            hwnd = int(kernel32.GetConsoleWindow() or 0)
         if not hwnd:
             return
-        ctypes.windll.user32.SetForegroundWindow(hwnd)
+        # A foreground request must also recover a tray-hidden or minimized window.
+        # Avoid SW_RESTORE for an already visible window so maximization is preserved.
+        user = ctypes.WinDLL("user32", use_last_error=True)
+        from ctypes import wintypes
+
+        user.IsWindowVisible.argtypes = [wintypes.HWND]
+        user.IsIconic.argtypes = [wintypes.HWND]
+        user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        user.SetForegroundWindow.argtypes = [wintypes.HWND]
+        if not user.IsWindowVisible(hwnd) or user.IsIconic(hwnd):
+            user.ShowWindow(hwnd, 9)
+        user.SetForegroundWindow(hwnd)
     except Exception:
         note_ignored("foreground_terminal")
 
@@ -375,8 +404,8 @@ def enable_unminimize_and_foreground_terminal_on_first_print() -> None:
             return getattr(self.stream, name)
 
     # this will unminimize and foreground on first print/error
-    sys.stdout = unminimize_plus_foreground_terminal_on_first_output(sys.stdout)  # type:ignore
-    sys.stderr = unminimize_plus_foreground_terminal_on_first_output(sys.stderr)  # type:ignore
+    sys.stdout = unminimize_plus_foreground_terminal_on_first_output(sys.stdout)
+    sys.stderr = unminimize_plus_foreground_terminal_on_first_output(sys.stderr)
 
 
 def set_terminal_colors(colors: Optional[str]) -> None:
@@ -386,13 +415,66 @@ def set_terminal_colors(colors: Optional[str]) -> None:
 
         if not isinstance(colors, str) or not re.fullmatch(r"[0-9A-Fa-f]{1,2}", colors):
             raise ValueError("Terminal colors must contain one or two hexadecimal digits.")
+        if in_browser_terminal():
+            # Like `color`, this recolors everything with the default colors, including what was printed.
+            browser_terminal_ui(colors=colors)
+            return
         try:
             import subprocess
 
             # The color argument is restricted to hex digits before reaching cmd.exe.
-            subprocess.run(["cmd.exe", "/c", "color", colors], check=False)  # noqa: S603, S607
+            from pyapp.DONT_CHANGE.pyapp_settings import CMD_EXE
+
+            subprocess.run([CMD_EXE, "/c", "color", colors], check=False)  # noqa: S603
         except Exception:
             note_ignored("set_terminal_colors")
+
+
+# ---------------------------------------------------------------- browser terminal
+#
+# The browser terminal shortcut shows the console as a pseudoconsole in the browser (the
+# browser_terminal package). Titles and text reach the page through it, but the window icon and
+# the `color` command do not: those requests go through the package's ui module instead.
+
+
+def in_browser_terminal() -> bool:
+    """True in a console shown by the browser terminal."""
+    try:
+        from pyapp.DONT_CHANGE.browser_terminal import ui
+        from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_UI_ENV_VAR
+
+        return ui.inside(BROWSER_UI_ENV_VAR)
+    except Exception:
+        note_ignored("in_browser_terminal")
+        return False
+
+
+def browser_terminal_ui(
+    icon: Optional[str] = None,
+    colors: Optional[str] = None,
+    notify: Optional[str] = None,
+    failed: bool = False,
+    foreground: bool = False,
+    title: Optional[str] = None,
+    status: Optional[str] = None,
+) -> None:
+    """Request browser-terminal appearance, a notification, or explicit foreground attention."""
+    try:
+        from pyapp.DONT_CHANGE.browser_terminal import ui
+        from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_UI_ENV_VAR
+
+        ui.request(
+            BROWSER_UI_ENV_VAR,
+            icon=icon,
+            colors=ui.colors_from_code(colors) if colors else None,
+            notify=notify,
+            failed=failed,
+            foreground=foreground,
+            title=title,
+            status=status,
+        )
+    except Exception:
+        note_ignored("browser_terminal_ui")
 
 
 # ---------------------------------------------------------------- editor
@@ -435,7 +517,9 @@ def open_in_editor(path: str) -> None:
     editor = _editor_executable()
     if editor is None:
         # Launching the local editor or Windows color command is intentional.
-        subprocess.Popen(["notepad.exe", path], env=env)  # noqa: S603, S607
+        from pyapp.DONT_CHANGE.pyapp_settings import NOTEPAD_EXE
+
+        subprocess.Popen([NOTEPAD_EXE, path], env=env)  # noqa: S603
     elif editor.lower().endswith((".cmd", ".bat")):
         # Batch files run through cmd.exe: always quote, so & ( ) ^ in the path stay literal.
         # Launching the local editor or Windows color command is intentional.

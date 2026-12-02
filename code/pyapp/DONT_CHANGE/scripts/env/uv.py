@@ -1,16 +1,15 @@
-"""Running uv for the launcher: which uv, its environment variables (mirrors bootstrap/resolve_runtime.py) and calls."""
+"""Running uv for the launcher: which uv, its environment variables (mirrors scripts/bootstrap/resolve_runtime.py) and calls."""
 
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
 
-from pyapp.DONT_CHANGE.backend_settings import (
+from pyapp.DONT_CHANGE.pyapp_settings import (
     LOCAL_PYTHONS_DIR,
     LOCAL_UV_CACHE_DIR,
     LOCAL_UV_EXE,
@@ -36,6 +35,8 @@ def uv_exe() -> str:
         return path
     if Path(LOCAL_UV_EXE).is_file():
         return LOCAL_UV_EXE
+    import shutil
+
     found = shutil.which("uv")
     if found:
         return found
@@ -55,6 +56,10 @@ def install_newer_uv() -> bool:
     return True
 
 
+# The launcher sets these itself, or they would change what uv does with the project (offline,
+# frozen, no sync, no Python downloads). scripts/bootstrap/resolve_runtime.py OWN_UV_VARIABLES must be the
+# same list (tests/src/test_resolve_runtime.py compares them). UV_CACHE_DIR is not in it: a user's own
+# cache folder wins over uv_cache = "global"; uv_cache = "local" replaces it.
 _OWN_UV_VARIABLES = (
     "UV_PYTHON",
     "UV_PYTHON_INSTALL_DIR",
@@ -70,7 +75,6 @@ _OWN_UV_VARIABLES = (
     "UV_FROZEN",
     "UV_LOCKED",
     "UV_OFFLINE",
-    "UV_CACHE_DIR",
     "UV_PYTHON_DOWNLOADS",
 )
 
@@ -80,7 +84,7 @@ def uv_environment(
     project_environment: Optional[str] = None,
     python_command: bool = True,
 ) -> Dict[str, str]:
-    """Environment for uv calls. Mirrors set_uv_environment in bootstrap/resolve_runtime.py.
+    """Environment for uv calls. Mirrors set_uv_environment in scripts/bootstrap/resolve_runtime.py.
 
     The user's other UV_* settings (index URLs, proxies, ...) are kept on purpose.
     """
@@ -93,7 +97,7 @@ def uv_environment(
         and key.upper() not in _OWN_UV_VARIABLES
     }
     if s.python_source == "uv_user":
-        visible = "1" if s.uv_user_python_visible_globally else "0"
+        visible = "1" if s.register_python_globally else "0"
         env.update(UV_MANAGED_PYTHON="1", UV_PYTHON_INSTALL_BIN=visible, UV_PYTHON_INSTALL_REGISTRY=visible)
     elif s.python_source == "system":
         env["UV_PYTHON_PREFERENCE"] = "only-system"

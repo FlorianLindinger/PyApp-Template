@@ -1,19 +1,38 @@
-"""A minimal example GUI. Replace this file with your application."""
+"""A small Tkinter app that demonstrates pyapp_api.
 
-import os
+Replace this file with your app. Run it from the Setup shortcut or with python main.py.
+"""
+
 import tkinter as tk
 from tkinter import ttk
 
+import pyapp_api
+
 
 def main():
-    """Show the example Tkinter window using the launcher-provided app name and icon."""
-    root = tk.Tk()
-    root.title(os.environ.get("PROGRAM_NAME", "Example GUI"))
-    if os.environ.get("ICON_PATH"):
-        root.iconbitmap(os.environ["ICON_PATH"])
-    root.geometry("360x180")
-    ttk.Label(root, text="Example GUI", padding=40).pack(expand=True)
+    root = tk.Tk()  # The launcher sets the window title and icon.
+    crash_requested = False
+
+    def crash():
+        nonlocal crash_requested
+        crash_requested = True
+        root.destroy()
+
+    frame = ttk.Frame(root, padding=6)
+    frame.pack(fill="both", expand=True)
+    for text, command in (
+        ("Send a notification", lambda: pyapp_api.notify("Title", "Notification")),
+        ("Minimize to tray", pyapp_api.minimize_to_tray),
+        ("Ask a question", lambda: pyapp_api.ask_yes_no("Example question")),
+        ("Show a message", lambda: pyapp_api.message_box("Example message")),
+        ("Crash", crash),
+    ):
+        ttk.Button(frame, text=text, command=command).pack(fill="x", pady=1)
+
     root.mainloop()
+    if crash_requested:
+        # Raise outside the Tkinter callback so the launcher sees the failure.
+        raise RuntimeError("Deliberate crash from the example app")
 
 
 if __name__ == "__main__":

@@ -6,18 +6,16 @@ the package actions used by the dev tools and the missing-package menu.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
-import shutil
 import subprocess
 import sys
-import uuid
-from collections import namedtuple
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Dict, List, Mapping, Optional, Tuple, Union
+from typing import Dict, List, Mapping, NamedTuple, Optional, Tuple, Union
 
-from pyapp.DONT_CHANGE.backend_settings import (
+from pyapp.DONT_CHANGE.pyapp_settings import (
     DEV_SETTINGS_PATH,
     ENVIRONMENT_LOCK_PATH,
     ENVIRONMENT_STAMP_PATH,
@@ -33,6 +31,8 @@ from pyapp.DONT_CHANGE.backend_settings import (
 from pyapp.DONT_CHANGE.scripts.banner import show_setup_window
 from pyapp.DONT_CHANGE.scripts.config import describe_python_request, edit_settings, settings, validate
 from pyapp.DONT_CHANGE.scripts.console_tools import (
+    ANSI_DIM,
+    ANSI_GOOD,
     ask,
     print_choices,
     print_error,
@@ -43,6 +43,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_step,
     print_success,
     print_warn,
+    styled,
 )
 from pyapp.DONT_CHANGE.scripts.env.pyproject import (
     clear_dependencies,
@@ -53,20 +54,27 @@ from pyapp.DONT_CHANGE.scripts.env.pyproject import (
     version_satisfies_requires,
 )
 from pyapp.DONT_CHANGE.scripts.env.pythons import (
+    app_base_python,
+    app_base_version,
     find_or_install_python,
     interpreter_version,
     invalidate_runtime_cache,
     read_python_version_file,
-    request_matches,
     version_text,
     write_python_version_file,
 )
-from pyapp.DONT_CHANGE.scripts.env.uv import run_uv, uv_environment, uv_exe, uv_succeeds
+from pyapp.DONT_CHANGE.scripts.env.uv import run_uv, run_uv_captured, uv_environment, uv_exe, uv_succeeds
 from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, SetupError
-from pyapp.DONT_CHANGE.scripts.runtime_state import FileLock
+from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock
+from pyapp.DONT_CHANGE.scripts.standalone.python_request import recorded_request, request_matches
 
-AppPython = namedtuple("AppPython", "exe flags")
-"""exe: interpreter that runs main.py; flags: extra interpreter options."""
+
+class AppPython(NamedTuple):
+    """The interpreter that runs main.py and its extra interpreter options."""
+
+    exe: str
+    flags: List[str]
+
 
 # -E: ignore PYTHON* variables. -s: no per-user packages. -X utf8: UTF-8 is the default text encoding.
 APP_PYTHON_FLAGS = ["-E", "-s", "-X", "utf8"]
@@ -147,10 +155,8 @@ def relink_venv(base_python: str, s: Optional[Union[ModuleType, SimpleNamespace]
     # uv caches interpreter details keyed on python.exe's timestamp, which the re-link does not
     # change; without a new timestamp uv would keep using the old base and rebuild the venv.
     for name in ("python.exe", "pythonw.exe"):
-        try:
+        with contextlib.suppress(OSError):
             os.utime(str(Path(VENV_DIR) / "Scripts" / name), None)
-        except OSError:
-            pass
     base = venv_base_executable()
     if code or base is None or not _same_file(base, base_python):
         return False
@@ -170,13 +176,26 @@ def refuse_mutation_while_running() -> None:
 
 
 def ensure_lock(s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> None:
-    """Create or update uv.lock when pyproject.toml changed (offline first)."""
+    """Create or update uv.lock when pyproject.toml changed (online first, the local cache as fallback).
+
+    Resolving offline first would only see versions that happen to be in uv's cache, often from
+    other projects: a newly added package could be locked to an old release, or to one that no
+    longer builds on this Python (e.g. numpy 1.21 on 3.12+). Packages that are already locked keep
+    their versions either way.
+    """
     if Path(UV_LOCK_PATH).is_file() and uv_succeeds(["lock", "--check", "--offline"], s=s):
         return
     print_step("Updating uv.lock for the declared dependencies...")
-    if uv_succeeds(["lock", "--offline"], s=s):
+    if run_uv(["lock"], check=False, s=s) == 0:
         return
-    run_uv(["lock"], s=s)
+    if uv_succeeds(["lock", "--offline"], s=s):
+        print_warn(
+            "The package index could not be reached, so uv.lock was made from packages already downloaded"
+            ' on this PC; they may be older than the newest release. Run the "upgrade" dev tool once'
+            " you are online."
+        )
+        return
+    raise SetupError("uv lock failed (see uv's message above); uv.lock was not changed.")
 
 
 def sync(
@@ -184,18 +203,38 @@ def sync(
     *,
     venv_dir: str = VENV_DIR,
     exact: bool = False,
+    show_changes: bool = True,
     s: Optional[Union[ModuleType, SimpleNamespace]] = None,
 ) -> None:
-    """Install exactly what uv.lock says (offline first, then online)."""
+    """Install exactly what uv.lock says (offline first, then online); prints what was added or removed."""
     arguments = ["sync", "--locked", "--python", python_exe]
     if not exact:
         arguments.append("--inexact")  # keep packages added by hand (uv pip install) until the next exact sync
     project_environment = None if os.path.normcase(venv_dir) == os.path.normcase(VENV_DIR) else venv_dir
-    if uv_succeeds(arguments + ["--offline"], project_environment=project_environment, s=s):
+    code, out, err = run_uv_captured(
+        [*arguments, "--offline"], check=False, project_environment=project_environment, s=s
+    )
+    if code == 0:
+        # The quiet offline attempt would hide what changed; a new environment lists everything, so not then.
+        if show_changes:
+            print_package_changes(out + "\n" + err)
         return
     show_setup_window()
     print_step("Installing packages...")
     run_uv(arguments, project_environment=project_environment, s=s)
+
+
+_PACKAGE_CHANGE = re.compile(r"^ ([+\-~]) (\S+)")
+
+
+def print_package_changes(uv_output: str) -> None:
+    """Print uv's " + name==1.0" / " - name==1.0" lines as one compact list; nothing if nothing changed."""
+    changes = [m.groups() for m in map(_PACKAGE_CHANGE.match, uv_output.splitlines()) if m]
+    if not changes:
+        return
+    marks = {"+": styled("+", ANSI_GOOD), "-": styled("-", ANSI_DIM), "~": styled("~", ANSI_DIM)}
+    for mark, package in changes:
+        print(f"  {marks[mark]} {package}")
 
 
 def best_effort_install(python_exe: str, s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> None:
@@ -214,24 +253,50 @@ def build_venv(
     base_python: str, *, locked: bool = True, s: Optional[Union[ModuleType, SimpleNamespace]] = None
 ) -> None:
     """Build a new venv beside the old one, fill it, then swap it in (the old one stays until then)."""
-    staging = VENV_DIR + ".staging-" + uuid.uuid4().hex[:8]
+    staging = VENV_DIR + ".staging-" + os.urandom(4).hex()
     try:
         show_setup_window()
         print_step(f"Creating the app environment for Python {version_text(interpreter_version(base_python))}...")
         create_venv(base_python, staging, s)
         staged_python = str(Path(staging) / "Scripts" / "python.exe")
         if locked:
-            sync(staged_python, venv_dir=staging, exact=True, s=s)
+            sync(staged_python, venv_dir=staging, exact=True, show_changes=False, s=s)
         else:
             best_effort_install(staged_python, s)
         swap_in_venv(staging)
     finally:
         if Path(staging).is_dir():
+            import shutil
+
             shutil.rmtree(staging, ignore_errors=True)
 
 
+def remove_abandoned_venvs(min_age_seconds: float = 3600) -> None:
+    """Delete .venv.staging-*/.venv.previous-* folders that a killed build left behind.
+
+    build_venv removes its folder itself, except when the process is killed (Task Manager, a closed
+    window, power loss). Only folders untouched for an hour are removed, so a build that another
+    tool is running right now keeps its folder.
+    """
+    import time
+
+    parent = Path(VENV_DIR).parent
+    if not parent.is_dir():
+        return
+    name = Path(VENV_DIR).name
+    now = time.time()
+    for folder in [*parent.glob(name + ".staging-*"), *parent.glob(name + ".previous-*")]:
+        try:
+            if folder.is_dir() and now - folder.stat().st_mtime >= min_age_seconds:
+                import shutil
+
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass  # tidying only
+
+
 def swap_in_venv(staging: str) -> None:
-    previous = VENV_DIR + ".previous-" + uuid.uuid4().hex[:8]
+    previous = VENV_DIR + ".previous-" + os.urandom(4).hex()
     if Path(VENV_DIR).is_dir():
         Path(VENV_DIR).rename(previous)
     try:
@@ -241,6 +306,8 @@ def swap_in_venv(staging: str) -> None:
             Path(previous).rename(VENV_DIR)
         raise
     if Path(previous).is_dir():
+        import shutil
+
         shutil.rmtree(previous, ignore_errors=True)
         if Path(previous).is_dir():
             print_warn(f'The old environment could not be deleted completely: "{previous}"')
@@ -251,17 +318,20 @@ def ensure_environment(interactive: bool = True) -> AppPython:
     s = settings()
     validate(s)
     Path(PROJECT_DIR).mkdir(parents=True, exist_ok=True)
-    base_python = sys.executable
+    base_python = app_base_python()  # the launcher's Python, unless the project uses PyPy
 
+    # Only one process at a time may change the environment (two starts at once would install
+    # into the same folder). FileLock waits until no other launcher process holds the lock file.
     with FileLock(ENVIRONMENT_LOCK_PATH, timeout=600):
-        base_version = tuple(sys.version_info[:3])  # base_python is this interpreter
+        remove_abandoned_venvs()
+        base_version = app_base_version()
         file_request = read_python_version_file()
 
         if file_request is None:
             # First run: the bootstrap resolved the launcher Python from python_version.
-            # An empty python_version keeps the newest Python chosen now ("pick once").
-            request = s.python_version or ".".join(str(n) for n in base_version[:2])
-            write_python_version_file(request)
+            # An empty or loose python_version ("3", ">=3.12", "3.12-3.14") keeps the Python
+            # chosen now, so a newer Python release cannot leave the lock file unused later.
+            write_python_version_file(recorded_request(s.python_version, base_version))
         elif not request_matches(s.python_version, file_request):
             switched = handle_version_change(file_request, s, interactive)
             if switched:
@@ -274,6 +344,9 @@ def ensure_environment(interactive: bool = True) -> AppPython:
         fingerprint = environment_fingerprint(s)
         if _read_stamp() == fingerprint:
             return AppPython(VENV_PYTHON_EXE, APP_PYTHON_FLAGS)
+        # From here on the environment may be synced or rebuilt, which a running instance would
+        # see change under it (or block with its open files).
+        refuse_mutation_while_running()
         _write_stamp(None)
 
         locked = version_satisfies_requires(base_version, current_requires_python())
@@ -288,22 +361,21 @@ def ensure_environment(interactive: bool = True) -> AppPython:
         config = read_venv_config()
         if not Path(VENV_PYTHON_EXE).is_file() or not config:
             build_venv(base_python, locked=locked, s=s)
-        else:
-            if (venv_version(config) or ())[:2] == base_version[:2] and venv_needs_relink(config, base_python):
-                # The project (or its Python) moved: re-link instead of reinstalling (works offline).
-                if not relink_venv(base_python, s):
-                    build_venv(base_python, locked=locked, s=s)
-                elif locked:
-                    sync(VENV_PYTHON_EXE, s=s)
-            elif (venv_version(config) or ())[:2] != base_version[:2]:
-                print_info(
-                    f"The environment uses Python {version_text(venv_version(config) or ())}; rebuilding it for Python {version_text(base_version)}."
-                )
+        elif (venv_version(config) or ())[:2] == base_version[:2] and venv_needs_relink(config, base_python):
+            # The project (or its Python) moved: re-link instead of reinstalling (works offline).
+            if not relink_venv(base_python, s):
                 build_venv(base_python, locked=locked, s=s)
             elif locked:
                 sync(VENV_PYTHON_EXE, s=s)
-            else:
-                best_effort_install(VENV_PYTHON_EXE, s)
+        elif (venv_version(config) or ())[:2] != base_version[:2]:
+            print_info(
+                f"The environment uses Python {version_text(venv_version(config) or ())}; rebuilding it for Python {version_text(base_version)}."
+            )
+            build_venv(base_python, locked=locked, s=s)
+        elif locked:
+            sync(VENV_PYTHON_EXE, s=s)
+        else:
+            best_effort_install(VENV_PYTHON_EXE, s)
         if locked:
             _write_stamp(environment_fingerprint(s))
     return AppPython(VENV_PYTHON_EXE, APP_PYTHON_FLAGS)
@@ -318,29 +390,49 @@ def environment_fingerprint(s: Union[ModuleType, SimpleNamespace]) -> str:
     import hashlib
 
     parts = [
-        "v1",
+        "v3",
         PROJECT_DIR,
         sys.executable,
         ".".join(map(str, sys.version_info)),
+        app_base_python(),
         os.environ.get("PYAPP_UV", ""),
         s.python_source,
         s.uv_cache,
     ]
     for path in (
         sys.executable,
+        app_base_python(),
         PYPROJECT_PATH,
         UV_LOCK_PATH,
         PYTHON_VERSION_FILE,
         VENV_PYTHON_EXE,
         str(Path(VENV_DIR) / "pyvenv.cfg"),
-        str(Path(VENV_DIR) / "Lib" / "site-packages"),
     ):
         try:
             stat = Path(path).stat()
             parts.append(f"{path}|{stat.st_mtime_ns}|{stat.st_size}")
         except OSError:
             parts.append(f"{path}|missing")
+    parts.append(_site_packages_entries())
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def _site_packages_entries() -> str:
+    """The names in site-packages, without __pycache__, as one line for the fingerprint.
+
+    Not the folder's modification time: uv does not compile bytecode, so the app's first import
+    of a top-level module (six.py, typing_extensions.py, ...) creates site-packages\\__pycache__ and
+    changes that time. The stamp written by Setup would then never match on the second start, which
+    repeats the uv checks and refuses to start while the first instance runs. Installing, removing
+    or upgrading a package always adds, removes or renames a *.dist-info folder, so the names
+    still see every change uv or pip makes.
+    """
+    site_packages = Path(VENV_DIR) / "Lib" / "site-packages"
+    try:
+        names = sorted(entry.name for entry in os.scandir(site_packages) if entry.name != "__pycache__")
+    except OSError:
+        return f"{site_packages}|missing"
+    return f"{site_packages}|" + "|".join(names)
 
 
 def _read_stamp() -> Optional[str]:
@@ -389,7 +481,8 @@ def handle_version_change(current: str, s: Union[ModuleType, SimpleNamespace], i
         )
     while True:
         try:
-            answer = ask(f"What now? [1-{len(choices)}]").strip()
+            # Enter: the last choice, cancel this launch.
+            answer = ask(f"What now? [1-{len(choices)}, Enter = cancel]").strip() or str(len(choices))
         except EOFError:
             raise SetupError(
                 "python_version changed, but no answer could be read; run the change_python dev tool."
@@ -429,13 +522,13 @@ def switch_python(
         except OSError:
             backups[path] = None
     try:
-        write_python_version_file(request)
+        write_python_version_file(recorded_request(request, new_version))
         set_requires_python(new_version)
         if clear:
             clear_dependencies()
         print_step(f"Re-locking dependencies for Python {version_text(new_version)}...")
         lock_arguments = ["lock"] + (["--upgrade"] if upgrade else [])
-        if not uv_succeeds(lock_arguments + ["--offline"], s=s):
+        if not uv_succeeds([*lock_arguments, "--offline"], s=s):
             run_uv(lock_arguments, s=s)
         build_venv(new_python, locked=True, s=s)
     except BaseException:
@@ -455,13 +548,42 @@ def switch_python(
 
 def add_packages(names: List[str], s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> None:
     """uv add (resolves, locks, installs), then record the result in developer_settings.py."""
+    refuse_mutation_while_running()
     reconcile_pyproject(s)
     run_uv(["add", *names], s=s)
     reconcile_pyproject()
 
 
+# uv's wording when a package has releases, but none that installs on this Python and Windows:
+# no wheel for the platform, the Python ABI or implementation, or a Requires-Python that excludes it.
+_NO_BUILD_HERE = re.compile(
+    r"matching (?:platform|Python ABI|Python implementation) tag|for the current platform"
+    r"|does not satisfy Python|requires-python",
+    re.IGNORECASE,
+)
+
+
+def install_problem(name: str, s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Optional[str]:
+    """Why a single package cannot be installed into the app's environment, in plain words, or None.
+
+    Asks uv for a dry run of just this package; None when that works (the failure came from the
+    combination with other packages) or uv's answer is something else.
+    """
+    _, _, err = run_uv_captured(["pip", "install", "--dry-run", "--python", VENV_PYTHON_EXE, name], check=False, s=s)
+    if "not found in the package registry" in err:
+        return f'there is no package "{name}" on PyPI.'
+    if _NO_BUILD_HERE.search(err):
+        import platform
+
+        version = ".".join(str(part) for part in app_base_version()[:2])
+        machine = {"AMD64": "64-bit", "ARM64": "ARM64", "x86": "32-bit"}.get(platform.machine(), platform.machine())
+        return f"it does not exist for Python {version} on Windows ({machine})."
+    return None
+
+
 def remove_packages(names: List[str], s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> None:
     """uv remove, then record the result in developer_settings.py."""
+    refuse_mutation_while_running()
     reconcile_pyproject(s)
     run_uv(["remove", *names], s=s)
     reconcile_pyproject()
@@ -471,6 +593,7 @@ def install_without_recording(
     names: List[str], python_exe: str, s: Optional[Union[ModuleType, SimpleNamespace]] = None
 ) -> None:
     """Install into an environment without recording it in developer_settings.py (uv pip install)."""
+    refuse_mutation_while_running()
     run_uv(["pip", "install", "--python", python_exe, *names], s=s)
 
 
@@ -488,6 +611,7 @@ def open_package_terminal(s: Optional[Union[ModuleType, SimpleNamespace]] = None
     print_fields(
         [
             ("uv add NAME", "add a package and install it (copied into developer_settings.py on the next start)"),
+            ("", "only plain uv add is kept: --dev, --group and --optional packages are dropped"),
             ("uv remove NAME", "remove a package"),
             ("uv lock --upgrade", "upgrade all packages, then: uv sync"),
             ("uv pip list", "show installed packages"),
@@ -498,4 +622,6 @@ def open_package_terminal(s: Optional[Union[ModuleType, SimpleNamespace]] = None
     )
     print(flush=True)
     # Probe the selected interpreter or intentionally open the package command prompt.
-    return subprocess.run(["cmd.exe", "/d"], cwd=PYTHON_SCRIPTS_DIR, env=env, check=False).returncode  # noqa: S607
+    from pyapp.DONT_CHANGE.pyapp_settings import CMD_EXE
+
+    return subprocess.run([CMD_EXE, "/d"], cwd=PYTHON_SCRIPTS_DIR, env=env, check=False).returncode  # noqa: S603
