@@ -209,6 +209,24 @@ no setup, no package installation, no log, no crash log and no STOP shortcut; ru
 the launcher. Its code is `DONT_CHANGE/scripts/actions/start_without_launcher.py`, which uses nothing
 else of the launcher.
 
+## What you can delete
+
+None of these is needed to run your app (paths from the project folder):
+
+| Delete | What it is |
+| --- | --- |
+| `.github/workflows/pyapp-template-*.yml` | The template's own test workflows; they do nothing in your app. Setup removes them if unchanged. |
+| `AGENTS.md` | Instructions for AI coding agents. Keep it if you use one. |
+| `code/pyapp_api.py` | Only needed if your code uses `import pyapp_api` and also runs without the launcher. |
+| `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
+| `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |
+| `code/pyapp/icons/*.cmd` | Icon helpers. To regenerate without them: `code\pyapp\DONT_CHANGE\B\run.bat icons`. |
+| `code/pyapp/DONT_CHANGE/tests`, `.../browser_terminal/tests` | The launcher's and the browser terminal's own tests. |
+| `code/pyapp/DONT_CHANGE/pyapp_tools` | Tools for maintaining the template (release, tests on all Pythons, leak check, Git hooks). Delete `tests` with it; keep it for the Developer Tools app checks or if `github_actions` contains `"leaks"` or `"checks"`. |
+
+Anything deleted inside `DONT_CHANGE` returns when you update the launcher; delete it again then.
+Keep `LICENSE.md` and `code/pyapp/DONT_CHANGE/LICENSE.md`.
+
 ## DONT_CHANGE/
 
 The launcher: the batch files the shortcuts start, the Python code that prepares the environment

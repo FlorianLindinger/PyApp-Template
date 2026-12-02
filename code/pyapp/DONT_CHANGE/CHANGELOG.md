@@ -9,6 +9,8 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-02
 
+- README overview diagram names the browser shortcut's `B\B.bat` too; the project README's call
+  chain moved here, its "What you can delete" to `code/pyapp/README.md`.
 - New dev tool `update-launcher [--check] [--zip PATH] [--allow-major]`: downloads the newest
   release (or reads a `.zip`), shows the versions, changelog, new and removed settings and changed
   files, asks, then swaps `DONT_CHANGE` in a new window once the tool's window has closed

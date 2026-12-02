@@ -54,7 +54,7 @@ input as "cancel", so pass the arguments it needs.
   sign-out or shutdown, taskbar progress, dialogs, `keep_awake`, `report_error`, `restart`, `close_to_tray`,
   `confirm_close` / `on_close` / `close_behavior`, `instance_count`, `open_log`, `open_crash_logs`,
   `report_issue`, `check_for_update`) over writing your own;
-  every function is safe without the launcher. See the README section on `pyapp_api`.
+  every function is safe without the launcher. See [the README's list](README.md#the-pyapp_api-helpers).
 - **Values from the launcher:** read them with a fallback, e.g.
   `os.environ.get("PROGRAM_NAME", "My App")` or `os.environ.get("ICON_PATH")`, so the app also
   runs with plain `python main.py`. The README section "Talking to the launcher" lists every variable.

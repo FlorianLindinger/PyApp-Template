@@ -27,7 +27,8 @@ that can run in a browser tab.
 - [The browser terminal](#the-browser-terminal)
 - [Shipping your app](#shipping-your-app)
 - [Reference](#reference): shortcuts, settings, logs, dev tools, what it changes on your PC, troubleshooting
-- [How it works](#how-it-works)
+- [Project layout](#project-layout): the folders and updating the template; how it works is in the
+  [launcher documentation](code/pyapp/DONT_CHANGE/README.md)
 
 ## Why PyApp-Template
 
@@ -54,6 +55,7 @@ PyApp-Template is built to close.
 | **Settings for the people using it** | Edit the code, or write your own config file and loader | Write your own config file, loader and a way to find it | `code/settings.py`, opened by the *(Settings)* shortcut; your code reads it with `import settings` |
 | **Name, icon, taskbar group** | Python's or the terminal's | Name and icon | Yours, in every window and on the taskbar; every icon size made from one image, crisp down to 16 px |
 | **Pinned to the taskbar** | The running app often does not join its pin: a console app joins Windows Terminal's button, and a GUI started through `cmd` gets a button of its own. A shortcut to a `.bat` cannot be pinned | A GUI joins its pin; a console app joins Windows Terminal's button | The running app joins its pin, console included, and stays there after a crash; each start shortcut can be pinned on its own |
+| **Right-click on the taskbar button** (jump list) | Only Windows' own entries (pin, close), and those of `python.exe` or the terminal | Only Windows' own entries, unless you write the jump list yourself through Windows' COM interfaces | The other ways to start it, settings, logs, crash logs, the project folder, Stop, and reporting a problem or requesting a feature; chosen with `taskbar_jump_list` |
 | **Console window or not** | With one: an extra window for every app, cluttering the taskbar and easy to close by accident. Without (`pythonw`): prints and errors are lost | The same choice, fixed at build time; without a console, errors show in a bare dialog, if at all | Both, as separate shortcuts. Without a console, prints still go to a log, and a window opens only when the app fails |
 | **When it crashes** | The window may vanish with the error | The window vanishes | It stays open with a readable report and a crash log |
 | **Tracebacks** | Full, with source lines | Often without source lines | Full, colored, with source lines; file paths are clickable in the browser terminal |
@@ -99,7 +101,7 @@ or your own decision with `on_close`; `close_behavior()` reads it back), the num
 (`instance_count`), buttons that open the logs (`open_log`, `open_crash_logs`), `on_stop` for saving
 when the app is stopped or Windows signs out or shuts down, keeping the PC awake, restarts, and
 `check_for_update("you/your-app", version)`, which tells you about a newer GitHub release. Every
-function also works, or quietly does nothing, without the launcher.
+function also works, or quietly does nothing, without the launcher. [All functions](#the-pyapp_api-helpers).
 
 **Ready to share.** `.gitignore` keeps environments and machine-specific files out of Git, the
 license files are set up, and updates reach users through `git pull` or copied files. Updating the
@@ -263,6 +265,57 @@ downscaling, which makes thin lines jagged or washed out: 16 to 48 px are averag
 so thin bright lines keep their strength, and 16 to 32 px are sharpened a little. Then run Setup
 again so the shortcuts pick them up. Your app's windows get `icon.ico` too, without code
 (`set_app_window_icon`).
+
+### The pyapp_api helpers
+
+`import pyapp_api` in your code. Every function also runs without the launcher (`python main.py`),
+where launcher features do nothing and return a neutral value; the dialogs always work on Windows.
+Each function's docstring in [`app_api.py`](code/pyapp/DONT_CHANGE/app_api.py) has the details.
+
+| Function | What it does |
+| --- | --- |
+| **App lifecycle and settings** | |
+| `launched()` | Whether the app was started through the launcher |
+| `instance_count()` | How many copies of the app are running |
+| `on_new_start(callback)` | With `instance_policy` `"focus"` or `"prevent"`: receive the arguments and folder of later starts, e.g. a file to open |
+| `on_stop(callback)` | Save and clean up when the app is stopped, or Windows signs out or shuts down |
+| `on_settings_changed(callback)` | React when the user saves `code/settings.py` |
+| `restart()` | End this run and start the app again |
+| `keep_awake(display=False)` | Keep the PC from sleeping inside a `with` block |
+| **Windows and the taskbar** | |
+| `bring_to_front()` | Restore the app's window and bring it forward; where Windows refuses, flash its taskbar button |
+| `flash()` | Flash the taskbar button until the user switches to the app |
+| `set_title(text)` | Set the console window's or browser terminal tab's title |
+| `set_progress(fraction, state="normal")` | Progress on the taskbar button; `None` clears it |
+| `set_overlay(icon_path, description="")` | A small badge on the taskbar icon; `None` clears it |
+| `highlight(color="normal")` | Color the whole taskbar button: `"normal"` (green), `"error"` (red), `"paused"` (yellow); `None` clears it |
+| `minimize_to_tray(notify=True)` | Minimizing hides the window in the system tray |
+| `close_to_tray(notify=True)` | Closing with X hides the window in the system tray |
+| `confirm_close(question)` | Ask before the window closes; `None` stops asking |
+| `on_close(callback)` | Your callback decides whether the window may close |
+| `close_behavior()` | The current closing settings: question, tray, `confirm_on_close` |
+| **Notifications and dialogs** | |
+| `notify(title, message="", *, open_path=None, via="toast")` | A Windows notification with the app's name and icon; `via="tray"` for short news without Setup |
+| `message_box(text, title=None, *, kind="info")` | An OK dialog |
+| `ask_yes_no(question, title=None)` | A Yes/No dialog; `True` for Yes |
+| **Logs, problem reports and updates** | |
+| `report_error(error=None, note="")` | Write a crash report for an error you caught |
+| `open_log()` / `open_crash_logs()` | Open this run's log or the crash log folder |
+| `report_issue(kind="either", ...)` | Open a prefilled bug report or feature request, with secrets removed |
+| `check_for_update(repository, current_version)` | The newer GitHub release of your app, or `None` |
+
+```python
+import pyapp_api
+
+pyapp_api.on_stop(save_everything)          # runs when the app is ended from outside
+with pyapp_api.keep_awake():                # the PC does not go to sleep meanwhile
+    for done in range(100):
+        pyapp_api.set_progress(done / 100)  # progress on the taskbar button
+pyapp_api.set_progress(None)
+pyapp_api.notify("Export finished", "12 files written")
+```
+
+These names stay stable within a major version (`PROTECTED_APP_API_NAMES`).
 
 ### Talking to the launcher
 
@@ -613,23 +666,7 @@ launcher ignored on purpose.
 | `input()` or a console library misbehaves | Set `enable_log_for_terminal_start = False` for a real console. |
 | The environment seems broken | Delete `code/pyapp/generated/.venv`; the next start rebuilds it. |
 
-## How it works
-
-```text
-shortcut
- └─ B\W.bat, N.bat or B.bat             console, no console, or browser
-     └─ scripts\bootstrap\ensure_runtime.bat     uses the cached uv and Python paths while still valid
-         └─ resolve_runtime.bat and .py  only when needed: finds or installs uv and Python
-     └─ scripts\actions\start_program.py checks settings and instance policy, syncs .venv with uv.lock
-         └─ scripts\runtime\bg_watchdog.py       owns the run: window, log, process group
-             ├─ scripts\runtime\script_wrapper.py  ──▶  code\main.py
-             └─ scripts\runtime\process_exit.py        report, crash log, sounds, recovery menu
-```
-
-The launcher is readable Python and batch, uses only the standard library and runs on Python 3.8+,
-so your packages cannot break it. `pyproject.toml` is generated from `developer_settings.py`, which
-stays the one place to edit; `uv add` in the package terminal is copied back into `packages`. The
-[launcher documentation](code/pyapp/DONT_CHANGE/README.md) covers every step and file.
+## Project layout
 
 ```text
 .
@@ -653,23 +690,9 @@ stays the one place to edit; `uv add` in the package terminal is copied back int
 └── crash logs/
 ```
 
-### What you can delete
-
-None of these is needed to run your app:
-
-| Delete | What it is |
-| --- | --- |
-| `.github/workflows/pyapp-template-*.yml` | The template's own test workflows; they do nothing in your app. Setup removes them if unchanged. |
-| `AGENTS.md` | Instructions for AI coding agents. Keep it if you use one. |
-| `code/pyapp_api.py` | Only needed if your code uses `import pyapp_api` and also runs without the launcher. |
-| `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
-| `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |
-| `code/pyapp/icons/*.cmd` | Icon helpers. To regenerate without them: `code\pyapp\DONT_CHANGE\B\run.bat icons`. |
-| `code/pyapp/DONT_CHANGE/tests`, `.../browser_terminal/tests` | The launcher's and the browser terminal's own tests. |
-| `code/pyapp/DONT_CHANGE/pyapp_tools` | Tools for maintaining the template (release, tests on all Pythons, leak check, Git hooks). Delete `tests` with it; keep it for the Developer Tools app checks or if `github_actions` contains `"leaks"` or `"checks"`. |
-
-Anything deleted inside `DONT_CHANGE` returns when you update the launcher; delete it again then.
-Keep `LICENSE.md` and `code/pyapp/DONT_CHANGE/LICENSE.md`.
+How the launcher starts your app, step by step and file by file, is in the
+[launcher documentation](code/pyapp/DONT_CHANGE/README.md#overview). Which files your app does not
+need: [What you can delete](code/pyapp/README.md#what-you-can-delete).
 
 ### Updating the template
 

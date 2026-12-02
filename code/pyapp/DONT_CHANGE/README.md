@@ -34,7 +34,7 @@ bounded recovery arguments, batch entry points, browser controls and app/backend
 
 ```text
  shortcut (.lnk)
-   └─ B\W.bat / B\N.bat                       tiny batch file, the shortcut's target
+   └─ B\W.bat / B\N.bat / B\B.bat             tiny batch file, the shortcut's target: console, no console, browser
         └─ scripts\bootstrap\run.bat
              ├─ scripts\bootstrap\ensure_runtime.bat   finds uv and a Python (cached in tmp\runtime.cmd)
              │    └─ scripts\bootstrap\resolve_runtime.py   only when the cache is stale: installs uv/Python
