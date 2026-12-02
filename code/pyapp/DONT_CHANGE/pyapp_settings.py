@@ -175,6 +175,7 @@ PROTECTED_APP_API_NAMES = [
     "report_error",
     "restart",
     "on_new_start",
+    "reset_window_placement",
 ]
 # Settings of developer_settings.py: a renamed or removed one silently stops working in existing
 # files (a new setting may be added: older files get its default from data/dev_settings_default.py).

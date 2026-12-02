@@ -56,11 +56,29 @@
       "--lto=auto"
     ]
   },
+  "release-gui": {
+    "description": "Like release, without a console window: the build you ship for a GUI app.",
+    "mode": "standalone",
+    "variant": "no_terminal",
+    "unbuffered": false,
+    "extra_args": [
+      "--deployment",
+      "--lto=auto"
+    ]
+  },
   "pyinstaller": {
     "description": "PyInstaller instead of Nuitka: builds in seconds, no C compiler; code is bundled, not compiled.",
     "backend": "pyinstaller",
     "mode": "standalone",
     "variant": "terminal",
+    "unbuffered": false,
+    "extra_args": []
+  },
+  "pyinstaller-gui": {
+    "description": "PyInstaller, a folder without a console window: fewer antivirus false alarms than one .exe.",
+    "backend": "pyinstaller",
+    "mode": "standalone",
+    "variant": "no_terminal",
     "unbuffered": false,
     "extra_args": []
   },

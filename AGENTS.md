@@ -10,10 +10,11 @@ pinned Python and the locked packages, runs the app and writes logs and crash re
 | Path | What it is |
 | --- | --- |
 | `code/main.py` and other modules in `code/` | The app. `main_script_path` in `developer_settings.py` names the main file. |
-| `code/settings.py` | Optional settings for the people using the app, read with `import settings`. |
+| `code/settings.py` | Optional settings for the people using the app, read with `import settings`. Not for the app's own configuration. |
 | `code/pyapp/developer_settings.py` | The app's name, Python version, packages and behavior. Each setting is documented in the file. |
 | `code/tests/` | The app's tests (`test_*.py`, pytest or unittest). |
 | `code/pyapp/icons/icon.png` | The source image for every icon. |
+| `code/pyapp/compilation/` | Optional `.exe` builds: `settings.json` (data files, hidden imports, plugins) and `presets.json`. |
 
 Do not edit these:
 
@@ -35,32 +36,54 @@ input as "cancel", so pass the arguments it needs.
 | Show packages and anything that differs from `uv.lock` | `code\pyapp\DONT_CHANGE\B\run.bat dev list-packages` |
 | Make the environment match `uv.lock` | `code\pyapp\DONT_CHANGE\B\run.bat dev sync` |
 | Run the app's tests (arguments go to pytest/unittest) | `code\pyapp\DONT_CHANGE\B\run.bat dev run-tests -v` |
-| Run the app's tests and keep the window open | `code\tests\run_all_tests.cmd` (waits for a key at the end) |
-| Show uv, Python, environment and shortcut state | `code\pyapp\DONT_CHANGE\B\run.bat dev status` |
+| Lint, format check and type-check the app (Ruff, Pyrefly) | `code\pyapp\DONT_CHANGE\B\run.bat dev check-ruff-pyrefly` |
+| Run the app once, without the launcher | `code\pyapp\generated\.venv\Scripts\python.exe code\main.py` |
+| Show uv, Python, environment, shortcuts and errors the launcher ignored | `code\pyapp\DONT_CHANGE\B\run.bat dev status` |
 | Regenerate the icons from `icon.png` | `code\pyapp\DONT_CHANGE\B\run.bat icons` |
 | Recreate the shortcuts (after moving the folder or changing shortcut settings or icons) | `code\pyapp\DONT_CHANGE\B\run.bat setup` |
 
 `code\pyapp\Open Developer Tools Menu.cmd` lists every tool and runs one when given its name;
-[code/pyapp/README.md](code/pyapp/README.md#developer-tools) describes them. The app's Python is `code\pyapp\generated\.venv\Scripts\python.exe`.
+[code/pyapp/README.md](code/pyapp/README.md#developer-tools) describes them. The app's Python is
+`code\pyapp\generated\.venv\Scripts\python.exe`. If it is missing, run `setup` first.
+
+## Checking your work
+
+- Run the app's tests and `check-ruff-pyrefly` after a change. Add or extend a test in
+  `code/tests/` for a fixed bug.
+- A GUI app started directly keeps running until its window is closed, so do not start it from a
+  command that must return. Test the logic in `code/tests/` instead.
+- When the app failed: read the newest file in `crash logs/` (the full traceback, with the
+  app's last output) and in `logs/` (everything it printed, also without a console) before
+  guessing. Both folders are next to this file unless `log_path` / `crash_log_path` say otherwise.
+  Launcher-side problems that were ignored on purpose are in `code\pyapp\DONT_CHANGE\tmp\diagnostics.log`.
 
 ## Rules
 
 - **Packages:** they go in the `packages` block of `developer_settings.py`, either through
   `dev add` / `dev remove` or by editing the block. Never `pip install` or `uv pip install`
   into the environment: such a package is not recorded, and the next exact sync removes it.
-- **Python version:** change `python_version` only when asked. Switching needs a migration that
-  `dev change-python` runs, and it asks questions.
-- **Launcher helpers:** prefer `import pyapp_api` (notifications, `on_stop` for saving on Stop, close,
-  sign-out or shutdown, taskbar progress, dialogs, `keep_awake`, `report_error`, `restart`, `close_to_tray`,
-  `confirm_close` / `on_close` / `close_behavior`, `instance_count`, `open_log`, `open_crash_logs`,
-  `report_issue`, `check_for_update`) over writing your own;
-  every function is safe without the launcher. See [the README's list](README.md#the-pyapp_api-helpers).
+- **Only when asked:** `dev change-python` (and `python_version`), `dev make-self-contained`,
+  `dev update-launcher`, `dev remove-shortcuts` and `compile-app`. They replace
+  folders, the environment or the shortcuts, and some ask questions.
+- **Launcher helpers:** prefer `import pyapp_api` over writing your own Windows code: `notify`,
+  `on_stop` (save on Stop, close, sign-out or shutdown), `set_progress`, dialogs (`message_box`,
+  `ask_yes_no`), `keep_awake`, `minimize_to_tray` / `close_to_tray`, `confirm_close` / `on_close`,
+  `reset_window_placement`, `instance_count` / `on_new_start`, `report_error`, `report_issue`,
+  `open_log`, `restart`, `check_for_update` and more. Every function is safe without the launcher.
+  See [the README's list](README.md#the-pyapp_api-helpers). `notify` takes about a second; call it
+  from a background thread in a GUI.
 - **Values from the launcher:** read them with a fallback, e.g.
   `os.environ.get("PROGRAM_NAME", "My App")` or `os.environ.get("ICON_PATH")`, so the app also
   runs with plain `python main.py`. The README section "Talking to the launcher" lists every variable.
 - **Imports and paths:** the `code` folder is always on the import path. Don't assume a
   particular working folder; build paths from `__file__` instead.
+- **Output:** use `print` (or logging to stdout/stderr); the launcher writes it to the log. Do not
+  write your own log files next to the launcher's, and do not catch and hide exceptions just to
+  avoid the crash report.
+- **Compiled builds:** missing data files or dynamically imported packages go into
+  `code/pyapp/compilation/settings.json` (`include_data_files`, `include_packages`, ...), not
+  into code workarounds.
 - **Platform:** the launcher is Windows only. Keep `.cmd` and `.bat` files with CRLF line endings.
 - **Git:** commit `code/pyapp/generated/uv.lock`, `.python-version` and
   `auto_generated_icons.json` together with the change that produced them. Never commit
-  `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/` or `crash logs/`.
+  `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/`, `crash logs/` or `compiled/`.

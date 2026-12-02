@@ -336,20 +336,6 @@ class CheckAllTests(unittest.TestCase):
         self.assertEqual(env["PYAPP_SLOW_TESTS"], "1")  # the step's own variable is set afterwards
         self.assertIs(run.call_args.kwargs["stdin"], tool.subprocess.DEVNULL)
 
-    @unittest.skipUnless(os.name == "nt", "the path scan uses Windows PowerShell")
-    def test_the_path_length_step_fails_without_enough_room_to_grow(self):
-        step = next(item for item in tool.SLOW_STEPS if item.label.startswith("Path lengths"))
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / ("x" * 60 + ".txt")).write_text("", encoding="utf-8")
-            longest = len(str(Path(folder).resolve() / ("x" * 60 + ".txt")))
-            for headroom, expected in ((259 - longest, 0), (259 - longest + 1, 1)):
-                with self.subTest(headroom=headroom):
-                    env = {**os.environ, **dict(step.env), "PYAPP_LP_ROOT": folder}
-                    env["PYAPP_LP_MIN_HEADROOM"] = str(headroom)
-                    # The step's own fixed command on a temporary folder.
-                    code = subprocess.run(step.command, env=env, capture_output=True, check=False).returncode  # noqa: S603
-                    self.assertEqual(code, expected)
-
     def test_a_failure_is_reported_but_the_rest_still_runs(self):
         code, ran = self.run_main({"Repository check": 1}, [])
         self.assertEqual(code, 1)

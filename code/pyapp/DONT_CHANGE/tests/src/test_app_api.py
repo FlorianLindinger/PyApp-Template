@@ -463,10 +463,11 @@ class WrapperTests(unittest.TestCase):
 class WindowsTests(unittest.TestCase):
     def test_notify_uses_the_apps_id_and_the_click_target(self):
         with mock.patch.object(app_api, "_launched", True), mock.patch.dict(
-            os.environ, {"APP_ID": "my-app"}
+            os.environ, {"APP_ID": "my-app", "PROGRAM_NAME": "My App"}
         ), mock.patch("pyapp.DONT_CHANGE.scripts.desktop.win_notifications.show", return_value=None) as show:
             self.assertTrue(app_api.notify("Done", "12 files", open_path="C:\\out"))
-        show.assert_called_once_with("Done", "12 files", "my-app", open_path="C:\\out")
+        # The name registers the ID with Windows where Setup has not.
+        show.assert_called_once_with("Done", "12 files", "my-app", open_path="C:\\out", display_name="My App")
 
     def test_restart_starts_the_same_shortcut_target_after_this_run(self):
         launch = {"launch_mode": "no_terminal", "app_id": "my-app"}

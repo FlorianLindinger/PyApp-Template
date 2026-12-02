@@ -61,6 +61,12 @@ PyApp-Template is built to close.
 | **Tracebacks** | Full, with source lines | Often without source lines | Full, colored, with source lines; file paths are clickable in the browser terminal |
 | **Missing package** | `ModuleNotFoundError` | Rebuild | Offers to install it and restart |
 | **Started twice / stopping** | Runs twice; Ctrl+C or close | Runs twice; close | Allow, focus, prevent, replace or ask; Stop ends the whole process tree |
+| **Logs** | Only what you write yourself; prints are lost without a console | The same | Every print goes to a dated log automatically, also without a console |
+| **Windows notifications** | Need a package, and appear under Python's name or not at all | Need a package and an app ID set up by hand | `pyapp_api.notify()` with the app's name and icon; optional on success or failure |
+| **Minimize or close to the tray** | Needs a tray package and your own code | The same | One setting or `pyapp_api.minimize_to_tray()` / `close_to_tray()`, for the console and any GUI framework, with a notice where the window went |
+| **Ending gracefully** | Ctrl+C or closing the window kills it | Closing kills it | `on_stop` lets the app save on Stop, close, sign-out or shutdown |
+| **Bug reports from users** | Users copy the error themselves | Usually nothing to copy | A crash offers to copy the report or open a prefilled GitHub issue, with secrets and personal data removed |
+| **Updates for you (the developer)** | – | – | `update-launcher` shows the changes and swaps the launcher, with a backup |
 | **Users can read and fix the code** | Yes | No | Yes, it is plain source |
 
 **Choose a different tool when** you must hide your source code, need a single file, or target macOS
@@ -139,8 +145,9 @@ or maximized as the settings say, and shows the taskbar's running animation.
 the app the other ways (without a terminal, in the browser) and, below a line, opens the settings, the
 logs, the crash logs or the project folder, or stops the app (`taskbar_jump_list`).
 
-**Notifications without a Start Menu entry.** Setup registers the app with Windows, so its
-notifications show with its name and icon even when `start_menu_shortcuts` is off.
+**Notifications without a Start Menu entry.** The app is registered with Windows by Setup, or by its
+first notification in a copied folder, so notifications show with its name and icon even when
+`start_menu_shortcuts` is off.
 
 **One taskbar entry that knows the app.** Every window of the app, also those of its child
 processes, groups under the pinned shortcut, and pinning a running window pins the shortcut.
@@ -294,6 +301,7 @@ Each function's docstring in [`app_api.py`](code/pyapp/DONT_CHANGE/app_api.py) h
 | `confirm_close(question)` | Ask before the window closes; `None` stops asking |
 | `on_close(callback)` | Your callback decides whether the window may close |
 | `close_behavior()` | The current closing settings: question, tray, `confirm_on_close` |
+| `reset_window_placement()` | Forget the remembered window position: the next start opens at the default place |
 | **Notifications and dialogs** | |
 | `notify(title, message="", *, open_path=None, via="toast")` | A Windows notification with the app's name and icon; `via="tray"` for short news without Setup |
 | `message_box(text, title=None, *, kind="info")` | An OK dialog |
@@ -475,7 +483,7 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `have_running_animation_in_taskbar` | Moving indeterminate taskbar progress indicator while the app runs (without a terminal: on the app's own windows) |
 | `set_app_window_icon` | The project icon on the app's own windows while they show a GUI framework's default icon (any framework) |
 | `set_app_window_title` | `program_name` as the title of the app's own windows while they show a default title (`tk`, `python`, none) |
-| `remember_app_window_placement` | The app's first window reopens where, and as large as, it was last closed (per PC; not off-screen) |
+| `remember_app_window_placement` | The app's first window reopens where, and as large as, it was last closed (per PC; not off-screen; `pyapp_api.reset_window_placement()` forgets it) |
 | `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon, each time a window is hidden into the tray (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
 | `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
 | `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
@@ -529,7 +537,8 @@ the final appearance, flash cadence and grouping. The standard activity indicato
 status, not a measured completion percentage. Caption allow/hide controls apply only to conhost.
 
 Windows notifications use the built-in Windows PowerShell, with no additional Python packages.
-Run Setup once on each PC: it registers the app's AppUserModelIDs, also without Start Menu shortcuts.
+Setup registers the app's AppUserModelIDs, also without Start Menu shortcuts; where it has not run on
+this PC (a copied or moved folder), the first notification registers its ID itself.
 They work for terminal, browser and no-terminal starts and do not require keeping a terminal open.
 Windows notification settings, Do not disturb, or policy may suppress banners; the launcher reports
 blocked notifications when Windows exposes the reason. Toast audio is silent so `play_sound_after_*`
@@ -698,7 +707,7 @@ need: [What you can delete](code/pyapp/README.md#what-you-can-delete).
 
 Run *update-launcher* in the developer tools: it downloads the newest release, shows the
 changelog, new settings and changed files, and replaces `code/pyapp/DONT_CHANGE` after you agree
-(the previous version stays in `code/pyapp/generated/launcher_backups`). Or replace the folder by
+(the previous version stays in `code/pyapp/generated/backups`). Or replace the folder by
 hand. Your code and settings are outside that folder, and new settings use their defaults until you
 add them. Major versions may need extra steps, listed in
 [`CHANGELOG.md`](code/pyapp/DONT_CHANGE/CHANGELOG.md); the tool asks for `--allow-major` then.

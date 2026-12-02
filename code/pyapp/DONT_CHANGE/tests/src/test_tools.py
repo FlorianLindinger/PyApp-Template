@@ -1,4 +1,4 @@
-"""tools/fresh_clone_test and tools/test_all_pythons: the parts that can be checked without a clone."""
+"""pyapp_tools: fresh_clone_test, test_all_pythons and check_path_lengths, without a clone or a build."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from project_location import DONT_CHANGE
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
     import _git
     import _ui
+    import check_path_lengths as paths_tool
     import fresh_clone_test as clone_tool
     import ignore_local_environment_pins as pins_tool
     import test_all_pythons as python_tool
@@ -204,6 +205,33 @@ class AllPythonsTests(unittest.TestCase):
     def test_duplicates_are_dropped(self):
         with mock.patch.object(python_tool, "uv_output", return_value="[]"):
             self.assertEqual(python_tool.resolve_requests("uv", ["3.8", "3.8", "3.12"]), ["3.8", "3.12"])
+
+
+class PathLengthTests(unittest.TestCase):
+    def test_it_fails_only_without_enough_room_to_grow(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder).resolve() / ("x" * 60 + ".txt")
+            file.write_text("", encoding="utf-8")
+            room = paths_tool.FILE_LIMIT - len(str(file))
+            with mock.patch("builtins.print"):
+                for headroom, expected in ((room, 0), (room + 1, 1)):
+                    with self.subTest(headroom=headroom):
+                        self.assertEqual(paths_tool.main(["5", folder, "--headroom", str(headroom)]), expected)
+                self.assertEqual(paths_tool.main(["5", folder, "--headroom", str(room + 1), "--report"]), 0)
+
+    def test_files_that_appear_later_are_counted(self):
+        launcher = paths_tool.DONT_CHANGE_DIR
+        existing = [
+            paths_tool.Entry(str(launcher / "scripts" / "module.py"), False, ""),
+            paths_tool.Entry(str(launcher / "tmp" / "cache.txt"), False, ""),  # local: never copied
+        ]
+        with mock.patch.object(paths_tool, "_cache_tags", return_value={"cpython-399"}):
+            later = {entry.path: entry.source for entry in paths_tool.later_paths(existing)}
+        self.assertEqual(later[str(launcher / "scripts" / "__pycache__" / "module.cpython-399.pyc")], "bytecode")
+        sources = {source for path, source in later.items() if path.endswith("module.py")}
+        self.assertEqual(sources, {"update", "update backup"})
+        self.assertFalse(any(path.endswith("cache.txt") for path in later))
+        self.assertIn("run folder", later.values())
 
 
 if __name__ == "__main__":

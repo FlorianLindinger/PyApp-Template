@@ -59,7 +59,9 @@ letters, numbers, hyphens or underscores.
 | `onefile-gui` | Single executable without a console | The usual way to hand over a GUI app |
 | `small` | Console + standalone folder without docstrings, asserts and test tools | A smaller folder |
 | `release` | Console + standalone folder, `--deployment`, LTO where the C compiler supports it | The build you ship |
+| `release-gui` | Like `release`, without a console | The build you ship for a GUI app |
 | `pyinstaller` | PyInstaller: console + folder | Quick builds without a C compiler |
+| `pyinstaller-gui` | PyInstaller: folder without a console | Quick GUI builds; fewer antivirus false alarms than one file |
 | `pyinstaller-onefile-gui` | PyInstaller: single executable without a console | Quick GUI handover; antivirus may flag it |
 
 Normal Python checks and Nuitka's standard compiler/cache choices stay enabled. These are not

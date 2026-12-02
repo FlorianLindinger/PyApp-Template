@@ -9,13 +9,20 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-02
 
+- New compilation presets `release-gui` (`release` without a console) and `pyinstaller-gui`
+  (a PyInstaller folder without a console).
+- New `pyapp_api.reset_window_placement()`: forget the remembered window position, so the next
+  start opens the window at its default place; the current run's position is not saved.
+- A notification registers its app ID with Windows itself when Setup has not (a copied or moved
+  folder, another PC), and records it so `remove-shortcuts` removes it; before, Windows dropped such
+  toasts silently.
 - README overview diagram names the browser shortcut's `B\B.bat` too; the project README's call
   chain moved here, its "What you can delete" to `code/pyapp/README.md`.
 - New dev tool `update-launcher [--check] [--zip PATH] [--allow-major]`: downloads the newest
   release (or reads a `.zip`), shows the versions, changelog, new and removed settings and changed
   files, asks, then swaps `DONT_CHANGE` in a new window once the tool's window has closed
   (`scripts/standalone/launcher_swap.py`). Refuses major versions without `--allow-major`; the
-  previous version stays in `generated/launcher_backups`. `check_for_update()` and the update check
+  previous version stays in `generated/backups`. `check_for_update()` and the update check
   also return the release's `zip` address.
 - `check_repository.bat` no longer reports pins hidden with `ignore_local_environment_pins.bat` as
   exceptions without effect.
@@ -33,9 +40,12 @@ The first versioned release; it contains every change below.
   group as an argument (`--quick` still works).
 - New checks in the full run: `test_browser_page` (the page tests with Node.js, which must be installed),
   the app's own tests, and `test_compilation_presets` (a Nuitka build and start of every preset).
-- The full run also checks path lengths with `.venv`, packages and `__pycache__` files: it fails
-  when a path is too long for Windows or the project folder path could grow by fewer than 40
-  characters (`get_longest_paths.ps1` with `PYAPP_LP_MIN_HEADROOM`).
+- New `check_path_lengths` (in the full run): every path, also `.venv` and the files that appear
+  later (bytecode, logs, run folders, `update-launcher`'s download and backup, every preset's build),
+  fails when one is too long for Windows or the project folder path could grow by fewer than 40
+  characters. `get_longest_paths.bat` uses it to list paths; `get_longest_paths.ps1` is gone.
+- `update-launcher` unpacks only `DONT_CHANGE` (not the archive's folders above it) into
+  `generated/update`, and keeps backups as `generated/backups/<version>-<yymmdd-hhmmss>`: short paths.
 - PyInstaller as a second compiler: a preset (or settings.json) chooses `"backend": "pyinstaller"`.
   The structured settings map to PyInstaller's options, its build tool is installed temporarily like
   Nuitka, and new presets `pyinstaller` and `pyinstaller-onefile-gui` build in seconds without a C

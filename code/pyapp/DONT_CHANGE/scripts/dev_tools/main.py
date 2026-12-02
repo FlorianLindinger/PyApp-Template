@@ -142,7 +142,10 @@ MENU_GROUPS = (
 )
 SUBMENU_GROUPS = {
     "compilation": (
-        ("Windows build (Nuitka)", ("compilation-presets", "validate-syntax", "compile-app", "clean-compilation")),
+        (
+            "Windows build (Nuitka, PyInstaller)",
+            ("compilation-presets", "validate-syntax", "compile-app", "clean-compilation"),
+        ),
         ("Linux (in WSL)", ("test-linux", "setup-linux", "compile-linux")),
     ),
 }

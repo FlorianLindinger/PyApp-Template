@@ -3,8 +3,8 @@
     check_all.py [full]       everything (checks/check_all.bat): quick, slow, then compile
     check_all.py quick        what the pre-push hook runs: static and the tests (about a minute)
     check_all.py static       no tests: leaks, changelog, repository, Ruff and Pyrefly (seconds)
-    check_all.py slow         the slow tests, test_all_pythons, fresh_clone_test, path lengths (with
-                              .venv), the browser page tests (Node.js) and the app's tests (minutes)
+    check_all.py slow         the slow tests, test_all_pythons, fresh_clone_test, check_path_lengths,
+                              the browser page tests (Node.js) and the app's tests (minutes)
     check_all.py compile      a build of every compilation preset (Nuitka: minutes each)
     check_all.py --pushing    used by git_hooks/pre-push: quick, with the refs Git gives the hook on
                               stdin, stopping at the first failure
@@ -33,8 +33,6 @@ SOURCE = Path(__file__).resolve().parent
 TEST_RUNNER = DONT_CHANGE_DIR / "tests" / "src" / "run_regressions.py"
 NO_COMMIT = "0" * 40
 SKIPPED = 2  # verify_launcher's exit code when Ruff or Pyrefly is missing
-# Characters the project folder path must be able to grow by (a deeper clone, a longer user name).
-PATH_HEADROOM = 40
 
 
 class Step(NamedTuple):
@@ -73,24 +71,11 @@ SLOW_STEPS = (
     Step(
         "Fresh clone test", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "fresh_clone_test.py")], standalone=True
     ),
-    # Every existing path, including .venv, packages and __pycache__ files that would appear; the
+    # Every path, also .venv and the files that appear later (bytecode, logs, updates, builds); the
     # repository check sees only tracked files. Not in the hook: its snapshot has no environment.
     Step(
-        "Path lengths (with .venv and caches)",
-        [
-            "powershell.exe",
-            "-NoLogo",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(SOURCE / "get_longest_paths.ps1"),
-        ],
-        env=(
-            ("PYAPP_LP_ROOT", str(PROJECT_ROOT)),
-            ("PYAPP_LP_COUNT", "10"),
-            ("PYAPP_LP_MIN_HEADROOM", str(PATH_HEADROOM)),
-        ),
+        "Path lengths (also files that appear later)",
+        [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_path_lengths.py"), "10"],
     ),
     # The regression tests skip it without Node.js; here a missing Node.js fails.
     Step("Browser page tests (Node.js)", [sys.executable, "-B", str(SOURCE / "test_browser_page.py")], standalone=True),

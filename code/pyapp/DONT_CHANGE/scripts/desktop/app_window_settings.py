@@ -169,6 +169,14 @@ def set_title_bar_theme(hwnd: int, dark: bool) -> None:
     _user32().SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAME_ONLY)
 
 
+def reset_requested(path: Path) -> bool:
+    """Whether the placement file holds the marker pyapp_api.reset_window_placement() writes."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("reset") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 class RememberedPlacement:
     """The first app window opens where, and as large as, it was when the app last ran.
 
@@ -210,6 +218,13 @@ class RememberedPlacement:
 
     def save(self) -> None:
         if self.recorded is None:
+            return
+        if reset_requested(self.path):
+            # pyapp_api.reset_window_placement() during this run: forget it instead of saving it.
+            try:
+                self.path.unlink()
+            except OSError:
+                note_ignored("forget the app window's position")
             return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)

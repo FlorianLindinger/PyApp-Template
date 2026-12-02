@@ -21,6 +21,8 @@ from project_location import CODE
 
 # isort: split
 
+from pyapp.DONT_CHANGE import app_api
+from pyapp.DONT_CHANGE import pyapp_settings as app_api_settings
 from pyapp.DONT_CHANGE.scripts import config, console_tools
 from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status as taskbar
 from pyapp.DONT_CHANGE.scripts.desktop import win_notifications as notifications
@@ -307,6 +309,22 @@ class TaskbarTests(unittest.TestCase):
             windows.RememberedPlacement(str(saved)).restore(5, True)
             self.assertEqual(window["rect"], (0, 0, 300, 200))
 
+            # pyapp_api.reset_window_placement() while the app runs: the end of the run forgets
+            # the placement instead of saving it, and the next start leaves the window alone.
+            window.update(on_screen=True)
+            running = windows.RememberedPlacement(str(saved))
+            running.restore(5, True)
+            running.record()
+            with mock.patch.object(app_api, "_launched", True), mock.patch.object(
+                app_api_settings, "APP_WINDOW_PLACEMENT_PATH", str(saved)
+            ):
+                self.assertTrue(app_api.reset_window_placement())
+            running.save()
+            self.assertFalse(saved.exists())
+            window.update(rect=(0, 0, 300, 200))
+            windows.RememberedPlacement(str(saved)).restore(5, True)
+            self.assertEqual(window["rect"], (0, 0, 300, 200))
+
     def test_every_app_window_gets_the_shortcuts_taskbar_identity_and_relaunch_command(self):
         from pyapp.DONT_CHANGE.scripts.standalone import com_tools as com
 
@@ -419,6 +437,31 @@ class NotificationTests(unittest.TestCase):
             self.assertFalse((Path(folder) / "ids.json").exists())
             self.assertEqual(notifications.unregister_recorded_app_ids(), [])
 
+    def test_a_notification_registers_an_unknown_app_id_once_and_records_it(self):
+        registered = {"setup.1"}
+
+        def register_in_memory(ids: List[str], _name: str) -> None:
+            registered.update(ids)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            notifications.paths, "REGISTERED_APP_IDS_PATH", str(Path(folder) / "generated" / "ids.json")
+        ), mock.patch.object(notifications, "_is_registered", side_effect=registered.__contains__), mock.patch.object(
+            notifications, "register_app_ids", side_effect=register_in_memory
+        ) as register, mock.patch.object(notifications.subprocess, "Popen") as popen:
+            popen.return_value.communicate.return_value = ("", "")
+            popen.return_value.returncode = 0
+            # A copied folder: its ID is not the one Setup registered.
+            for _ in range(2):
+                self.assertIsNone(notifications.show("Title", "Text", "copied.2", display_name="App"))
+            register.assert_called_once_with(["copied.2"], "App")
+            self.assertEqual(json.loads((Path(folder) / "generated" / "ids.json").read_text()), ["copied.2"])
+            notifications.show("Title", "Text", "setup.1", display_name="App")
+            register.assert_called_once()  # already known: nothing written
+            # remove-shortcuts removes what the notification registered, too.
+            with mock.patch.object(notifications, "unregister_app_ids") as unregister:
+                self.assertEqual(notifications.unregister_recorded_app_ids(), ["copied.2"])
+                unregister.assert_called_once_with(["copied.2"])
+
     def test_completion_formats_custom_text_even_when_closing_and_after_crash_log_is_written(self):
         s = settings(
             windows_notification_on_failure=True,
@@ -441,6 +484,7 @@ class NotificationTests(unittest.TestCase):
             "app-id",
             log_path="run.log",
             crash_log_path="crash.txt",
+            display_name=s.program_name,  # registers the ID if Setup has not
         )
 
     def test_click_and_buttons_open_existing_logs_and_missing_ones_are_left_out(self):

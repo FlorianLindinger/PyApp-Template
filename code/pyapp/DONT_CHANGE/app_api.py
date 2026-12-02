@@ -30,6 +30,7 @@ Function overview (see each function's docstring for details)
                                             Ask before closing. None stops asking.
         on_close(callback)                  Let a callback decide whether the window may close.
         close_behavior()                    Read the current window and terminal closing settings.
+        reset_window_placement()            Forget the remembered window position for the next start.
 
     Notifications and dialogs
         notify(title, message="", *, open_path=None, via="toast")
@@ -101,6 +102,7 @@ __all__ = [
     "open_log",
     "report_error",
     "report_issue",
+    "reset_window_placement",
     "restart",
     "set_overlay",
     "set_progress",
@@ -128,14 +130,14 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
     Notes
     -----
     "toast": a regular Windows notification. It stays in the notification center until the user
-    clears it, so use it for results worth finding later ("Export finished", a failure). Needs
-    Setup to have run once on this PC (it registers the app with Windows); it takes about a
-    second, so call it from a background thread in a GUI.
+    clears it, so use it for results worth finding later ("Export finished", a failure). Where
+    Setup has not registered the app with Windows on this PC, the first call does so itself. It
+    takes about a second, so call it from a background thread in a GUI.
 
     "tray": a notification from a small icon the app shows in the notification area for as long
-    as the notification is on screen. Instant and needs no registration, so it also works in a
-    copied folder where Setup never ran; but it disappears with the icon instead of staying in
-    the notification center. Use it for short-lived news ("Connected", "Copied to clipboard").
+    as the notification is on screen. Instant and needs no registration; but it disappears with
+    the icon instead of staying in the notification center. Use it for short-lived news
+    ("Connected", "Copied to clipboard").
 
     Windows settings and Do not disturb can hide either. Without the launcher: False.
     """
@@ -156,7 +158,10 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
         from pyapp.DONT_CHANGE.scripts.desktop import win_notifications
 
         app_id = os.environ.get("APP_ID", "")
-        return win_notifications.show(title, message, app_id, open_path=open_path) is None
+        problem = win_notifications.show(
+            title, message, app_id, open_path=open_path, display_name=support.program_name()
+        )
+        return problem is None
     except Exception:
         return False
 
@@ -442,6 +447,30 @@ def close_behavior() -> Dict[str, Any]:
     behavior = support.close_behavior()
     behavior["confirm_on_close"] = str(_launch.get("confirm_on_close", "")) if _launched else ""
     return behavior
+
+
+def reset_window_placement() -> bool:
+    """Forget where the app's window was: the next start opens it where the app or Windows places it.
+
+    For remember_app_window_placement, e.g. behind a "Reset window position" menu entry. The
+    window of this run stays where it is, and its position is not saved when the app ends.
+    Returns True when the reset is stored; without the launcher: False.
+    """
+    if not _launched:
+        return False
+    import json
+    from pathlib import Path
+
+    from pyapp.DONT_CHANGE.pyapp_settings import APP_WINDOW_PLACEMENT_PATH
+
+    # The watchdog saves the placement when the app ends; this marker tells it to delete the file instead.
+    try:
+        path = Path(APP_WINDOW_PLACEMENT_PATH)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"reset": True}), encoding="utf-8")
+    except OSError:
+        return False
+    return True
 
 
 def check_for_update(repository: str, current_version: str) -> Optional[Dict[str, str]]:

@@ -3,7 +3,7 @@
 It first shows what changes (versions, changelog, new and removed settings, files) and asks. The
 folder is swapped by scripts/standalone/launcher_swap.py, started from the temporary folder once
 this tool's window has closed, because that window's batch file is inside DONT_CHANGE. The
-previous version stays in generated/launcher_backups.
+previous version stays in generated/backups.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Set
+from typing import Dict, List, NamedTuple, Optional, Set
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.console_tools import print_fields, print_heading, print_info, print_success
@@ -30,8 +30,9 @@ from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.github.update_check import fetch_latest, version_key
 
 # Inside generated/ (ignored by Git) and on the same drive as DONT_CHANGE, so the swap only renames.
-UPDATE_DIR = Path(paths.GENERATED_DIR) / "launcher_update"
-BACKUP_DIR = Path(paths.GENERATED_DIR) / "launcher_backups"
+# Short names: every launcher file is copied below them, and check_path_lengths counts those paths.
+UPDATE_DIR = Path(paths.GENERATED_DIR) / "update"
+BACKUP_DIR = Path(paths.GENERATED_DIR) / "backups"
 # Local caches and build output, never part of a release.
 NOT_RELEASED = {"tmp", "__pycache__", ".ruff_cache", ".pytest_cache"}
 DOWNLOAD_TIMEOUT_SECONDS = 60
@@ -55,7 +56,7 @@ def cmd_update_launcher(arguments: List[str]) -> None:
     shutil.rmtree(UPDATE_DIR, ignore_errors=True)
     UPDATE_DIR.mkdir(parents=True)
     archive = Path(options.zip) if options.zip else _download_latest(UPDATE_DIR / "release.zip")
-    launcher = launcher_folder(extract(archive, UPDATE_DIR / "extracted"))
+    launcher = extract_launcher(archive, UPDATE_DIR / "DONT_CHANGE")
     current, new = paths.LAUNCHER_VERSION, launcher_version(launcher)
     print_fields([("Installed", current), ("New", new), ("Source", archive)])
     problem = update_problem(current, new, options.allow_major)
@@ -69,6 +70,11 @@ def cmd_update_launcher(arguments: List[str]) -> None:
         print_info("Nothing was changed.")
         return
     _start_swap(launcher, current)
+
+
+def backup_folder(version: str, when: Optional[float] = None) -> Path:
+    """Where the replaced launcher `version` is kept, e.g. generated/backups/0.2.0-261231-235959."""
+    return BACKUP_DIR / f"{version}-{time.strftime('%y%m%d-%H%M%S', time.localtime(when))}"
 
 
 def launcher_version(launcher: Path) -> str:
@@ -94,26 +100,34 @@ def update_problem(current: str, new: str, allow_major: bool) -> str:
     return ""
 
 
-def extract(archive: Path, target: Path) -> Path:
-    """Unpack `archive` into `target`, refusing members that would land outside it."""
+def extract_launcher(archive: Path, target: Path) -> Path:
+    """Unpack only the DONT_CHANGE folder of a release or repository archive into `target`.
+
+    The archive's own folders above DONT_CHANGE are left out, so its files get no longer paths
+    than they have in the project. Members that would land outside `target` are refused.
+    """
     try:
         with zipfile.ZipFile(archive) as bundle:
-            for name in bundle.namelist():
+            names = bundle.namelist()
+            for name in names:
                 parts = Path(name).parts
                 if Path(name).is_absolute() or ".." in parts or (parts and ":" in parts[0]):
                     raise SetupError(f"Unsafe path in {archive.name}: {name}")
-            bundle.extractall(target)
+            # The outermost DONT_CHANGE folder with a pyapp_settings.py (tests may hold deeper ones).
+            prefixes = [
+                name[: -len("pyapp_settings.py")] for name in names if name.endswith("DONT_CHANGE/pyapp_settings.py")
+            ]
+            if not prefixes:
+                raise SetupError("The archive has no DONT_CHANGE folder with pyapp_settings.py.")
+            prefix = min(prefixes, key=lambda name: name.count("/"))
+            for name in names:
+                if name.startswith(prefix) and not name.endswith("/"):
+                    destination = target.joinpath(*name[len(prefix) :].split("/"))
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(bundle.read(name))
     except (OSError, zipfile.BadZipFile) as error:
         raise SetupError(f"Cannot read {archive}: {error}") from error
     return target
-
-
-def launcher_folder(root: Path) -> Path:
-    """The DONT_CHANGE folder in an unpacked release or repository archive."""
-    found = sorted(path.parent for path in root.glob("**/DONT_CHANGE/pyapp_settings.py"))
-    if not found:
-        raise SetupError("The archive has no DONT_CHANGE folder with pyapp_settings.py.")
-    return min(found, key=lambda path: len(path.parts))
 
 
 def file_changes(old: Path, new: Path) -> Changes:
@@ -214,11 +228,9 @@ def _show_changes(old: Path, new: Path, current: str) -> None:
             print(f"    ... and {len(names) - SHOWN} more")
 
 
-def _start_swap(launcher: Path, current: str) -> None:
-    """Move the new launcher next to the update folder and start launcher_swap.py outside DONT_CHANGE."""
-    new = UPDATE_DIR / "DONT_CHANGE"
-    launcher.rename(new)
-    backup = BACKUP_DIR / f"DONT_CHANGE-{current}-{time.strftime('%Y-%m-%d_%H-%M-%S')}"
+def _start_swap(new: Path, current: str) -> None:
+    """Start launcher_swap.py outside DONT_CHANGE to replace it with the unpacked new launcher `new`."""
+    backup = backup_folder(current)
     helper = Path(tempfile.mkdtemp(prefix="pyapp_update_")) / "launcher_swap.py"
     shutil.copy2(Path(paths.SCRIPTS_DIR) / "standalone" / "launcher_swap.py", helper)
     setup = [os.environ.get("COMSPEC", "cmd.exe"), "/c", str(Path(paths.DONT_CHANGE_DIR) / "B" / "run.bat"), "setup"]

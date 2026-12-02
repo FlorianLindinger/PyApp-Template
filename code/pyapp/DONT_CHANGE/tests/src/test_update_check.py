@@ -117,27 +117,39 @@ class UpdateLauncherTests(unittest.TestCase):
         self.assertEqual(update_launcher.update_problem("1.2.3", "2.0.0", True), "")
         self.assertIn("not a version", update_launcher.update_problem("1.2.3", "main", True))
 
-    def test_a_release_zip_or_a_repository_archive_is_found_and_read(self):
+    def test_only_the_launcher_of_a_release_zip_or_a_repository_archive_is_unpacked(self):
         root = self.folder()
-        for layout in ("DONT_CHANGE/", "PyApp-Template-1.3.0/code/pyapp/DONT_CHANGE/"):
+        for layout in ("DONT_CHANGE/", "Owner-PyApp-Template-1a2b3c4/code/pyapp/DONT_CHANGE/"):
             with self.subTest(layout):
                 archive = root / "release.zip"
                 with zipfile.ZipFile(archive, "w") as bundle:
                     bundle.writestr(layout + "pyapp_settings.py", 'LAUNCHER_VERSION = "1.3.0"\n')
-                    bundle.writestr(layout + "tests/DONT_CHANGE/pyapp_settings.py", "")  # deeper: not chosen
-                target = root / layout.split("/")[0]
-                launcher = update_launcher.launcher_folder(update_launcher.extract(archive, target))
-                self.assertEqual(launcher.relative_to(target).as_posix() + "/", layout)
+                    bundle.writestr(layout + "B/run.bat", "rem")
+                    bundle.writestr(layout + "tests/DONT_CHANGE/pyapp_settings.py", "")  # deeper: not the launcher
+                    bundle.writestr("README.md", "outside the launcher")
+                target = root / ("out-" + str(len(layout)))
+                launcher = update_launcher.extract_launcher(archive, target)
+                # The archive's folders above DONT_CHANGE are left out: no longer paths than in the project.
+                self.assertEqual(launcher, target)
                 self.assertEqual(update_launcher.launcher_version(launcher), "1.3.0")
+                self.assertTrue((launcher / "B" / "run.bat").is_file())
+                self.assertFalse((launcher / "README.md").exists())
 
     def test_an_archive_with_paths_outside_its_folder_is_refused(self):
         root = self.folder()
         archive = root / "bad.zip"
         with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("DONT_CHANGE/pyapp_settings.py", "")
             bundle.writestr("../outside.txt", "x")
         with self.assertRaises(SetupError):
-            update_launcher.extract(archive, root / "out")
+            update_launcher.extract_launcher(archive, root / "out")
         self.assertFalse((root / "outside.txt").exists())
+
+    def test_backups_have_short_dated_names(self):
+        when = 1798757999.0  # local time differs per PC; only the shape is checked
+        name = update_launcher.backup_folder("1.2.3", when).name
+        self.assertRegex(name, r"^1\.2\.3-\d{6}-\d{6}$")
+        self.assertEqual(update_launcher.backup_folder("1.2.3", when).parent, update_launcher.BACKUP_DIR)
 
     def test_files_settings_and_changelog_that_are_shown(self):
         old = self.launcher(self.folder(), "1.2.3", {"a.py": "a", "gone.py": "x", "tmp/cache.txt": "local"})

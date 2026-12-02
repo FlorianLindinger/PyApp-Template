@@ -1,5 +1,76 @@
 # TODO
 
+ere's what I'd trim. The main README is 718 lines, and about a third of it is detail most readers never need. Biggest savings first; the line counts are rough.
+
+Main README (README.md)
+
+The three paragraphs under "Common settings" (~35 lines). They cover the minimize-to-tray behavior, taskbar indicators and notification internals: Explorer restarts, PowerShell escaping, which hosts are affected. Move them to docs/RUNTIME_OPTIONS.md and keep one sentence and a link. Your TODO plans the same.
+The "Common settings" table itself (~40 rows → ~15). Keep the settings people actually change: instance_policy, the close and open-after-failure settings, use_classic_terminal, start_with_windows, logs, main_script_path, packages, taskbar_jump_list, restart_after_crash. The niche window settings (opacity, caption buttons, wrap_terminal_output, completion titles, sounds, notification texts) are all documented in developer_settings.py anyway. Link there.
+The working-folder paragraph in "Building your app" (~15 lines). It's about user_settings_path, sys.path, use_shortcut_start_folder, the shortcuts' empty "Start in" field and shadowed imports. That's edge-case material; docs/RUNTIME_SETTINGS.md is the right home. Keep one line: "code is always on the import path, so import settings works from subfolders."
+PyPy in "Python version" (~20 lines → 3). Keep "works, run change-python with pypy@3.11" and link to a PyPy section in the code/pyapp README. The four caveats (packages, version, speed, cleanup timing) can move with it.
+The comparison table (27 → ~12 rows). Merge or drop rows: Python on the PC with admin rights; changing Python with shipping an update; pinning with the jump list; multiprocessing; tracebacks with crash behavior; disk space. Your TODO plans this trim too.
+Duplicate feature paragraphs in "For the people using it". "A taskbar jump list", "One taskbar entry that knows the app" and the pinning row in the table say much the same; merge them into one paragraph. "Notifications without a Start Menu entry" is a technical detail; drop it from the pitch.
+"Helpers instead of Windows API code" (~8 lines → 2). It's now redundant with the full pyapp_api table. One sentence and the link are enough.
+The "Where uv, Python and the packages live" details block (~15 lines). These are advanced settings already explained in developer_settings.py. Move it to the code/pyapp README.
+The second traceback image ("Readable tracebacks"). One image makes the point; your TODO says so too.
+"Talking to the launcher" (~28 lines). The Qt logging paragraph is niche; move it to RUNTIME_OPTIONS. Also consider whether pyapp_api should offer these values as a function, so the environment-variable table can shrink.
+Other READMEs
+
+pyapp_tools/README.md. Two paragraphs about hook failure messages say the same thing (the first is above the tables, the second below). Keep one. The table rows for release and enable_git_hooks are very long; shorten them to what the tool does and put the details in each tool's docstring.
+tests/README.md. The three paragraphs on window-probe internals (off-screen tool windows, WS_VISIBLE and topmost, tray lifecycle) are for whoever maintains those tests. Move them into comments in test_terminal_window.py and test_system_tray.py.
+Launcher README (557 lines). It's the deep reference, so length is fine there. Its "Every file" table (~140 lines) partly repeats the step-by-step section above it. Check it once for duplicated sentences; don't cut it hard.
+Expected result: the main README goes from about 718 to about 450 lines, with nothing lost; everything moved stays one link away.
+
+Should I do some or all of these? Item 2 needs your choice of which settings stay in the short table. The rest are mechanical moves.
+
+-
+
+The cheap, effective fix is documentation plus stripping the download mark during Setup. Real code signing only pays off with an installer .exe, because a .cmd file can't carry a signature.
+
+Where the warning comes from
+
+The download mark: Windows marks files downloaded through a browser (the "Mark of the Web"). Unzipping with Explorer copies that mark to every extracted file.
+The warning: double-clicking a marked .cmd then shows a warning, either "Windows protected your PC" (SmartScreen) or an "Open File – Security Warning" dialog.
+Clones don't get it: a git clone sets no mark, so people who clone never see the warning.
+After Setup it's mostly harmless: the shortcuts start conhost.exe with the batch file as an argument, and batch files calling each other aren't checked. In practice it bites on the first double-click of Setup - run first and after moving folder.cmd, and on the other .cmd files people double-click directly.
+Unknown on Windows 11: with Smart App Control turned on, unsigned scripts may be blocked outright rather than warned about. I'm not sure how it treats .cmd files today; test that on a fresh Windows 11 install.
+Option 1: document it. Cost: nothing. A short note in Quick start:
+
+If Windows shows "Windows protected your PC" when you start Setup, click More info → Run anyway. To avoid it for every file: before unzipping, right-click the zip → Properties → tick Unblock → OK, then extract. Cloning with Git avoids it entirely.
+
+Option 2: Setup removes the mark from the project's own files. Cost: a few lines.
+
+The user has already decided to trust the folder by running Setup.
+Setup could then clear the mark from the project's .cmd, .bat, .ps1 and .py files, with PowerShell's Unblock-File or by deleting the hidden Zone.Identifier data on each file directly in Python.
+After that, the developer tools menu, icon regeneration and the fallback start no longer warn.
+This lowers a Windows safety net for that folder, so I'd limit it to files inside the project and mention it in "What it changes on your PC".
+Option 3: real code signing. Cost: money, effort, and only worthwhile for wide distribution.
+
+Signing needs a signable file: Authenticode signs .exe, .msi, .ps1 and similar, but not .bat/.cmd. The template would need a signed entry point, for example a small signed Setup.exe, or an Inno Setup installer, which is signed as a normal .exe.
+Certificates: OV code-signing certificates cost a few hundred euros or dollars a year. Since 2023 they come on a hardware token or a cloud signing service. Microsoft's Azure Trusted Signing is much cheaper, but at least originally it was limited to certain countries and needed identity verification. Check current availability for you.
+A signature doesn't remove SmartScreen at once. The warning fades as the signed file builds reputation through downloads. EV certificates no longer skip that wait.
+Since signing is only practical for an .exe, it only makes sense together with an installer .exe such as Inno Setup, if you go that route.
+Recommendation: do options 1 and 2 now, and add a line to the release checklist to test a downloaded zip on a fresh Windows (Sandbox or VM), including Smart App Control. Leave signing until you build an installer and distribute to many people.
+
+Should I add the Quick start note and the unblock step in Setup?
+
+-
+
+More dev tools you could add, best first:
+
+make-installer: an Inno Setup installer from the self-contained folder or a compiled build. It goes with your SmartScreen and signing question.
+unblock-files, or doing it in Setup: remove the download mark from the project's own files, as discussed.
+doctor: one command that checks what usually goes wrong on a user's PC and suggests fixes. That covers path headroom, the download mark, whether PowerShell may run, whether notifications are allowed, Long Paths, antivirus scanning of the folder, and a proxy without use_system_certificates. status shows state but doesn't diagnose.
+bump-version: set your app's version in one place and tag the commit. That works well with check_for_update.
+new-app: turn a fresh copy of the template into your app in one step: name, icon, issue repository, and removing the template's own workflows and example files.
+I'd start with 3 or 5. Both make the first hour with the template easier.
+
+-
+
+-
+
+
+
 ## Open questions
 
 - More options for Git and GitHub? More ideas for hooks and workflows?
@@ -57,6 +128,7 @@
 
 ## Code and API review
 
+- Check if both tools folders are self explanatory names and well structured
 - Check `app_api.py` and `main.py`; more API ideas? Move helpers to their own section in the API?
 - Which features should `main.py` show off? Fix what is left in it.
 - Minimize and flash don't seem to work.

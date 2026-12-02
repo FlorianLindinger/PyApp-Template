@@ -111,7 +111,7 @@ folders. They do not register an actual Windows sign-in entry or display a Ctrl+
 | File | Covers |
 | --- | --- |
 | `test_release.py` | `pyapp_tools/release`: version numbers, the changelog, the zip, the saved protected lists, `check_all` (`--quick` passed on) |
-| `test_tools.py` | `pyapp_tools/fresh_clone_test` and `test_all_pythons`: the parts that can be checked without a clone |
+| `test_tools.py` | `pyapp_tools/fresh_clone_test`, `test_all_pythons` and `check_path_lengths`: the parts that can be checked without a clone |
 | `test_verify_launcher.py` | diagnostic warnings, tool errors, successful checks and continuing after a failed check |
 | `test_import_map.py` | `make_import_map`: approved HTTPS download sources, redirect restrictions, range headers and byte responses without network access, the cache |
 

@@ -2,7 +2,8 @@
 
 No Python packages are needed. Windows shows a toast only for an app it knows: Setup registers the
 app's AppUserModelIDs with a name and icon in the user's registry (register_app_ids), so this works
-without Start Menu shortcuts. Windows/Do not disturb retain control over delivery.
+without Start Menu shortcuts. Where Setup has not run (a copied or moved folder, another PC),
+show() registers the ID itself first. Windows/Do not disturb retain control over delivery.
 
 Clicking the notification opens the crash log (or the log); its buttons open either one. Each is
 a file:/// link that Windows opens with the file's default program, so nothing has to be
@@ -116,6 +117,26 @@ def sync_app_ids(app_ids: List[str], display_name: str) -> None:
     Path(paths.REGISTERED_APP_IDS_PATH).write_text(json.dumps(sorted(app_ids)), encoding="utf-8")
 
 
+def ensure_registered(app_id: str, display_name: str) -> None:
+    """Register ``app_id`` unless it already is, and record it so remove-shortcuts removes it again.
+
+    Setup normally does this; this covers a folder that was copied or moved, or a PC where Setup
+    never ran, so the first notification is not silently dropped.
+    """
+    import json
+
+    if _is_registered(app_id):
+        return
+    register_app_ids([app_id], display_name)
+    recorded = _recorded_app_ids()
+    try:
+        record = Path(paths.REGISTERED_APP_IDS_PATH)
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(json.dumps(sorted({*recorded, app_id})), encoding="utf-8")
+    except OSError:
+        note_ignored("record the registered notification app ID")
+
+
 def unregister_recorded_app_ids() -> List[str]:
     """Remove every registration Setup recorded (dev tool remove-shortcuts); the IDs removed."""
     previous = _recorded_app_ids()
@@ -180,10 +201,20 @@ def show(
     log_path: Optional[str] = None,
     crash_log_path: Optional[str] = None,
     open_path: Optional[str] = None,
+    display_name: str = "",
 ) -> Optional[str]:
-    """Return an actionable problem, or None when Windows accepted the request (not proof of delivery)."""
+    """Return an actionable problem, or None when Windows accepted the request (not proof of delivery).
+
+    With ``display_name``, an app ID Windows does not know yet is registered under that name first.
+    """
     if not app_id:
         return "Windows notification needs an app ID. Run Setup and start using a generated shortcut."
+    if display_name:
+        try:
+            ensure_registered(app_id, display_name)
+        except OSError:
+            # The registry may be locked down; the toast is still tried (a Start Menu shortcut may carry the ID).
+            note_ignored("register the notification app ID")
     xml = toast_xml(
         title,
         message,
@@ -241,6 +272,7 @@ def complete(
             os.environ.get("PYAPP_NOTIFICATION_APP_ID", ""),
             log_path=log_path,
             crash_log_path=crash_log_path,
+            display_name=s.program_name,
         )
         if problem:
             print_warn(problem)
@@ -259,6 +291,17 @@ def render_text(text: str, values: Dict[str, str]) -> str:
     f-strings. A general str.format() here would reinterpret literal braces in those values.
     """
     return re.sub(r"(?<!\{)\{(outcome|message|log_path|crash_log_path)\}(?!\})", lambda match: values[match[1]], text)
+
+
+def _is_registered(app_id: str) -> bool:
+    """Whether Windows knows ``app_id`` from register_app_ids (by Setup or an earlier notification)."""
+    import winreg
+
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, APP_ID_REGISTRY_KEY + app_id))
+    except OSError:
+        return False
+    return True
 
 
 def _recorded_app_ids() -> List[str]:
