@@ -24,15 +24,15 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
   Run the release checks from a clean checkout of that commit, so local preferences cannot
   affect the evidence. Keep experimental settings changes in a disposable copy.
 - [ ] Run `& $releasePython "$releaseTools\check_all.py"`; require no failed or skipped checks.
-  This includes Ruff lint/format, strict Pyrefly, repository/leak/changelog checks and regressions.
+  This includes Ruff lint/format, strict Pyrefly, repository/leak/changelog checks, regressions,
+  the slow tests, `test_all_pythons` and `fresh_clone_test`.
 
 ## 2. Validate installation and supported Pythons
 
-- [ ] Run `& $releasePython "$releaseTools\test_all_pythons.py"` for Python 3.8 and the newest
-  stable Python. Record the actual versions and any platform skips.
-- [ ] Run `& $releasePython "$releaseTools\fresh_clone_test.py"`. Require the fresh Setup,
-  hidden launch/output log, Python error, hard crash, offline restart, moved-folder restart
-  and refreshed shortcuts to pass. This command tests committed files in a temporary clone.
+- [ ] From the `check_all` output, record the Python versions `test_all_pythons` used and any
+  platform skips. `fresh_clone_test` must pass the fresh Setup, hidden launch/output log, Python
+  error, hard crash, offline restart, moved-folder restart and refreshed shortcuts; it tests
+  committed files in a temporary clone.
 - [ ] In a disposable copy, check a missing-package recovery menu and a self-contained/offline
   distribution. Confirm Stop ends child processes and a second app instance stays independent.
 

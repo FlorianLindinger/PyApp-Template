@@ -115,14 +115,16 @@ class FailedReleaseTests(unittest.TestCase):
             data = json.loads(baseline.read_text(encoding="utf-8"))
         self.assertEqual((data["launcher_version"], data["PROTECTED_PATHS"]), ("1.2.4", ["run.bat"]))
 
-    def test_the_slow_checks_run_unless_quick(self):
-        with mock.patch.object(release, "slow_checks_pass", return_value=False) as slow, mock.patch.object(
-            release, "tests_pass", return_value=True
-        ), mock.patch.object(release, "git", return_value=""), mock.patch("builtins.print"):
-            self.assertEqual(release.main([]), 1)  # a failed slow check stops the release
-            slow.assert_called_once()
+    def test_check_all_runs_and_quick_skips_its_slow_checks(self):
+        with mock.patch.object(release.subprocess, "run") as run, mock.patch.object(
+            release, "git", return_value=""
+        ), mock.patch("builtins.print"):
+            run.return_value = mock.Mock(returncode=1)
+            self.assertEqual(release.main([]), 1)  # a failed check stops the release
+            self.assertEqual(run.call_args.args[0][-1], str(release.CHECK_ALL))
+            run.return_value = mock.Mock(returncode=0)
             self.assertEqual(release.main(["--quick"]), 0)
-            slow.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-2:], [str(release.CHECK_ALL), "--quick"])
 
     def test_a_wrong_version_in_the_zip_is_refused_without_leaving_a_file(self):
         with tempfile.TemporaryDirectory() as folder:

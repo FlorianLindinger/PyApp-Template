@@ -6,13 +6,12 @@ is a temporary copy, so they are safe to run at any time.
 
 Run them after changing anything in `DONT_CHANGE`, or after updating the template:
 
-- double-click `run_launcher_tests.cmd` in this folder (uses the launcher's Python), or
+- double-click `pyapp_tools/checks/tests/tests_all.bat` (uses the launcher's Python), or
 - from a terminal in the `src` folder: `python run_regressions.py` (all, about 10 s one after another).
 
-The launchers are in this folder, the test code in `src`. The tests are sorted into groups
-(below), each with its own launcher:
-`run_app_tests.cmd`, `run_setup_tests.cmd`, `run_browser_tests.cmd`, `run_git_tests.cmd`,
-`run_tools_tests.cmd`, `run_files_tests.cmd` and `run_slow_tests.cmd`. From a terminal, name one or more groups or file
+The test code is in `src`, the launchers in `pyapp_tools/checks/tests`. The tests are sorted into
+groups (below), each with its own launcher: `tests_app.bat`, `tests_setup.bat`, `tests_browser.bat`,
+`tests_git.bat`, `tests_tools.bat`, `tests_files.bat` and `tests_slow.bat`. From a terminal, name one or more groups or file
 patterns: `python run_regressions.py browser`, `python run_regressions.py setup git` or
 `python run_regressions.py test_wrapper.py`. `--list` shows the groups, `-q` prints one dot per
 test, and `-j 0` runs the test files in parallel, one process each (about 5 s; the pre-push hook
@@ -20,7 +19,7 @@ uses it). `src/groups.py` defines the groups; a new test file must be added to o
 (`test_files.py` checks this).
 
 The `slow` group is the exception to "nothing is downloaded": it runs only with
-`PYAPP_SLOW_TESTS=1` (`run_slow_tests.cmd` sets it) and is skipped otherwise; no GitHub workflow runs it. In PowerShell:
+`PYAPP_SLOW_TESTS=1` (`tests_slow.bat`, `check_slow.bat` and `check_all.bat` in `pyapp_tools/checks` set it) and is skipped otherwise; no GitHub workflow runs it. In PowerShell:
 `$env:PYAPP_SLOW_TESTS = '1'; python run_regressions.py slow`.
 
 `test_windows.py` runs on Windows only. Deleting this folder does not affect the launcher.
@@ -111,7 +110,7 @@ folders. They do not register an actual Windows sign-in entry or display a Ctrl+
 
 | File | Covers |
 | --- | --- |
-| `test_release.py` | `pyapp_tools/release`: version numbers, the changelog, the zip, the saved protected lists, the slow checks (unless `--quick`) |
+| `test_release.py` | `pyapp_tools/release`: version numbers, the changelog, the zip, the saved protected lists, `check_all` (`--quick` passed on) |
 | `test_tools.py` | `pyapp_tools/fresh_clone_test` and `test_all_pythons`: the parts that can be checked without a clone |
 | `test_verify_launcher.py` | diagnostic warnings, tool errors, successful checks and continuing after a failed check |
 | `test_import_map.py` | `make_import_map`: approved HTTPS download sources, redirect restrictions, range headers and byte responses without network access, the cache |

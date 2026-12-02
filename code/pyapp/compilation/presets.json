@@ -53,7 +53,23 @@
     "unbuffered": false,
     "extra_args": [
       "--deployment",
-      "--lto=yes"
+      "--lto=auto"
     ]
+  },
+  "pyinstaller": {
+    "description": "PyInstaller instead of Nuitka: builds in seconds, no C compiler; code is bundled, not compiled.",
+    "backend": "pyinstaller",
+    "mode": "standalone",
+    "variant": "terminal",
+    "unbuffered": false,
+    "extra_args": []
+  },
+  "pyinstaller-onefile-gui": {
+    "description": "PyInstaller, one .exe without a console window (antivirus may flag single-file builds).",
+    "backend": "pyinstaller",
+    "mode": "onefile",
+    "variant": "no_terminal",
+    "unbuffered": false,
+    "extra_args": []
   }
 }

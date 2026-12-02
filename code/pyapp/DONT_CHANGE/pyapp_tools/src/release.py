@@ -3,10 +3,10 @@
     release.bat                     only check whether a release is possible
     release.bat patch               also: 1.2.3 -> 1.2.4 (minor, major, or an exact version)
     release.bat 1.0.0 --allow-dirty release although there are uncommitted changes
-    release.bat patch --quick       only the tests on this Python (not test_all_pythons, fresh_clone_test)
+    release.bat patch --quick       check_all --quick (not test_all_pythons, fresh_clone_test)
 
-Before anything changes, it runs the launcher tests, test_all_pythons (Python 3.8 and the newest)
-and fresh_clone_test. With the new version it also saves pyapp_settings' PROTECTED_* lists in
+Before anything changes, it runs check_all: leaks, changelog, repository, Ruff, Pyrefly, the tests,
+test_all_pythons (Python 3.8 and the newest) and fresh_clone_test. With the new version it also saves pyapp_settings' PROTECTED_* lists in
 data/protected_baseline.json: until the next MAJOR version, the tests refuse to take an entry off.
 The notes come from the "## unreleased" section of CHANGELOG.md, which becomes "## <version> - <date>";
 a new empty section is added above it. The zip holds the files of DONT_CHANGE that Git tracks, in a
@@ -35,7 +35,7 @@ from _paths import DONT_CHANGE_DIR, PROJECT_ROOT
 SETTINGS_PATH = DONT_CHANGE_DIR / "pyapp_settings.py"
 CHANGELOG_PATH = DONT_CHANGE_DIR / "CHANGELOG.md"
 BASELINE_PATH = DONT_CHANGE_DIR / "data" / "protected_baseline.json"
-RUNNER = DONT_CHANGE_DIR / "tests" / "src" / "run_regressions.py"
+CHECK_ALL = Path(__file__).with_name("check_all.py")
 LAUNCHER_FOLDER = "code/pyapp/DONT_CHANGE/"
 # Inside the launcher, but ignored by Git (DONT_CHANGE/.gitignore), so a zip never contains older zips.
 RELEASES_FOLDER = "pyapp_tools/zip_releases"
@@ -44,7 +44,6 @@ VERSION_LINE = re.compile(r'^LAUNCHER_VERSION = "(\d+\.\d+\.\d+)"', flags=re.MUL
 UNRELEASED = re.compile(r"^## (?:(\d+\.\d+\.\d+) - )?unreleased[ \t]*$", flags=re.MULTILINE | re.IGNORECASE)
 RELEASED = re.compile(r"^## (\d+\.\d+\.\d+) - (?!unreleased)", flags=re.MULTILINE | re.IGNORECASE)
 NEXT_HEADING = re.compile(r"^## ", flags=re.MULTILINE)
-SHOWN_FAILURE_LINES = 40
 
 
 def as_tuple(version: str) -> Tuple[int, ...]:
@@ -165,45 +164,21 @@ def protected_baseline(version: str) -> str:
     return json.dumps(data, indent=2) + "\n"
 
 
-def slow_checks_pass() -> bool:
-    """test_all_pythons (Python 3.8 and the newest) and fresh_clone_test, with their own output.
+def checks_pass(quick: bool) -> bool:
+    """check_all: leaks, changelog, repository, Ruff, Pyrefly and tests, with its own output.
 
-    The first finds what only an old or new Python breaks, the second files missing from Git
-    and what only a first Setup in a fresh folder shows; both take minutes.
+    Without `quick` also test_all_pythons (Python 3.8 and the newest) and fresh_clone_test, which
+    find what only an old or new Python breaks, files missing from Git and what only a first Setup
+    shows; both take minutes.
     """
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYAPP_")}
-    for label, script in (
-        ("Tests on Python 3.8 and the newest Python", "test_all_pythons.py"),
-        ("Fresh clone test", "fresh_clone_test.py"),
-    ):
-        _ui.step(f"{label} ...")
-        # This Python runs a fixed tool of this checkout; its output is shown as it comes.
-        completed = subprocess.run(  # noqa: S603
-            [sys.executable, "-B", "-X", "utf8", str(Path(__file__).with_name(script))],
-            env=env,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
-        if completed.returncode:
-            _ui.error(f"{label} failed (exit code {completed.returncode}).")
-            return False
-    return True
-
-
-def tests_pass() -> bool:
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYAPP_")}
-    # This Python runs this checkout's fixed test runner.
+    # This Python runs a fixed tool of this checkout; its output is shown as it comes.
     completed = subprocess.run(  # noqa: S603
-        [sys.executable, "-B", "-X", "utf8", str(RUNNER), "-q"],
+        [sys.executable, "-B", "-X", "utf8", str(CHECK_ALL), *(["--quick"] if quick else [])],
         env=env,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
         check=False,
     )
-    if completed.returncode:
-        for line in completed.stdout.decode("utf-8", "replace").splitlines()[-SHOWN_FAILURE_LINES:]:
-            _ui.info(line)
     return completed.returncode == 0
 
 
@@ -211,10 +186,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("version", nargs="?", help="patch, minor, major or an exact version; empty = only check")
     parser.add_argument("--allow-dirty", action="store_true", help="allow uncommitted changes")
-    parser.add_argument("--skip-tests", action="store_true", help="do not run any tests")
-    parser.add_argument(
-        "--quick", action="store_true", help="only the tests on this Python, not on 3.8/newest or a clone"
-    )
+    parser.add_argument("--skip-tests", action="store_true", help="do not run check_all")
+    parser.add_argument("--quick", action="store_true", help="check_all --quick: not on 3.8/newest or a clone")
     arguments = parser.parse_args(argv)
 
     settings_text, settings_crlf = read_text(SETTINGS_PATH)
@@ -239,12 +212,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         _ui.error("Commit your changes first, or use --allow-dirty. The zip should match a commit.")
         return 1
     if not arguments.skip_tests:
-        _ui.step("Running the launcher tests ...")
-        if not tests_pass():
-            _ui.error("The launcher tests failed, so nothing was changed.")
-            return 1
-        if not arguments.quick and not slow_checks_pass():
-            _ui.error("Nothing was changed. --quick skips these checks (not recommended for a release).")
+        _ui.step("Running check_all ...")
+        if not checks_pass(arguments.quick):
+            _ui.error("A check failed, so nothing was changed.")
             return 1
     if not new:
         _ui.success("A release is possible. Run this again with patch, minor, major or a version.")

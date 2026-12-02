@@ -7,6 +7,40 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-02
+
+- New dev tool `update-launcher [--check] [--zip PATH] [--allow-major]`: downloads the newest
+  release (or reads a `.zip`), shows the versions, changelog, new and removed settings and changed
+  files, asks, then swaps `DONT_CHANGE` in a new window once the tool's window has closed
+  (`scripts/standalone/launcher_swap.py`). Refuses major versions without `--allow-major`; the
+  previous version stays in `generated/launcher_backups`. `check_for_update()` and the update check
+  also return the release's `zip` address.
+- `check_repository.bat` no longer reports pins hidden with `ignore_local_environment_pins.bat` as
+  exceptions without effect.
+- The interpreter test of `test_app_environment.py` also passes when the tests run from a venv's Python.
+- Tests pass on Python 3.8 and 3.15: the layered-window alpha is read unsigned, and the
+  access-violation tests no longer use `faulthandler._read_null()`, which 3.15 removed.
+- `check_all.bat` is the maximal test: after the pre-push steps it runs the `slow` test group,
+  `test_all_pythons` and `fresh_clone_test` (`--quick` skips them). The pre-push hook still runs only
+  the fast steps. `release.bat` runs `check_all`, so releases also get the leak, changelog, repository,
+  Ruff and Pyrefly checks (`--quick` is passed on).
+- `pyapp_tools` batches are sorted into folders: `checks` (groups `check_all`, `check_quick`,
+  `check_static`, `check_slow`, `check_compile`; `checks/single` for each check; `checks/tests` for the
+  launcher test groups, formerly `tests/run_*_tests.cmd`), `inspect` (startup time, longest paths,
+  splash preview) and `maintain` (release, import map, Git hooks, local pins). `check_all.py` takes the
+  group as an argument (`--quick` still works).
+- New checks in the full run: `test_browser_page` (the page tests with Node.js, which must be installed),
+  the app's own tests, and `test_compilation_presets` (a Nuitka build and start of every preset).
+- The full run also checks path lengths with `.venv`, packages and `__pycache__` files: it fails
+  when a path is too long for Windows or the project folder path could grow by fewer than 40
+  characters (`get_longest_paths.ps1` with `PYAPP_LP_MIN_HEADROOM`).
+- PyInstaller as a second compiler: a preset (or settings.json) chooses `"backend": "pyinstaller"`.
+  The structured settings map to PyInstaller's options, its build tool is installed temporarily like
+  Nuitka, and new presets `pyinstaller` and `pyinstaller-onefile-gui` build in seconds without a C
+  compiler. Linux builds stay Nuitka.
+- The `release` compilation preset uses `--lto=auto` instead of `--lto=yes`: with the Zig compiler
+  Nuitka downloads when Visual Studio is missing, forced LTO failed to link.
+
 ### 2026-12-01
 
 - Add `ignore_local_environment_pins.bat [--off]` to hide untracked Python and uv pins locally in the

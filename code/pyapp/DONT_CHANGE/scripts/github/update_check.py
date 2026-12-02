@@ -9,8 +9,8 @@ in Setup and when the developer menu opens, at most once a day:
 3. Otherwise one small request to GitHub's "latest release" address, with a short timeout. No
    connection, a proxy or any other problem: nothing is shown, and the next day tries again.
 
-Updating stays a deliberate step: replace code/pyapp/DONT_CHANGE with the new release (see the
-README section "Updating the template").
+Updating stays a deliberate step: the dev tool update-launcher, or replacing code/pyapp/DONT_CHANGE
+by hand (see the README section "Updating the template").
 """
 
 from __future__ import annotations
@@ -74,10 +74,14 @@ def fetch_latest(repository: str = paths.TEMPLATE_REPOSITORY) -> Optional[Dict[s
     version = str(data.get("tag_name") or "")
     if not version_key(version):
         return None
+    # The release's own .zip (release.py's DONT_CHANGE zip), else GitHub's archive of the tagged repository.
+    assets = [item for item in data.get("assets") or [] if isinstance(item, dict)]
+    zips = [str(item.get("browser_download_url")) for item in assets if str(item.get("name", "")).endswith(".zip")]
     return {
         "version": version.lstrip("v"),
         "date": str(data.get("published_at") or "")[:10],
         "url": str(data.get("html_url") or f"https://github.com/{repository}/releases"),
+        "zip": zips[0] if zips else str(data.get("zipball_url") or ""),
     }
 
 
@@ -144,7 +148,7 @@ def tell_about_update(enabled: bool, interactive: bool = True) -> None:
         print(f"  Installed  {installed}")
         print(f"  Newest     {newest}")
         print(f"  Changes    {styled(update['url'], ANSI_DIM)}")
-        print_info('To update, replace code/pyapp/DONT_CHANGE with the new release (README: "Updating the template").')
+        print_info('To update, run the dev tool update-launcher (README: "Updating the template").')
         if not interactive:
             return
         try:

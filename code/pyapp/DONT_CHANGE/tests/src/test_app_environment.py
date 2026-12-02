@@ -190,11 +190,15 @@ class VenvInterpreterTests(unittest.TestCase):
             # Only this test's own interpreter and the venv it has just created.
             return subprocess.run(command, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603
 
+        # The watchdog runs on the launcher's base Python. When these tests run from a venv's
+        # python.exe, act as that base Python, whose venv venv_interpreter accepts.
+        base = getattr(sys, "_base_executable", sys.executable)
         with tempfile.TemporaryDirectory() as folder:
             venv = Path(folder).resolve() / "app env"
-            run([sys.executable, "-I", "-m", "venv", "--without-pip", str(venv)])
+            run([base, "-I", "-m", "venv", "--without-pip", str(venv)])
             exe = str(venv / "Scripts" / "python.exe")
-            interpreter, variables = watchdog.venv_interpreter(exe)
+            with mock.patch.object(sys, "executable", base):
+                interpreter, variables = watchdog.venv_interpreter(exe)
             self.assertNotEqual(interpreter, exe)
             flags = ["-E", "-s", "-X", "utf8", "-c", probe]
             through_venv = run([exe, *flags])

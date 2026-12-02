@@ -23,6 +23,7 @@ from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 import _git
 import _ui
+import ignore_local_environment_pins as pins_tool
 from _paths import PROJECT_ROOT
 
 # Windows refuses these names with any extension (CON.txt too), in any letter case.
@@ -62,7 +63,8 @@ def broken_exceptions(root: Path = PROJECT_ROOT) -> List[Problem]:
     """Files that a "!" line in a .gitignore is meant to keep, but that Git still ignores.
 
     Usually the folder above is excluded (e.g. "folder/" instead of "folder/*"), and Git never
-    looks inside an excluded folder, so the exception cannot apply.
+    looks inside an excluded folder, so the exception cannot apply. Pins hidden on purpose with
+    ignore_local_environment_pins.bat are not reported.
     """
     candidates: Dict[str, str] = {}
     for gitignore in [
@@ -88,7 +90,9 @@ def broken_exceptions(root: Path = PROJECT_ROOT) -> List[Problem]:
     if not candidates:
         return []
     ignored = git("check-ignore", "--stdin", stdin="\n".join(candidates) + "\n", root=root).splitlines()
-    return [Problem("Exception without effect", candidates[name]) for name in ignored if name in candidates]
+    ignored = [name for name in ignored if name in candidates]
+    on_purpose = {path for path, rule in why_ignored(ignored, root) if _hidden_by_pins_tool(root, rule)}
+    return [Problem("Exception without effect", candidates[name]) for name in ignored if name not in on_purpose]
 
 
 def mixed_line_endings(root: Path = PROJECT_ROOT, names: Optional[Iterable[str]] = None) -> List[Problem]:
@@ -315,6 +319,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     _ui.success("No problems found.")
     return 0
+
+
+# --- Private helpers ---
+
+
+def _hidden_by_pins_tool(root: Path, rule: str) -> bool:
+    """Whether `rule` (file:line:pattern) is one of ignore_local_environment_pins.bat's own rules."""
+    # rsplit: a global excludes file can have a drive letter, which adds a colon to the file part.
+    source, _, pattern = rule.rsplit(":", 2) if rule.count(":") >= 2 else ("", "", "")
+    if source != pins_tool.IGNORE_PATH.as_posix() or pattern.encode() not in pins_tool.RULE_LINES[1:-1]:
+        return False
+    # Only rules inside the tool's marked block, not the same pattern written there by hand.
+    try:
+        return pins_tool.MANAGED.search((root / pins_tool.IGNORE_PATH).read_bytes()) is not None
+    except OSError:
+        return False
 
 
 if __name__ == "__main__":

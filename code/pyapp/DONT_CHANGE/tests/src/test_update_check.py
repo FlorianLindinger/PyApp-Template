@@ -6,6 +6,7 @@ import io
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional
 from unittest import mock
@@ -14,7 +15,10 @@ from project_location import DONT_CHANGE  # noqa: F401 - puts the code folder on
 
 # isort: split
 
+from pyapp.DONT_CHANGE.scripts.dev_tools import update_launcher
+from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.github import update_check
+from pyapp.DONT_CHANGE.scripts.standalone import launcher_swap
 
 DAY = update_check.CHECK_INTERVAL_SECONDS
 NEWER = {"version": "99.0.0", "date": "2026-12-01", "url": "https://example.org/release"}
@@ -88,6 +92,101 @@ class UpdateCheckTests(unittest.TestCase):
         for key in (update_check.paths.LAUNCHER_VERSION, "99.0.0", "2026-12-01", "https://example.org/release"):
             self.assertIn(key, text)
         self.assertEqual(json.loads(update_check.STATE_PATH.read_text(encoding="utf-8"))["skip_version"], "99.0.0")
+
+
+class UpdateLauncherTests(unittest.TestCase):
+    """update-launcher: which updates may go ahead, what it shows, and the folder swap."""
+
+    def folder(self) -> Path:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        return Path(temporary.name)
+
+    def launcher(self, root: Path, version: str, files: Dict[str, str]) -> Path:
+        launcher = root / "DONT_CHANGE"
+        for name, text in {"pyapp_settings.py": f'LAUNCHER_VERSION = "{version}"\n', **files}.items():
+            (launcher / name).parent.mkdir(parents=True, exist_ok=True)
+            (launcher / name).write_text(text, encoding="utf-8")
+        return launcher
+
+    def test_only_newer_versions_and_majors_only_when_allowed(self):
+        self.assertEqual(update_launcher.update_problem("1.2.3", "1.3.0", False), "")
+        self.assertIn("up to date", update_launcher.update_problem("1.2.3", "1.2.3", False))
+        self.assertIn("up to date", update_launcher.update_problem("1.2.3", "1.0.0", False))
+        self.assertIn("--allow-major", update_launcher.update_problem("1.2.3", "2.0.0", False))
+        self.assertEqual(update_launcher.update_problem("1.2.3", "2.0.0", True), "")
+        self.assertIn("not a version", update_launcher.update_problem("1.2.3", "main", True))
+
+    def test_a_release_zip_or_a_repository_archive_is_found_and_read(self):
+        root = self.folder()
+        for layout in ("DONT_CHANGE/", "PyApp-Template-1.3.0/code/pyapp/DONT_CHANGE/"):
+            with self.subTest(layout):
+                archive = root / "release.zip"
+                with zipfile.ZipFile(archive, "w") as bundle:
+                    bundle.writestr(layout + "pyapp_settings.py", 'LAUNCHER_VERSION = "1.3.0"\n')
+                    bundle.writestr(layout + "tests/DONT_CHANGE/pyapp_settings.py", "")  # deeper: not chosen
+                target = root / layout.split("/")[0]
+                launcher = update_launcher.launcher_folder(update_launcher.extract(archive, target))
+                self.assertEqual(launcher.relative_to(target).as_posix() + "/", layout)
+                self.assertEqual(update_launcher.launcher_version(launcher), "1.3.0")
+
+    def test_an_archive_with_paths_outside_its_folder_is_refused(self):
+        root = self.folder()
+        archive = root / "bad.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("../outside.txt", "x")
+        with self.assertRaises(SetupError):
+            update_launcher.extract(archive, root / "out")
+        self.assertFalse((root / "outside.txt").exists())
+
+    def test_files_settings_and_changelog_that_are_shown(self):
+        old = self.launcher(self.folder(), "1.2.3", {"a.py": "a", "gone.py": "x", "tmp/cache.txt": "local"})
+        new = self.launcher(self.folder(), "1.4.0", {"a.py": "changed", "new.py": "n"})
+        (old / "data").mkdir()
+        (old / "data" / "dev_settings_default.py").write_text("kept = 1\nold_one = 2\n", encoding="utf-8")
+        (new / "data").mkdir()
+        (new / "data" / "dev_settings_default.py").write_text("kept = 1\nfresh: int = 3\n", encoding="utf-8")
+        sections = ("## 1.4.0 - 2027-01-02\n\n- four\n", "## 1.3.0 - 2027-01-01\n\n- three\n", "## 1.2.3\n\n- old\n")
+        (new / "CHANGELOG.md").write_text("# Changelog\n\n" + "\n".join(sections), encoding="utf-8")
+        changes = update_launcher.file_changes(old, new)
+        self.assertEqual(changes.added, ["CHANGELOG.md", "new.py"])
+        self.assertEqual(changes.removed, ["gone.py"])  # tmp/ is local and never compared
+        self.assertEqual(changes.changed, ["a.py", "data/dev_settings_default.py", "pyapp_settings.py"])
+        before = update_launcher.setting_names(old / "data" / "dev_settings_default.py")
+        after = update_launcher.setting_names(new / "data" / "dev_settings_default.py")
+        self.assertEqual((after - before, before - after), ({"fresh"}, {"old_one"}))
+        notes = "\n".join(update_launcher.changelog_since(new / "CHANGELOG.md", "1.2.3"))
+        self.assertIn("- four", notes)
+        self.assertIn("- three", notes)
+        self.assertNotIn("- old", notes)
+
+    def test_the_swap_keeps_a_backup_and_local_caches(self):
+        root = self.folder()
+        current = self.launcher(root, "1.2.3", {"tmp/cache.txt": "local"})
+        new = self.launcher(root / "update", "1.3.0", {})
+        backup = root / "backups" / "DONT_CHANGE-1.2.3"
+        launcher_swap.swap(current, new, backup)
+        self.assertEqual(update_launcher.launcher_version(current), "1.3.0")
+        self.assertEqual(update_launcher.launcher_version(backup), "1.2.3")
+        self.assertEqual((current / "tmp" / "cache.txt").read_text(encoding="utf-8"), "local")
+        self.assertFalse(new.exists())
+
+    def test_a_failed_swap_puts_the_old_folder_back(self):
+        root = self.folder()
+        current = self.launcher(root, "1.2.3", {})
+        new = self.launcher(root / "update", "1.3.0", {})
+        backup = root / "backups" / "DONT_CHANGE-1.2.3"
+        real_rename = Path.rename
+
+        def rename(path: Path, target: Path) -> Path:
+            if path == new:
+                raise PermissionError("in use")
+            return real_rename(path, target)
+
+        with mock.patch.object(Path, "rename", rename), self.assertRaises(PermissionError):
+            launcher_swap.swap(current, new, backup, attempts=1)
+        self.assertEqual(update_launcher.launcher_version(current), "1.2.3")
+        self.assertFalse(backup.exists())
 
 
 if __name__ == "__main__":

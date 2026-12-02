@@ -172,6 +172,8 @@ def cmd_compile_linux(arguments: List[str]) -> None:
     parser.add_argument("--dry-run", action="store_true")
     options = parser.parse_args(arguments)
     build = compilation.load_options(options.preset, options.mode, None, compilation.LINUX_CONFIG)
+    if build.backend != "nuitka":
+        raise SetupError("Linux builds use Nuitka; choose a preset without a PyInstaller backend.")
     if build.variant != "terminal":
         raise SetupError("Linux builds use terminal mode. Launch GUI apps from your Linux desktop as appropriate.")
     if any(arg.startswith(("--windows-", "--msvc", "--mingw")) for arg in build.extra_args):

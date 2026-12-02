@@ -1,12 +1,17 @@
-"""Run every check at once: leaks, the changelog (for main), the repository, verify_launcher, tests.
+"""Run a group of checks with a summary: leaks, changelog, repository, Ruff, Pyrefly, tests and more.
 
-    check_all.bat             before a push or release: checks the commits this branch has that its
-                              remote does not, runs everything and shows a summary
-    check_all.py --pushing    used by git_hooks/pre-push: reads the refs Git gives the hook and stops
-                              at the first failure
+    check_all.py [full]       everything (checks/check_all.bat): quick, slow, then compile
+    check_all.py quick        what the pre-push hook runs: static and the tests (about a minute)
+    check_all.py static       no tests: leaks, changelog, repository, Ruff and Pyrefly (seconds)
+    check_all.py slow         the slow tests, test_all_pythons, fresh_clone_test, path lengths (with
+                              .venv), the browser page tests (Node.js) and the app's tests (minutes)
+    check_all.py compile      a build of every compilation preset (Nuitka: minutes each)
+    check_all.py --pushing    used by git_hooks/pre-push: quick, with the refs Git gives the hook on
+                              stdin, stopping at the first failure
 
-The same steps as the pre-push hook, so a push holds no surprises. Without Ruff or Pyrefly,
-verify_launcher is skipped rather than failed. Exit code 1 means a check failed.
+The leak and changelog checks look at the commits this branch has that its remote does not.
+fresh_clone_test sees only committed files. Without Ruff or Pyrefly, verify_launcher is skipped
+rather than failed. Exit code 1 means a check failed.
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import List, NamedTuple, Optional
+from typing import List, NamedTuple, Optional, Tuple
 
 import _ui
 from _paths import DONT_CHANGE_DIR, PROJECT_ROOT
@@ -28,6 +33,8 @@ SOURCE = Path(__file__).resolve().parent
 TEST_RUNNER = DONT_CHANGE_DIR / "tests" / "src" / "run_regressions.py"
 NO_COMMIT = "0" * 40
 SKIPPED = 2  # verify_launcher's exit code when Ruff or Pyrefly is missing
+# Characters the project folder path must be able to grow by (a deeper clone, a longer user name).
+PATH_HEADROOM = 40
 
 
 class Step(NamedTuple):
@@ -35,16 +42,82 @@ class Step(NamedTuple):
     command: List[str]
     reads_refs: bool = False  # the leak check gets the refs being pushed on stdin
     can_skip: bool = False
+    # Runs like release.py's slow checks: no PYAPP_* variables of this launcher (the tool starts its
+    # own launchers, which must not inherit them) and no input (a question must not wait forever).
+    standalone: bool = False
+    env: Tuple[Tuple[str, str], ...] = ()  # set for this step after the above
 
 
-STEPS = (
+STATIC_STEPS = (
     Step("Leak check", [sys.executable, "-B", str(SOURCE / "check_git_leaks.py"), "--pushing"], reads_refs=True),
     # Only for pushes to main (releases come from there); a no-op for other branches.
     Step("Changelog", [sys.executable, "-B", str(SOURCE / "check_changelog.py"), "--pushing"], reads_refs=True),
     Step("Repository check", [sys.executable, "-B", str(SOURCE / "check_repository.py")]),
     Step("Verify launcher (Ruff, Pyrefly)", [sys.executable, "-B", str(SOURCE / "verify_launcher.py")], can_skip=True),
-    Step("Tests", [sys.executable, "-B", "-X", "utf8", str(TEST_RUNNER), "-q", "-j", "0"]),
 )
+# The pre-push hook's steps.
+STEPS = (*STATIC_STEPS, Step("Tests", [sys.executable, "-B", "-X", "utf8", str(TEST_RUNNER), "-q", "-j", "0"]))
+# Never in the hook: each takes minutes and needs internet, too slow for every push.
+SLOW_STEPS = (
+    Step(
+        "Slow tests (real uv, PyPI, a second Python)",
+        [sys.executable, "-B", "-X", "utf8", str(TEST_RUNNER), "-q", "slow"],
+        standalone=True,
+        env=(("PYAPP_SLOW_TESTS", "1"),),
+    ),
+    Step(
+        "Tests on Python 3.8 and the newest Python",
+        [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_all_pythons.py")],
+        standalone=True,
+    ),
+    Step(
+        "Fresh clone test", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "fresh_clone_test.py")], standalone=True
+    ),
+    # Every existing path, including .venv, packages and __pycache__ files that would appear; the
+    # repository check sees only tracked files. Not in the hook: its snapshot has no environment.
+    Step(
+        "Path lengths (with .venv and caches)",
+        [
+            "powershell.exe",
+            "-NoLogo",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(SOURCE / "get_longest_paths.ps1"),
+        ],
+        env=(
+            ("PYAPP_LP_ROOT", str(PROJECT_ROOT)),
+            ("PYAPP_LP_COUNT", "10"),
+            ("PYAPP_LP_MIN_HEADROOM", str(PATH_HEADROOM)),
+        ),
+    ),
+    # The regression tests skip it without Node.js; here a missing Node.js fails.
+    Step("Browser page tests (Node.js)", [sys.executable, "-B", str(SOURCE / "test_browser_page.py")], standalone=True),
+    # The app's own tests in code/tests, the way the dev tool run-tests runs them.
+    Step(
+        "App tests",
+        [str(DONT_CHANGE_DIR / "B" / "run.bat"), "dev", "run-tests"],
+        standalone=True,
+        env=(("PYAPP_ENTRYPOINT_NO_PAUSE", "1"),),
+    ),
+)
+# A build per preset: several minutes each with Nuitka, seconds with PyInstaller. Not standalone: the temporary Nuitka
+# installation uses the uv this launcher chose.
+COMPILE_STEPS = (
+    Step(
+        "Compilation presets (Nuitka, PyInstaller)",
+        [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_compilation_presets.py")],
+    ),
+)
+# Each has a batch file in pyapp_tools/checks (check_<name>.bat; "full" is check_all.bat).
+GROUPS = {
+    "full": STEPS + SLOW_STEPS + COMPILE_STEPS,
+    "quick": STEPS,
+    "static": STATIC_STEPS,
+    "slow": SLOW_STEPS,
+    "compile": COMPILE_STEPS,
+}
 
 
 def refs_of_current_branch() -> str:
@@ -138,7 +211,9 @@ def failure_reason(step: Step, code: int, output: str) -> str:
         checks = re.findall(r"^\s*(Ruff lint|Ruff format|Pyrefly)\s+FAILED\s*$", output, re.MULTILINE)
         detail = ": " + ", ".join(dict.fromkeys(checks)) if checks else " (Ruff or Pyrefly)"
         return (
-            "Launcher code checks failed" + detail + ". Run verify_launcher.bat --fix; fix any remaining diagnostics."
+            "Launcher code checks failed"
+            + detail
+            + ". Run checks\\single\\verify_launcher.bat --fix; fix any remaining diagnostics."
         )
     if step.label == "Repository check":
         repairs = {
@@ -170,9 +245,13 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
             env["PYAPP_SETTINGS_PUSH_REFS"] = refs
         else:
             env.pop("PYAPP_SETTINGS_PUSH_REFS", None)
+        if step.standalone:
+            env = {key: value for key, value in env.items() if not key.upper().startswith("PYAPP_")}
+        env.update(step.env)
         completed = subprocess.run(  # noqa: S603
             step.command,
             input=refs.encode("utf-8") if step.reads_refs else None,
+            stdin=subprocess.DEVNULL if step.standalone and not step.reads_refs else None,
             stdout=subprocess.PIPE if hook else None,
             stderr=subprocess.STDOUT if hook else None,
             check=False,
@@ -205,7 +284,10 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pushing", action="store_true", help="for the pre-push hook: reads its input, stops early")
+    parser.add_argument("group", nargs="?", choices=list(GROUPS), default="full", help="which checks (default full)")
+    parser.add_argument("--quick", action="store_true", help='the same as the group "quick"')
     arguments = parser.parse_args(argv)
+    steps = GROUPS["quick" if arguments.pushing or arguments.quick else arguments.group]
     refs = sys.stdin.read() if arguments.pushing else refs_of_current_branch()
     results: List[List[str]] = []
     failed = False
@@ -214,7 +296,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     live = arguments.pushing and _ui.interactive()
     if live:
         _ui.heading("Checks before the push")
-    for step in STEPS:
+    for step in steps:
         started = time.monotonic()
         if live:
             _ui.progress(f"  » {step.label} ...")
@@ -231,7 +313,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not live:
         # A push stops at the first failure: the steps after it are listed as not run, so the
         # summary says what was and was not checked.
-        results += [[step.label, "not run", ""] for step in STEPS[len(results) :]]
+        results += [[step.label, "not run", ""] for step in steps[len(results) :]]
         _ui.heading("Checks before the push" if arguments.pushing else "All checks")
         # The table aligns all but the last column right: the names read best as that last one.
         _ui.table(("result", "time", "check"), [[status, seconds, label] for label, status, seconds in results])

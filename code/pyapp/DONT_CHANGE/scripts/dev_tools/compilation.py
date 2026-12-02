@@ -1,4 +1,4 @@
-"""App syntax validation and explicit Nuitka builds using the managed interpreter."""
+"""App syntax validation and explicit Nuitka or PyInstaller builds using the managed interpreter."""
 
 from __future__ import annotations
 
@@ -41,6 +41,44 @@ DEFAULT_PRESETS = Path(paths.DATA_DIR) / "compilation_presets.json"
 OUTPUT = Path(paths.BACKEND_DIR) / "compiled"
 MARKER = ".pyapp-compilation"
 BUILD_PACKAGES = ("nuitka", "ordered-set", "zstandard")
+# The compilers a preset can choose ("backend"): the packages each needs and its display name.
+BACKENDS = {"nuitka": (BUILD_PACKAGES, "Nuitka"), "pyinstaller": (("pyinstaller",), "PyInstaller")}
+# Options compile-app sets itself, per backend; extra_args must not contain them.
+RESERVED = {
+    "nuitka": (
+        "--output-dir",
+        "--output-filename",
+        "--report",
+        "--remove-output",
+        "--mode",
+        "--standalone",
+        "--onefile",
+        "--windows-console-mode",
+        "--disable-console",
+        "--run",
+    ),
+    "pyinstaller": (
+        "--distpath",
+        "--workpath",
+        "--specpath",
+        "--name",
+        "--onefile",
+        "--onedir",
+        "--console",
+        "--nowindowed",
+        "--windowed",
+        "--noconsole",
+        "--icon",
+        "--noconfirm",
+        "-F",
+        "-D",
+        "-c",
+        "-w",
+        "-n",
+        "-i",
+        "-y",
+    ),
+}
 
 
 def installed_packages(python: str) -> Dict[str, str]:
@@ -69,27 +107,28 @@ def installed_packages(python: str) -> Dict[str, str]:
 
 
 @contextlib.contextmanager
-def temporary_compiler(python: str) -> Generator[Dict[str, str], None, None]:
+def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[str, str], None, None]:
     """Expose build tools for one invocation without installing/uninstalling in the app venv.
 
     Existing distributions constrain the temporary resolution, keeping overlapping app
     dependencies at their installed versions. A failed install/build also removes the target.
     The caller reserves the marked OUTPUT folder before entering this context.
     """
+    packages, name = BACKENDS[backend]
     installed = installed_packages(python)
     env = os.environ.copy()
-    if all(package in installed for package in BUILD_PACKAGES):
-        print_info("Using the existing Nuitka build packages; no temporary installation needed.")
+    if all(package in installed for package in packages):
+        print_info(f"Using the existing {name} build packages; no temporary installation needed.")
         yield env
         return
-    with tempfile.TemporaryDirectory(prefix=".nuitka-build-", dir=OUTPUT) as folder:
+    with tempfile.TemporaryDirectory(prefix=f".{backend}-build-", dir=OUTPUT) as folder:
         temporary = Path(folder)
         target = temporary / "packages"
         constraints = temporary / "installed.txt"
         constraints.write_text(
             "".join(f"{name}=={version}\n" for name, version in sorted(installed.items())), encoding="utf-8"
         )
-        print_info("Installing temporary Nuitka build packages; the app environment stays unchanged.")
+        print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
         try:
             run_uv(
                 [
@@ -101,13 +140,13 @@ def temporary_compiler(python: str) -> Generator[Dict[str, str], None, None]:
                     str(target),
                     "--constraint",
                     str(constraints),
-                    *BUILD_PACKAGES,
+                    *packages,
                 ]
             )
             env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
             yield env
         finally:
-            print_info("Removing temporary Nuitka build packages.")
+            print_info(f"Removing temporary {name} build packages.")
 
 
 class BuildOptions(NamedTuple):
@@ -117,6 +156,7 @@ class BuildOptions(NamedTuple):
     mode: str
     variant: str
     extra_args: List[str]
+    backend: str = "nuitka"
 
 
 def _object(path: Path) -> Dict[str, object]:
@@ -148,6 +188,7 @@ def load_options(
     data = _object(source) if source.is_file() else {}
     known = {
         "preset",
+        "backend",
         "mode",
         "variant",
         "jobs",
@@ -179,51 +220,40 @@ def load_options(
         raise SetupError("Compilation mode must be standalone or onefile.")
     if not isinstance(chosen_variant, str) or chosen_variant not in ("terminal", "no_terminal"):
         raise SetupError("Compilation variant must be terminal or no_terminal.")
+    backend = data.get("backend") or definition.get("backend") or "nuitka"
+    if backend not in BACKENDS:
+        raise SetupError("Compilation backend must be nuitka or pyinstaller.")
+    name = BACKENDS[str(backend)][1]
     extra = _strings(definition.get("extra_args", []), f"Preset {selected} extra_args")
     jobs = data.get("jobs")
     if jobs is not None:
         if isinstance(jobs, bool) or not isinstance(jobs, int) or jobs < 1:
             raise SetupError("Compilation jobs must be null (automatic) or a positive integer.")
-        extra.append(f"--jobs={jobs}")
+        if backend == "nuitka":
+            extra.append(f"--jobs={jobs}")  # PyInstaller does not compile C, so it has no jobs option
     unbuffered = data.get("unbuffered")
     if unbuffered is None:
         unbuffered = definition.get("unbuffered", False)
     if not isinstance(unbuffered, bool):
         raise SetupError("Compilation unbuffered must be true, false or null (preset default).")
     if unbuffered:
+        if backend != "nuitka":
+            raise SetupError("unbuffered is a Nuitka option; set it to false or null for PyInstaller presets.")
         extra.append("--python-flag=unbuffered")
-    for key, flag in (
-        ("plugins", "enable-plugin"),
-        ("include_packages", "include-package"),
-        ("include_package_data", "include-package-data"),
-        ("include_data_files", "include-data-files"),
-        ("include_data_dirs", "include-data-dir"),
-    ):
+    for key in ("plugins", "include_packages", "include_package_data", "include_data_files", "include_data_dirs"):
         for item in _strings(data.get(key, []), key):
             if key in ("include_data_files", "include_data_dirs") and ("=" not in item or not all(item.split("=", 1))):
                 raise SetupError(f"{key} entries must be source=destination mappings.")
-            extra.append(f"--{flag}={item}")
+            extra.append(_nuitka_option(key, item) if backend == "nuitka" else _pyinstaller_option(key, item))
     extra += _strings(data.get("extra_args", []), "extra_args")
-    reserved = (
-        "--output-dir",
-        "--output-filename",
-        "--report",
-        "--remove-output",
-        "--mode",
-        "--standalone",
-        "--onefile",
-        "--windows-console-mode",
-        "--disable-console",
-        "--run",
-    )
-    if any(arg.startswith(reserved) for arg in extra):
+    if any(arg.startswith(RESERVED[str(backend)]) for arg in extra):
         raise SetupError(
-            "Extra arguments must be Nuitka options; mode, console, output/report paths and execution are reserved."
+            f"Extra arguments must be {name} options; mode, console, name, icon and output paths are reserved."
         )
     # Preset names also form an output-directory component.
     if not selected or any(character not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for character in selected):
         raise SetupError("Preset names must use lowercase letters, numbers, hyphens or underscores.")
-    return BuildOptions(selected, chosen_mode, chosen_variant, extra)
+    return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend))
 
 
 def _presets() -> Dict[str, Dict[str, object]]:
@@ -251,9 +281,11 @@ def _print_preset_table(presets: Dict[str, Dict[str, object]], current: str, num
         marker = styled("*", ANSI_GOOD) if name == current else " "
         build = "single .exe" if value.get("mode") == "onefile" else "folder"
         kind = f"{build}, {_console_text(value.get('variant'))}"
+        if value.get("backend") == "pyinstaller":
+            kind += ", PyInstaller"
         prefix = f"{number:>3}  " if numbered else "  "
         print(
-            f"{prefix}{marker} {styled(name.ljust(width), ANSI_BOLD)}  {kind:<28}  {styled(value.get('description', ''), ANSI_DIM)}"
+            f"{prefix}{marker} {styled(name.ljust(width), ANSI_BOLD)}  {kind:<41}  {styled(value.get('description', ''), ANSI_DIM)}"
         )
 
 
@@ -341,11 +373,35 @@ def reserve_output(target: Path) -> None:
 
 
 def build_command(
-    python: str, script: Path, mode: str, terminal: bool, extra: List[str], output: Optional[Path] = None
+    python: str,
+    script: Path,
+    mode: str,
+    terminal: bool,
+    extra: List[str],
+    output: Optional[Path] = None,
+    backend: str = "nuitka",
 ) -> List[str]:
     """Build the configured application directly; launcher supervision is not bundled."""
     if output is None:
         output = OUTPUT / "windows" / "build"
+    if backend == "pyinstaller":
+        return [
+            python,
+            "-m",
+            "PyInstaller",
+            "--noconfirm",
+            "--clean",
+            "--onefile" if mode == "onefile" else "--onedir",
+            "--console" if terminal else "--windowed",
+            f"--icon={paths.ICON_PATH}",
+            f"--name={script.stem}",
+            f"--distpath={output}",
+            # Its work files go into the build folder too, so a rebuild replaces them with the rest.
+            f"--workpath={output / 'build'}",
+            f"--specpath={output}",
+            *extra,
+            str(script),
+        ]
     return [
         python,
         "-m",
@@ -377,7 +433,7 @@ def _ask_preset() -> Optional[str]:
 
 
 def cmd_compile_app(arguments: List[str]) -> None:
-    """Build an .exe of the app with Nuitka, using a preset; --dry-run only shows the command."""
+    """Build an .exe of the app with Nuitka or PyInstaller, using a preset; --dry-run only shows the command."""
     parser = argparse.ArgumentParser(description=cmd_compile_app.__doc__)
     parser.add_argument("variant", nargs="?", choices=("terminal", "no_terminal"), default=None)
     parser.add_argument("--mode", choices=("standalone", "onefile"), default=None)
@@ -400,12 +456,20 @@ def cmd_compile_app(arguments: List[str]) -> None:
         python = prepare(s).exe
     target = output_folder(build, keep=options.keep)
     command = build_command(
-        python, Path(main_script_path(s)), build.mode, build.variant == "terminal", build.extra_args, target
+        python,
+        Path(main_script_path(s)),
+        build.mode,
+        build.variant == "terminal",
+        build.extra_args,
+        target,
+        build.backend,
     )
+    compiler = BACKENDS[build.backend][1]
     print_heading("Compile app")
     print_fields(
         [
             ("Preset", build.preset),
+            ("Compiler", compiler),
             ("Build", "one folder (copy all of it)" if build.mode == "standalone" else "a single .exe file"),
             ("Console", _console_text(build.variant)),
             ("Main script", main_script_path(s)),
@@ -419,16 +483,26 @@ def cmd_compile_app(arguments: List[str]) -> None:
         return
     validate_sources(python, app_sources(Path(paths.PYTHON_SCRIPTS_DIR)))
     reserve_output(target)
-    with temporary_compiler(python) as env:
+    with temporary_compiler(python, build.backend) as env:
         result = subprocess.run(  # noqa: S603 - configured compiler, no shell
             command, cwd=paths.PYTHON_SCRIPTS_DIR, env=env, check=False
         )
         if result.returncode:
-            raise SetupError("Nuitka compilation failed; see the compiler output above.")
+            raise SetupError(f"{compiler} compilation failed; see the compiler output above.")
     print_success("Build completed.")
-    executables = sorted(target.rglob("*.exe"))
+    executables = built_programs(target)
     print_fields([("Folder", target), *(("Program", path) for path in executables[:3])])
     print_info("Test it on a PC without Python before sharing it.")
+
+
+def built_programs(target: Path) -> List[Path]:
+    """The .exe files of a build in `target`, without the compilers' own work folders."""
+    work = ("build",)  # PyInstaller's work folder; Nuitka's is <name>.build
+    return sorted(
+        path
+        for path in target.rglob("*.exe")
+        if not any(part in work or part.endswith(".build") for part in path.relative_to(target).parts[:-1])
+    )
 
 
 def cmd_clean_compilation(_arguments: List[str]) -> None:
@@ -445,3 +519,40 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
     size = sum(path.stat().st_size for path in target.rglob("*") if path.is_file())
     shutil.rmtree(target)
     print_success(f"Removed the compilation output ({size / 1_000_000:.0f} MB): {target}")
+
+
+# --- Private helpers ---
+
+
+def _nuitka_option(key: str, item: str) -> str:
+    """The Nuitka option for one entry of a structured settings.json list."""
+    flags = {
+        "plugins": "enable-plugin",
+        "include_packages": "include-package",
+        "include_package_data": "include-package-data",
+        "include_data_files": "include-data-files",
+        "include_data_dirs": "include-data-dir",
+    }
+    return f"--{flags[key]}={item}"
+
+
+def _pyinstaller_option(key: str, item: str) -> str:
+    """The PyInstaller option for one entry of a structured settings.json list."""
+    if key == "plugins":
+        raise SetupError("plugins are Nuitka plugins; PyInstaller finds its hooks itself. Remove them for this preset.")
+    if key == "include_packages":
+        return f"--collect-submodules={item}"
+    if key == "include_package_data":
+        return f"--collect-data={item}"
+    source, destination = item.split("=", 1)
+    # PyInstaller reads relative sources from its spec folder, so they are made absolute here.
+    data = Path(source) if Path(source).is_absolute() else Path(paths.PYTHON_SCRIPTS_DIR) / source
+    if key == "include_data_dirs":
+        return f"--add-data={data}{os.pathsep}{destination}"
+    # Nuitka names the target file; PyInstaller names only its folder and keeps the file name.
+    target = Path(destination)
+    if target.name != data.name:
+        raise SetupError(
+            f"include_data_files {item}: PyInstaller keeps the file name; use the same name on both sides."
+        )
+    return f"--add-data={data}{os.pathsep}{target.parent.as_posix() or '.'}"

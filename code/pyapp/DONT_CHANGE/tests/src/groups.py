@@ -1,6 +1,6 @@
 """Named groups of test files, so one part of the launcher can be tested on its own.
 
-Each group has a launcher in the tests folder (run_browser_tests.cmd runs the "browser" group), or run
+Each group has a launcher in pyapp_tools/checks/tests (tests_browser.bat runs the "browser" group), or run
 "python run_regressions.py browser"; "--list" shows the groups. Every test file belongs to exactly
 one group (test_files.py checks this), so a new test file must be added here.
 """
@@ -66,7 +66,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
     "tools": ("test_release.py", "test_tools.py", "test_verify_launcher.py", "test_import_map.py"),
     # Static checks of the shipped files: Python 3.8, line endings, references, what must stay stable.
     "files": ("test_files.py", "test_python38.py", "test_template_contract.py"),
-    # Real uv, PyPI and a second Python download: skipped unless PYAPP_SLOW_TESTS=1 (run_slow_tests.cmd).
+    # Real uv, PyPI and a second Python download: skipped unless PYAPP_SLOW_TESTS=1 (tests_slow.bat).
     "slow": ("test_dev_tools_real_uv.py",),
 }
 

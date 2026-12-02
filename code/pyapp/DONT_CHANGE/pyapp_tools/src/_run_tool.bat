@@ -1,4 +1,4 @@
-:: Shared body of the pyapp_tools\*.bat wrappers: runs src\%PYAPP_TOOL% with the launcher's Python
+:: Shared body of the pyapp_tools\<folder>\*.bat wrappers: runs src\%PYAPP_TOOL% with the launcher's Python
 :: (the one the template itself resolved), passing on the wrapper's arguments, and offers to run again.
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion

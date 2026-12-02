@@ -99,7 +99,7 @@ def main(ruff: Optional[List[str]] = None) -> int:
         diagnostic = next(problem for problem in problems if not problem.splitlines()[0].endswith(": not formatted"))
         reason = "Ruff: " + _ui.strip_ansi(diagnostic.splitlines()[0]) + "."
     action = (
-        "Run verify_launcher.bat --fix, review and stage the files."
+        "Run checks\\single\\verify_launcher.bat --fix, review and stage the files."
         if format_only
         else "Fix and stage the reported code."
     )
@@ -110,7 +110,7 @@ def main(ruff: Optional[List[str]] = None) -> int:
     _ui.heading("How to fix")
     _ui.info("1. Format the files above." if format_only else "1. Fix the diagnostics above.")
     _ui.info(
-        "   Safe lint fixes and formatting: code\\pyapp\\DONT_CHANGE\\pyapp_tools\\verify_launcher.bat --fix\n"
+        "   Safe lint fixes and formatting: code\\pyapp\\DONT_CHANGE\\pyapp_tools\\checks\\single\\verify_launcher.bat --fix\n"
         "2. Review and stage the corrected files.\n"
         "3. Commit again."
     )

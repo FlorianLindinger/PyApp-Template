@@ -131,6 +131,6 @@ management eagerly (about 52 ms inclusive in that sample), and the launch chain 
 Python processes. There is room to investigate, but moving imports alone does not remove work
 that every run needs and can postpone useful errors. No speedup is claimed or applied here.
 
-Use `pyapp_tools/get_startup_time.bat` for an end-to-end warmed comparison before changing the
+Use `pyapp_tools/inspect/get_startup_time.bat` for an end-to-end warmed comparison before changing the
 launch architecture. Import profiling is documented under
 [Python's command-line options](https://docs.python.org/3.14/using/cmdline.html#cmdoption-X).

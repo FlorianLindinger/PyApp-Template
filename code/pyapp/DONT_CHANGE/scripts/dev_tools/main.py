@@ -51,6 +51,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.python_versions import cmd_change_python, cmd_update_python
 from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained
+from pyapp.DONT_CHANGE.scripts.dev_tools.update_launcher import cmd_update_launcher
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem
 
 # The shared entrypoint reads these from the executed module.
@@ -112,6 +113,7 @@ COMMANDS = {
     "check-ruff-pyrefly": cmd_check_ruff_pyrefly,
     "run-tests": cmd_run_tests,
     "test": cmd_test,
+    "update-launcher": cmd_update_launcher,
 }
 
 
@@ -136,7 +138,7 @@ MENU_GROUPS = (
     ("Python", ("change-python", "update-python")),
     ("Compilation", ("compilation",)),
     ("App checks", ("check-ruff", "check-pyrefly", "check-ruff-pyrefly")),
-    ("Project", ("run-tests", "status", "clean", "remove-shortcuts", "make-self-contained", "test")),
+    ("Project", ("run-tests", "status", "clean", "remove-shortcuts", "make-self-contained", "test", "update-launcher")),
 )
 SUBMENU_GROUPS = {
     "compilation": (

@@ -1,6 +1,6 @@
 """Slow: the package dev tools with the real uv, PyPI and python.org builds, in a copy of this project.
 
-Runs only with PYAPP_SLOW_TESTS=1 (run_slow_tests.cmd sets it). It downloads packages and a second
+Runs only with PYAPP_SLOW_TESTS=1 (tests_slow.bat sets it). It downloads packages and a second
 Python and takes minutes, so the normal runs skip it. The copy holds the files Git would commit
 (tracked and new, not ignored ones), in a folder whose path has a space; the project is never touched.
 """

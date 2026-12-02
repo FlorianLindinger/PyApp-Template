@@ -3,5 +3,5 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "PYAPP_TOOL=verify_launcher.py"
-call "%~dp0src\_run_tool.bat" %*
+call "%~dp0..\..\src\_run_tool.bat" %*
 exit /b %ERRORLEVEL%

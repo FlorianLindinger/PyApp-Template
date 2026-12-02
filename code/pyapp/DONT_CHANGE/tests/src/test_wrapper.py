@@ -20,6 +20,8 @@ from unittest import mock
 from project_location import DONT_CHANGE
 
 WRAPPER = DONT_CHANGE / "scripts" / "runtime" / "script_wrapper.py"
+# A real access violation (0xC0000005) on Python 3.8 to the newest; faulthandler._read_null() is gone in 3.15.
+ACCESS_VIOLATION = "faulthandler._raise_exception(faulthandler._EXCEPTION_ACCESS_VIOLATION)"
 
 
 class WrapperTests(unittest.TestCase):
@@ -504,7 +506,7 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(background["exception_type"], "ZeroDivisionError")
         # Hard crashes end the interpreter before it can write its completion report.
         for name, source, expected_codes in (
-            ("access violation", "import faulthandler\nfaulthandler._read_null()\n", (0xC0000005,)),
+            ("access violation", f"import faulthandler\n{ACCESS_VIOLATION}\n", (0xC0000005,)),
             # Windows 10+ ends abort() with a fail-fast (0xC0000409); older C runtimes return 3.
             ("abort", "import os\nos.abort()\n", (3, 0xC0000409)),
         ):
@@ -514,9 +516,7 @@ class WrapperTests(unittest.TestCase):
                 self.assertFalse((run / "result.json").exists(), "a hard crash cannot finish its report")
 
     def test_access_violation_leaves_a_python_traceback_in_the_log(self):
-        code, _, log, _ = self.run_logged(
-            "import faulthandler\n\ndef crash():\n    faulthandler._read_null()\n\ncrash()\n"
-        )
+        code, _, log, _ = self.run_logged(f"import faulthandler\n\ndef crash():\n    {ACCESS_VIOLATION}\n\ncrash()\n")
         self.assertEqual(code & 0xFFFFFFFF, 0xC0000005)
         self.assertIn("Windows fatal exception: access violation", log)
         self.assertIn("line 4 in crash", log)

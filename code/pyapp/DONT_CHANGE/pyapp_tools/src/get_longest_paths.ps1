@@ -1,7 +1,9 @@
-# Prints the longest paths below PYAPP_LP_ROOT; started by pyapp_tools\get_longest_paths.bat.
+# Prints the longest paths below PYAPP_LP_ROOT; started by pyapp_tools\inspect\get_longest_paths.bat.
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($env:PYAPP_LP_ROOT).TrimEnd('\')
 $count = [int]$env:PYAPP_LP_COUNT
+# check_all sets it: exit code 1 when a path is too long or the project folder path could grow by fewer characters.
+$minHeadroom = if ($env:PYAPP_LP_MIN_HEADROOM) { [int]$env:PYAPP_LP_MIN_HEADROOM } else { -1 }
 # MAX_PATH = 260 including the terminating NUL: a file path may have at most 259 characters.
 # Creating a folder leaves room for an 8.3 file name: a folder path may have at most 247 characters.
 $fileLimit = 259
@@ -103,10 +105,12 @@ foreach ($r in ($results | Sort-Object Length -Descending | Select-Object -First
 
 Write-Heading 'Result'
 $over = @($results | Where-Object { $_.Length -gt $_.Limit })
+$headroom = if ($results.Count -gt 0) { ($results | ForEach-Object { $_.Limit - $_.Length } | Measure-Object -Minimum).Minimum } else { 0 }
 if ($over.Count -gt 0) {
     Write-Badge 'ERROR' DarkRed White ("{0} path(s) exceed the Windows path limit (by up to {1} characters)." -f $over.Count, (($over | ForEach-Object { $_.Length - $_.Limit } | Measure-Object -Maximum).Maximum))
+} elseif ($minHeadroom -ge 0 -and $headroom -lt $minHeadroom) {
+    Write-Badge 'ERROR' DarkRed White ("The project folder path can grow by only {0} more characters; at least {1} are required." -f $headroom, $minHeadroom)
 } elseif ($results.Count -gt 0) {
-    $headroom = ($results | ForEach-Object { $_.Limit - $_.Length } | Measure-Object -Minimum).Minimum
     Write-Badge 'OK' DarkGreen White ("No path exceeds the Windows path limit. The project folder path can grow by {0} more characters." -f $headroom)
 }
 if ($longPathsEnabled) {
@@ -117,3 +121,4 @@ if ($longPathsEnabled) {
 if ($unreadable.Count -gt 0) {
     Write-Badge '!' DarkYellow Black ("{0} folder(s) could not be read and were skipped, e.g. {1}" -f $unreadable.Count, $unreadable[0])
 }
+if ($minHeadroom -ge 0 -and ($over.Count -gt 0 -or $headroom -lt $minHeadroom)) { exit 1 }

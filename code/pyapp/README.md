@@ -38,7 +38,7 @@ Re-include those directories in the root `.gitignore`, after the conflicting rul
 
 These rules make untracked files eligible for `git add`; they do not automatically stage,
 commit or push them. Ignore rules do not remove files that are already tracked.
-Use `pyapp_tools/check_repository.bat --why PATH` inside `DONT_CHANGE` to explain a rule.
+Use `pyapp_tools/checks/single/check_repository.bat --why PATH` inside `DONT_CHANGE` to explain a rule.
 
 ## Direct start on Linux
 
@@ -136,6 +136,7 @@ the files they use.
 | `remove-shortcuts` | Removes every shortcut Setup created. Run Setup to create them again. |
 | `make-self-contained` | Copies uv and Python into `generated/` and switches the settings to them, so the folder runs on other PCs without internet. Shows what it changes and asks first. |
 | `test` | The launcher's own tests (`DONT_CHANGE/tests`), for template development. |
+| `update-launcher [--check] [--zip PATH] [--allow-major]` | Updates `DONT_CHANGE` to the newest PyApp-Template release (or a downloaded `.zip`). Shows the versions, the changelog, new and removed settings and the changed files, and asks first. Refuses a new major version without `--allow-major`. The swap happens in a new window after this one closes; the previous version stays in `generated/launcher_backups`. |
 
 **App checks.** The menu asks for the selected tools' levels on each run. Press Enter to use
 `project`. Command-line invocations also default to `project` and accept these options:

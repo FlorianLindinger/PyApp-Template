@@ -311,12 +311,49 @@ class CheckAllTests(unittest.TestCase):
     def test_everything_passes(self):
         code, ran = self.run_main({}, [])
         self.assertEqual(code, 0)
-        self.assertEqual(ran, [step.label for step in tool.STEPS])
+        self.assertEqual(ran, [step.label for step in tool.GROUPS["full"]])
+
+    def test_every_group_has_its_batch_file(self):
+        checks = DONT_CHANGE / "pyapp_tools" / "checks"
+        for group in tool.GROUPS:
+            batch = checks / ("check_all.bat" if group == "full" else f"check_{group}.bat")
+            self.assertIn(f'_run_tool.bat" {group} %*', batch.read_text(encoding="utf-8"), batch.name)
+        code, ran = self.run_main({}, ["static"])
+        self.assertEqual((code, ran), (0, [step.label for step in tool.STATIC_STEPS]))
+
+    def test_quick_runs_and_the_hook_skip_the_slow_steps(self):
+        for argv in (["--quick"], ["--pushing"]):
+            with self.subTest(argv):
+                self.assertEqual(self.run_main({}, argv), (0, [step.label for step in tool.STEPS]))
+
+    def test_slow_steps_get_no_launcher_variables_and_no_input(self):
+        with mock.patch.object(tool.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, mock.patch.dict(
+            tool.os.environ, {"PYAPP_PYTHON": "x", "OTHER": "kept"}
+        ):
+            tool.run_step(tool.SLOW_STEPS[0], "refs")
+        env = run.call_args.kwargs["env"]
+        self.assertEqual((env.get("OTHER"), "PYAPP_PYTHON" in env), ("kept", False))
+        self.assertEqual(env["PYAPP_SLOW_TESTS"], "1")  # the step's own variable is set afterwards
+        self.assertIs(run.call_args.kwargs["stdin"], tool.subprocess.DEVNULL)
+
+    @unittest.skipUnless(os.name == "nt", "the path scan uses Windows PowerShell")
+    def test_the_path_length_step_fails_without_enough_room_to_grow(self):
+        step = next(item for item in tool.SLOW_STEPS if item.label.startswith("Path lengths"))
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / ("x" * 60 + ".txt")).write_text("", encoding="utf-8")
+            longest = len(str(Path(folder).resolve() / ("x" * 60 + ".txt")))
+            for headroom, expected in ((259 - longest, 0), (259 - longest + 1, 1)):
+                with self.subTest(headroom=headroom):
+                    env = {**os.environ, **dict(step.env), "PYAPP_LP_ROOT": folder}
+                    env["PYAPP_LP_MIN_HEADROOM"] = str(headroom)
+                    # The step's own fixed command on a temporary folder.
+                    code = subprocess.run(step.command, env=env, capture_output=True, check=False).returncode  # noqa: S603
+                    self.assertEqual(code, expected)
 
     def test_a_failure_is_reported_but_the_rest_still_runs(self):
         code, ran = self.run_main({"Repository check": 1}, [])
         self.assertEqual(code, 1)
-        self.assertEqual(len(ran), len(tool.STEPS))
+        self.assertEqual(len(ran), len(tool.GROUPS["full"]))
 
     def test_the_hook_stops_at_the_first_failure(self):
         code, ran = self.run_main({"Leak check": 1}, ["--pushing"])

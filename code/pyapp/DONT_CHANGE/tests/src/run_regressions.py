@@ -5,7 +5,7 @@ Usage: run_regressions.py [group | file pattern ...] [-q] [-j N] [--list]
     run_regressions.py browser           one group (see --list; defined in groups.py)
     run_regressions.py setup git         several groups
     run_regressions.py test_wrapper.py   one file, or a pattern such as "test_git*.py"
-"run_launcher_tests.cmd" in the tests folder runs this with the launcher's Python, "run_<group>_tests.cmd" one group.
+"tests_all.bat" in pyapp_tools/checks/tests runs this with the launcher's Python, "tests_<group>.bat" one group.
 
 -j N runs the test files in N processes at once (-j 0: one per CPU). Each file gets its own
 process, so tests that patch modules or start processes cannot affect each other; only the output

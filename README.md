@@ -476,7 +476,7 @@ the final appearance, flash cadence and grouping. The standard activity indicato
 status, not a measured completion percentage. Caption allow/hide controls apply only to conhost.
 
 Windows notifications use the built-in Windows PowerShell, with no additional Python packages.
-Enable the corresponding Start Menu start shortcut and run Setup so its AppUserModelID is registered.
+Run Setup once on each PC: it registers the app's AppUserModelIDs, also without Start Menu shortcuts.
 They work for terminal, browser and no-terminal starts and do not require keeping a terminal open.
 Windows notification settings, Do not disturb, or policy may suppress banners; the launcher reports
 blocked notifications when Windows exposes the reason. Toast audio is silent so `play_sound_after_*`
@@ -542,6 +542,7 @@ give it a command in a terminal, e.g. `"Open Developer Tools Menu.cmd" add reque
 | `compilation` | Build an `.exe` (or a Linux version); settings in `code/pyapp/compilation` |
 | `check-ruff` / `check-pyrefly` / `check-ruff-pyrefly` | Check the app's saved code with selectable levels |
 | `run-tests` / `status` / `clean` / `remove-shortcuts` | Tests, state, cleanup and shortcut removal |
+| `update-launcher` | Update `code/pyapp/DONT_CHANGE` to the newest release, showing the changes first |
 
 The [code/pyapp guide](code/pyapp/README.md#developer-tools) describes every command and typical workflows.
 
@@ -672,9 +673,12 @@ Keep `LICENSE.md` and `code/pyapp/DONT_CHANGE/LICENSE.md`.
 
 ### Updating the template
 
-Replace `code/pyapp/DONT_CHANGE` with the newer version. Your code and settings are outside that
-folder, and new settings use their defaults until you add them. Major versions may need extra
-steps, listed in [`CHANGELOG.md`](code/pyapp/DONT_CHANGE/CHANGELOG.md).
+Run *update-launcher* in the developer tools: it downloads the newest release, shows the
+changelog, new settings and changed files, and replaces `code/pyapp/DONT_CHANGE` after you agree
+(the previous version stays in `code/pyapp/generated/launcher_backups`). Or replace the folder by
+hand. Your code and settings are outside that folder, and new settings use their defaults until you
+add them. Major versions may need extra steps, listed in
+[`CHANGELOG.md`](code/pyapp/DONT_CHANGE/CHANGELOG.md); the tool asks for `--allow-major` then.
 
 To hear about new versions, set `check_for_launcher_updates = True`. Setup and the developer menu
 then show a newer release with both versions, their dates and a link to the changes. GitHub is

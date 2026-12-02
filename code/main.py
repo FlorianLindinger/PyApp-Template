@@ -13,10 +13,6 @@ def main():
     root = tk.Tk()  # The launcher sets the window title and icon.
     crash_requested = False
 
-    def notify():
-        if not pyapp_api.notify("Hello", "A notification from the example app."):
-            print("Notifications need the launcher and Start Menu shortcuts.")
-
     def crash():
         nonlocal crash_requested
         crash_requested = True
@@ -25,7 +21,7 @@ def main():
     frame = ttk.Frame(root, padding=6)
     frame.pack(fill="both", expand=True)
     for text, command in (
-        ("Send a notification", notify),
+        ("Send a notification", lambda: pyapp_api.notify("Title", "Notification")),
         ("Minimize to tray", pyapp_api.minimize_to_tray),
         ("Ask a question", lambda: pyapp_api.ask_yes_no("Example question")),
         ("Show a message", lambda: pyapp_api.message_box("Example message")),

@@ -464,6 +464,13 @@ class CompilationTools(unittest.TestCase):
                 {"extra_args": ["--output-dir=elsewhere"]},
                 {"extra_args": ["--mode=onefile"]},
                 {"extra_args": ["--run"]},
+                {"backend": "cython"},
+                # Nuitka-only settings and PyInstaller's own reserved options.
+                {"preset": "pyinstaller", "plugins": ["pyside6"]},
+                {"preset": "pyinstaller", "unbuffered": True},
+                {"preset": "pyinstaller", "include_data_files": ["a.json=data/b.json"]},
+                {"preset": "pyinstaller", "extra_args": ["--distpath=elsewhere"]},
+                {"preset": "pyinstaller", "extra_args": ["--onefile"]},
             )
             with mock.patch.object(compilation, "CONFIG", config_file), mock.patch.object(
                 compilation, "prepare"
@@ -473,6 +480,51 @@ class CompilationTools(unittest.TestCase):
                     with self.subTest(value=value), self.assertRaises(compilation.SetupError):
                         compilation.cmd_compile_app([])
                 prepare.assert_not_called()
+
+    def test_pyinstaller_presets_map_the_settings_to_its_own_options(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config_file = Path(folder) / "settings.json"
+            config_file.write_text(
+                json.dumps(
+                    {
+                        "preset": "pyinstaller-onefile-gui",
+                        "jobs": 2,  # Nuitka only: left out
+                        "include_packages": ["my_plugins"],
+                        "include_package_data": ["example"],
+                        "include_data_files": ["config.json=settings/config.json"],
+                        "include_data_dirs": ["assets=assets"],
+                        "extra_args": ["--exclude-module=tkinter"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with mock.patch.object(compilation, "CONFIG", config_file):
+                build = compilation.load_options(None, None, None)
+            code = Path(compilation.paths.PYTHON_SCRIPTS_DIR)
+            self.assertEqual((build.backend, build.mode, build.variant), ("pyinstaller", "onefile", "no_terminal"))
+            self.assertEqual(
+                build.extra_args,
+                [
+                    "--collect-submodules=my_plugins",
+                    "--collect-data=example",
+                    f"--add-data={code / 'config.json'}{os.pathsep}settings",
+                    f"--add-data={code / 'assets'}{os.pathsep}assets",
+                    "--exclude-module=tkinter",
+                ],
+            )
+            output = Path(folder) / "out"
+            command = compilation.build_command(
+                "python", Path("main.py"), build.mode, False, build.extra_args, output, build.backend
+            )
+            self.assertEqual(command[:3], ["python", "-m", "PyInstaller"])
+            for option in ("--onefile", "--windowed", "--name=main", f"--distpath={output}", f"--specpath={output}"):
+                self.assertIn(option, command)
+            self.assertEqual(command[-1], "main.py")
+            # Its work folder is not a result: only the program in the output folder counts.
+            for program in (output / "build" / "main" / "main.exe", output / "main.exe"):
+                program.parent.mkdir(parents=True, exist_ok=True)
+                program.write_bytes(b"")
+            self.assertEqual(compilation.built_programs(output), [output / "main.exe"])
 
     def test_dry_run_does_not_prepare_or_install_an_environment(self):
         with mock.patch.object(compilation, "prepare") as prepare, mock.patch.object(

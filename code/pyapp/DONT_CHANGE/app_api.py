@@ -454,7 +454,8 @@ def check_for_update(repository: str, current_version: str) -> Optional[Dict[str
     current_version
         The running version, e.g. "1.2.0" (a leading "v" is fine).
 
-    Returns {"version", "date", "url"} (url: the release page to open). Asks GitHub on each call,
+    Returns {"version", "date", "url", "zip"} (url: the release page to open; zip: a download of
+    the release's first .zip file, else of its source code). Asks GitHub on each call,
     with a 4 s timeout, so call it in a background thread; None also when offline or the
     repository has no release. Works without the launcher.
     """

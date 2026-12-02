@@ -176,6 +176,20 @@ class GitCheckTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertTrue(found[0].detail.startswith("keep/.gitkeep"))
 
+    def test_pins_hidden_by_the_pins_tool_are_not_reported(self):
+        self.new_repository()
+        self.write("code/pyapp/.gitignore", b"/generated/*\n!/generated/uv.lock\n!/generated/.python-version\n")
+        self.git("add", ".")
+        self.write("code/pyapp/generated/uv.lock")
+        self.write("code/pyapp/generated/.python-version")
+        tool.pins_tool.set_hidden(self.root, hide=True)
+        self.assertEqual(tool.broken_exceptions(self.root), [])
+        # The same rule written by hand is still a problem.
+        tool.pins_tool.set_hidden(self.root, hide=False)
+        self.write("code/pyapp/generated/.gitignore", b"/uv.lock\n")
+        found = tool.broken_exceptions(self.root)
+        self.assertEqual([p.detail.split(" ")[0] for p in found], ["code/pyapp/generated/uv.lock"])
+
     def test_mixed_line_endings(self):
         self.new_repository()
         self.write("mixed.txt", b"a\r\nb\nc\r\n")

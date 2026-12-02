@@ -185,7 +185,8 @@ class NativeWindow(unittest.TestCase):
                     hwnd, ctypes.byref(color), ctypes.byref(actual_alpha), ctypes.byref(flags)
                 )
             )
-            self.assertEqual(actual_alpha.value, max(1, round(alpha * 255)))
+            # & 0xFF: wintypes.BYTE is signed on older Pythons (3.8), where 204 reads as -52.
+            self.assertEqual(actual_alpha.value & 0xFF, max(1, round(alpha * 255)))
             self.assertEqual(flags.value, window.LWA_ALPHA)
         window.apply_window_settings(hwnd, settings(allow_minimize=False, allow_maximize=False), classic=True)
         window.enable_close(hwnd)

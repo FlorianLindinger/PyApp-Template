@@ -223,8 +223,8 @@ class TestFolderTests(unittest.TestCase):
         readme = (DONT_CHANGE / "tests" / "README.md").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"(?m)^### `(\w+)`", readme), list(GROUPS), "tests/README.md group sections")
         for name in GROUPS:
-            launcher = DONT_CHANGE / "tests" / f"run_{name}_tests.cmd"
-            self.assertIn(f'run_launcher_tests.cmd" {name} ', launcher.read_text(encoding="utf-8"), launcher.name)
+            launcher = DONT_CHANGE / "pyapp_tools" / "checks" / "tests" / f"tests_{name}.bat"
+            self.assertIn(f'tests_all.bat" {name} ', launcher.read_text(encoding="utf-8"), launcher.name)
 
 
 if __name__ == "__main__":

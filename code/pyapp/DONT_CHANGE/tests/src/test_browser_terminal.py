@@ -1,6 +1,6 @@
 """The browser terminal in the launcher: its shortcut, stable address and start link.
 
-The package itself has its own tests in browser_terminal/tests; run_browser_tests.cmd runs both.
+The package itself has its own tests in browser_terminal/tests; tests_browser.bat runs both.
 """
 
 from __future__ import annotations
