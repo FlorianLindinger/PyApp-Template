@@ -3,10 +3,18 @@
 Replace this file with your app. Run it from the Setup shortcut or with python main.py.
 """
 
+import threading
 import tkinter as tk
 from tkinter import ttk
 
 import pyapp_api
+
+
+def notify_in_background() -> None:
+    """Send a notification without freezing the window: the first one can take a second."""
+    threading.Thread(
+        target=pyapp_api.notify, args=("Title", "Notification"), daemon=True
+    ).start()
 
 
 def main() -> None:
@@ -22,7 +30,7 @@ def main() -> None:
     frame = ttk.Frame(root, padding=6)
     frame.pack(fill="both", expand=True)
     for text, command in (
-        ("Send a notification", lambda: pyapp_api.notify("Title", "Notification")),
+        ("Send a notification", notify_in_background),
         ("Minimize to tray", pyapp_api.minimize_to_tray),
         ("Ask a question", lambda: pyapp_api.ask_yes_no("Example question")),
         ("Show a message", lambda: pyapp_api.message_box("Example message")),

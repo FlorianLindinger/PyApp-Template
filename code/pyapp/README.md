@@ -155,8 +155,8 @@ The checks read the saved files, skip `app_check_exclude_folders` and change not
 The app's own tests live next to its code, in `code/tests`: files named `test_*.py` with
 `unittest.TestCase` classes (or pytest functions, once pytest is in `packages`).
 `code/tests/run_all_tests.cmd` (or `run-tests` in the developer tools) runs them with the app's
-environment. `test_example.py` checks that every Python file of the app compiles and shows how a
-test looks. What only the tests import (pytest, ...) is not suggested by `find-imports`.
+environment. `test_example.py` explains how a test works with a few small examples to replace,
+and checks that every Python file of the app compiles. What only the tests import (pytest, ...) is not suggested by `find-imports`.
 
 The tests also run in the `"checks"` GitHub Action (`github_actions`) and, with `"tests"` in
 `git_hooks`, before each push.

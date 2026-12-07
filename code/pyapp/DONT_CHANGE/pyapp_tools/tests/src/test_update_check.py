@@ -44,6 +44,16 @@ class UpdateCheckTests(unittest.TestCase):
         self.assertGreater(update_check.version_key("v1.10.0"), update_check.version_key("1.9.3"))
         self.assertEqual(update_check.version_key("not a version"), ())
 
+    def test_a_release_candidate_is_older_than_its_release_and_trailing_zeros_do_not_count(self):
+        key = update_check.version_key
+        self.assertLess(key("2.0rc1"), key("2.0"))
+        self.assertLess(key("v2.0.0-beta.2"), key("2.0.0rc1"))
+        self.assertLess(key("1.9"), key("2.0a1"))
+        self.assertLess(key("2.0"), key("2.0.1"))
+        self.assertEqual(key("1.0.0"), key("v1.0"))
+        self.assertEqual(key("1.2.3-hotfix"), key("1.2.3"))  # an unknown suffix is ignored
+        self.assertEqual(key("3.0.0")[0], 3)  # update-launcher reads the major version from it
+
     def test_off_by_default_means_no_request_at_all(self):
         self.assertIsNone(update_check.available_update(False, now=0, fetch=self.fetch(NEWER)))
         self.assertEqual(self.fetches, [])
@@ -259,6 +269,22 @@ class UpdateLauncherTests(unittest.TestCase):
             launcher_swap.swap(current, new, backup, attempts=1)
         self.assertEqual(update_launcher.launcher_version(current), "1.2.3")
         self.assertFalse(backup.exists())
+
+    def test_a_failed_cache_copy_still_reports_the_new_version_as_active(self):
+        root = self.folder()
+        current = self.launcher(root, "1.2.3", {"tmp/cache.txt": "local"})
+        new = self.launcher(root / "update", "1.3.0", {})
+        backup = root / "backups" / "DONT_CHANGE-1.2.3"
+        arguments = [str(current), str(new), str(backup), "0"]
+        with mock.patch.object(launcher_swap.shutil, "copytree", side_effect=PermissionError("locked")), mock.patch(
+            "builtins.input", return_value=""
+        ), mock.patch("builtins.print") as printed:
+            self.assertEqual(launcher_swap.main(arguments), 0)
+        output = "\n".join(str(call.args[0]) for call in printed.call_args_list if call.args)
+        self.assertIn("Updated", output)
+        self.assertIn("locked", output)
+        self.assertNotIn("unchanged", output)
+        self.assertEqual(update_launcher.launcher_version(current), "1.3.0")
 
 
 if __name__ == "__main__":

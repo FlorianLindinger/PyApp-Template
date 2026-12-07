@@ -8,10 +8,13 @@ from typing import Dict, Set
 
 from project_location import CODE, DONT_CHANGE, PROJECT_ROOT
 
+# A copy of the files outside DONT_CHANGE: its relative paths are only right once it is copied there.
+PROJECT_FILES_COPY = DONT_CHANGE / "data" / "project_files"
+
 
 def batch_files():
     files = list(PROJECT_ROOT.glob("*.cmd")) + list(CODE.glob("pyapp/**/*.cmd")) + list(CODE.glob("pyapp/**/*.bat"))
-    return [f for f in files if ".venv" not in f.parts]
+    return [f for f in files if ".venv" not in f.parts and PROJECT_FILES_COPY not in f.parents]
 
 
 class LauncherFileTests(unittest.TestCase):
@@ -129,7 +132,11 @@ MARKDOWN_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
 def readme_files():
-    return [path for path in PROJECT_ROOT.rglob("README.md") if not SKIPPED_PARTS.intersection(path.parts)]
+    return [
+        path
+        for path in PROJECT_ROOT.rglob("README.md")
+        if not SKIPPED_PARTS.intersection(path.parts) and PROJECT_FILES_COPY not in path.parents
+    ]
 
 
 def heading_anchors(text: str):

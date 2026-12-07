@@ -11,6 +11,13 @@ from unittest import mock
 
 from project_location import DONT_CHANGE
 
+# A copy of the app's files outside DONT_CHANGE, which run on the app's Python, not on 3.8.
+PROJECT_FILES_COPY = DONT_CHANGE / "data" / "project_files"
+
+
+def launcher_python_files():
+    return [path for path in DONT_CHANGE.rglob("*.py") if PROJECT_FILES_COPY not in path.parents]
+
 
 class SourceTests(unittest.TestCase):
     def test_lint_configs_target_python_3_8(self):
@@ -25,7 +32,7 @@ class SourceTests(unittest.TestCase):
             r"\bfunctools\.cache\b|from functools import cache\b": "functools.cache",
             r"zip\([^)]*strict=": "zip(strict=...)",
         }
-        for path in DONT_CHANGE.rglob("*.py"):
+        for path in launcher_python_files():
             if path.name == "test_python38.py":  # this file names the patterns
                 continue
             text = path.read_text(encoding="utf-8")
@@ -87,7 +94,7 @@ class AnnotationTests(unittest.TestCase):
                                     typing.get_type_hints(method)
 
     def test_annotations_avoid_syntax_that_cannot_be_evaluated_on_3_8(self):
-        for path in DONT_CHANGE.rglob("*.py"):
+        for path in launcher_python_files():
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 annotation = None

@@ -135,29 +135,54 @@ def pipfile_packages(text: str) -> List[str]:
     return _poetry_table(_section(text, "packages"))
 
 
-def _poetry_table(body: str) -> List[str]:
-    """`name = "^1.2"` or `name = {version = ">=1", ...}` lines as requirements (not python itself)."""
+def untranslated_constraints(path: Path) -> List[str]:
+    """Warnings for Poetry or Pipfile constraints that the offered requirements leave out."""
+    text = _text(path)
+    name = path.name.lower()
+    if name == "pyproject.toml" and not _string_array(_section(text, "project"), "dependencies"):
+        body = _section(text, "tool.poetry.dependencies")
+    elif name == "pipfile":
+        body = _section(text, "packages")
+    else:
+        return []
+    notes: List[str] = []
+    _poetry_table(body, notes)
+    return [f"{_relative(path)}: {note}" for note in notes]
+
+
+def _poetry_table(body: str, notes: Optional[List[str]] = None) -> List[str]:
+    """`name = "^1.2"` or `name = {version = ">=1", ...}` lines as requirements (not python itself).
+
+    What cannot be carried over is described in `notes`, if given.
+    """
     packages: List[str] = []
     for match in re.finditer(r'(?m)^\s*"?([A-Za-z0-9][A-Za-z0-9._-]*)"?\s*=\s*(.+?)\s*$', body):
         name, value = match.group(1), match.group(2)
         if name.lower() == "python":
             continue
-        version = re.search(r"""version\s*=\s*["']([^"']*)["']""", value) if value.startswith("{") else None
+        table = value.startswith("{")
+        version = re.search(r"""\bversion\s*=\s*["']([^"']*)["']""", value) if table else None
+        # A marker holds quotes of the other kind: "sys_platform == 'win32'".
+        markers = re.search(r"""\bmarkers\s*=\s*(["'])(.*?)\1""", value) if table else None
         spec = version.group(1) if version else value.strip("\"'") if value[:1] in "\"'" else "*"
-        packages.append(name + _version_spec(spec))
+        packages.append(name + _version_spec(spec) + (f"; {markers.group(2)}" if markers else ""))
+        if notes is None:
+            continue
+        if value.startswith("["):
+            notes.append(f"{name}: its list of constraints (e.g. one per Python version) is not taken over.")
+        elif table and re.search(r"\bpython\s*=", value):
+            notes.append(f"{name}: its python condition is not taken over.")
+        elif "|" in spec:
+            notes.append(f'{name}: the alternatives "{spec}" do not fit one requirement; only the name is offered.')
     return packages
 
 
 def _version_spec(spec: str) -> str:
-    """Poetry/Pipenv version text as a PEP 440 specifier: "^1.2" -> ">=1.2", "1.2" -> "==1.2"."""
+    """Poetry/Pipenv version text as a PEP 440 specifier: "^1.2" -> ">=1.2,<2", "1.2" -> "==1.2"."""
     spec = spec.strip()
-    if spec in ("", "*"):
+    if spec in ("", "*") or "|" in spec:  # "|": alternatives, which untranslated_constraints reports
         return ""
-    if spec[0] in "^~" and spec[1:2] != "=":
-        return ">=" + spec[1:].strip()
-    if spec[0].isdigit():
-        return "==" + spec
-    return spec
+    return ",".join(_version_clause(part.strip()) for part in spec.split(",") if part.strip())
 
 
 def setup_cfg_packages(text: str) -> List[str]:
@@ -190,13 +215,18 @@ def environment_yml_packages(text: str) -> List[str]:
 
 
 def missing_packages(found: Found, known: Sequence[str]) -> List[str]:
-    """The files' packages that are not among `known`, once each, in file order."""
-    keys = {requirement_key(entry) for entry in known}
+    """The files' packages that are not among `known`, in file order.
+
+    Once per package and environment marker: "x<2; python_version < '3.11'" and
+    "x>=2; python_version >= '3.11'" are both offered.
+    """
+    known_names = {requirement_key(entry) for entry in known}
+    seen = set()
     missing: List[str] = []
     for _path, packages in found:
         for entry in packages:
-            if requirement_key(entry) not in keys:
-                keys.add(requirement_key(entry))
+            if requirement_key(entry) not in known_names and _entry_key(entry) not in seen:
+                seen.add(_entry_key(entry))
                 missing.append(entry)
     return missing
 
@@ -211,30 +241,27 @@ class ReplacementPlan(NamedTuple):
 
 
 def replacement_plan(current: Sequence[str], offered: Sequence[str], in_file: Sequence[str]) -> ReplacementPlan:
-    """What replacing "packages" with the files' packages changes, package by package."""
+    """What replacing "packages" with the files' packages changes, per package and environment marker."""
     file_keys = {requirement_key(entry) for entry in in_file}
     wanted: List[str] = []
     skipped: List[str] = []
     for entry in offered:
-        key = requirement_key(entry)
-        if key in file_keys:
+        if requirement_key(entry) in file_keys:
             skipped.append(entry)
-        elif key not in {requirement_key(w) for w in wanted}:
+        elif _entry_key(entry) not in {_entry_key(w) for w in wanted}:
             wanted.append(entry)
-    before = {requirement_key(entry): entry for entry in current}
-    after = {requirement_key(entry) for entry in wanted}
-    added = [entry for entry in wanted if requirement_key(entry) not in before]
+    before = {_entry_key(entry): entry for entry in current}
+    after = {_entry_key(entry) for entry in wanted}
+    added = [entry for entry in wanted if _entry_key(entry) not in before]
     changed = [
-        f"{before[requirement_key(e)]} -> {e}"
+        f"{before[_entry_key(e)]} -> {e}"
         for e in wanted
-        if requirement_key(e) in before and before[requirement_key(e)].replace(" ", "") != e.replace(" ", "")
+        if _entry_key(e) in before and before[_entry_key(e)].replace(" ", "") != e.replace(" ", "")
     ]
     kept = [
-        e
-        for e in wanted
-        if requirement_key(e) in before and before[requirement_key(e)].replace(" ", "") == e.replace(" ", "")
+        e for e in wanted if _entry_key(e) in before and before[_entry_key(e)].replace(" ", "") == e.replace(" ", "")
     ]
-    removed = [entry for entry in current if requirement_key(entry) not in after]
+    removed = [entry for entry in current if _entry_key(entry) not in after]
     return ReplacementPlan(wanted, added, changed, removed, kept, skipped)
 
 
@@ -306,6 +333,7 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
             found.append((path, packages))
             versions = {**project.lock_versions(path.parent), **versions}
     missing, notes = project.with_sources(missing_packages(found, all_packages(s)), sources)
+    notes += [note for path, _packages in found for note in untranslated_constraints(path)]
     current_indexes = list(getattr(s, "package_indexes", []) or [])
     new_indexes = [i for i in dict.fromkeys(indexes) if i not in current_indexes and package_index_problem(i) is None]
     notes += [f"Package index not taken over: {package_index_problem(i)}" for i in indexes if package_index_problem(i)]
@@ -327,11 +355,18 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
             dismiss(found)
             print_info("Nothing was changed. The dev tool package-files shows them again.")
             return
-        if new_indexes:
-            print("\n".join(edit_settings({"package_indexes": current_indexes + new_indexes})))
+
+        def write_indexes() -> None:
+            if new_indexes:
+                print("\n".join(edit_settings({"package_indexes": current_indexes + new_indexes})))
+
         if missing:
             pin = choice == "add_pinned"
-            _apply("add" if pin else choice, found, [pinned(e, versions) if pin else e for e in missing], settings())
+            entries = [pinned(e, versions) if pin else e for e in missing]
+            if not _apply("add" if pin else choice, found, entries, settings(), sources, write_indexes):
+                settled = False  # cancelled: ask again next time
+        else:
+            write_indexes()
     if offers:
         print_heading("Settings from pyproject.toml")
         for offer in offers:
@@ -421,14 +456,30 @@ def project_options(path: Path) -> bool:
     return any(line.strip().startswith("-") for line in _text(path).splitlines())
 
 
-def _apply(choice: str, found: Found, missing: List[str], s: Union[ModuleType, SimpleNamespace]) -> None:
+def _apply(
+    choice: str,
+    found: Found,
+    missing: List[str],
+    s: Union[ModuleType, SimpleNamespace],
+    sources: Optional[Dict[str, Dict[str, str]]] = None,
+    write_indexes: Callable[[], None] = lambda: None,
+) -> bool:
+    """Carry out the chosen action; False when the user cancelled it, and nothing was changed.
+
+    sources: git and URL sources by package, also applied to the packages "replace" writes.
+    write_indexes: records the new package indexes; called only once the action goes ahead.
+    """
+    from pyapp.DONT_CHANGE.scripts.dev_tools import pyproject_import as project
     from pyapp.DONT_CHANGE.scripts.dev_tools.common import COMMIT_HINT, confirm, prepare
     from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
     from pyapp.DONT_CHANGE.scripts.env.venv import add_packages, refuse_mutation_while_running, sync
 
     if choice == "indexes":
-        return
+        write_indexes()
+        return True
     refuse_mutation_while_running()
+    if choice != "replace":  # replace asks once more first
+        write_indexes()
     if choice == "add":
         prepare()
         add_packages(missing)
@@ -441,7 +492,10 @@ def _apply(choice: str, found: Found, missing: List[str], s: Union[ModuleType, S
         print_success("Installed without recording: " + " ".join(missing))
         print_warn('The next exact sync removes them again; the dev tool add records them in "packages".')
     elif choice == "replace":
-        offered = [entry for _path, packages in found for entry in packages]
+        # The same direct references (git tag, URL) as the other choices, not the bare names.
+        offered, _notes = project.with_sources(
+            [entry for _path, packages in found for entry in packages], sources or {}
+        )
         plan = replacement_plan(package_entries(s), offered, requirements_file_entries(s))
         print_heading('Replace "packages"')
         for label, entries in (
@@ -459,8 +513,9 @@ def _apply(choice: str, found: Found, missing: List[str], s: Union[ModuleType, S
         except EOFError:
             agreed = False
         if not agreed:
-            print_info("Nothing was changed.")
-            return
+            print_info("Nothing was changed; Setup asks again next time (dev tool: package-files).")
+            return False
+        write_indexes()
         set_list_setting("packages", plan.wanted)
         prepare()
         sync(paths.VENV_PYTHON_EXE, exact=True)
@@ -479,6 +534,7 @@ def _apply(choice: str, found: Found, missing: List[str], s: Union[ModuleType, S
         print_info(COMMIT_HINT)
     else:
         raise SetupError(f"Unknown choice {choice!r}.")
+    return True
 
 
 def _relative(path: Path) -> str:
@@ -491,3 +547,38 @@ def _relative(path: Path) -> str:
 def cmd_package_files(_arguments: List[str]) -> None:
     """Install the packages of a requirements.txt, pyproject.toml, Pipfile, ... in the code folder."""
     check_package_files(always=True)
+
+
+# --- Private helpers ---
+
+
+def _version_clause(clause: str) -> str:
+    """One Poetry clause as PEP 440: "^1.2" -> ">=1.2,<2", "~1.2.3" -> ">=1.2.3,<1.3", "1.2" -> "==1.2"."""
+    if clause[0] in "^~" and clause[1:2] != "=":  # "~=" is already PEP 440
+        version = clause[1:].strip()
+        upper = _upper_bound(version, caret=clause[0] == "^")
+        return f">={version}" + (f",<{upper}" if upper else "")
+    if clause[0].isdigit():
+        return "==" + clause
+    return clause
+
+
+def _upper_bound(version: str, *, caret: bool) -> Optional[str]:
+    """The exclusive upper bound of Poetry's ^version (or ~version); None without a version number."""
+    match = re.match(r"\d+(?:\.\d+)*", version)
+    if not match:
+        return None
+    parts = [int(part) for part in match.group().split(".")]
+    # The part that grows. ^: the first non-zero one (^1.2 -> <2, ^0.2.3 -> <0.3, ^0.0 -> <0.1).
+    # ~: the second one, or the only one (~1.2 and ~1.2.3 -> <1.3, ~1 -> <2).
+    first_non_zero = next((i for i, part in enumerate(parts) if part), len(parts) - 1)
+    index = first_non_zero if caret else min(1, len(parts) - 1)
+    upper = parts[: index + 1]
+    upper[index] += 1
+    return ".".join(str(part) for part in upper)
+
+
+def _entry_key(entry: str) -> Tuple[str, str]:
+    """(project name, environment marker) of a requirement; the marker without spaces or quote style."""
+    marker = entry.split(";", 1)[1] if ";" in entry else ""
+    return requirement_key(entry), re.sub(r"\s+", "", marker).replace('"', "'")

@@ -9,6 +9,27 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- `package-files`: "Replace" writes git and URL sources as direct references, like the other
+  choices. Poetry's `^` and `~` keep their upper bound (`^1.2` becomes `>=1.2,<2`) and `markers`
+  are kept. Requirements of one package with different environment markers are all offered.
+  Constraints that cannot be carried over (`||`, `python =`, lists of constraints) are named before
+  the question. Declining the final "Replace" question writes no package index and asks again next time.
+- Update checks: a pre-release sorts before its final release (`2.0rc1` < `2.0`), and trailing zeros
+  do not count (`1.0.0` equals `1.0`); this applies to `update-launcher` and `pyapp_api.check_for_update()`.
+- `update-launcher`: when copying the local caches fails after the swap, the window says that the new
+  version is active and where the caches are, instead of reporting the folder as unchanged.
+
+- New `Create missing project files.cmd` in `DONT_CHANGE`: turns a download of only the launcher
+  into a project. It moves the folder to `code\pyapp\DONT_CHANGE` when it is elsewhere, then
+  creates each missing file of the template outside `DONT_CHANGE` and lists the existing ones as
+  skipped. The files come from `data/project_files`, a committed copy of the template's files
+  outside `DONT_CHANGE`, so a release is not needed. `pyapp_tools/maintain/update_project_files.bat`
+  keeps it up to date; `check_all` and the tests fail when it is not. The `.ico` files are left out
+  (about 1 MB of 1.1 MB) and built from `icon.png` instead.
+  An existing `.gitignore` or `.gitattributes` is kept, with a warning that lists only the
+  template rules it lacks. With Git installed, it also asks Git whether the ignore rules would
+  leave out any file that belongs in Git, and names the rule.
+
 - Added portable shortcuts in `pyapp_tools` for the full check, path-length report, startup timing,
   and release tool.
 - The launcher's Ruff check also covers import order (`I`), rule-less suppression comments (`PGH`),

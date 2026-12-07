@@ -14,7 +14,7 @@ from project_location import CODE
 # (withdrawn before Tk draws it), and instead of waiting for the user, mainloop presses every
 # button, Crash last. Prints one JSON line.
 RUNNER = r"""
-import json, sys
+import json, sys, threading
 sys.path.insert(0, sys.argv[1])
 try:
     import tkinter as tk
@@ -25,8 +25,13 @@ except Exception as error:
     raise SystemExit(0)
 import pyapp_api
 calls = []
+
+def record(name):
+    on_main = threading.current_thread() is threading.main_thread()
+    calls.append(name if on_main else name + " (background)")
+
 for name in ("notify", "minimize_to_tray", "ask_yes_no", "message_box"):
-    setattr(pyapp_api, name, lambda *args, _name=name, **kwargs: calls.append(_name))
+    setattr(pyapp_api, name, lambda *args, _name=name, **kwargs: record(_name))
 result = {"buttons": [], "calls": calls}
 
 def widgets(widget):
@@ -47,6 +52,9 @@ try:
     main.main()
 except RuntimeError as error:
     result["error"] = str(error)
+for thread in threading.enumerate():
+    if thread is not threading.current_thread():
+        thread.join(5)
 print(json.dumps(result))
 """
 
@@ -70,7 +78,10 @@ class ExampleAppTests(unittest.TestCase):
             result["buttons"],
             ["Send a notification", "Minimize to tray", "Ask a question", "Show a message", "Crash"],
         )
-        self.assertEqual(result["calls"], ["notify", "minimize_to_tray", "ask_yes_no", "message_box"])
+        # The notification goes to a worker thread: its first call can take a second (see notify()).
+        self.assertEqual(
+            sorted(result["calls"]), sorted(["notify (background)", "minimize_to_tray", "ask_yes_no", "message_box"])
+        )
         # Crash closes the window, then raises outside the Tkinter callback, so the launcher sees it.
         self.assertEqual(result.get("error"), "Deliberate crash from the example app")
 

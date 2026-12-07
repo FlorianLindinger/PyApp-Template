@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import shutil
 import tempfile
@@ -18,6 +19,9 @@ import support  # noqa: F401 - first: makes the template importable
 
 from pyapp.DONT_CHANGE.scripts.dev_tools import package_files as tool
 from pyapp.DONT_CHANGE.scripts.dev_tools import pyproject_import as project
+
+COMMON = "pyapp.DONT_CHANGE.scripts.dev_tools.common"
+VENV = "pyapp.DONT_CHANGE.scripts.env.venv"
 
 
 def dedent(text: str) -> str:
@@ -53,9 +57,55 @@ class ReadingTests(unittest.TestCase):
             pillow = {version = "10.1.0", extras = ["jpeg"]}
             """
         )
-        self.assertEqual(tool.pyproject_packages(poetry), ["requests>=2.31", "rich", "pillow==10.1.0"])
+        self.assertEqual(tool.pyproject_packages(poetry), ["requests>=2.31,<3", "rich", "pillow==10.1.0"])
         pipfile = '[packages]\nflask = ">=3"\nclick = "*"\n\n[dev-packages]\npytest = "*"\n'
         self.assertEqual(tool.pipfile_packages(pipfile), ["flask>=3", "click"])
+
+    def test_poetry_caret_and_tilde_keep_their_upper_bound(self):
+        cases = {
+            "^1.2.3": ">=1.2.3,<2",
+            "^0.2.3": ">=0.2.3,<0.3",
+            "^0.0.3": ">=0.0.3,<0.0.4",
+            "^0.0": ">=0.0,<0.1",
+            "~1.2.3": ">=1.2.3,<1.3",
+            "~1": ">=1,<2",
+            "~=1.2": "~=1.2",
+            "^1.2,!=1.4.0": ">=1.2,<2,!=1.4.0",
+            ">=1,<3": ">=1,<3",
+        }
+        for spec, expected in cases.items():
+            with self.subTest(spec=spec):
+                self.assertEqual(
+                    tool.pyproject_packages(f'[tool.poetry.dependencies]\nx = "{spec}"\n'), ["x" + expected]
+                )
+
+    def test_poetry_markers_are_kept_and_what_cannot_be_kept_is_reported(self):
+        poetry = dedent(
+            """
+            [tool.poetry.dependencies]
+            a = {version = "^1", markers = "sys_platform == 'win32'"}
+            b = "^1 || ^2"
+            c = {version = "^1", python = "<3.11"}
+            d = [{version = "<2", python = "<3.11"}, {version = ">=2", python = ">=3.11"}]
+            """
+        )
+        self.assertEqual(tool.pyproject_packages(poetry), ["a>=1,<2; sys_platform == 'win32'", "b", "c>=1,<2", "d"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pyproject.toml"
+            path.write_text(poetry, encoding="utf-8")
+            notes = "\n".join(tool.untranslated_constraints(path))
+        self.assertNotIn("a:", notes)
+        for name in ("b:", "c:", "d:"):
+            self.assertIn(name, notes)
+
+    def test_each_environment_marker_of_a_package_is_offered(self):
+        found = [(Path("requirements.txt"), ["x<2; python_version < '3.11'", 'x>=2 ; python_version >= "3.11"'])]
+        self.assertEqual(tool.missing_packages(found, []), found[0][1])
+        self.assertEqual(tool.missing_packages(found, ["x"]), [])  # the package is already there
+        plan = tool.replacement_plan(["x<2; python_version<'3.11'"], found[0][1], [])
+        self.assertEqual(plan.wanted, found[0][1])
+        self.assertEqual(plan.kept, [found[0][1][0]])  # the same marker, spelled differently
+        self.assertEqual(plan.added, [found[0][1][1]])
 
     def test_setup_cfg_environment_yml_and_requirements_options(self):
         cfg = "[metadata]\nname = x\n[options]\ninstall_requires =\n    attrs>=22\n    tqdm\npackages = find:\n"
@@ -156,6 +206,37 @@ class QuestionTests(unittest.TestCase):
         self.settings.requirements_path = str(self.base / "requirements.txt")
         with mock.patch.object(tool, "all_packages", return_value=["numpy"]):
             self.assertEqual(self.run_choice("1"), [])
+
+    def test_a_cancelled_replacement_asks_again(self):
+        with mock.patch.object(tool, "_apply", return_value=False) as apply:
+            tool.check_package_files(answer=lambda _question: "3")
+        self.assertEqual(apply.call_args.args[0], "replace")
+        self.assertFalse(self.state.exists())
+
+
+class ReplaceTests(unittest.TestCase):
+    """_apply("replace"): the list it writes, and nothing at all when the user declines."""
+
+    def replace(self, agreed: bool):
+        found = [(Path("pyproject.toml"), ["widget>=1", "numpy"])]
+        sources = {"widget": {"git": "https://example.invalid/widget", "tag": "v2"}}
+        indexes: List[int] = []
+        with contextlib.ExitStack() as stack:
+            for target in (f"{COMMON}.prepare", f"{VENV}.refuse_mutation_while_running", f"{VENV}.sync"):
+                stack.enter_context(mock.patch(target))
+            stack.enter_context(mock.patch(f"{COMMON}.confirm", return_value=agreed))
+            stack.enter_context(mock.patch.object(tool, "requirements_file_entries", return_value=[]))
+            stack.enter_context(mock.patch("sys.stdout", io.StringIO()))
+            write = stack.enter_context(mock.patch.object(tool, "set_list_setting"))
+            settings = SimpleNamespace(packages="numpy\n", requirements_path="")
+            result = tool._apply("replace", found, ["widget>=1"], settings, sources, lambda: indexes.append(1))
+        return result, [call.args[1] for call in write.call_args_list], indexes
+
+    def test_replace_keeps_the_git_source_and_writes_the_indexes_once_confirmed(self):
+        self.assertEqual(self.replace(True), (True, [["widget @ git+https://example.invalid/widget@v2", "numpy"]], [1]))
+
+    def test_declining_changes_nothing(self):
+        self.assertEqual(self.replace(False), (False, [], []))
 
 
 class ProjectImportTests(unittest.TestCase):

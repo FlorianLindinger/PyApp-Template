@@ -42,10 +42,13 @@ def wait_for_process(pid: int, seconds: float = WAIT_SECONDS) -> None:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
-def swap(current: Path, new: Path, backup: Path, attempts: int = RENAME_ATTEMPTS, delay: float = 1.0) -> None:
-    """current -> backup, new -> current; on failure everything is put back as it was.
+def swap(
+    current: Path, new: Path, backup: Path, attempts: int = RENAME_ATTEMPTS, delay: float = 1.0
+) -> Optional[OSError]:
+    """current -> backup, new -> current; if a rename fails, everything is put back as it was.
 
-    The old folder's tmp contents (local caches) are copied into the new one, so they stay.
+    The old folder's tmp contents (local caches) are then copied into the new one, so they stay.
+    Returns the error of that copy (the new version is active anyway), or None.
     """
     if not new.is_dir():
         raise FileNotFoundError(f"The new version is missing: {new}")
@@ -65,8 +68,13 @@ def swap(current: Path, new: Path, backup: Path, attempts: int = RENAME_ATTEMPTS
     except OSError:
         backup.rename(current)
         raise
+    # The swap is done: a failed copy must not be reported as a failed update.
     if (backup / "tmp").is_dir():
-        shutil.copytree(backup / "tmp", current / "tmp", dirs_exist_ok=True)
+        try:
+            shutil.copytree(backup / "tmp", current / "tmp", dirs_exist_ok=True)
+        except OSError as error:  # shutil.Error is an OSError too
+            return error
+    return None
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -76,13 +84,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("Waiting for the developer tool's window to close ...")
     wait_for_process(wait_pid)
     try:
-        swap(current, new, backup)
+        cache_problem = swap(current, new, backup)
     except OSError as error:
         print(f"\nThe update did not finish: {error}")
         print(f"{current} is unchanged. Close running apps and editors that use it, then run update-launcher again.")
         input("Press Enter to close this window.")
         return 1
     print(f"\nUpdated {current}.\nThe previous version is kept in {backup}.")
+    if cache_problem is not None:
+        print(f"\nThe local caches (tmp) were not all copied over: {cache_problem}")
+        print(f"The new version works without them; they are still in {backup / 'tmp'}.")
     if after and input("\nPress Enter to run Setup with the new version now (s = skip): ").strip().lower() != "s":
         # The command the developer tool named: the new launcher's own Setup.
         subprocess.run(after, cwd=str(current.parent), check=False)  # noqa: S603

@@ -1,7 +1,14 @@
 # TODO
 
+i guess project layouit is still nice in root readme
+
 - How would the app create a shortcut to, e.g., a captures folder? A system to add shortcuts with
   the default icon. also as jumplist in rightclick in taskbar.
+
+- is it collecting as much useufl for issue report as resonable.
+- can it also report issuse for problems in pyapp template? hwo hhould i implement this? auto offer if detects problem but backend is unlikely to break i guess? i should add a batch to pyapp folder to report problem or feature requiest. one for the pyapp tempalte and one for the app built on it
+
+add: "Let apps declare folder shortcuts and jump-list entries. The existing TODO suggests a captures folder. A label and path in developer settings could expose “Open captures” or “Open exports” through the same shortcut lifecycle Setup already manages. Existing proposal"
 
 ## 1. Release validation and publishing
 
