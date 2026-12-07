@@ -18,7 +18,13 @@ from pyapp.DONT_CHANGE.scripts.actions import gen_icons
 
 
 class GenIconsTests(unittest.TestCase):
-    def regenerate(self, folder: str, answers: Iterable[Union[str, BaseException]] = (), content: bytes = b"generated"):
+    def regenerate(
+        self,
+        folder: str,
+        answers: Iterable[Union[str, BaseException]] = (),
+        content: bytes = b"generated",
+        base: str = "base.png",
+    ):
         """Run the generator for two icons with a stand-in that writes content; return (overlays, questions)."""
         overlays = []
 
@@ -40,7 +46,7 @@ class GenIconsTests(unittest.TestCase):
         with mock.patch.object(gen_icons, "ICON_GENERATION_SETTINGS", table), mock.patch.object(
             gen_icons, "GENERATED_ICONS_RECORD_PATH", str(Path(folder) / "record" / "icons.json")
         ), mock.patch.object(gen_icons, "generate_ico_from_png", fake), mock.patch.object(
-            gen_icons, "_pick_png", return_value="base.png"
+            gen_icons, "_pick_png", return_value=base
         ), mock.patch.object(gen_icons, "validate"), mock.patch.object(gen_icons, "load_settings"), mock.patch.object(
             gen_icons, "ask", side_effect=list(answers)
         ) as ask, mock.patch("builtins.print"):
@@ -61,6 +67,15 @@ class GenIconsTests(unittest.TestCase):
             self.assertEqual(Path(folder, "failure.ico").read_bytes(), b"new base image")
             record = json.loads(Path(folder, "record", "icons.json").read_text(encoding="utf-8"))
             self.assertEqual(sorted(record), ["failure.ico", "success.ico"])
+
+    def test_icons_of_the_default_picture_are_not_recorded(self):
+        default = str(Path(gen_icons.ICON_FALLBACK_PNG_DIR) / "default_icon.png")
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder, "record", "icons.json")
+            self.regenerate(folder)  # the app's own picture: recorded
+            self.assertTrue(record.is_file())
+            self.regenerate(folder, base=default)  # back to the default picture: rebuilt any time
+            self.assertFalse(record.exists())
 
     def test_each_placed_icon_gets_its_own_question(self):
         with tempfile.TemporaryDirectory() as folder:

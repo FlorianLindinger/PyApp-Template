@@ -456,27 +456,27 @@ def report_issue(
     launch_mode: str,
 ) -> bool:
     """pyapp_api.report_issue: open the prefilled issue, and copy or save the full cleaned report."""
-    import platform
     import webbrowser
 
     from pyapp.DONT_CHANGE.scripts.config import settings
     from pyapp.DONT_CHANGE.scripts.github import issues
 
     s = settings()
-    system = {"App": s.program_name, **extra, "Python": platform.python_version(), "Windows": platform.platform()}
-    system["Started"] = {"no_terminal": "without a terminal", "browser": "in the browser"}.get(
-        launch_mode, "in a terminal"
-    )
+    standard = issues.system_lines(s, launch_mode or "terminal")
+    system = {"App": standard["App"], **extra, **{k: v for k, v in standard.items() if k != "App"}}
     output = recent_output() if include_log else []
     short = issues.problem_report(kind, system=system, output=output, lines=issues.ISSUE_OUTPUT_LINES)
     fields = {issues.DESCRIPTION_FIELDS[kind]: description} if description else {}
+    if kind == "bug":
+        fields[issues.VERSION_FIELD] = issues.version_line(standard)
     if kind != "feature":
-        fields["log"] = short
+        fields["log"] = short  # last: shortened first when the address gets too long
     url = issues.new_issue_url(s, kind, title, fields)
     if not url:
         return False
     if attach and kind != "feature" and output:
-        full = issues.problem_report(kind, system=system, output=output)
+        # Only the full report has room for the package versions.
+        full = issues.problem_report(kind, system={**system, "Packages": _package_versions(s)}, output=output)
         if attach == "clipboard":
             from pyapp.DONT_CHANGE.scripts.standalone.clipboard import copy_to_clipboard
 
@@ -580,6 +580,25 @@ def _uv(arguments: List[str]) -> bool:
 
 
 # --- Private helpers ---
+
+
+def _package_versions(s: Any) -> str:
+    """The app's own packages (packages, requirements_path) with their installed versions."""
+    from importlib import metadata
+
+    from pyapp.DONT_CHANGE.scripts.config import all_packages, requirement_key
+
+    found = []
+    try:
+        keys = dict.fromkeys(requirement_key(entry) for entry in all_packages(s))
+    except Exception:
+        return "unknown"  # an unreadable requirements file must not cost the report
+    for key in keys:
+        try:
+            found.append(f"{key} {metadata.version(key)}")
+        except metadata.PackageNotFoundError:
+            found.append(f"{key} (not installed)")
+    return ", ".join(found) or "none"
 
 
 def _install_close_hook(hwnd: int, stop_request: str) -> None:

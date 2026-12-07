@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, Generator, List, NamedTuple, Optional
+from typing import Dict, Generator, List, NamedTuple, Optional, Sequence
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
@@ -111,8 +111,8 @@ def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[s
     """Expose build tools for one invocation without installing/uninstalling in the app venv.
 
     Existing distributions constrain the temporary resolution, keeping overlapping app
-    dependencies at their installed versions. A failed install/build also removes the target.
-    The caller reserves the marked OUTPUT folder before entering this context.
+    dependencies at their installed versions. They go to the PC's temp folder (OUTPUT if that
+    fails); a failed install/build also removes them. The caller reserves the marked OUTPUT folder before entering this context.
     """
     packages, name = BACKENDS[backend]
     installed = installed_packages(python)
@@ -121,32 +121,15 @@ def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[s
         print_info(f"Using the existing {name} build packages; no temporary installation needed.")
         yield env
         return
-    with tempfile.TemporaryDirectory(prefix=f".{backend}-build-", dir=OUTPUT) as folder:
-        temporary = Path(folder)
-        target = temporary / "packages"
-        constraints = temporary / "installed.txt"
-        constraints.write_text(
-            "".join(f"{name}=={version}\n" for name, version in sorted(installed.items())), encoding="utf-8"
-        )
-        print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
-        try:
-            run_uv(
-                [
-                    "pip",
-                    "install",
-                    "--python",
-                    python,
-                    "--target",
-                    str(target),
-                    "--constraint",
-                    str(constraints),
-                    *packages,
-                ]
-            )
-            env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-            yield env
-        finally:
-            print_info(f"Removing temporary {name} build packages.")
+    print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
+    temporary = _install_build_packages(backend, python, packages, installed)
+    target = temporary / "packages"
+    try:
+        env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        yield env
+    finally:
+        print_info(f"Removing temporary {name} build packages.")
+        shutil.rmtree(temporary, ignore_errors=True)
 
 
 class BuildOptions(NamedTuple):
@@ -525,6 +508,44 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
 
 
 # --- Private helpers ---
+
+
+def _install_build_packages(backend: str, python: str, packages: Sequence[str], installed: Dict[str, str]) -> Path:
+    """Install the build packages into a new temporary folder; return that folder (packages in "packages").
+
+    The PC's temp folder first: an interrupted build leaves nothing in the project, and it is usually
+    on the drive of uv's cache. OUTPUT if that fails (e.g. a full drive). A failed attempt is removed.
+    """
+    for base in (None, OUTPUT):
+        temporary: Optional[Path] = None
+        try:
+            temporary = Path(tempfile.mkdtemp(prefix=f".{backend}-build-", dir=base))
+            constraints = temporary / "installed.txt"
+            # Existing distributions keep overlapping app dependencies at their installed versions.
+            constraints.write_text(
+                "".join(f"{name}=={version}\n" for name, version in sorted(installed.items())), encoding="utf-8"
+            )
+            run_uv(
+                [
+                    "pip",
+                    "install",
+                    "--python",
+                    python,
+                    "--target",
+                    str(temporary / "packages"),
+                    "--constraint",
+                    str(constraints),
+                    *packages,
+                ]
+            )
+            return temporary
+        except BaseException as error:  # also Ctrl+C: never leave a half-filled folder behind
+            if temporary is not None:
+                shutil.rmtree(temporary, ignore_errors=True)
+            if base is not None or not isinstance(error, (OSError, SetupError)):
+                raise
+            print_info(f"Could not install them in the temp folder ({error}); trying {OUTPUT} instead.")
+    raise AssertionError("unreachable: the last attempt returns or raises")
 
 
 def _nuitka_option(key: str, item: str) -> str:

@@ -28,9 +28,9 @@ def sync(s: Union[ModuleType, SimpleNamespace], app_id: str, root: Path) -> List
                     header
                     + 'if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"\n'
                     + f'set "PYAPP_LAUNCH_MODE={mode}"\nset "PYAPP_BATCH_ARGUMENTS=1"\n'
-                    # B\A.bat is the only launcher path named here (it keeps its place between
+                    # B\batch_shortcut.bat is the only launcher path named here (it keeps its place between
                     # versions); it sets PYAPP_PYTHON, PYAPP_ENTRYPOINT and PYAPP_START_PROGRAM.
-                    + 'call "%~dp0..\\code\\pyapp\\DONT_CHANGE\\B\\A.bat"\n'
+                    + 'call "%~dp0..\\code\\pyapp\\DONT_CHANGE\\B\\batch_shortcut.bat"\n'
                     + "if errorlevel 1 exit /b 1\n"
                     + f'"%PYAPP_PYTHON%" -I -S -X utf8 "%PYAPP_ENTRYPOINT%" "%PYAPP_START_PROGRAM%" "{app_id}" %*\n'
                     + "exit /b %ERRORLEVEL%\n"

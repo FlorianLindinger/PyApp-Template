@@ -9,6 +9,50 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- The build's temporary compiler packages (`.nuitka-build-*`) go to the PC's temp folder instead
+  of `compiled\`, so an interrupted build leaves nothing in the project; `compiled\` if that fails.
+- The jump list's own tasks (minimize to tray, restart, report a problem, request a feature,
+  check for updates) get their own icons, in `data/icons/jump_list/`, instead of the app's icon.
+- `data/dev_settings_default.py` is now `data/developer_settings_default.py`; the launcher update
+  still reads an older launcher's file under the old name.
+- `issue_repository` is now `github_repository`, and also the repository for update checks:
+  `app_update_repository` is replaced by `check_for_app_updates = True` (on by default; needs
+  `app_version` and a GitHub repository, else silently off). New `problem_reports` and
+  `feature_requests` (both `True`): switched off, the crash window's *i*, the jump list entries,
+  `pyapp_api.report_issue` and the `report\` app files offer nothing.
+- Jump list entry `"check_for_updates"` (in the default list): asks GitHub now for a newer release
+  of the app and answers in a notification; left out without `check_for_app_updates`. New
+  `B\check_for_updates.bat`.
+- Jump list entry `"restart"` (in the default list): stops the app and starts it again the same way
+  (new `B\restart.bat`). The default list now ends with `"START_MODES"` (upper case like
+  `"SEPARATOR"`; `"start_modes"` still works), right above the button's own way to start that
+  Windows always adds. Setup no longer prints the jump list entries.
+- `generated/auto_generated_icons.json` records only icons made from the app's own `icon.png`;
+  icons of the default picture can always be built again, and without such icons the file is
+  removed.
+- `B\A.bat` is now `B\batch_shortcut.bat` and `B\T.bat` is `B\minimize_to_tray.bat`: only
+  shortcut targets keep one-letter names. Run Setup once, so `batch_shortcuts\` and the jump
+  list point at the new names.
+- Issue reports: the bug form's version field gets the app's and the launcher's version, Python,
+  Windows and how the app was started, from `pyapp_api.report_issue()`, the crash window and the
+  jump list. The crash window's report is cleaned of secrets and personal data like
+  `report_issue()`'s, and has the versions too. `report_issue()`'s full report lists the app's
+  packages with their versions.
+- The jump list's *Report a problem* / *Request a feature* run the new `B\report.bat`
+  (protected), which builds the address on every click instead of at Setup.
+- New `code/pyapp/report`: `.cmd` files that open a problem report or feature request for the
+  app or for PyApp-Template; the template ones open the plain form when the launcher cannot start.
+- An error in the launcher's own code can be reported to PyApp-Template: the crash window offers
+  `t` when the error was raised in `DONT_CHANGE`, and a failing launcher tool prints a prefilled
+  issue link.
+- New `folder.ico` (`FOLDER_ICON_PATH`) for the Folder shortcut: a purple folder with an arrow.
+- The jump list's line is written `"SEPARATOR"` in `taskbar_jump_list`, so it stands out from
+  the entries; `"separator"` of existing settings files keeps working.
+- New settings `open_folder_path` (default `""`: off) and `open_folder_shortcut_name` (default
+  `"<program_name> (Folder)"`): a shortcut that opens one folder of the app, e.g. where it saves
+  captures, in Explorer and creates it if needed (`B\F.bat`, protected). It reads the path on
+  every click. The new shortcut kind `"folder"` works in `desktop_shortcuts` and
+  `taskbar_jump_list` (in the default list, after `"project_folder"`; left out while off).
 - `package-files`: "Replace" writes git and URL sources as direct references, like the other
   choices. Poetry's `^` and `~` keep their upper bound (`^1.2` becomes `>=1.2,<2`) and `markers`
   are kept. Requirements of one package with different environment markers are all offered.

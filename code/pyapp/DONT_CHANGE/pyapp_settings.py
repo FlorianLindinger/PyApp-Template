@@ -87,8 +87,15 @@ PROTECTED_PATHS = [
     "B\\L.bat",
     "B\\C.bat",
     "B\\M.bat",
+    "B\\F.bat",
     # The .cmd entry points Setup writes into batch_shortcuts\ (outside DONT_CHANGE) call it.
-    "B\\A.bat",
+    "B\\batch_shortcut.bat",
+    # The jump list's entries keep pointing at these until Setup runs again; the .cmd files in
+    # code\pyapp\report (outside DONT_CHANGE) call report.bat.
+    "B\\report.bat",
+    "B\\minimize_to_tray.bat",
+    "B\\check_for_updates.bat",
+    "B\\restart.bat",
 ]
 # Files and folders in code/pyapp that existing projects already have (paths relative to code/pyapp).
 # A version that looked for one elsewhere would not find it, without any error:
@@ -110,6 +117,7 @@ PROTECTED_PROJECT_FILES = [
     "icons\\failure.ico",
     "icons\\crash_log.ico",
     "icons\\open_code.ico",
+    "icons\\folder.ico",
 ]
 # The commands the .cmd files outside DONT_CHANGE pass to B\run.bat ...
 PROTECTED_RUN_COMMANDS = ["setup", "icons", "icons-help", "dev"]
@@ -180,7 +188,7 @@ PROTECTED_APP_API_NAMES = [
     "remove_packages",
 ]
 # Settings of developer_settings.py: a renamed or removed one silently stops working in existing
-# files (a new setting may be added: older files get its default from data/dev_settings_default.py).
+# files (a new setting may be added: older files get its default from data/developer_settings_default.py).
 PROTECTED_SETTING_NAMES = [
     "start_maximized",
     "prevent_sleep",
@@ -216,6 +224,8 @@ PROTECTED_SETTING_NAMES = [
     "crash_log_path",
     "crash_log_path_is_relative_to_start_folder_if_relative",
     "desktop_shortcuts",
+    "open_folder_path",
+    "open_folder_shortcut_name",
     "enable_crash_log",
     "enable_log_for_no_terminal_start",
     "enable_log_for_terminal_start",
@@ -300,7 +310,7 @@ PROTECTED_BASELINE_PATH = make_abs("data\\protected_baseline.json")
 
 DEV_SETTINGS_PATH = BACKEND_DIR + "\\developer_settings.py"
 DEV_SETTINGS_DIR = BACKEND_DIR
-DEFAULT_SETTINGS_PATH = DATA_DIR + "\\dev_settings_default.py"  # defaults for missing settings
+DEFAULT_SETTINGS_PATH = DATA_DIR + "\\developer_settings_default.py"  # defaults for missing settings
 
 # ------------------------
 # Windows programs
@@ -405,6 +415,7 @@ LAUNCHER_STOP = ENTRY_BATCHES_DIR + "\\Q.bat"
 LAUNCHER_OPEN_LOG_DIR = ENTRY_BATCHES_DIR + "\\L.bat"
 LAUNCHER_OPEN_CRASH_LOG_DIR = ENTRY_BATCHES_DIR + "\\C.bat"
 LAUNCHER_OPEN_CODE = ENTRY_BATCHES_DIR + "\\M.bat"
+LAUNCHER_OPEN_FOLDER = ENTRY_BATCHES_DIR + "\\F.bat"
 # Machine-specific list of every generated .lnk, used to remove stale shortcuts.
 CREATED_SHORTCUTS_LIST_PATH = GENERATED_DIR + "\\shortcuts_created_by_setup.json"
 # Every generated shortcut's arguments contain this fragment; stale-shortcut removal
@@ -436,7 +447,10 @@ SUCCESS_ICON_PATH = ICON_DIR + "\\success.ico"
 FAILURE_ICON_PATH = ICON_DIR + "\\failure.ico"
 CRASH_LOG_ICON_PATH = ICON_DIR + "\\crash_log.ico"
 OPEN_CODE_ICON_PATH = ICON_DIR + "\\open_code.ico"
+FOLDER_ICON_PATH = ICON_DIR + "\\folder.ico"
 DEFAULT_ICON_DIR = DATA_DIR + "\\icons"  # bundled placeholder PNGs, used when the project's own are missing or unchanged
+# Fixed icons of the jump list's own tasks ("<entry>.ico", e.g. restart.ico); not made from icon.png.
+JUMP_LIST_ICON_DIR = DEFAULT_ICON_DIR + "\\jump_list"
 # Hashes of the icons the generator made; any other .ico was placed by hand and needs a question.
 GENERATED_ICONS_RECORD_PATH = GENERATED_DIR + "\\auto_generated_icons.json"
 # Overlay of each generated icon, by icon file name: (fraction of the base icon area it covers,
@@ -450,6 +464,7 @@ SUB_ICONS = {
     "failure": (0.35, "bottom right"),
     "crash_log": (0.35, "bottom right"),
     "open_code": (0.35, "bottom right"),
+    "folder": (0.35, "bottom right"),
 }
 
 # ------------------------

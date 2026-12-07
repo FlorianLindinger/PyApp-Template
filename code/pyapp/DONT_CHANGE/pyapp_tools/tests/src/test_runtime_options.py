@@ -266,7 +266,8 @@ class RuntimeOptions(unittest.TestCase):
             backend = root / "code/pyapp/DONT_CHANGE"
             (backend / "scripts" / "bootstrap").mkdir(parents=True)
             (backend / "B").mkdir()
-            shutil.copyfile(DONT_CHANGE / "B" / "A.bat", backend / "B" / "A.bat")  # the real one
+            # The real one.
+            shutil.copyfile(DONT_CHANGE / "B" / "batch_shortcut.bat", backend / "B" / "batch_shortcut.bat")
             (backend / "scripts/bootstrap/ensure_runtime.bat").write_bytes(
                 f'@echo off\r\nset "PYAPP_PYTHON={sys.executable}"\r\nexit /b 0\r\n'.encode()
             )
@@ -335,6 +336,8 @@ class CompilationTools(unittest.TestCase):
                     try:
                         with compilation.temporary_compiler(sys.executable) as env:
                             self.assertEqual(env["PYTHONPATH"].split(os.pathsep)[0], str(targets[0]))
+                            # In the PC's temp folder: an interrupted build leaves nothing in the project.
+                            self.assertEqual(targets[0].parents[1], Path(tempfile.gettempdir()))
                             self.assertTrue(targets[0].is_dir())
                             self.assertEqual(os.environ["PYTHONPATH"], "existing-imports")
                             if failure is not None:
@@ -350,13 +353,16 @@ class CompilationTools(unittest.TestCase):
             compilation, "OUTPUT", Path(folder)
         ), mock.patch.object(compilation, "installed_packages", return_value={}), mock.patch.object(
             compilation, "run_uv", side_effect=compilation.SetupError("installation failed")
-        ) as install:
+        ) as install, mock.patch.object(compilation, "print_info"):
             with self.assertRaisesRegex(compilation.SetupError, "installation failed"), compilation.temporary_compiler(
                 sys.executable
             ):
                 self.fail("A failed installation must not start compilation")
+            # Tried in the PC's temp folder, then in OUTPUT; both attempts are removed.
+            targets = [Path(call.args[0][call.args[0].index("--target") + 1]) for call in install.call_args_list]
+            self.assertEqual([target.parents[1] for target in targets], [Path(tempfile.gettempdir()), Path(folder)])
+            self.assertFalse(any(target.parent.exists() for target in targets))
             self.assertEqual(list(Path(folder).iterdir()), [])
-            install.assert_called_once()
         existing = {"nuitka": "2.8", "ordered-set": "4.1", "zstandard": "0.24"}
         with mock.patch.object(compilation, "installed_packages", return_value=existing), mock.patch.object(
             compilation, "run_uv"

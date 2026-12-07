@@ -97,8 +97,12 @@ is kept as well.
 `"either"`) opens a prefilled issue in the browser: by default on the GitHub repository of the project's git
 remote. A problem report includes the app's last printed lines, kept in memory also when logs are off,
 with secrets, home folders, e-mail addresses and the PC's and user's names removed; the full report
-goes to the clipboard or a file to drag in. The user sees everything before sending. The taskbar
-jump list offers the same as *Report a problem* and *Request a feature*.
+goes to the clipboard or a file to drag in, with the app's packages and their versions. A bug
+report's version field gets the app's and the launcher's version, Python and Windows; so does the
+crash window's issue link. The user sees everything before sending. The taskbar jump list offers
+the same as *Report a problem* and *Request a feature*, and `code/pyapp/report` has a `.cmd` for
+each, also for reporting problems of PyApp-Template itself. When the error is in the launcher's
+own code, the crash window also offers to report it to PyApp-Template.
 
 **Helpers instead of Windows API code.** `import pyapp_api` gives your app notifications (a regular
 one that stays in the notification center, or `via="tray"` for short news without any setup), taskbar
@@ -111,8 +115,8 @@ function also works, or quietly does nothing, without the launcher. [All functio
 
 **Ready to share.** `.gitignore` keeps environments and machine-specific files out of Git, the
 license files are set up, and updates reach users through `git pull` or copied files. With
-`app_update_repository = "you/your-app"` and `app_version` set, the people using the app get a
-Windows notification once per newer GitHub release (checked at most once a day, in the background).
+`app_version` set, the people using the app get a Windows notification once per newer release on
+`github_repository` (`check_for_app_updates`, on by default; checked at most once a day, in the background).
 Updating the template itself means replacing one folder.
 
 ### For the people using it
@@ -145,7 +149,7 @@ or maximized as the settings say, and shows the taskbar's running animation.
 
 **A taskbar jump list.** Right-click the app's taskbar button or pinned shortcut: its jump list starts
 the app the other ways (without a terminal, in the browser) and, below a line, opens the settings, the
-logs, the crash logs or the project folder, hides the window into the system tray, or stops the app (`taskbar_jump_list`).
+logs, the crash logs, the project folder or your app's own folder, hides the window into the system tray, or stops the app (`taskbar_jump_list`).
 
 **Notifications without a Start Menu entry.** The app is registered with Windows by Setup, or by its
 first notification in a copied folder, so notifications show with its name and icon even when
@@ -466,6 +470,7 @@ Before you publish your app, replace the license placeholder in [`LICENSE.md`](L
 | **&lt;name&gt; (STOP)** | Stops every running instance of this copy |
 | **&lt;name&gt; (Logs)** / **(Crash-Logs)** | Opens the matching folder |
 | **&lt;name&gt; (Edit-Code)** | Opens `main.py` in VS Code, or Notepad |
+| **&lt;name&gt; (Folder)** | Opens `open_folder_path`, e.g. where the app saves captures (off until you set it) |
 
 Rename a shortcut in the settings, or set its name to `""` to remove it. `desktop_shortcuts`, for
 example `["no_terminal"]`, adds them to the desktop. Every copy of the project has its own taskbar
@@ -497,7 +502,7 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon when a window is hidden into the tray, until it was restored once (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
 | `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
 | `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
-| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"start_modes"` (the other enabled ways to start), `"separator"`, `"settings"`, `"logs"`, `"project_folder"`, `"minimize_to_tray"`, `"report_problem"`, `"request_feature"`, ...; run Setup to apply |
+| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"START_MODES"` (the other enabled ways to start; Windows adds the button's own below the list), `"SEPARATOR"`, `"settings"`, `"logs"`, `"project_folder"`, `"folder"`, `"minimize_to_tray"`, `"restart"`, `"report_problem"`, `"request_feature"`, `"check_for_updates"`, ...; run Setup to apply |
 | `issue_log_lines` | How many of the app's last printed lines `pyapp_api.report_issue()` can include, kept in memory (also with logs off); `0`: none |
 | `app_window_title_bar` | Title bar of the app's windows: `"dark"` (default), `"light"`, `"windows"` (follows Windows' app mode), `""` leaves it |
 | `title_after_success`, `title_after_failure`, `title_after_keyboard_interrupt` | Completion titles evaluated as f-strings directly in developer settings |
@@ -590,13 +595,49 @@ Settings marked `[bootstrap]` are read before any Python exists, so keep them on
 - **Crash log:** the error report, written after every failure and Ctrl+C, followed by the app's
   installed packages with their versions and everything the app printed.
 - **Sending a crash to you:** the crash window offers *c* to copy the report (on by default,
-  `crash_report_copy_button`) and *i* to open a prefilled issue on `issue_repository`: by default the
+  `crash_report_copy_button`) and *i* to open a prefilled issue on `github_repository`: by default the
   GitHub repository of the project's git remote, or one you name (`"you/your-app"`, or any `https://` issue
-  form). GitHub gets the forms in `.github/ISSUE_TEMPLATE`. Variable values are never included; paths and
-  the error message are, and the user sees the text before sending it.
+  form). GitHub gets the forms in `.github/ISSUE_TEMPLATE`. `problem_reports` and `feature_requests`
+  switch each kind off everywhere it is offered ([what reports need](#reports-and-update-checks)).
+  Variable values are never included; paths and the error message are, and the user sees the text
+  before sending it.
 
 Logging turns stdout and stderr into pipes. If your app needs a real console, set
 `enable_log_for_terminal_start = False`.
+
+### Reports and update checks
+
+The people using your app can report problems, request features and hear about new versions. All
+of it goes through one repository, `github_repository`.
+
+**For problem reports and feature requests:**
+
+- **A GitHub repository.** By default it is the git remote `origin` of the project folder. A copy
+  without git (e.g. from a zip) has none, so write it in: `github_repository = "you/your-app"`. An app
+  that kept the template's remote does not report to PyApp-Template.
+- **The issue forms** in `.github/ISSUE_TEMPLATE` (`bug.yml`, `feature.yml`), which the template
+  ships. They have the fields that the reports fill in. Without them, GitHub opens a blank issue.
+- **A public repository.** The people reporting also need a GitHub account. They see and can edit
+  everything before they submit; nothing is sent by itself.
+- **Where it is offered:** the crash window (*i*), the jump list (`"report_problem"`,
+  `"request_feature"`), `code/pyapp/report/` and `pyapp_api.report_issue()`. Set `problem_reports` or
+  `feature_requests` to `False` to switch a kind off everywhere it is offered; the `.cmd` files in
+  `report/` then say so.
+
+**For update checks** (`check_for_app_updates`, on by default):
+
+- **`app_version`**, e.g. `"1.2.0"`. Without it there is nothing to compare, and the checks stay off
+  without a message.
+- **A GitHub repository** as above. An `https://` issue form instead of a repository allows no checks.
+- **A published GitHub Release, not just a tag.** Its tag (`v1.3.0` or `1.3.0`) must be newer than
+  `app_version`. Drafts and pre-releases do not count.
+- **A public repository.** GitHub does not answer the check for a private one, and the check stays
+  silent.
+
+The app asks GitHub at most once a day, in the background, and shows one Windows notification per
+new version; a click opens the release page. The jump list's `"check_for_updates"` asks at once.
+
+**After changing these settings, run Setup again** so the jump list shows the right entries.
 
 ### Dev tools
 

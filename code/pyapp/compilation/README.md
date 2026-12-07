@@ -198,7 +198,8 @@ A compiled program runs without the launcher: no log, no crash log, no crash win
 ## Prerequisites and validation limits
 
 The build automatically installs its compiler (Nuitka, ordered-set and zstandard, or PyInstaller)
-into a disposable package directory under the marked compilation output folder. It uses the managed app Python, with
+into a disposable package directory in the PC's temp folder (`%TEMP%`; the compilation output
+folder if that fails). It uses the managed app Python, with
 installed app package versions constraining dependency resolution. The app's `.venv`, package
 declarations and lock file are not modified. Existing build packages are reused when all of them
 are already installed; those packages are never removed by the build tool.

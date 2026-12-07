@@ -6,16 +6,19 @@ import contextlib
 import io
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import List
+from typing import Dict, List
 from unittest import mock
+from urllib.parse import unquote
 
 from project_location import CODE  # noqa: F401 - makes "pyapp" importable
 
 # isort: split
 
+from pyapp.DONT_CHANGE import pyapp_settings
 from pyapp.DONT_CHANGE.scripts.desktop import shortcuts
 from pyapp.DONT_CHANGE.scripts.dev_tools import housekeeping
 
@@ -33,8 +36,9 @@ class ShortcutTests(unittest.TestCase):
         ]
         # settings: no shortcut, left out; "terminal" listed again must not appear twice; a separator
         # never comes first, last or twice in a row.
-        entries = ["start_modes", "separator", "stop", "logs", "settings", "terminal"]
-        s = SimpleNamespace(taskbar_jump_list=[*entries, "separator", "separator", "project_folder", "separator"])
+        entries = ["START_MODES", "SEPARATOR", "stop", "logs", "settings", "terminal"]
+        # The lower-case spelling of older settings files still counts as a separator.
+        s = SimpleNamespace(taskbar_jump_list=[*entries, "SEPARATOR", "separator", "project_folder", "SEPARATOR"])
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
@@ -43,7 +47,7 @@ class ShortcutTests(unittest.TestCase):
         rest = ["---", "App (STOP)", "App (Logs)", "---", "Open project folder"]
         self.assertEqual(
             lists,
-            {"app.1": ["App (No-Terminal)", *rest], "app.1W": ["App", *rest]},  # never a button's own start mode
+            {"app.1": ["App (No-Terminal)", *rest], "app.1W": ["App", *rest]},  # Windows adds a button's own
         )
         self.assertEqual(shown, lists["app.1"])
         stop, folder = set_tasks.call_args.args[1][2], set_tasks.call_args.args[1][-1]
@@ -51,7 +55,7 @@ class ShortcutTests(unittest.TestCase):
         self.assertTrue(folder.program.lower().endswith("explorer.exe"))
         self.assertEqual(folder.arguments, f'"{shortcuts.SHORTCUT_OUTPUT_DIR}"')
         # The only start mode enabled: no other start modes, so no separator in front of the rest.
-        s.taskbar_jump_list = ["start_modes", "separator", "logs"]
+        s.taskbar_jump_list = ["start_modes", "SEPARATOR", "logs"]  # the lower-case spelling of older files
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=[rows[0], rows[3]]), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
@@ -69,19 +73,46 @@ class ShortcutTests(unittest.TestCase):
 
         rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
         s = SimpleNamespace(
-            taskbar_jump_list=["report_problem", "request_feature"], issue_repository="you/app", program_name="App"
+            taskbar_jump_list=["report_problem", "request_feature"], github_repository="you/app", program_name="App"
         )
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
             self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), ["Report a problem", "Request a feature"])
             report, request = set_tasks.call_args.args[1]
-            self.assertTrue(report.program.lower().endswith("explorer.exe"))
-            self.assertEqual(report.arguments, '"https://github.com/you/app/issues/new?template=bug.yml"')
-            self.assertIn("template=feature.yml", request.arguments)
-            s.issue_repository = ""
+            # report.bat builds the address on every click, with the versions of that moment.
+            self.assertEqual(report.program, shortcuts.CONHOST_EXE)
+            self.assertTrue(report.arguments.endswith('report.bat" app bug'))
+            self.assertTrue(request.arguments.endswith('report.bat" app feature'))
+            self.assertTrue(report.minimized)
+            self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "report.bat").is_file())
+            s.github_repository = ""
             with mock.patch.object(issues, "detected_repository", return_value=""):
                 self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])  # nowhere to report
+            s.github_repository = "you/app"
+            s.problem_reports = False  # each kind can be switched off on its own
+            self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), ["Request a feature"])
+            s.feature_requests = False
+            self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])
+
+    def test_the_report_action_fills_in_the_versions_and_reports_to_the_template_without_settings(self):
+        from pyapp.DONT_CHANGE.scripts import config
+        from pyapp.DONT_CHANGE.scripts.actions import report_issue
+
+        s = SimpleNamespace(github_repository="you/app", program_name="App", app_version="2.0")
+        with mock.patch.object(config, "settings", return_value=s):
+            url = unquote(report_issue.report_url("app", "bug"))
+            self.assertTrue(
+                url.startswith("https://github.com/you/app/issues/new?template=bug.yml&version=App: App 2.0")
+            )
+            self.assertNotIn("version=", report_issue.report_url("app", "feature"))  # the form has no such field
+        with mock.patch.object(config, "settings", side_effect=ValueError("broken settings")):
+            url = report_issue.report_url("template", "bug")  # still opens, without the app's versions
+            self.assertEqual(
+                url, f"https://github.com/{pyapp_settings.TEMPLATE_REPOSITORY}/issues/new?template=bug.yml"
+            )
+            with self.assertRaises(ValueError):
+                report_issue.report_url("app", "bug")
 
     def test_minimize_to_tray_is_offered_on_every_button_but_the_browser_terminals(self):
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list
@@ -101,8 +132,127 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(task.title, "Minimize to tray")
         self.assertTrue(task.minimized)  # the helper's console never comes to the front
         self.assertEqual(task.program, shortcuts.CONHOST_EXE)
-        self.assertTrue(task.arguments.endswith('T.bat"'))
-        self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "T.bat").is_file())
+        self.assertTrue(task.arguments.endswith('minimize_to_tray.bat"'))
+        self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "minimize_to_tray.bat").is_file())
+
+    def test_the_jump_lists_own_tasks_have_their_own_icons(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
+        entries = ["minimize_to_tray", "restart", "report_problem", "request_feature", "check_for_updates"]
+        s = SimpleNamespace(
+            taskbar_jump_list=entries,
+            github_repository="you/app",
+            check_for_app_updates=True,
+            app_version="1.0",
+            program_name="App",
+        )
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks, mock.patch.object(issues, "detected_repository", return_value=""):
+            shortcuts.sync_jump_lists(s, "app.1")
+        icons = [Path(task.icon) for task in set_tasks.call_args.args[1]]
+        self.assertEqual([icon.stem for icon in icons], entries)
+        for icon in icons:
+            self.assertTrue(icon.is_file(), icon)
+            self.assertEqual(icon.parent, Path(pyapp_settings.JUMP_LIST_ICON_DIR))
+
+    def test_restart_starts_the_clicked_buttons_way_again(self):
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        rows = [
+            ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
+            ("no_terminal", "App (No-Terminal)", "app.ico", "N.bat", "app.1", "app.1W", ""),
+        ]
+        s = SimpleNamespace(taskbar_jump_list=["restart"])
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks:
+            shortcuts.sync_jump_lists(s, "app.1")
+        lists = {call.args[0]: call.args[1] for call in set_tasks.call_args_list}
+        for app_id, target in (("app.1", "W.bat"), ("app.1W", "N.bat")):
+            (task,) = lists[app_id]
+            self.assertEqual((task.title, task.minimized), ("Restart", True))
+            self.assertTrue(task.arguments.endswith(f'restart.bat" "{target}" "app.1"'), task.arguments)
+        self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "restart.bat").is_file())
+
+    def test_restart_stops_then_starts_and_only_reports_a_failed_stop(self):
+        from pyapp.DONT_CHANGE.scripts import launcher_ui
+        from pyapp.DONT_CHANGE.scripts.actions import restart_program
+
+        s = SimpleNamespace(program_name="App", stop_timeout_seconds=1)
+        argv = ["restart_program.py", "W.bat", "app.1"]
+        with mock.patch.object(restart_program, "settings", return_value=s), mock.patch.object(
+            restart_program.ctypes, "windll", create=True
+        ), mock.patch.object(restart_program.sys, "argv", argv), mock.patch.object(
+            launcher_ui, "delete_finished_run_folders"
+        ), mock.patch.object(restart_program, "start") as start, mock.patch.object(
+            restart_program, "_notify"
+        ) as notify:
+            with mock.patch.object(launcher_ui, "stop_running_instances", return_value=(1, 0, [])):
+                restart_program.main()
+            start.assert_called_once_with(["W.bat", "app.1"])
+            with mock.patch.object(launcher_ui, "stop_running_instances", return_value=(0, 0, ["pid 5"])):
+                restart_program.main()
+            start.assert_called_once()  # not started again while the old one still runs
+            notify.assert_called_once()
+
+    def test_check_for_updates_is_offered_only_with_update_checks(self):
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
+        s = SimpleNamespace(
+            taskbar_jump_list=["check_for_updates"],
+            github_repository="you/app",
+            check_for_app_updates=True,
+            app_version="1.0",
+            program_name="App",
+        )
+        with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+            jump_list, "set_tasks"
+        ) as set_tasks:
+            self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), ["Check for updates"])
+            (task,) = set_tasks.call_args.args[1]
+            self.assertTrue(task.minimized)  # answers in a notification
+            self.assertTrue(task.arguments.endswith('check_for_updates.bat"'))
+            self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "check_for_updates.bat").is_file())
+            changes: List[Dict[str, object]] = [
+                {"check_for_app_updates": False},
+                {"app_version": None},
+                {"github_repository": "https://x.org/new"},
+            ]
+            for change in changes:
+                with self.subTest(change=change), mock.patch.dict(s.__dict__, change):
+                    self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])
+
+    def test_check_for_updates_asks_now_and_remembers_the_answer(self):
+        from pyapp.DONT_CHANGE.scripts.actions import check_for_updates
+        from pyapp.DONT_CHANGE.scripts.github import app_update, update_check
+
+        s = SimpleNamespace(
+            program_name="App", app_version="1.2.0", github_repository="you/app", check_for_app_updates=True
+        )
+        newer = {"version": "1.3.0", "url": "https://github.com/you/app/releases/tag/v1.3.0"}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            app_update, "STATE_PATH", Path(folder) / "state.json"
+        ):
+            # A check from today does not stop a click from asking again.
+            app_update.write_state({"repository": "you/app", "checked": time.time(), "latest": None})
+            with mock.patch.object(update_check, "fetch_latest", return_value=newer):
+                title, _message, url = check_for_updates.update_message(s)
+            self.assertEqual((title, url), ("App 1.3.0 is available", newer["url"]))
+            # The next start neither asks GitHub nor announces the same version again.
+            self.assertIsNone(
+                app_update.release_to_announce("you/app", "1.2.0", fetch=mock.Mock(side_effect=AssertionError))
+            )
+            s.app_version = "1.3.0"
+            with mock.patch.object(update_check, "fetch_latest", return_value=newer):
+                self.assertEqual(
+                    check_for_updates.update_message(s)[1:], ("You have the latest version (1.3.0).", None)
+                )
+            with mock.patch.object(update_check, "fetch_latest", return_value=None):
+                self.assertIn("Could not reach GitHub", check_for_updates.update_message(s)[1])
 
     def test_windows_startup_is_opt_in_and_each_mode_uses_the_existing_launcher(self):
         s = SimpleNamespace(start_with_windows=False)
@@ -197,8 +347,11 @@ class ShortcutTests(unittest.TestCase):
             "open_log_folder_shortcut_name",
             "open_crash_log_folder_shortcut_name",
             "open_code_shortcut_name",
+            "open_folder_shortcut_name",
         )
-        s = SimpleNamespace(program_name="App", user_settings_path="settings.py", **{n: n for n in names})
+        s = SimpleNamespace(
+            program_name="App", user_settings_path="settings.py", open_folder_path="captures", **{n: n for n in names}
+        )
         kinds = [d[0] for d in shortcuts.shortcut_definitions(s, "app")]
         expected = [
             "terminal",
@@ -209,12 +362,14 @@ class ShortcutTests(unittest.TestCase):
             "logs",
             "crash_logs",
             "open_code",
+            "folder",
         ]
         self.assertEqual(kinds, expected)
-        # Without a settings file there is no settings shortcut, whatever its name.
+        # Without a settings file or folder there is no settings or folder shortcut, whatever its name.
         s.user_settings_path = ""
+        s.open_folder_path = ""
         kinds = [d[0] for d in shortcuts.shortcut_definitions(s, "app")]
-        self.assertEqual(kinds, [k for k in expected if k != "settings"])
+        self.assertEqual(kinds, [k for k in expected if k not in ("settings", "folder")])
 
 
 class RemoveShortcutsTests(unittest.TestCase):

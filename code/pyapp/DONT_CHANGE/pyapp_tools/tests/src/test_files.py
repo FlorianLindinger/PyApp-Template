@@ -20,7 +20,7 @@ def batch_files():
 class LauncherFileTests(unittest.TestCase):
     def test_batch_and_settings_files_use_crlf(self):
         # The settings files are opened in Notepad and edited by the launcher, which keeps CRLF.
-        settings = [CODE / "pyapp" / "developer_settings.py", DONT_CHANGE / "data" / "dev_settings_default.py"]
+        settings = [CODE / "pyapp" / "developer_settings.py", DONT_CHANGE / "data" / "developer_settings_default.py"]
         for path in batch_files() + settings:
             raw = path.read_bytes()
             self.assertEqual(raw.count(b"\n"), raw.count(b"\r\n"), f"{path.name} must use CRLF line endings")

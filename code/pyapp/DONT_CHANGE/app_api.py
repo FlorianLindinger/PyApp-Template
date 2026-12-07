@@ -392,7 +392,7 @@ def report_issue(
 ) -> bool:
     """Open a prefilled problem report or feature request for the app in the browser.
 
-    E.g. behind a "Report a problem" or "Request a feature" menu entry. Goes to issue_repository
+    E.g. behind a "Report a problem" or "Request a feature" menu entry. Goes to github_repository
     (by default the GitHub repository of the project's git remote); the user sees and can edit
     everything there before submitting. Nothing is sent by itself.
 

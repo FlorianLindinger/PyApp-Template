@@ -1,5 +1,5 @@
 @echo off
-rem A.bat: prepares the batch entry points that Setup writes into batch_shortcuts\ (setting
+rem batch_shortcut.bat: prepares the batch entry points that Setup writes into batch_shortcuts\ (setting
 rem generate_batch_shortcuts_for_args_launch). Those files stay behind when a project updates by
 rem replacing DONT_CHANGE, so this is the only launcher path they name (PROTECTED_PATHS in
 rem pyapp_settings.py); everything it points to may move between versions.

@@ -12,7 +12,7 @@
     "B\\L.bat",
     "B\\C.bat",
     "B\\M.bat",
-    "B\\A.bat"
+    "B\\batch_shortcut.bat"
   ],
   "PROTECTED_PROJECT_FILES": [
     "developer_settings.py",

@@ -46,18 +46,19 @@ class ValidationTests(unittest.TestCase):
             ), self.assertRaisesRegex(SettingsError, name):
                 config.validate(load())
 
-    def test_app_update_repository_needs_a_repository_and_a_version(self):
+    def test_github_repository_and_app_version_are_checked(self):
         for lines, problem in (
-            (['app_update_repository = "https://github.com/you/app"'], "app_update_repository"),
+            (['github_repository = "github.com/you/app"'], "github_repository"),
             (['app_version = "beta"'], "app_version"),
-            (['app_update_repository = "you/app"', 'app_version = ""'], "needs app_version"),
+            (["check_for_app_updates = 1"], "check_for_app_updates"),
         ):
             with self.subTest(lines=lines), support.temporary_settings(append(lines)) as (
                 _,
                 load,
             ), self.assertRaisesRegex(SettingsError, problem):
                 config.validate(load())
-        with support.temporary_settings(append(['app_update_repository = "you/app"', 'app_version = "v1.2.0"'])) as (
+        # Update checks are on by default: without app_version they are simply off, not an error.
+        with support.temporary_settings(append(['github_repository = "you/app"', "app_version = None"])) as (
             _,
             load,
         ):
@@ -146,6 +147,7 @@ class ValidationTests(unittest.TestCase):
     DISABLED_TEXT_SETTINGS = (
         "requirements_path",
         "user_settings_path",
+        "open_folder_path",
         "log_path",
         "crash_log_path",
         "print_prefix",
@@ -177,6 +179,24 @@ class ValidationTests(unittest.TestCase):
         ) as raised:
             open_file.main()
         self.assertIn('user_settings_path is ""', str(raised.exception))
+
+    def test_the_folder_shortcut_opens_open_folder_path_and_creates_it(self):
+        from pyapp.DONT_CHANGE.scripts.actions import open_folder
+
+        argv = mock.patch.object(open_folder.sys, "argv", ["open_folder.py", "folder"])
+        with support.temporary_settings(append(['open_folder_path = ""'])) as (_, load), mock.patch.object(
+            open_folder, "settings", load
+        ), argv, self.assertRaises(SettingsError) as raised:
+            open_folder.main()
+        self.assertIn('open_folder_path is ""', str(raised.exception))
+        with tempfile.TemporaryDirectory() as folder:
+            target = str(Path(folder) / "captures")
+            with support.temporary_settings(append([f"open_folder_path = {target!r}"])) as (_, load), mock.patch.object(
+                open_folder, "settings", load
+            ), argv, mock.patch.object(open_folder.os, "startfile", create=True) as startfile:
+                open_folder.main()
+            startfile.assert_called_once_with(target)
+            self.assertTrue(Path(target).is_dir())
 
     def test_none_is_rejected_with_the_empty_string_alternative(self):
         with support.temporary_settings(append(f"{name} = None" for name in self.DISABLED_TEXT_SETTINGS)) as (
@@ -308,9 +328,9 @@ class ValidationTests(unittest.TestCase):
 
 
 class DefaultsTests(unittest.TestCase):
-    """Settings missing in an older developer_settings.py fall back to data/dev_settings_default.py."""
+    """Settings missing in an older developer_settings.py fall back to data/developer_settings_default.py."""
 
-    DEFAULTS = DONT_CHANGE / "data" / "dev_settings_default.py"
+    DEFAULTS = DONT_CHANGE / "data" / "developer_settings_default.py"
 
     def test_defaults_file_is_complete_and_valid(self):
         defaults = self.DEFAULTS.read_text(encoding="utf-8")

@@ -1,10 +1,10 @@
-"""app_update_repository: tell the people using the app about a newer release of it; never updates anything.
+"""check_for_app_updates: tell the people using the app about a newer release of it; never updates anything.
 
 Runs in the app's own process, on a background thread started by script_wrapper.py, so the app
 starts without waiting for GitHub:
 
 1. DONT_CHANGE/tmp/app_update_check.json remembers the last check, its answer and the version
-   already announced. A changed app_update_repository starts over.
+   already announced. A changed github_repository starts over.
 2. Less than a day since the last check: the remembered answer is used, nothing is downloaded.
 3. Otherwise one small request to GitHub's "latest release" address (update_check.fetch_latest).
    Offline, a proxy or any other problem: nothing is shown, the next day tries again.

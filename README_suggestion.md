@@ -229,8 +229,8 @@ from, so anyone can verify that the file was built from your code. See
 [the compilation guide](code/pyapp/compilation/README.md).
 
 **Versions and updates.** `app_version` is shown on the splash screen and below the banner.
-`git pull` or copied files reach users on the next start. With `app_update_repository =
-"you/your-app"`, users get one Windows notification per newer GitHub release.
+`git pull` or copied files reach users on the next start. With `check_for_app_updates` (on by
+default), users get one Windows notification per newer release on `github_repository`.
 
 Before you publish, replace the license placeholder in [`LICENSE.md`](LICENSE.md).
 

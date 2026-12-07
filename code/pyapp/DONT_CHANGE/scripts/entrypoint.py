@@ -101,6 +101,7 @@ def run_file(path: Union[str, Path], arguments: Sequence[str] = ()) -> int:
         import traceback
 
         traceback.print_exc()
+        _print_template_report_link(error)
         acknowledge_failure()
         return 1
 
@@ -149,6 +150,30 @@ def _print_error(message: str) -> None:
         print_error(message, file=sys.stderr)
     except Exception:
         print("ERROR  " + message, file=sys.stderr)
+
+
+def _print_template_report_link(error: BaseException) -> None:
+    """Point to a prefilled PyApp-Template issue: an unexpected error in a launcher tool is a launcher bug.
+
+    Only the title and the versions go into the address; the traceback above is too long for it,
+    so the user pastes it into the form.
+    """
+    try:
+        from pyapp.DONT_CHANGE.scripts.config import settings
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
+        fields = {}
+        with contextlib.suppress(Exception):  # broken settings must not cost the link
+            system = issues.system_lines(settings(), python_version=issues.app_python_version())
+            fields[issues.VERSION_FIELD] = issues.version_line(system)
+        url = issues.template_issue_url("bug", f"{type(error).__name__}: {error}"[:120], fields)
+        print(
+            "\nThis is an error of the launcher (PyApp-Template), not of the app. To report it, open\n"
+            f"{url}\nand paste the error text above into the form (check it for private data first).",
+            file=sys.stderr,
+        )
+    except Exception:
+        note_ignored("template issue link")
 
 
 def _show_console() -> None:

@@ -733,6 +733,9 @@ def main() -> None:
         # Kept in a variable for the whole run: a freed handler would crash the process.
         _close_handler = note_window_close(log_path, launch_mode, run_dir, started)
         # --- 4. Everything the wrapper needs, written as wrapper.json into the run folder.
+        from pyapp.DONT_CHANGE.scripts.github.issues import update_repository as find_update_repository
+
+        update_repository = find_update_repository(settings)
         config = {
             "script": script,
             "args": [*settings.main_args, *extra_args],
@@ -744,12 +747,9 @@ def main() -> None:
             "tray_notification": settings.notify_when_hidden_in_tray,
             "confirm_on_close": settings.confirm_on_close,
             "issue_log_lines": settings.issue_log_lines,
-            # app_update_repository: the wrapper checks for a newer release of the app in the background.
-            "app_update": {
-                "repository": settings.app_update_repository,
-                "version": settings.app_version or "",
-            }
-            if settings.app_update_repository
+            # check_for_app_updates: the wrapper checks for a newer release of the app in the background.
+            "app_update": {"repository": update_repository, "version": settings.app_version or ""}
+            if update_repository
             else {},
             "app_root": paths.PYTHON_SCRIPTS_DIR,
             "traceback_lines_before": paths.traceback_lines_before,

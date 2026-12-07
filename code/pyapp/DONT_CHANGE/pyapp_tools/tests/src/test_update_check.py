@@ -105,7 +105,7 @@ class UpdateCheckTests(unittest.TestCase):
 
 
 class AppUpdateTests(unittest.TestCase):
-    """app_update_repository: the people using the app hear about each newer release once."""
+    """check_for_app_updates: the people using the app hear about each newer release once."""
 
     def setUp(self):  # pyrefly: ignore[missing-override-decorator]
         from pyapp.DONT_CHANGE.scripts.github import app_update
@@ -225,18 +225,21 @@ class UpdateLauncherTests(unittest.TestCase):
         old = self.launcher(self.folder(), "1.2.3", {"a.py": "a", "gone.py": "x", "tmp/cache.txt": "local"})
         new = self.launcher(self.folder(), "1.4.0", {"a.py": "changed", "new.py": "n"})
         (old / "data").mkdir()
-        (old / "data" / "dev_settings_default.py").write_text("kept = 1\nold_one = 2\n", encoding="utf-8")
+        (old / "data" / "developer_settings_default.py").write_text("kept = 1\nold_one = 2\n", encoding="utf-8")
         (new / "data").mkdir()
-        (new / "data" / "dev_settings_default.py").write_text("kept = 1\nfresh: int = 3\n", encoding="utf-8")
+        (new / "data" / "developer_settings_default.py").write_text("kept = 1\nfresh: int = 3\n", encoding="utf-8")
         sections = ("## 1.4.0 - 2027-01-02\n\n- four\n", "## 1.3.0 - 2027-01-01\n\n- three\n", "## 1.2.3\n\n- old\n")
         (new / "CHANGELOG.md").write_text("# Changelog\n\n" + "\n".join(sections), encoding="utf-8")
         changes = update_launcher.file_changes(old, new)
         self.assertEqual(changes.added, ["CHANGELOG.md", "new.py"])
         self.assertEqual(changes.removed, ["gone.py"])  # tmp/ is local and never compared
-        self.assertEqual(changes.changed, ["a.py", "data/dev_settings_default.py", "pyapp_settings.py"])
-        before = update_launcher.setting_names(old / "data" / "dev_settings_default.py")
-        after = update_launcher.setting_names(new / "data" / "dev_settings_default.py")
+        self.assertEqual(changes.changed, ["a.py", "data/developer_settings_default.py", "pyapp_settings.py"])
+        before = update_launcher.setting_names(old / "data" / "developer_settings_default.py")
+        after = update_launcher.setting_names(new / "data" / "developer_settings_default.py")
         self.assertEqual((after - before, before - after), ({"fresh"}, {"old_one"}))
+        # Older launchers name the file dev_settings_default.py.
+        (old / "data" / "developer_settings_default.py").rename(old / "data" / "dev_settings_default.py")
+        self.assertEqual(update_launcher.setting_names(old / "data" / "developer_settings_default.py"), before)
         notes = "\n".join(update_launcher.changelog_since(new / "CHANGELOG.md", "1.2.3"))
         self.assertIn("- four", notes)
         self.assertIn("- three", notes)

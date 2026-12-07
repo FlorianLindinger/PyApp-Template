@@ -26,6 +26,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | [icons/](icons/README.md) | The app's icons, all made from `icon.png` | replace `icon.png` | commit |
 | [generated/](#generated) | What the launcher creates: the locked packages, the Python version, the environment | leave alone | partly |
 | [fallback_start/](fallback_start/README.md) | Starts the app when the launcher itself is broken, or on Linux | use if needed | commit |
+| `report/` | Opens a new problem report or feature request in the browser, for the app (`github_repository`) or for PyApp-Template; bug reports get the versions | use | commit |
 | [DONT_CHANGE/](DONT_CHANGE/README.md) | The launcher; replaced as a whole to update it | don't edit | commit |
 | `.gitignore` | Keeps the environment, caches and per-PC files out of Git | rarely | commit |
 
@@ -45,10 +46,10 @@ in a comment above it. Among them:
   or several (`instance_policy`), the startup splash;
 - where uv and Python come from (`python_source`, `uv_*`);
 - GitHub and Git: the Actions an app can switch on (`github_actions`), the Git hooks (`git_hooks`),
-  update notices for the people using the app (`app_update_repository`).
+  update notices for the people using the app (`check_for_app_updates`).
 
 A mistake in the file is reported with its line at the next start. A setting missing in an older
-file gets its default from `DONT_CHANGE/data/dev_settings_default.py`.
+file gets its default from `DONT_CHANGE/data/developer_settings_default.py`.
 
 **Startup splash.** `show_splash_screen_for_no_terminal_start = True` (the default) shows a card
 with the app's name, `app_version` and `icons/icon.png` while a no-terminal start prepares the
@@ -178,16 +179,20 @@ The launcher creates and maintains this folder. Change packages and the Python v
 | --- | --- | --- |
 | `uv.lock` | Exact package versions, with hashes | Commit |
 | `.python-version` | The Python version the project uses | Commit |
-| `auto_generated_icons.json` | Records which icons in `icons/` the launcher generated, so it can update them and ask before replacing other icons | Commit |
+| `auto_generated_icons.json` | Records which icons in `icons/` the launcher generated from your own `icon.png`, so it can update them and ask before replacing other icons; absent while the default picture is used | Commit |
 | `pyproject.toml` | Generated from `developer_settings.py`. Packages added here with `uv add` are copied back into `packages`. | Ignored |
 | `.venv/` | The app's Python environment | Ignored |
 | `uv/` | Local copy of uv when configured, for example after `make-self-contained` | Ignored |
 | `pythons/` | Python installed for this project when `python_source = "local"` | Ignored |
 | `uv-cache/` | Local download cache when `uv_cache = "local"` | Ignored |
 | `backups/` | The previous launcher after `update-launcher` | Ignored |
+| `update/` | Temporary: the new launcher unpacked by `update-launcher` before the swap; safe to delete when no update is running | Ignored |
 | `shortcuts_created_by_setup.json` | Shortcuts Setup created on this PC, so it can remove old ones | Ignored |
 | `package_files_seen.json` | Package files you answered "don't ask again" for, on this PC | Ignored |
 | `browser_terminal_key.txt` | The secret part of the browser terminal address on this PC. Keeping it preserves bookmarks. | Ignored |
+| `registered_app_ids.json` | The taskbar identities Setup registered with Windows for notifications on this PC, so it can remove old ones | Ignored |
+| `app_window_placement.json` | Where and how large the app's window was when it last closed (`remember_app_window_placement`), on this PC | Ignored |
+| `splash_message_index.txt` | Which line of `splash_screen_messages` the next start shows, on this PC | Ignored |
 
 Launcher updates keep the paths listed in `PROTECTED_PROJECT_FILES` in
 [DONT_CHANGE/pyapp_settings.py](DONT_CHANGE/pyapp_settings.py). The next start rebuilds a
@@ -240,6 +245,7 @@ None of these is needed to run your app (paths from the project folder):
 | `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
 | `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |
 | `code/pyapp/icons/*.cmd` | Icon helpers. To regenerate without them: `code\pyapp\DONT_CHANGE\B\run.bat icons`. |
+| `code/pyapp/report` | Shortcuts to the issue forms; the jump list and `pyapp_api.report_issue()` do not need them. |
 | `code/pyapp/DONT_CHANGE/browser_terminal/tests` | The browser terminal's own tests. |
 | `code/pyapp/DONT_CHANGE/pyapp_tools` | Tools for maintaining the template (release, tests on all Pythons, leak check, Git hooks). It also holds the launcher's tests. Keep it for the Developer Tools app checks, `git_hooks`, or if `github_actions` contains `"leaks"` or `"checks"`. |
 

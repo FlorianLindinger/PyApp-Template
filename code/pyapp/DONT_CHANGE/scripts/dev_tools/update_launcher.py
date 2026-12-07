@@ -141,7 +141,9 @@ def file_changes(old: Path, new: Path) -> Changes:
 
 
 def setting_names(defaults: Path) -> Set[str]:
-    """The settings a dev_settings_default.py defines: its top-level assignments."""
+    """The settings a developer_settings_default.py defines: its top-level assignments."""
+    if not defaults.is_file():
+        defaults = defaults.with_name("dev_settings_default.py")  # its name in older launchers
     try:
         tree = ast.parse(defaults.read_text(encoding="utf-8"))
     except (OSError, SyntaxError):
@@ -209,8 +211,8 @@ def _show_changes(old: Path, new: Path, current: str) -> None:
         print("\n".join(notes[:40]))
         if len(notes) > 40:
             print_info(f"... {len(notes) - 40} more lines in {new / 'CHANGELOG.md'}")
-    before = setting_names(old / "data" / "dev_settings_default.py")
-    after = setting_names(new / "data" / "dev_settings_default.py")
+    before = setting_names(old / "data" / "developer_settings_default.py")
+    after = setting_names(new / "data" / "developer_settings_default.py")
     print_heading("Developer settings")
     print_fields(
         [

@@ -33,6 +33,7 @@ ICON_FILES = (
     paths.FAILURE_ICON_PATH,
     paths.CRASH_LOG_ICON_PATH,
     paths.OPEN_CODE_ICON_PATH,
+    paths.FOLDER_ICON_PATH,
 )
 
 # Line-based rule files: an existing one is compared rule by rule, as missing rules matter (for

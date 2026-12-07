@@ -19,7 +19,9 @@ pinned Python and the locked packages, runs the app and writes logs and crash re
 Do not edit these:
 
 - `code/pyapp/DONT_CHANGE/` is the launcher. Updates replace the whole folder, so any change is
-  lost. If the launcher seems to be the problem, report it instead of patching it.
+  lost. If the launcher seems to be the problem, report it instead of patching it
+  (`code/pyapp/report/Report PyApp-Template problem.cmd`). Only in the PyApp-Template repository
+  itself is the launcher edited: then follow `code/pyapp/DONT_CHANGE/AGENTS.md`.
 - `code/pyapp/generated/` is written by the launcher. `pyproject.toml` is regenerated from
   `developer_settings.py`, and `uv.lock` changes only through the package tools below.
 

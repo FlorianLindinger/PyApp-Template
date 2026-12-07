@@ -82,6 +82,7 @@ class LaunchModeTest(unittest.TestCase):
                 open_crash_log_folder_shortcut_name="",
                 open_code_shortcut_name="",
                 user_settings_path="",
+                open_folder_path="",
             )
             return shortcuts.shortcut_definitions(s, "app")
 

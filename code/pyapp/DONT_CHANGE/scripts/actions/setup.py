@@ -208,9 +208,7 @@ def main() -> None:
         except OSError as error:
             print_warn(f"Could not register the app for Windows notifications: {error}")
         try:
-            titles = sync_jump_lists(s, app_id)
-            if titles:
-                print(f"  {styled('+', ANSI_GOOD)} taskbar jump list  {styled(', '.join(titles), ANSI_DIM)}")
+            sync_jump_lists(s, app_id)
         except OSError as error:
             print_warn(f"Could not write the taskbar jump list: {error}")
         startup_shortcut = create_windows_startup_shortcut(s, app_id)

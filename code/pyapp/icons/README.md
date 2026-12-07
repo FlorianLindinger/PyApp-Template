@@ -6,7 +6,8 @@ Every `.ico` here is built from one picture, `icon.png`.
 **Change the icons:** replace `icon.png` with your picture (keep the name; best square and at
 least 256 × 256 pixels; a picture that is not square keeps its proportions), double-click `regenerate icons.cmd`, then run Setup again
 (`Setup - run first and after moving folder.cmd` in the project folder) so the shortcuts show
-the new icons. Commit the `.ico` files together with `../generated/auto_generated_icons.json`.
+the new icons. Commit the `.ico` files together with `../generated/auto_generated_icons.json`
+(it exists only for icons made from your own `icon.png`).
 
 | File | Where it is shown |
 | --- | --- |
@@ -19,6 +20,7 @@ the new icons. Commit the `.ico` files together with `../generated/auto_generate
 | `log.ico` | The Logs shortcut. |
 | `crash_log.ico` | The Crash-Logs shortcut. |
 | `open_code.ico` | The Edit-Code shortcut. |
+| `folder.ico` | The Folder shortcut (`open_folder_path`). |
 | `regenerate icons.cmd` | Builds the `.ico` files from `icon.png` again. |
 
 ## Overlays

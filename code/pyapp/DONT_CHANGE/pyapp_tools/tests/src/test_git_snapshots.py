@@ -59,7 +59,7 @@ class GitSnapshotTests(unittest.TestCase):
             "pyapp_tools/src/_paths.py",
             "pyapp_tools/src/_ui.py",
             "pyapp_settings.py",
-            "data/dev_settings_default.py",
+            "data/developer_settings_default.py",
             "scripts/config.py",
             "scripts/diagnostics.py",
             "scripts/entrypoint.py",

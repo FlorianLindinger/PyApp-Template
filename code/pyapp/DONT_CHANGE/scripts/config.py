@@ -55,15 +55,20 @@ SHORTCUT_KINDS = (
     "logs",
     "crash_logs",
     "open_code",
+    "folder",
 )
 # taskbar_jump_list entries besides the shortcut kinds (scripts/desktop/shortcuts.py JUMP_LIST_ENTRIES).
 JUMP_LIST_EXTRAS = (
-    "start_modes",
-    "separator",
+    "START_MODES",
+    "start_modes",  # older settings files
+    "SEPARATOR",
+    "separator",  # older settings files
     "project_folder",
     "minimize_to_tray",
     "report_problem",
     "request_feature",
+    "check_for_updates",
+    "restart",
 )
 # GitHub Actions an app can choose in github_actions; one data/workflows/<name>.yml each.
 APP_WORKFLOWS = ("leaks", "checks", "compile")
@@ -110,6 +115,9 @@ BOOLEANS = (
     "open_crash_log_after_failure",
     "crash_report_copy_button",
     "check_for_launcher_updates",
+    "check_for_app_updates",
+    "problem_reports",
+    "feature_requests",
     "play_sound_after_success",
     "play_sound_after_failure",
     "log_path_is_relative_to_start_folder_if_relative",
@@ -127,6 +135,7 @@ SHORTCUT_NAME_SETTINGS = (
     "open_log_folder_shortcut_name",
     "open_crash_log_folder_shortcut_name",
     "open_code_shortcut_name",
+    "open_folder_shortcut_name",
 )
 
 
@@ -393,7 +402,7 @@ def _note_defaults_once(module: Union[ModuleType, SimpleNamespace]) -> None:
     values = ", ".join(f"{name} = {getattr(module, name)!r}" for name in names)
     print_info(
         f"Not in developer_settings.py, using the defaults: {values}. To change them, copy the lines"
-        " from pyapp/DONT_CHANGE/data/dev_settings_default.py."
+        " from pyapp/DONT_CHANGE/data/developer_settings_default.py."
     )
 
 
@@ -520,6 +529,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "user_settings_path",
         "working_directory",
         "after_interpreter_crash_script",
+        "open_folder_path",
     ):
         need(name, lambda v: isinstance(v, str), 'use a path text or "" to disable')
     for name in ("terminal_bg_color", "terminal_text_color"):
@@ -575,7 +585,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             notification = "windows_notification_message_on_" + outcome
             need(notification, lambda v: isinstance(v, str), "use text with optional runtime notification fields")
     need(
-        "issue_repository",
+        "github_repository",
         lambda v: (
             isinstance(v, str)
             and (v == "" or v.startswith("https://") or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v) is not None)
@@ -583,17 +593,10 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         'use "" (the git remote), a GitHub repository like "you/your-app", or an https:// issue form',
     )
     need(
-        "app_update_repository",
-        lambda v: isinstance(v, str) and (v == "" or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v) is not None),
-        'use "" (off) or a GitHub repository like "you/your-app"',
-    )
-    need(
         "app_version",
         lambda v: v is None or (isinstance(v, str) and (v == "" or re.match(r"^v?\d+(\.\d+)*", v.strip()) is not None)),
         'use None (no version) or a version number like "1.2.0"',
     )
-    if get("app_update_repository") and not get("app_version"):
-        problems.append('app_update_repository needs app_version, e.g. app_version = "1.0.0"')
     need(
         "issue_log_lines",
         lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100_000,

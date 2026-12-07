@@ -1,6 +1,6 @@
 """The jump list's "Minimize to tray": hide the running instances' windows into the system tray.
 
-Run by B\\T.bat (taskbar_jump_list entry "minimize_to_tray") started minimized; it hides its console at once. Each running
+Run by B\\minimize_to_tray.bat (taskbar_jump_list entry "minimize_to_tray") started minimized; it hides its console at once. Each running
 watchdog waits on a named event (bg_watchdog.listen_for_tray_requests); this sets them. With
 nothing to minimize, a Windows notification says so, since there is no window to print to.
 """

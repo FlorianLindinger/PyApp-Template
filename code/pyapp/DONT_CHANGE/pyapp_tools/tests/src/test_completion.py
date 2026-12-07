@@ -600,6 +600,35 @@ class CrashSharingTests(unittest.TestCase):
         self.assertIn("ValueError: bad input", text)
         self.assertNotIn("hunter2", text)
 
+    def test_the_shared_text_has_the_versions_and_no_home_folder(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
+        report = crash_report()
+        report["chain"][0]["frames"][0]["filename"] = "C:\\Users\\" + "bob" + "\\app\\main.py"  # type: ignore[index]
+        s = settings(github_repository="you/app", app_version="1.2.0")
+        with mock.patch.object(process_exit, "settings", return_value=s):
+            text = process_exit.shareable_report(report)
+            url = unquote(process_exit.issue_form_url(s, report))
+        self.assertIn("App: Example {app} 1.2.0", text)
+        self.assertIn(f"Launcher: PyApp-Template {app_api_settings.LAUNCHER_VERSION}", text)
+        self.assertIn("%USERPROFILE%\\app\\main.py", text)
+        self.assertNotIn("bob", text)
+        self.assertIn(f"&{issues.VERSION_FIELD}=App: Example {{app}} 1.2.0, Launcher: PyApp-Template", url)
+
+    def test_an_error_in_the_launchers_code_can_be_reported_to_the_template(self):
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
+        report = crash_report()
+        self.assertFalse(issues.is_launcher_error(report))  # the app's own main.py
+        launcher_file = str(Path(app_api_settings.DONT_CHANGE_DIR) / "scripts" / "app_api_support.py")
+        report["chain"][0]["frames"].append({"filename": launcher_file, "lineno": 9, "name": "x"})  # type: ignore[index]
+        self.assertTrue(issues.is_launcher_error(report))
+        s = settings(github_repository="you/app")
+        with mock.patch.object(process_exit, "settings", return_value=s):
+            url = process_exit.issue_form_url(s, report, template=True)
+        repository = app_api_settings.TEMPLATE_REPOSITORY
+        self.assertTrue(url.startswith(f"https://github.com/{repository}/issues/new?template=bug.yml&title=ValueError"))
+
     def test_the_issue_form_is_prefilled_and_stays_under_the_address_limit(self):
         from pyapp.DONT_CHANGE.scripts.github import issues
 
@@ -609,7 +638,7 @@ class CrashSharingTests(unittest.TestCase):
             ("you/app", "https://github.com/you/app/issues/new?template=bug.yml&title=ValueError", "&log="),
             ("https://example.org/new", "https://example.org/new?title=ValueError", "&body="),  # any other form
         ):
-            s = settings(issue_repository=repository)
+            s = settings(github_repository=repository)
             with self.subTest(repository=repository), mock.patch.object(process_exit, "settings", return_value=s):
                 url = process_exit.issue_form_url(s, report)
             self.assertTrue(url.startswith(start), url[:120])
@@ -654,7 +683,7 @@ class CrashSharingTests(unittest.TestCase):
             (True, "https://example.org/new", ["v", "c", "i"]),
             (True, "you/app", ["v", "c", "i"]),
         ):
-            s = settings(crash_report_copy_button=copy, issue_repository=issue)
+            s = settings(crash_report_copy_button=copy, github_repository=issue)
             with self.subTest(copy=copy, issue=issue), mock.patch.object(
                 process_exit, "settings", return_value=s
             ), mock.patch.object(issues, "detected_repository", return_value=""), mock.patch.object(
@@ -664,6 +693,14 @@ class CrashSharingTests(unittest.TestCase):
             prompt = ask.call_args.args[0]
             for key in ("v", "c", "i"):
                 self.assertEqual(f"{key} = " in prompt, key in expected, prompt)
+
+    def test_no_issue_option_when_problem_reports_are_off(self):
+        s = settings(github_repository="you/app", problem_reports=False)
+        with mock.patch.object(process_exit, "settings", return_value=s), mock.patch.object(
+            process_exit, "ask", return_value=""
+        ) as ask:
+            process_exit.wait_for_report(crash_report())
+        self.assertNotIn("i = ", ask.call_args.args[0])
 
     def test_copy_puts_the_report_on_the_clipboard(self):
         with mock.patch.object(process_exit, "settings", return_value=settings()), mock.patch.object(

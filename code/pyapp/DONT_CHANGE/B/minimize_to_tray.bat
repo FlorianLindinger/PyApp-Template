@@ -1,5 +1,5 @@
 @echo off
-rem T.bat: what the jump list's "Minimize to tray" runs (taskbar_jump_list entry "minimize_to_tray").
+rem minimize_to_tray.bat: what the jump list's "Minimize to tray" runs (taskbar_jump_list entry "minimize_to_tray").
 rem It asks every running copy of this app to hide its window into the system tray, or shows a
 rem notification when none is running. It starts minimized and hides its console at once.
 rem See W.bat for the batch basics.

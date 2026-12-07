@@ -43,7 +43,7 @@ class CheckAllTests(unittest.TestCase):
         step = next(step for step in tool.STEPS if step.label == "Tests")
         reason = (
             "Settings mismatch: developer_settings.py does not match the fallback developer settings "
-            "(dev_settings_default.py)."
+            "(developer_settings_default.py)."
         )
         diagnostics = (
             f"FAIL: test_defaults_file_is_identical_to_the_shipped_settings\nAssertionError: {reason}\n+ test package\n"
@@ -54,7 +54,7 @@ class CheckAllTests(unittest.TestCase):
             self.assertEqual(tool.run_step(step, "", hook=True), 1)
         first = output.getvalue().splitlines()[0]
         # The key facts, not the wording: blocked, which files, and where the details are.
-        for key in ("Push blocked", "developer_settings.py", "dev_settings_default.py", "Show Command Output"):
+        for key in ("Push blocked", "developer_settings.py", "developer_settings_default.py", "Show Command Output"):
             self.assertIn(key, first)
         self.assertIn(diagnostics, output.getvalue())
 

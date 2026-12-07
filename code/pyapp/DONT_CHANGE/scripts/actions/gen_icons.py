@@ -16,6 +16,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     CRASH_LOG_ICON_PATH,
     DEFAULT_ICON_DIR,
     FAILURE_ICON_PATH,
+    FOLDER_ICON_PATH,
     GENERATED_ICONS_RECORD_PATH,
     ICON_DIR,
     ICON_PATH,
@@ -52,6 +53,7 @@ ICON_GENERATION_SETTINGS = [
     (FAILURE_ICON_PATH, *_base, "failure.png"),
     (CRASH_LOG_ICON_PATH, *_base, "crash_log.png"),
     (OPEN_CODE_ICON_PATH, *_base, "open_code.png"),
+    (FOLDER_ICON_PATH, *_base, "folder.png"),
 ]
 # fmt: on
 
@@ -104,6 +106,10 @@ def _read_record() -> Dict[str, str]:
 
 
 def _write_record(record: Dict[str, str]) -> None:
+    """Save the record; without entries the file is removed, so it exists only for an app's own icons."""
+    if not record:
+        Path(GENERATED_ICONS_RECORD_PATH).unlink(missing_ok=True)
+        return
     (Path(GENERATED_ICONS_RECORD_PATH).parent).mkdir(parents=True, exist_ok=True)
     with Path(GENERATED_ICONS_RECORD_PATH).open("w", encoding="utf-8") as stream:
         json.dump(record, stream, indent=2, sort_keys=True)
@@ -175,4 +181,7 @@ def main() -> None:
             for output_path, built_path, *_ in jobs:
                 _install(output_path, built_path, record)
         finally:
-            _write_record(record)
+            # Icons from the bundled default picture can always be built again, so only icons from
+            # the app's own icon.png are recorded.
+            defaults = {Path(job[0]).name for job in jobs if Path(job[2]).parent == Path(ICON_FALLBACK_PNG_DIR)}
+            _write_record({name: value for name, value in record.items() if name not in defaults})

@@ -212,7 +212,7 @@ class WithoutLauncherTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             app_api.report_issue("question")  # reported also without the launcher
-        s = types.SimpleNamespace(issue_repository="you/app", program_name="Example")
+        s = types.SimpleNamespace(github_repository="you/app", program_name="Example")
         output = ["working", "C:\\Users\\" + "bob" + "\\file.txt failed"]  # built from parts: see above
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app_api, "_launched", True), mock.patch(
             "pyapp.DONT_CHANGE.scripts.config.settings", return_value=s
@@ -229,7 +229,9 @@ class WithoutLauncherTests(unittest.TestCase):
                 url.startswith("https://github.com/you/app/issues/new?template=bug.yml&title=Crash on save")
             )
             self.assertIn("what-happened=It crashed", url)
+            self.assertIn("&version=App: Example, Launcher: PyApp-Template", url)
             self.assertIn("file.txt failed", url)
+            self.assertIn("Packages: ", clipboard.call_args.args[0])  # only the full report has room for them
             self.assertNotIn("bob", url)
             self.assertIn("file.txt failed", clipboard.call_args.args[0])
             self.assertTrue(app_api.report_issue("feature", attach="folder"))
@@ -240,7 +242,7 @@ class WithoutLauncherTests(unittest.TestCase):
             saved = Path(explorer.call_args.args[1])
             self.assertEqual(saved.parent, Path(folder) / "tmp" / "reports")
             self.assertNotIn("bob", saved.read_text(encoding="utf-8"))
-            s.issue_repository = "https://example.org/form"
+            s.github_repository = "https://example.org/form"
             self.assertTrue(app_api.report_issue("bug"))
             self.assertTrue(browser.call_args.args[0].startswith("https://example.org/form?"))
 

@@ -55,7 +55,7 @@ def is_the_template_itself() -> bool:
 def scripts_outside() -> List[Path]:
     """The .cmd files of a project outside DONT_CHANGE (kept when DONT_CHANGE is replaced)."""
     scripts = list(PROJECT_ROOT.glob("*.cmd")) + list((CODE / "pyapp").glob("*.cmd"))
-    for folder in ("icons", "compilation", "fallback_start"):
+    for folder in ("icons", "compilation", "fallback_start", "report"):
         scripts += (CODE / "pyapp" / folder).rglob("*.cmd")
     scripts += (CODE / "tests").rglob("*.cmd")
     return scripts

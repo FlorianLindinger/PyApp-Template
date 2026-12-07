@@ -34,7 +34,7 @@ from typing import Dict, List, Optional
 # Used for the shortcuts and window titles:
 program_name = "PyApp-Template"
 # The app's version, e.g. "1.2.0": shown below the name banner and on the splash screen, given to
-# the app as APP_VERSION, and needed for app_update_repository. Raise it with each release.
+# the app as APP_VERSION, and needed for check_for_app_updates. Raise it with each release.
 # None: no version is shown.
 app_version: Optional[str] = None
 
@@ -192,15 +192,20 @@ bring_to_front_after_success = False
 bring_to_front_after_failure = True
 
 # Let the people using the app send you a crash: the crash window offers to copy the report (c), and
-# to open a prefilled issue on issue_repository (i). Variable values are never included; paths and the
-# error message are, so the user sees the text before sending it.
+# with problem_reports to open a prefilled issue on github_repository (i). Variable values are never
+# included; paths and the error message are, so the user sees the text before sending it.
 crash_report_copy_button = True
-# Where problem reports and feature requests go:
+# The app's repository, for problem reports, feature requests and update checks:
 #   ""              the GitHub repository of this folder's git remote "origin", found by itself (a copy
 #                   without git, e.g. from a zip, has none: then write the repository here)
 #   "you/your-app"  that GitHub repository, with the forms in .github/ISSUE_TEMPLATE (bug, feature)
-#   "https://..."   any other issue form; the report goes into its title and body
-issue_repository = ""
+#   "https://..."   any other issue form; the report goes into its title and body (no update checks)
+github_repository = ""
+# Let the people using the app open a prefilled problem report / feature request on github_repository:
+# the crash window's "i", the jump list entries, pyapp_api.report_issue and code/pyapp/report.
+# False: they are left out.
+problem_reports = True
+feature_requests = True
 
 # Play the default Windows sound:
 play_sound_after_success = False
@@ -219,31 +224,42 @@ windows_notification_on_failure = False
 # This does not change Python imports or sys.path. Keep importable Python settings beside your app.
 # The shortcut follows a changed path; run Setup only after switching it on or off (""):
 user_settings_path = "..\\settings.py"
+# Folder that the Folder shortcut opens, e.g. where the app saves captures or exports, relative to
+# this file, such as "..\\..\\captures"; created on the first click. "" to disable.
+# The shortcut follows a changed path; run Setup only after switching it on or off (""):
+open_folder_path = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
 # Start Menu: a folder named after program_name with all enabled shortcuts:
 start_menu_shortcuts = True
-# Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code". Example: ["no_terminal"]
+# Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder". Example: ["no_terminal"]
 desktop_shortcuts: List[str] = []
 # Right-click menu (jump list) of the app's taskbar button and pinned shortcut, in this order: the same
-# kinds as desktop_shortcuts, "start_modes" (the other enabled ways to start; never a button's own),
-# "separator" (a line), "project_folder" (Explorer), "minimize_to_tray" (hides the running app's window
-# into the system tray; a notification when it is not running; not in the browser terminal's list), and
-# "report_problem" / "request_feature" (the issue forms of issue_repository in the browser; left out
-# without one). Switched-off shortcuts are left out.
+# kinds as desktop_shortcuts, "START_MODES" (the other enabled ways to start; Windows adds the
+# button's own below the list, so put them last to keep all ways to start together), "SEPARATOR"
+# (a line), "project_folder" (Explorer), "minimize_to_tray" (hides the running app's window into the
+# system tray; a notification when it is not running; not in the browser terminal's list), "restart"
+# (stops the app and starts it again the same way), "report_problem" / "request_feature" (the issue
+# forms of github_repository in the browser; left out without one or with problem_reports /
+# feature_requests off), "check_for_updates" (asks GitHub now for a newer release; a notification
+# answers; left out without check_for_app_updates). Switched-off shortcuts are left out.
 # [] for none. Run Setup to apply.
 taskbar_jump_list: List[str] = [
-    "start_modes",
-    "separator",
     "settings",
     "logs",
     "crash_logs",
     "project_folder",
+    "folder",
+    "SEPARATOR",
     "minimize_to_tray",
+    "restart",
     "stop",
-    "separator",
+    "SEPARATOR",
     "report_problem",
     "request_feature",
+    "check_for_updates",
+    "SEPARATOR",
+    "START_MODES",
 ]
 
 # --- Log files ---
@@ -304,6 +320,7 @@ stop_shortcut_name = f"{program_name} (STOP)"
 open_log_folder_shortcut_name = f"{program_name} (Logs)"
 open_crash_log_folder_shortcut_name = f"{program_name} (Crash-Logs)"
 open_code_shortcut_name = f"{program_name} (Edit-Code)"
+open_folder_shortcut_name = f"{program_name} (Folder)"
 
 # --- Where uv and Python come from ---
 # The dev tool "make-self-contained" sets these three to "local" and puts uv, Python and all packages into
@@ -341,12 +358,11 @@ use_system_certificates = False
 # Tell you in Setup and the developer menu when a newer launcher (PyApp-Template release) exists.
 # Asks GitHub at most once a day; never updates anything by itself. Off by default: it contacts GitHub.
 check_for_launcher_updates = False
-# Tell the people using the app when a newer release of it is on GitHub: a Windows notification (a
-# click opens the release page) once per new version. Asks GitHub at most once a day, in the
-# background; never downloads or updates anything.
-#   ""              off
-#   "you/your-app"  compare that repository's latest release tag (e.g. "v1.3.0") with app_version
-app_update_repository = ""
+# Tell the people using the app when a newer release of it is on github_repository: its latest release
+# tag (e.g. "v1.3.0") is compared with app_version; a Windows notification (a click opens the release
+# page) once per new version. Asks GitHub at most once a day, in the background; never downloads or
+# updates anything. Also the jump list's "check_for_updates". Only with a GitHub repository and app_version.
+check_for_app_updates = True
 # GitHub Actions for this app; Setup creates or removes their files in .github/workflows:
 #   "leaks"    on every push and PR to main: look for secrets and personal data
 #   "checks"   on pushes and PRs to main and in its merge queue: app Ruff and Pyrefly checks,

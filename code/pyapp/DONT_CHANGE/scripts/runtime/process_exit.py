@@ -277,17 +277,40 @@ def save_and_open_variables(report: Dict[str, Any], crash_log: Optional[str] = N
 
 
 def shareable_report(report: Dict[str, Any]) -> str:
-    """The report as plain text for sending to the developer: no variable values, no colors."""
+    """The report as plain text for sending to the developer: no variable values, no colors.
+
+    With the versions, and cleaned of secrets and personal data like pyapp_api.report_issue's text.
+    """
+    from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import clean_text
+
     s = settings()
     lines = render({**report, "variables": []}, colors=False, date_format=s.crash_report_date_format)
-    return f"{s.program_name} crashed.\n\n" + "\n".join(lines).strip() + "\n"
+    system = "\n".join(f"{label}: {value}" for label, value in _crash_system_lines(s, report).items())
+    return clean_text(f"{s.program_name} crashed.\n\n" + "\n".join(lines).strip() + "\n\n" + system + "\n")
 
 
-def issue_form_url(s: Any, report: Dict[str, Any]) -> str:
-    """The new-issue address for this crash (issue_repository), with the report filled in; "" for none."""
-    from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url
+def issue_form_url(s: Any, report: Dict[str, Any], template: bool = False) -> str:
+    """The new-issue address for this crash, with the report filled in; "" when there is nowhere to report.
 
-    return new_issue_url(s, "bug", error_summary(report, limit=120), {"log": shareable_report(report)})
+    Parameters
+    ----------
+    s
+        The developer settings; github_repository says where the app's reports go.
+    report
+        The crash report (scripts/runtime/_pyapp.py build_report).
+    template
+        Report to PyApp-Template itself instead, for an error in the launcher's own code.
+    """
+    from pyapp.DONT_CHANGE.scripts.github import issues
+
+    fields = {
+        issues.VERSION_FIELD: issues.version_line(_crash_system_lines(s, report)),
+        "log": shareable_report(report),  # last: shortened first when the address gets too long
+    }
+    title = error_summary(report, limit=120)
+    return (
+        issues.template_issue_url("bug", title, fields) if template else issues.new_issue_url(s, "bug", title, fields)
+    )
 
 
 def wait_for_report(report: Optional[Dict[str, Any]], crash_log: Optional[str] = None) -> None:
@@ -302,6 +325,13 @@ def wait_for_report(report: Optional[Dict[str, Any]], crash_log: Optional[str] =
     issue_url = issue_form_url(s, report) if has_error and report else ""
     if issue_url:
         options.append(("i", "report it on the issue page (you see the text before sending)"))
+    template_url = ""
+    if has_error and report:
+        from pyapp.DONT_CHANGE.scripts.github.issues import is_launcher_error
+
+        if is_launcher_error(report):
+            template_url = issue_form_url(s, report, template=True)
+            options.append(("t", "report it to PyApp-Template: the error is in the launcher, not in this app"))
     if not options:
         wait_for_enter()
         return
@@ -320,10 +350,10 @@ def wait_for_report(report: Optional[Dict[str, Any]], crash_log: Optional[str] =
                 print_success("The report is on the clipboard: paste it into an email or message.")
             else:
                 print_error("Could not copy the report; the crash log has the same text.")
-        elif answer == "i" and issue_url:
+        elif (answer == "i" and issue_url) or (answer == "t" and template_url):
             import webbrowser
 
-            webbrowser.open(issue_url)
+            webbrowser.open(issue_url if answer == "i" else template_url)
             print_info("The issue form opened in the browser. Check the text, then submit it there.")
 
 
@@ -678,6 +708,16 @@ def main() -> None:
     else:
         # SyntaxError and every other exception: the error itself on the first line.
         complete("failure", log_path, report, f'"{script_name}" failed: {error_summary(report)}', restartable=True)
+
+
+# --- Private helpers ---
+
+
+def _crash_system_lines(s: Any, report: Dict[str, Any]) -> Dict[str, str]:
+    """The versions for a crash report: the app's Python is the one the report was made in."""
+    from pyapp.DONT_CHANGE.scripts.github.issues import system_lines
+
+    return system_lines(s, os.environ.get("PYAPP_LAUNCH_MODE", ""), str(report.get("python_version") or ""))
 
 
 if __name__ == "__main__":
