@@ -191,7 +191,8 @@ class ProcessRegistry:
                     if handle:
                         held_jobs[record["pid"]] = handle
                 if report:
-                    report(f"Asking {len(records)} instance(s) to close (up to {timeout:g} s) ...")
+                    count_text = "one instance" if len(records) == 1 else f"{len(records)} instances"
+                    report(f"Asking {count_text} to close (up to {timeout:g} s) ...")
                 for record in records:
                     request_close(record)
                 deadline = time.monotonic() + timeout

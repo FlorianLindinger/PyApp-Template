@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Open folder"
 rem F.bat: what the open_folder shortcut runs: opens the folder of open_folder_path in Explorer.
 rem See W.bat for the batch basics. The Python action reads open_folder_path from the settings on
 rem every click, so the shortcut follows the setting without running Setup again.

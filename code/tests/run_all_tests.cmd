@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=%~nx0"
 rem Runs all of the app's own tests (this folder) with the app's Python.
 rem The launcher's tests are not included: they belong to the template, not to your app.
 rem Arguments go to pytest or unittest, e.g. -k name -v. Batch basics: see ../pyapp/DONT_CHANGE/B/W.bat.

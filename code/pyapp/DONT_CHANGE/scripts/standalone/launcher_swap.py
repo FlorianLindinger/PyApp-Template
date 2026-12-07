@@ -81,6 +81,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
     current, new, backup = (Path(value) for value in arguments[:3])
     wait_pid, after = int(arguments[3]), arguments[4:]
+    title = "Update PyApp launcher"
+    if os.name == "nt":
+        ctypes.windll.kernel32.SetConsoleTitleW(title)
     print("Waiting for the developer tool's window to close ...")
     wait_for_process(wait_pid)
     try:
@@ -96,7 +99,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"The new version works without them; they are still in {backup / 'tmp'}.")
     if after and input("\nPress Enter to run Setup with the new version now (s = skip): ").strip().lower() != "s":
         # The command the developer tool named: the new launcher's own Setup.
-        subprocess.run(after, cwd=str(current.parent), check=False)  # noqa: S603
+        env = {**os.environ, "PYAPP_TERMINAL_TITLE": title}
+        subprocess.run(after, cwd=str(current.parent), env=env, check=False)  # noqa: S603
     input("\nPress Enter to close this window.")
     return 0
 

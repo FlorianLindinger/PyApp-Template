@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Open crash logs"
 rem C.bat: what the "(Crash-Logs)" shortcut runs: opens the crash log folder in Explorer.
 rem See W.bat for the batch basics. The Python action reads crash_log_path from the settings on
 rem every click, so the shortcut follows the setting without running Setup again. (Shortcuts made

@@ -272,21 +272,25 @@ class RuntimeOptions(unittest.TestCase):
                 f'@echo off\r\nset "PYAPP_PYTHON={sys.executable}"\r\nexit /b 0\r\n'.encode()
             )
             (backend / "scripts/entrypoint.py").write_text(
-                "import json,sys; print(json.dumps(sys.argv[2:]))\n", encoding="utf-8"
+                "import json,os,sys\nprint(json.dumps([os.environ['PYAPP_TERMINAL_TITLE'], *sys.argv[2:]]))\n",
+                encoding="utf-8",
             )
             created = batch_shortcuts.sync(s, "app.123", root)
             launch = next(p for p in created if p.name == s.program_name + ".cmd")
             shell = str(Path(os.environ.get("WINDIR", "C:\\Windows")) / "System32/cmd.exe")
+            env = dict(os.environ)
+            env.pop("PYAPP_TERMINAL_TITLE", None)
             # Fixed test arguments quoted for cmd.exe; no application code is executed.
             result = subprocess.run(  # noqa: S603
                 f'"{shell}" /d /s /c ""{launch}" "" "a b" "A&B" "100%" "x(y)""',
+                env=env,
                 capture_output=True,
                 text=True,
                 check=False,
                 timeout=15,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(json.loads(result.stdout), ["app.123", "", "a b", "A&B", "100%", "x(y)"])
+            self.assertEqual(json.loads(result.stdout), [launch.name, "app.123", "", "a b", "A&B", "100%", "x(y)"])
 
     def test_browser_live_prefixes_affect_future_console_output_but_preserve_log_prefixes(self):
         with mock.patch.object(sys, "path", [str(DONT_CHANGE / "scripts" / "runtime"), *sys.path]):

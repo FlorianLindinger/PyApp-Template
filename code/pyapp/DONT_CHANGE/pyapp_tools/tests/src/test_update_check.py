@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 import zipfile
@@ -278,11 +279,16 @@ class UpdateLauncherTests(unittest.TestCase):
         current = self.launcher(root, "1.2.3", {"tmp/cache.txt": "local"})
         new = self.launcher(root / "update", "1.3.0", {})
         backup = root / "backups" / "DONT_CHANGE-1.2.3"
-        arguments = [str(current), str(new), str(backup), "0"]
+        arguments = [str(current), str(new), str(backup), "0", "setup"]
         with mock.patch.object(launcher_swap.shutil, "copytree", side_effect=PermissionError("locked")), mock.patch(
             "builtins.input", return_value=""
-        ), mock.patch("builtins.print") as printed:
+        ), mock.patch("builtins.print") as printed, mock.patch.object(
+            launcher_swap.ctypes, "windll", create=True
+        ) as windows, mock.patch.object(launcher_swap.subprocess, "run") as setup:
             self.assertEqual(launcher_swap.main(arguments), 0)
+        if os.name == "nt":
+            windows.kernel32.SetConsoleTitleW.assert_called_once_with("Update PyApp launcher")
+        self.assertEqual(setup.call_args.kwargs["env"]["PYAPP_TERMINAL_TITLE"], "Update PyApp launcher")
         output = "\n".join(str(call.args[0]) for call in printed.call_args_list if call.args)
         self.assertIn("Updated", output)
         self.assertIn("locked", output)

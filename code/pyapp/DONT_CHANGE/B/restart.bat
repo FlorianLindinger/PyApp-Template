@@ -4,6 +4,7 @@ rem shortcut target and its argument of the button it was clicked on. It stops e
 rem this app, then starts it again the same way. It starts minimized and hides its console at once.
 rem See W.bat for the batch basics.
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Restart"
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 cd /d "%~dp0"
 rem Nobody can see a "Press Enter" prompt in a hidden console.

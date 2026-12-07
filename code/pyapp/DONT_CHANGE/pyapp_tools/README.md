@@ -9,7 +9,8 @@ and `"checks"` GitHub Actions. Without those, the folder can be deleted.
 The `.bat` files are sorted into `checks`, `inspect`, `maintain` and `tests`. Double-click one, or run it
 from a terminal with arguments. Each one uses the Python the launcher has already set up. When it
 finishes, press Enter to run it again with the same arguments, or close the window. The `.bat`
-files only name their script; `src/_run_tool.bat` does the rest for all of them.
+files pass their arguments to the underlying tool. The terminal title shows the filename you launched,
+including when an alias forwards to another batch.
 
 - [`checks`: tests and checks](#checks-tests-and-checks)
 - [`inspect`: measurements and previews](#inspect-measurements-and-previews)

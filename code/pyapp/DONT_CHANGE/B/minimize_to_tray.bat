@@ -4,6 +4,7 @@ rem It asks every running copy of this app to hide its window into the system tr
 rem notification when none is running. It starts minimized and hides its console at once.
 rem See W.bat for the batch basics.
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Minimize to tray"
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 cd /d "%~dp0"
 rem Nobody can see a "Press Enter" prompt in a hidden console.

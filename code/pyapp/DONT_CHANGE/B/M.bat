@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Edit code"
 rem M.bat: what the "(Edit-Code)" shortcut runs: opens the main script in VS Code, or Notepad.
 rem See W.bat for the batch basics. The Python action reads main_script_path from the settings on
 rem every click, so the shortcut follows the setting without running Setup again. (Shortcuts made

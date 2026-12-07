@@ -7,6 +7,10 @@ rem      code\main.py, developer_settings.py, ...) is copied from data\project_f
 rem      built from icon.png. Existing files are never replaced; the list names them.
 rem Run Setup afterwards. Batch basics: see B\W.bat.
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=%~nx0"
+setlocal EnableDelayedExpansion
+title !PYAPP_TERMINAL_TITLE!
+endlocal
 rem This window owns the final prompt; the moved copy of this file (step 1) keeps the first choice.
 if not defined PYAPP_PROJECT_FILES_PAUSE (
     if "%PYAPP_ENTRYPOINT_NO_PAUSE%"=="1" (set "PYAPP_PROJECT_FILES_PAUSE=0") else (set "PYAPP_PROJECT_FILES_PAUSE=1")

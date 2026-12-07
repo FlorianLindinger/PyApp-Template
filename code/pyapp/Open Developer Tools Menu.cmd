@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=%~nx0"
 rem Double-click: a numbered menu of every developer tool.
 rem With a command it runs that tool directly, e.g. from a terminal in this folder:
 rem   "Open Developer Tools Menu.cmd" add requests numpy

@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Open logs"
 rem L.bat: what the "(Logs)" shortcut runs: opens the log folder in Explorer.
 rem See W.bat for the batch basics. The Python action reads log_path from the settings on every
 rem click, so the shortcut follows the setting without running Setup again. (Shortcuts made by

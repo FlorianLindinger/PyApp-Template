@@ -26,6 +26,7 @@ def sync(s: Union[ModuleType, SimpleNamespace], app_id: str, root: Path) -> List
                 # No CALL around user arguments: CALL parses percent/metacharacters twice.
                 text = (
                     header
+                    + 'if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=%~nx0"\n'
                     + 'if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"\n'
                     + f'set "PYAPP_LAUNCH_MODE={mode}"\nset "PYAPP_BATCH_ARGUMENTS=1"\n'
                     # B\batch_shortcut.bat is the only launcher path named here (it keeps its place between

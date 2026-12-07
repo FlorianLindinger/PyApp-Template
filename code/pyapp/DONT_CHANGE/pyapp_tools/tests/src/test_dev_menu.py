@@ -1,5 +1,6 @@
 """The dev tools menu offers every command exactly once."""
 
+import os
 import sys
 import tempfile
 import types
@@ -92,6 +93,14 @@ class MenuTests(unittest.TestCase):
             dev_tools.cmd_menu([])
         check.assert_called_once_with(settings)
         self.assertEqual(info.call_args_list, [mock.call("You have version 1.0."), mock.call(url)])
+
+    def test_tool_batch_title_takes_precedence_for_test_and_menu_commands(self):
+        with mock.patch.dict(os.environ, {"PYAPP_TERMINAL_TITLE": "run_browser.bat"}), mock.patch(
+            "pyapp.DONT_CHANGE.scripts.console_tools.set_terminal_title"
+        ) as title, mock.patch("pyapp.DONT_CHANGE.scripts.console_tools.set_terminal_icon"):
+            dev_tools._set_window_title_and_icon("test")
+            dev_tools._set_window_title_and_icon("menu")
+        self.assertEqual(title.call_args_list, [mock.call("run_browser.bat")] * 2)
 
     def test_headings_belong_to_commands(self):
         self.assertLessEqual(set(dev_tools.HEADINGS), set(dev_tools.COMMANDS))

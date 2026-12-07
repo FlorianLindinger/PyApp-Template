@@ -1,9 +1,8 @@
 # TODO
 
-- generate alternative suggestions for base icon and sub-icons and all icons generally
-- jump-list: help via help_url?
-- why does check-all terminal change its name to change python. do other terminal do similar as well?
-- it should also test the template in the currently set default version
+## 0. Future
+
+- jump-list: help via help_url? And somehow at other places. Or a help md/txt?. re or abs path
 
 ## 1. Release validation and publishing
 

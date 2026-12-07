@@ -1,5 +1,11 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE (
+    if /i "%~1"=="setup" set "PYAPP_TERMINAL_TITLE=Setup"
+    if /i "%~1"=="icons" set "PYAPP_TERMINAL_TITLE=Regenerate icons"
+    if /i "%~1"=="icons-help" title Icon help
+    if /i "%~1"=="dev" title Developer Tools
+)
 rem The one file the scripts outside DONT_CHANGE start (setup, dev tools, icons), because those
 rem scripts stay behind when a project updates by replacing that folder. It lives in B with the
 rem shortcut targets: like them, its path must stay the same (PROTECTED_PATHS in pyapp_settings.py).

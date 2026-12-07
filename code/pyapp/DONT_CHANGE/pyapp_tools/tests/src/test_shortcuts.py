@@ -209,6 +209,23 @@ class ShortcutTests(unittest.TestCase):
             self.assertTrue(task.arguments.endswith(f'restart.bat" "{target}" "app.1"'), task.arguments)
         self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "restart.bat").is_file())
 
+    def test_stop_reports_the_number_of_instances_stopped(self):
+        from pyapp.DONT_CHANGE.scripts.actions import stop_program
+
+        settings = SimpleNamespace(program_name="App", stop_timeout_seconds=1)
+        for count, message in ((1, "Stopped one instance of App."), (2, "Stopped 2 instances of App.")):
+            with self.subTest(count=count), mock.patch.object(
+                stop_program, "settings", return_value=settings
+            ), mock.patch.object(
+                stop_program, "stop_running_instances", return_value=(count, 0, [])
+            ), mock.patch.object(stop_program, "delete_finished_run_folders"), mock.patch.object(
+                stop_program, "enable_unminimize_and_foreground_terminal_on_first_print"
+            ), mock.patch.object(stop_program, "print_close_countdown"), mock.patch.object(
+                stop_program, "print_success"
+            ) as success:
+                stop_program.main()
+                success.assert_called_once_with(message)
+
     def test_restart_stops_then_starts_and_only_reports_a_failed_stop(self):
         from pyapp.DONT_CHANGE.scripts import launcher_ui
         from pyapp.DONT_CHANGE.scripts.actions import restart_program

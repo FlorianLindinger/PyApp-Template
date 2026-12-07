@@ -4,6 +4,7 @@ rem It asks GitHub now for a newer release of the app (check_for_app_updates) an
 rem notification. It starts minimized and hides its console at once.
 rem See W.bat for the batch basics.
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Check for updates"
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 cd /d "%~dp0"
 rem Nobody can see a "Press Enter" prompt in a hidden console.

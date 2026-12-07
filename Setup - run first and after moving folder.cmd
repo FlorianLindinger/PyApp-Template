@@ -3,6 +3,10 @@ rem Setup: prepares uv, Python and the packages, then creates the shortcuts for 
 rem The work is done by code/pyapp/DONT_CHANGE/actions/setup.py; this file starts it and keeps the
 rem window open at the end. Batch basics are explained in code/pyapp/DONT_CHANGE/B/W.bat.
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=%~nx0"
+setlocal EnableDelayedExpansion
+title !PYAPP_TERMINAL_TITLE!
+endlocal
 :: This outer window owns the final prompt, even if the child shell exits.
 set "PYAPP_ENTRYPOINT_NO_PAUSE=1"
 rem Run Setup in a second command interpreter (%ComSpec% is cmd.exe): even if something in it

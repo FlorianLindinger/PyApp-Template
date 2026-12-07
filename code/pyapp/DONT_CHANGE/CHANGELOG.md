@@ -9,6 +9,10 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- Use singular or plural wording in Stop messages based on the number of instances.
+- Use the launching batch or CMD filename as the terminal title for checks, tests and other tools.
+  Internal shortcut batches use readable action titles. Startup failures and the launcher update
+  window also have descriptive titles.
 - Include the template's configured Python in the version matrix, synchronize the browser terminal CPU
   probe with its child process and keep developer test commands from renaming the checks console.
 - Store jump list icons and their PNG sources directly in `data/icons/` and remove obsolete overlays.

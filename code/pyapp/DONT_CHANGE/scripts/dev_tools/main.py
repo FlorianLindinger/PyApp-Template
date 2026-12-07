@@ -331,18 +331,23 @@ def _run_menu(
 
 
 def _set_window_title_and_icon(command: str) -> None:
-    """Give the window the app's icon and a title that says what it is, e.g. "My App - Developer Tools"."""
+    """Give the window the app's icon and its launching filename as the title when available."""
+    import os
+
     from pyapp.DONT_CHANGE import pyapp_settings as paths
     from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_icon, set_terminal_title
 
-    try:
-        from pyapp.DONT_CHANGE.scripts.config import settings
+    title = os.environ.get("PYAPP_TERMINAL_TITLE")
+    if not title:
+        try:
+            from pyapp.DONT_CHANGE.scripts.config import settings
 
-        name = settings().program_name
-    except Exception:
-        name = "PyApp"  # a broken settings file is reported by the tool itself, right after this
-    purpose = {"menu": "Developer Tools", "compilation": "Compilation Tools"}.get(command, command)
-    set_terminal_title(f"{name} - {purpose}")
+            name = settings().program_name
+        except Exception:
+            name = "PyApp"  # a broken settings file is reported by the tool itself, right after this
+        purpose = {"menu": "Developer Tools", "compilation": "Compilation Tools"}.get(command, command)
+        title = f"{name} - {purpose}"
+    set_terminal_title(title)
     set_terminal_icon(paths.ICON_PATH)
 
 

@@ -1,4 +1,10 @@
 @echo off
+rem Keep the filename of the outer tool launcher when a batch forwards to another.
+if defined PYAPP_TERMINAL_TITLE (
+    setlocal EnableDelayedExpansion
+    title !PYAPP_TERMINAL_TITLE!
+    endlocal
+)
 rem tmp\ is not in Git (caches, locks, run folders): create it on the first start.
 if not exist "%~dp0..\..\tmp\" mkdir "%~dp0..\..\tmp" 2>nul
 rem Sets PYAPP_UV (uv.exe) and PYAPP_PYTHON (the Python that runs the launcher) for the caller.

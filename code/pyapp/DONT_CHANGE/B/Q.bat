@@ -2,6 +2,7 @@
 rem Q.bat: what the "(STOP)" shortcut runs (Q = quit). It stops every running copy of this app,
 rem including programs the app started. See W.bat for the batch basics.
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Stop"
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 rem Work from this folder, so nothing depends on the shortcut's "Start in" folder.
 cd /d "%~dp0"
