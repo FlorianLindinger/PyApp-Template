@@ -43,4 +43,4 @@ cython_debug/
 !/generated/auto_generated_icons.json
 
 # Builds made by the compilation tools (large, and rebuilt from the code at any time).
-/compiled/
+/compilation/output/

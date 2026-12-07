@@ -13,7 +13,7 @@
     // Not your code: the environment, the builds and the launcher's own tests.
     "python.analysis.exclude": [
         "**/code/pyapp/generated",
-        "**/code/pyapp/compiled",
+        "**/code/pyapp/compilation/output",
         "**/code/pyapp/DONT_CHANGE/pyapp_tools/tests",
         "**/__pycache__"
     ],
@@ -27,12 +27,12 @@
     // Large folders that are rebuilt by the launcher or the compilation tools.
     "search.exclude": {
         "**/code/pyapp/generated": true,
-        "**/code/pyapp/compiled": true
+        "**/code/pyapp/compilation/output": true,
     },
     // Not watched for changes either, so VS Code stays fast while they are rebuilt.
     "files.watcherExclude": {
         "**/code/pyapp/generated/**": true,
-        "**/code/pyapp/compiled/**": true
+        "**/code/pyapp/compilation/output/**": true,
     },
     // Batch files must keep Windows line endings (CRLF), or cmd.exe can misread them.
     "[bat]": {

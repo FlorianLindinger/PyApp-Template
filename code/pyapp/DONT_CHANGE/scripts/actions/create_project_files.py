@@ -14,11 +14,17 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Dict, Iterable, List, NamedTuple, Optional
+from typing import TYPE_CHECKING, Dict, Iterable, List, NamedTuple, Optional
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.console_tools import print_heading, print_info, print_success, print_warn
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
+
+if TYPE_CHECKING:
+    _GitResult = subprocess.CompletedProcess[bytes]
+else:
+    # CompletedProcess became subscriptable in Python 3.9.
+    _GitResult = subprocess.CompletedProcess
 
 PROJECT_FILES = Path(paths.DATA_DIR) / "project_files"
 PROJECT_ROOT = Path(paths.BACKEND_DIR).parents[1]  # the folder that contains code/
@@ -189,7 +195,7 @@ def _report_ignored(project_files: List[str]) -> None:
             print(f"           {item.name}  (by {item.rule})")
 
 
-def _git(git: str, folder: Path, arguments: List[str], data: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+def _git(git: str, folder: Path, arguments: List[str], data: bytes = b"") -> _GitResult:
     # Fixed read-only Git commands (and "init" in a temporary folder).
     return subprocess.run(  # noqa: S603
         [git, "-C", str(folder), *arguments], input=data, capture_output=True, timeout=60, check=False

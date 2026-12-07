@@ -192,6 +192,7 @@ strings in `os.environ`, not Python variables.
 | `TITLE_AFTER_SUCCESS`, `TITLE_AFTER_FAILURE` | The completion titles, with the program name filled in |
 | `SUCCESS_ICON_PATH`, `FAILURE_ICON_PATH` | The completion icons, for a GUI |
 | `SETTINGS_ICON_PATH`, `LOG_ICON_PATH`, `CRASH_LOG_ICON_PATH`, `OPEN_CODE_ICON_PATH` | Icons for matching GUI buttons |
+| `JUMP_LIST_*_ICON_PATH` | Standalone ICOs. Replace `*` with `CHECK_FOR_UPDATES`, `CRASH_LOGS`, `FOLDER`, `LOGS`, `MINIMIZE_TO_TRAY`, `OPEN_CODE`, `REPORT_PROBLEM`, `REQUEST_FEATURE`, `RESTART`, `SETTINGS` or `STOP`. |
 | `USER_SETTINGS_PATH` | The user settings file, resolved relative to `developer_settings.py`; empty when disabled |
 | `PROJECT_DIR` | The project folder that contains `code/`, whatever the working folder. Not uv's project folder in `pyapp/generated/`. |
 | `START_DIR` | The folder the app was started from, also when it runs from its script's folder |
@@ -577,7 +578,7 @@ wiring lives in the module that uses them.
 | `data/workflows/` | The GitHub Actions an app can switch on (`github_actions`). |
 | `data/git_hooks/` | The app's Git hooks (`pre-commit`, `pre-push`, `run_hook.sh`): the checks `git_hooks` chooses, then `code/git_hooks/` and `.git/hooks/`. LF line endings. |
 | `data/fonts/` | Banner font, an original drawing made for this project (see [Licensing](#licensing)). |
-| `data/icons/` | Bundled default PNGs: the default base image (used when the project's `icon.png` in `code/pyapp/icons` is missing or unchanged) and the overlays. `jump_list/` holds the fixed icons of the jump list's own tasks (`<entry>.png` and the `.ico` made from it), used as they are. How to change the icons is in `code/pyapp/icons/README.md` (`run.bat icons-help` opens it). |
+| `data/icons/` | Bundled default PNGs: the default base image (used when the project's `icon.png` in `code/pyapp/icons` is missing or unchanged) and the overlays. `jump_list/` holds the standalone ICOs used directly by the jump list. The source PNGs live beside the ICOs or are shared with the shortcut overlays in `data/icons/`. How to change the icons is in `code/pyapp/icons/README.md` (`run.bat icons-help` opens it). |
 | `data/readme_resources/` | Screenshots and images used by the project README. |
 | `pyapp_tools/` | Development tools and the regression tests ([tests/README.md](pyapp_tools/tests/README.md)) for the launcher itself, `.bat` files whose code is in `pyapp_tools/src`: `checks`, `inspect`, `maintain` and the template's Git hooks; see [pyapp_tools/README.md](pyapp_tools/README.md). The launcher never uses them, except the app checks and app Git hooks. |
 

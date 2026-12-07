@@ -90,4 +90,4 @@ input as "cancel", so pass the arguments it needs.
   leak check by default). Fix what they report; do not use `--no-verify` unless asked.
 - **Git:** commit `code/pyapp/generated/uv.lock`, `.python-version` and
   `auto_generated_icons.json` together with the change that produced them. Never commit
-  `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/`, `crash logs/` or `compiled/`.
+  `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/`, `crash logs/` or `code/pyapp/compilation/output/`.

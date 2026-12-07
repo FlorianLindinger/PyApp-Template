@@ -159,6 +159,13 @@ def app_environment(
         CLOSE_AFTER_FAILURE="1" if settings.close_after_failure else "0",
         CLOSE_AFTER_SUCCESS="1" if settings.close_after_success else "0",
     )
+    jump_list_icons = Path(paths.JUMP_LIST_ICON_DIR)
+    env.update(
+        {
+            f"JUMP_LIST_{entry.upper()}_ICON_PATH": str(jump_list_icons / f"{entry}.ico")
+            for entry in paths.JUMP_LIST_ICON_SOURCES
+        }
+    )
     # Without a real console, Qt (PySide6/PyQt) sends its messages, including the reason for a
     # qFatal() crash, to the debugger output instead of stderr, so they never reach the log.
     env.setdefault("QT_FORCE_STDERR_LOGGING", "1")

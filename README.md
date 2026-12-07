@@ -55,7 +55,7 @@ PyApp-Template is built to close.
 | **Settings for the people using it** | Edit the code, or write your own config file and loader | Write your own config file, loader and a way to find it | `code/settings.py`, opened by the *(Settings)* shortcut; your code reads it with `import settings` |
 | **Name, icon, taskbar group** | Python's or the terminal's | Name and icon | Yours, in every window and on the taskbar; every icon size made from one image, crisp down to 16 px |
 | **Pinned to the taskbar** | The running app often does not join its pin: a console app joins Windows Terminal's button, and a GUI started through `cmd` gets a button of its own. A shortcut to a `.bat` cannot be pinned | A GUI joins its pin; a console app joins Windows Terminal's button | The running app joins its pin, console included, and stays there after a crash; each start shortcut can be pinned on its own |
-| **Right-click on the taskbar button** (jump list) | Only Windows' own entries (pin, close), and those of `python.exe` or the terminal | Only Windows' own entries, unless you write the jump list yourself through Windows' COM interfaces | The other ways to start it, settings, logs, crash logs, the project folder, Stop, and reporting a problem or requesting a feature; chosen with `taskbar_jump_list` |
+| **Right-click on the taskbar button** (jump list) | Only Windows' own entries (pin, close), and those of `python.exe` or the terminal | Only Windows' own entries, unless you write the jump list yourself through Windows' COM interfaces | The other ways to start it, settings, the app's main script, logs, crash logs, the project folder, Stop, and reporting a problem or requesting a feature; chosen with `taskbar_jump_list` |
 | **Console window or not** | With one: an extra window for every app, cluttering the taskbar and easy to close by accident. Without (`pythonw`): prints and errors are lost | The same choice, fixed at build time; without a console, errors show in a bare dialog, if at all | Both, as separate shortcuts. Without a console, prints still go to a log, and a window opens only when the app fails |
 | **When it crashes** | The window may vanish with the error | The window vanishes | It stays open with a readable report and a crash log |
 | **Tracebacks** | Full, with source lines | Often without source lines | Full, colored, with source lines; file paths are clickable in the browser terminal |
@@ -347,6 +347,7 @@ The launcher passes these environment variables to your app:
 | `PROGRAM_NAME` | The `program_name` setting |
 | `APP_VERSION` | The `app_version` setting, empty if it is not set |
 | `ICON_PATH` | Path of the app's `.ico` file |
+| `JUMP_LIST_*_ICON_PATH` | Standalone bundled icons, for example `JUMP_LIST_STOP_ICON_PATH` |
 | `PROGRAM_HAS_TERMINAL` | `1` if started with a terminal, otherwise `0` |
 | `LOG_PATH` | This run's log file, empty if logging is off |
 | `APP_ID` | The app's Windows taskbar identity |
@@ -502,7 +503,7 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon when a window is hidden into the tray, until it was restored once (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
 | `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
 | `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
-| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"START_MODES"` (the other enabled ways to start; Windows adds the button's own below the list), `"SEPARATOR"`, `"settings"`, `"logs"`, `"project_folder"`, `"folder"`, `"minimize_to_tray"`, `"restart"`, `"report_problem"`, `"request_feature"`, `"check_for_updates"`, ...; run Setup to apply |
+| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"START_MODES"` (the other enabled ways to start; Windows adds the button's own below the list), `"SEPARATOR"`, `"settings"`, `"open_code"`, `"logs"`, `"project_folder"`, `"folder"`, `"minimize_to_tray"`, `"restart"`, `"report_problem"`, `"request_feature"`, `"check_for_updates"`, ...; run Setup to apply |
 | `issue_log_lines` | How many of the app's last printed lines `pyapp_api.report_issue()` can include, kept in memory (also with logs off); `0`: none |
 | `app_window_title_bar` | Title bar of the app's windows: `"dark"` (default), `"light"`, `"windows"` (follows Windows' app mode), `""` leaves it |
 | `title_after_success`, `title_after_failure`, `title_after_keyboard_interrupt` | Completion titles evaluated as f-strings directly in developer settings |
@@ -772,7 +773,7 @@ launcher ignored on purpose.
 │       ├── developer_settings.py   ◀ app, Python and package settings
 │       ├── Open Developer Tools Menu.cmd  every developer tool
 │       ├── compilation/            settings for building an .exe (optional)
-│       ├── compiled/               the builds (ignored by Git)
+│       │   └── output/            the builds (ignored by Git)
 │       ├── icons/                  icon source images and generated icons
 │       ├── fallback_start/         start the app without the launcher (Windows, Linux)
 │       ├── generated/              lock file, .venv, local uv and Python (created by the launcher)

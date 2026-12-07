@@ -449,8 +449,21 @@ CRASH_LOG_ICON_PATH = ICON_DIR + "\\crash_log.ico"
 OPEN_CODE_ICON_PATH = ICON_DIR + "\\open_code.ico"
 FOLDER_ICON_PATH = ICON_DIR + "\\folder.ico"
 DEFAULT_ICON_DIR = DATA_DIR + "\\icons"  # bundled placeholder PNGs, used when the project's own are missing or unchanged
-# Fixed icons of the jump list's own tasks ("<entry>.ico", e.g. restart.ico); not made from icon.png.
 JUMP_LIST_ICON_DIR = DEFAULT_ICON_DIR + "\\jump_list"
+# Map each jump list ICO to its source PNG relative to the bundled icon directory.
+JUMP_LIST_ICON_SOURCES = {
+    "check_for_updates": "jump_list/check_for_updates.png",
+    "crash_logs": "jump_list/crash_logs.png",
+    "folder": "jump_list/folder.png",
+    "logs": "jump_list/logs.png",
+    "minimize_to_tray": "jump_list/minimize_to_tray.png",
+    "open_code": "jump_list/open_code.png",
+    "report_problem": "jump_list/report_problem.png",
+    "request_feature": "jump_list/request_feature.png",
+    "restart": "jump_list/restart.png",
+    "settings": "jump_list/settings.png",
+    "stop": "stop.png",
+}
 # Hashes of the icons the generator made; any other .ico was placed by hand and needs a question.
 GENERATED_ICONS_RECORD_PATH = GENERATED_DIR + "\\auto_generated_icons.json"
 # Overlay of each generated icon, by icon file name: (fraction of the base icon area it covers,

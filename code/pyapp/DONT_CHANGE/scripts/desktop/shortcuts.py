@@ -216,28 +216,6 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
     definitions = shortcut_definitions(s, app_id)
     rows = {row[0]: row for row in definitions if row[1]}
     starts = [row for row in definitions if row[0] in START_KINDS and row[1] and row[5]]
-    folder = Task(
-        "Open project folder",
-        WINDOWS_DIR + "\\explorer.exe",
-        f'"{SHORTCUT_OUTPUT_DIR}"',
-        WINDOWS_DIR + "\\explorer.exe",
-    )
-    # Starts minimized and hides its own console at once; it reports through a notification.
-    tray = Task(
-        "Minimize to tray",
-        CONHOST_EXE,
-        f'"{Path(ENTRY_BATCHES_DIR) / "minimize_to_tray.bat"}"',
-        _task_icon(JUMP_LIST_TRAY),
-        minimized=True,
-    )
-    # Answers in a notification, like the tray task.
-    updates = Task(
-        "Check for updates",
-        CONHOST_EXE,
-        f'"{Path(ENTRY_BATCHES_DIR) / "check_for_updates.bat"}"',
-        _task_icon(JUMP_LIST_UPDATES),
-        minimized=True,
-    )
     shown: List[str] = []
     for own_kind, _name, _icon, own_launcher, own_args, own_app_id, _description in starts:
         tasks: List[Task] = []
@@ -247,11 +225,21 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                     tasks.append(SEPARATOR)
                 continue
             if entry == JUMP_LIST_PROJECT_FOLDER:
-                tasks.append(folder)
+                explorer = WINDOWS_DIR + "\\explorer.exe"
+                tasks.append(Task("Open project folder", explorer, f'"{SHORTCUT_OUTPUT_DIR}"', explorer))
                 continue
             if entry == JUMP_LIST_TRAY:
                 if own_kind != "browser_terminal":  # hiding the browser would hide every tab
-                    tasks.append(tray)
+                    # Hide the helper's own console and report through a notification.
+                    tasks.append(
+                        Task(
+                            "Minimize to tray",
+                            CONHOST_EXE,
+                            f'"{Path(ENTRY_BATCHES_DIR) / "minimize_to_tray.bat"}"',
+                            _task_icon(entry),
+                            minimized=True,
+                        )
+                    )
                 continue
             if entry == JUMP_LIST_RESTART:
                 # Started minimized and hidden like the tray task; it starts this button's way again.
@@ -264,7 +252,15 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 from pyapp.DONT_CHANGE.scripts.github.issues import update_repository
 
                 if update_repository(s):
-                    tasks.append(updates)
+                    tasks.append(
+                        Task(
+                            "Check for updates",
+                            CONHOST_EXE,
+                            f'"{Path(ENTRY_BATCHES_DIR) / "check_for_updates.bat"}"',
+                            _task_icon(entry),
+                            minimized=True,
+                        )
+                    )
                 continue
             if entry in JUMP_LIST_ISSUES:
                 from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url
@@ -282,7 +278,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 if row and kind != own_kind and all(task.title != row[1] for task in tasks):
                     _kind, name, icon, launcher, args, _app_id, _ = row
                     arguments = " ".join(f'"{part}"' for part in (launcher, args) if part)
-                    tasks.append(Task(name, CONHOST_EXE, arguments, icon))
+                    tasks.append(Task(name, CONHOST_EXE, arguments, _task_icon(kind, icon)))
         while tasks and tasks[-1] == SEPARATOR:  # never last
             tasks.pop()
         set_tasks(own_app_id or "", tasks)
@@ -488,7 +484,7 @@ def shortcut_definitions(
 # --- Private helpers ---
 
 
-def _task_icon(entry: str) -> str:
-    """The icon of one of the jump list's own tasks (data/icons/jump_list/<entry>.ico), else the app's."""
+def _task_icon(entry: str, fallback: str = ICON_PATH) -> str:
+    """Return the bundled standalone jump list icon when available."""
     path = Path(JUMP_LIST_ICON_DIR) / f"{entry}.ico"
-    return str(path) if path.is_file() else ICON_PATH
+    return str(path) if path.is_file() else fallback

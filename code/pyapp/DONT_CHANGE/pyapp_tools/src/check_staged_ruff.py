@@ -29,7 +29,13 @@ from verify_launcher import tool_command
 LAUNCHER_PREFIX = "code/pyapp/DONT_CHANGE/"
 # App files: code/ without these (as in check_app.py), plus app_check_exclude_folders.
 APP_PREFIX = "code/"
-APP_EXCLUDED = ("code/pyapp/DONT_CHANGE/", "code/pyapp/generated/", "code/pyapp/compiled/", "code/pyapp_api.py")
+APP_EXCLUDED = (
+    "code/pyapp/DONT_CHANGE/",
+    "code/pyapp/generated/",
+    "code/pyapp/compiled/",
+    "code/pyapp/compilation/output/",
+    "code/pyapp_api.py",
+)
 # What fixes the files, in the messages.
 LAUNCHER_FIX = "code\\pyapp\\DONT_CHANGE\\pyapp_tools\\checks\\single\\verify_launcher.bat --fix"
 APP_FIX = "uvx ruff check --fix code && uvx ruff format code"

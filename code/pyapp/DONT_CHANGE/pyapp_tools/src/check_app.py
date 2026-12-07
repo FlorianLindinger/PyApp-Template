@@ -16,7 +16,7 @@ sys.path.insert(0, str(CODE_DIR))
 from pyapp.DONT_CHANGE.scripts.config import APP_CHECK_EXCLUDES_HELP, app_check_excludes, settings
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 
-EXCLUDED = ("code/pyapp/DONT_CHANGE", "code/pyapp/generated", "code/pyapp/compiled")
+EXCLUDED = ("code/pyapp/DONT_CHANGE", "code/pyapp/generated", "code/pyapp/compiled", "code/pyapp/compilation/output")
 
 
 def main(

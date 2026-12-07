@@ -9,8 +9,21 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- Give Logs and Crash Logs matching document-in-folder jump list icons.
+- Give Minimize to tray a bottom-right arrow icon.
+- Use the Windows Explorer icon for Open project folder and the purple icon for the custom folder.
+- Add Edit-Code next to Settings in the default taskbar jump list.
+- Redraw the tray, restart and settings jump list symbols and give Restart a larger white play symbol.
+  Keep the original Stop artwork.
+- Put Windows and Linux builds in `code/pyapp/compilation/output/`.
+- Add a GitHub group to Developer Tools for app problem reports, feature requests and release checks.
+- Expose the standalone jump list icons to the app through JUMP_LIST_*_ICON_PATH variables.
+- Keep the project-copy Git helper's annotations readable on Python 3.8, make the browser terminal test
+  independent of the host console and run disposable compilation preset checks in a temporary folder.
+- Jump list shortcuts with matching subicons use standalone ICOs bundled with the launcher.
+- Added `pyapp_tools/maintain/regenerate_jump_list_icons.bat` to rebuild the bundled ICOs from their source PNGs.
 - The build's temporary compiler packages (`.nuitka-build-*`) go to the PC's temp folder instead
-  of `compiled\`, so an interrupted build leaves nothing in the project; `compiled\` if that fails.
+  of the build output, so an interrupted build leaves nothing in the project; the output folder if that fails.
 - The jump list's own tasks (minimize to tray, restart, report a problem, request a feature,
   check for updates) get their own icons, in `data/icons/jump_list/`, instead of the app's icon.
 - `data/dev_settings_default.py` is now `data/developer_settings_default.py`; the launcher update

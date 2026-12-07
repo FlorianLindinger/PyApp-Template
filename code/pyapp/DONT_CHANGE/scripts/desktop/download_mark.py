@@ -26,8 +26,9 @@ STREAM = ":Zone.Identifier"
 
 def marked_candidates(root: Path) -> Iterable[str]:
     """Paths of the files below ``root`` whose type Windows checks, skipping SKIPPED_FOLDERS."""
+    build_output = root / "code" / "pyapp" / "compilation" / "output"
     for folder, folders, files in os.walk(root):
-        folders[:] = [name for name in folders if name not in SKIPPED_FOLDERS]
+        folders[:] = [name for name in folders if name not in SKIPPED_FOLDERS and Path(folder, name) != build_output]
         for name in files:
             if name.lower().endswith(EXTENSIONS):
                 yield str(Path(folder, name))

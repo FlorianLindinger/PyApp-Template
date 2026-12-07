@@ -93,10 +93,16 @@ class LaunchModeTest(unittest.TestCase):
         self.assertIn("PYAPP_LAUNCH_MODE=browser", Path(launcher).read_text(encoding="utf-8"))
         self.assertEqual(definitions(""), [])
 
-    def test_a_normal_console_ignores_the_inherited_variable(self):
-        with mock.patch.dict(os.environ, {"PYAPP_BROWSER_TERMINAL_UI": "x"}):
-            # The tests never run in a pseudoconsole: a console window of its own, or none at all.
-            self.assertFalse(console_tools.in_browser_terminal())
+    def test_only_a_pseudoconsole_honors_the_browser_terminal_variable(self):
+        with mock.patch.dict(os.environ, {"PYAPP_BROWSER_TERMINAL_UI": "x"}), mock.patch(
+            "ctypes.windll", create=True
+        ) as win32:
+            win32.kernel32.GetConsoleWindow.return_value = 1
+            for console_class, expected in (("ConsoleWindowClass", False), ("PseudoConsoleWindow", True)):
+                with self.subTest(console_class=console_class), mock.patch(
+                    "ctypes.create_unicode_buffer", return_value=SimpleNamespace(value=console_class)
+                ):
+                    self.assertEqual(console_tools.in_browser_terminal(), expected)
 
 
 @unittest.skipUnless(os.name == "nt", "Windows only")

@@ -5,7 +5,7 @@ Double-click **Compilation Tools.cmd** in this folder (or choose *compilation* i
 
 This folder holds only settings: `settings.json` (which preset to build), `presets.json` (the
 presets) and `linux_settings.json` (the Linux build). They belong to your app; commit them.
-The builds go to `code/pyapp/compiled/windows/<preset>/` and `code/pyapp/compiled/linux/<preset>/`,
+The builds go to `code/pyapp/compilation/output/windows/<preset>/` and `code/pyapp/compilation/output/linux/<preset>/`,
 which Git ignores. Each build replaces the previous build of the same preset completely, so no
 old file stays behind; `--keep` builds into a new folder with the date and time instead.
 
@@ -126,7 +126,7 @@ additive: preset, structured options, then the settings' extra arguments.
 4. Make the preset's compiler available temporarily, then run it. Nuitka analyzes imports,
    generates native code and invokes a C compiler; PyInstaller analyzes imports and bundles them.
    Plugins and explicit inclusions help find dynamically loaded packages and resource files.
-5. Write artifacts (with Nuitka also an XML report) to `code/pyapp/compiled/windows/<preset>/` (a changed mode
+5. Write artifacts (with Nuitka also an XML report) to `code/pyapp/compilation/output/windows/<preset>/` (a changed mode
    or console is added to the folder name, e.g. `gui-onefile-terminal`).
    Remove temporary compiler packages on completion or failure. The app is **not launched**
    automatically; test it on a clean target machine.
@@ -206,7 +206,7 @@ are already installed; those packages are never removed by the build tool.
 
 Temporary packages are removed after success, installation/build failure or a handled Ctrl+C.
 uv's download cache and shared compiler caches remain available for later builds. A forced
-process kill can leave temporary files; *clean-compilation* deletes `code/pyapp/compiled`.
+process kill can leave temporary files; *clean-compilation* deletes `code/pyapp/compilation/output`.
 `--dry-run` and syntax validation do not install compiler packages. The first actual build
 needs access to the package index unless downloads are already cached.
 

@@ -22,7 +22,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | [developer_settings.py](developer_settings.py) | All settings of the app: name, version, Python, packages, shortcuts, logs, windows | edit | commit |
 | [Open Developer Tools Menu.cmd](Open%20Developer%20Tools%20Menu.cmd) | Menu of all developer tools | use | commit |
 | [compilation/](compilation/README.md) | Settings for building an .exe (or a Linux version) of the app; `Compilation Tools.cmd` | edit if you build | commit |
-| `compiled/` | The builds, made by the compilation tools | leave alone | ignored |
+| `compilation/output/` | The builds, made by the compilation tools | leave alone | ignored |
 | [icons/](icons/README.md) | The app's icons, all made from `icon.png` | replace `icon.png` | commit |
 | [generated/](#generated) | What the launcher creates: the locked packages, the Python version, the environment | leave alone | partly |
 | [fallback_start/](fallback_start/README.md) | Starts the app when the launcher itself is broken, or on Linux | use if needed | commit |
@@ -127,6 +127,14 @@ packages of its optional and dev dependency groups.
 | `make-self-contained` | Copies uv and Python into `generated/` and switches the settings to them, so the folder runs on other PCs without internet. Shows what it changes and asks first. |
 | `test` | The launcher's own tests (`DONT_CHANGE/pyapp_tools/tests`), for template development. |
 | `update-launcher [--check] [--zip PATH] [--allow-major]` | Updates `DONT_CHANGE` to the newest PyApp-Template release (or a downloaded `.zip`). Shows the versions, the changelog, new and removed settings and the changed files, and asks first. Refuses a new major version without `--allow-major`. The swap happens in a new window after this one closes; the previous version stays in `generated/backups`. |
+
+### GitHub
+
+| Command | What it does |
+| --- | --- |
+| `report-problem` | Opens the app's configured problem report form with version details. |
+| `request-feature` | Opens the app's configured feature request form. |
+| `check-for-updates` | Checks GitHub for a newer release of the app and prints the result. |
 
 **App checks.** The menu asks for the levels on each run; Enter uses `project`. On the command
 line `project` is the default too:

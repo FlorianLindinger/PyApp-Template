@@ -1,14 +1,12 @@
 # TODO
 
-- jumplist: help via help_url?
-- generate altervnaive suggestions for base icon and subicons and all icons generally
-- should i distringuish between generated and tmp? like one meant for syncing and other not? should i just use global tmp`for all or are some safer as local tmp? or tmp inside generated? Compiöatin whould bne nice to remember?
-- better minimize to tray icon
-- give acces to all icons;
-- move compiled folder inside compilation and i guess rename to something like output
-- add the git repost /requst/update chekc to dev menu
+- generate alternative suggestions for base icon and sub-icons and all icons generally
+- jump-list: help via help_url?
 
 ## 1. Release validation and publishing
+
+- Ask AI in end for big review
+- Ask AI to remove backwards compatibility
 
 **Manual tests that no automated test covers:**
 - Test compilation
@@ -51,6 +49,7 @@
 
 ## 2. Documentation & READMEs
 
+- Have jump list as readme screenshot. Or I guess all in gif
 - Trim the README: move most of "Common settings" (taskbar, minimize-to-tray and notification
   paragraphs) to `docs/RUNTIME_OPTIONS.md`; cut the long "Building your app" paragraph about working
   folders and the second traceback image; trim the comparison table to about 10 rows.

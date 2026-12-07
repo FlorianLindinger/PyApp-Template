@@ -146,6 +146,30 @@ class AppEnvironmentTests(unittest.TestCase):
             self.assertEqual(env["PROGRAM_NAME"], "Example {app}")
             self.assertEqual(env["APP_ID"], "app-id")
 
+    def test_bundled_jump_list_icon_paths_are_available_to_the_app(self):
+        with mock.patch.object(watchdog, "clean_python_environment", return_value={}):
+            env = watchdog.app_environment(self.settings(), False, "", "app-id")
+        folder = project_location.DONT_CHANGE / "data" / "icons" / "jump_list"
+        for name in (
+            "CHECK_FOR_UPDATES",
+            "CRASH_LOGS",
+            "FOLDER",
+            "LOGS",
+            "MINIMIZE_TO_TRAY",
+            "OPEN_CODE",
+            "REPORT_PROBLEM",
+            "REQUEST_FEATURE",
+            "RESTART",
+            "SETTINGS",
+            "STOP",
+        ):
+            with self.subTest(icon=name):
+                icon = Path(env[f"JUMP_LIST_{name}_ICON_PATH"])
+                self.assertEqual(icon, folder / f"{name.lower()}.ico")
+                self.assertTrue(icon.is_file())
+        self.assertEqual(env["ICON_PATH"], watchdog.paths.ICON_PATH)
+        self.assertEqual(env["SETTINGS_ICON_PATH"], watchdog.paths.SETTINGS_ICON_PATH)
+
     def test_disabled_paths_are_empty_and_existing_flags_are_preserved(self):
         with mock.patch.object(watchdog, "clean_python_environment", return_value={}):
             env = watchdog.app_environment(self.settings(user_settings_path="", enable_crash_log=False), False, "", "")

@@ -24,6 +24,11 @@ def main() -> None:
     kind = sys.argv[2] if len(sys.argv) > 2 else "bug"
     if target not in ("app", "template") or kind not in ("bug", "feature"):
         raise SystemExit("Usage: report_issue.py app|template bug|feature")
+    open_report(target, kind)
+
+
+def open_report(target: str, kind: str) -> None:
+    """Open the configured app or template issue form in the browser."""
     url = report_url(target, kind)
     if not url:
         raise SettingsError(

@@ -2,7 +2,7 @@
 
     test_compilation_presets.bat                    every preset of compilation/presets.json
     test_compilation_presets.bat standalone gui     only these presets
-    test_compilation_presets.bat --keep             keep the builds (code/pyapp/compiled/windows/preset-test)
+    test_compilation_presets.bat --keep             keep the builds (code/pyapp/compilation/output/windows/preset-test)
 
 Each build uses the preset's own options (not settings.json) with the app's Python and the preset's
 compiler (Nuitka or PyInstaller), the same way compile-app does. The probe writes a file and exits,
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,10 +48,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not VENV_PYTHON.is_file():
         _ui.error("The app's environment is missing. Run Setup first.")
         return 2
-    output = compilation.OUTPUT / "windows" / "preset-test"
     results: List[List[str]] = []
     with tempfile.TemporaryDirectory(prefix="pyapp_presets_") as folder:
         work = Path(folder)
+        output = work / "builds"
+        output.mkdir()
+        if arguments.keep:
+            output = compilation.OUTPUT / "windows" / "preset-test"
+            compilation.reserve_output(output)
         probe = work / "probe.py"
         probe.write_text(PROBE, encoding="utf-8")
         # Only preset defaults: a missing settings file.
@@ -63,17 +66,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                 builds[name] = compilation.load_options(name, None, None, config=no_settings)
             except Exception as error:  # a broken preset is a result, not a crash of the whole run
                 results.append([name, "", f"invalid preset: {error}"])
-        compilation.reserve_output(output)
-        try:
-            # One temporary installation per compiler, shared by its presets.
-            for backend in compilation.BACKENDS:
-                names = [name for name, build in builds.items() if build.backend == backend]
-                if names:
-                    with compilation.temporary_compiler(str(VENV_PYTHON), backend) as env:
-                        results.extend(_test_preset(name, builds[name], probe, output / name, env) for name in names)
-        finally:
-            if not arguments.keep:
-                shutil.rmtree(output, ignore_errors=True)
+        # One temporary installation per compiler, shared by its presets.
+        for backend in compilation.BACKENDS:
+            names = [name for name, build in builds.items() if build.backend == backend]
+            if names:
+                with compilation.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
+                    results.extend(_test_preset(name, builds[name], probe, output / name, env) for name in names)
     _ui.heading("Result")
     _ui.table(("preset", "build", "result"), [(name, seconds, result) for name, seconds, result in results])
     _ui.blank_line()

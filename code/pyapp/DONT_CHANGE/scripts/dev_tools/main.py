@@ -19,6 +19,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_choices,
     print_error,
     print_heading,
+    print_info,
     styled,
     wait_for_enter,
 )
@@ -83,6 +84,32 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
     )
 
 
+def cmd_report_problem(_arguments: List[str]) -> None:
+    """Open the app's problem report form."""
+    from pyapp.DONT_CHANGE.scripts.actions.report_issue import open_report
+
+    open_report("app", "bug")
+
+
+def cmd_request_feature(_arguments: List[str]) -> None:
+    """Open the app's feature request form."""
+    from pyapp.DONT_CHANGE.scripts.actions.report_issue import open_report
+
+    open_report("app", "feature")
+
+
+def cmd_check_for_updates(_arguments: List[str]) -> None:
+    """Check GitHub for a newer release of the app."""
+    from pyapp.DONT_CHANGE.scripts.actions.check_for_updates import update_message
+    from pyapp.DONT_CHANGE.scripts.config import settings
+
+    title, message, url = update_message(settings())
+    print_heading(title)
+    print_info(message)
+    if url:
+        print_info(url)
+
+
 COMMANDS = {
     "compilation": cmd_compilation_menu,
     "compilation-presets": cmd_compilation_presets,
@@ -116,6 +143,9 @@ COMMANDS = {
     "run-tests": cmd_run_tests,
     "test": cmd_test,
     "update-launcher": cmd_update_launcher,
+    "report-problem": cmd_report_problem,
+    "request-feature": cmd_request_feature,
+    "check-for-updates": cmd_check_for_updates,
 }
 
 
@@ -142,6 +172,7 @@ MENU_GROUPS = (
     ("Compilation", ("compilation",)),
     ("App checks", ("check-ruff", "check-pyrefly", "check-ruff-pyrefly")),
     ("Project", ("run-tests", "status", "clean", "remove-shortcuts", "make-self-contained", "test", "update-launcher")),
+    ("GitHub", ("report-problem", "request-feature", "check-for-updates")),
 )
 SUBMENU_GROUPS = {
     "compilation": (

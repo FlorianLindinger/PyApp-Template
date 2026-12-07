@@ -374,12 +374,12 @@ class CompilationTools(unittest.TestCase):
     def test_compile_command_uses_temporary_packages_and_cleans_them_after_compiler_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            output = root / "compilation"
+            output = root / "compilation" / "output"
             s = SimpleNamespace(main_script_path=str(root / "main.py"))
             build = compilation.BuildOptions("standalone", "standalone", "terminal", [])
             with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
-                compilation, "settings", return_value=s
-            ), mock.patch.object(
+                compilation.paths, "BACKEND_DIR", str(root)
+            ), mock.patch.object(compilation, "settings", return_value=s), mock.patch.object(
                 compilation, "prepare", return_value=SimpleNamespace(exe=sys.executable)
             ), mock.patch.object(compilation, "load_options", return_value=build), mock.patch.object(
                 compilation, "validate_sources"
@@ -565,8 +565,10 @@ class CompilationTools(unittest.TestCase):
 
     def test_each_preset_replaces_its_own_build_and_keep_makes_a_dated_copy(self):
         with tempfile.TemporaryDirectory() as folder:
-            output = Path(folder) / "compiled"
-            with mock.patch.object(compilation, "OUTPUT", output):
+            output = Path(folder) / "compilation" / "output"
+            with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+                compilation.paths, "BACKEND_DIR", folder
+            ):
                 build = compilation.BuildOptions("gui", "standalone", "no_terminal", [])
                 target = compilation.output_folder(build)
                 self.assertEqual(target, output / "windows" / "gui")
@@ -587,8 +589,8 @@ class CompilationTools(unittest.TestCase):
             self.assertEqual(command[-1], "main.py")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            output = root / "compiled"
-            output.mkdir()
+            output = root / "compilation" / "output"
+            output.mkdir(parents=True)
             with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", str(root)
             ):
@@ -597,6 +599,7 @@ class CompilationTools(unittest.TestCase):
                 (output / compilation.MARKER).write_text("owned", encoding="utf-8")
                 compilation.cmd_clean_compilation([])
                 self.assertFalse(output.exists())
+                self.assertTrue(output.parent.is_dir())
 
 
 class PrestartedWatchdog(unittest.TestCase):

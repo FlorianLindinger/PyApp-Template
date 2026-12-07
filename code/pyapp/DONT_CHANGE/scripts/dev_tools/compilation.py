@@ -37,8 +37,8 @@ PRESETS = FOLDER / "presets.json"
 LINUX_CONFIG = FOLDER / "linux_settings.json"
 # The shipped presets, used when the project's presets.json is missing.
 DEFAULT_PRESETS = Path(paths.DATA_DIR) / "compilation_presets.json"
-# The builds: code/pyapp/compiled/windows/<preset> and .../linux/<preset> (ignored by Git).
-OUTPUT = Path(paths.BACKEND_DIR) / "compiled"
+# The builds: compilation/output/<platform>/<preset> (ignored by Git).
+OUTPUT = FOLDER / "output"
 MARKER = ".pyapp-compilation"
 BUILD_PACKAGES = ("nuitka", "ordered-set", "zstandard")
 # The compilers a preset can choose ("backend"): the packages each needs and its display name.
@@ -107,12 +107,14 @@ def installed_packages(python: str) -> Dict[str, str]:
 
 
 @contextlib.contextmanager
-def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[str, str], None, None]:
+def temporary_compiler(
+    python: str, backend: str = "nuitka", *, fallback_dir: Optional[Path] = None
+) -> Generator[Dict[str, str], None, None]:
     """Expose build tools for one invocation without installing/uninstalling in the app venv.
 
     Existing distributions constrain the temporary resolution, keeping overlapping app
     dependencies at their installed versions. They go to the PC's temp folder (OUTPUT if that
-    fails); a failed install/build also removes them. The caller reserves the marked OUTPUT folder before entering this context.
+    fails unless the caller supplies another fallback). The caller creates the fallback folder.
     """
     packages, name = BACKENDS[backend]
     installed = installed_packages(python)
@@ -122,7 +124,7 @@ def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[s
         yield env
         return
     print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
-    temporary = _install_build_packages(backend, python, packages, installed)
+    temporary = _install_build_packages(backend, python, packages, installed, fallback_dir or OUTPUT)
     target = temporary / "packages"
     try:
         env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
@@ -329,7 +331,7 @@ def cmd_validate_syntax(_arguments: List[str]) -> None:
 
 
 def output_folder(build: BuildOptions, platform: str = "windows", keep: bool = False) -> Path:
-    """compiled/<platform>/<preset>; a changed mode or console is added to the name, so it never
+    """compilation/output/<platform>/<preset>; a changed mode or console is added to the name, so it never
     overwrites the preset's normal build. keep=True adds the date and time: a copy that stays."""
     definition = _presets().get(build.preset, {})
     name = build.preset
@@ -344,13 +346,14 @@ def output_folder(build: BuildOptions, platform: str = "windows", keep: bool = F
 
 def reserve_output(target: Path) -> None:
     """Mark OUTPUT as ours and empty the target folder, so no file of an older build remains."""
+    root = _resolved_output()
+    if root not in target.resolve().parents:
+        raise SetupError(f"Compilation build folder resolves outside {root}: {target}")
     if OUTPUT.exists() and not (OUTPUT / MARKER).is_file():
         raise SetupError(f"Refusing to reuse an unowned output folder: {OUTPUT}")
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / MARKER).write_text("PyApp compilation output\n", encoding="utf-8")
     if target.exists():
-        if OUTPUT.resolve() not in target.resolve().parents:
-            raise SetupError(f"Refusing to empty a folder outside the compilation output: {target}")
         shutil.rmtree(target)
     target.mkdir(parents=True)
 
@@ -492,11 +495,8 @@ def built_programs(target: Path) -> List[Path]:
 
 
 def cmd_clean_compilation(_arguments: List[str]) -> None:
-    """Delete every build (code/pyapp/compiled); compiler caches are kept."""
-    target = OUTPUT.resolve()
-    parent = Path(paths.BACKEND_DIR).resolve()
-    if target.parent != parent or target.name != "compiled" or OUTPUT.is_symlink():
-        raise SetupError("Compilation output resolves outside code/pyapp/compiled.")
+    """Delete every build in compilation/output and keep the compiler caches."""
+    target = _resolved_output()
     if not target.exists():
         print_info("No compilation output to remove.")
         return
@@ -510,13 +510,24 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
 # --- Private helpers ---
 
 
-def _install_build_packages(backend: str, python: str, packages: Sequence[str], installed: Dict[str, str]) -> Path:
+def _resolved_output() -> Path:
+    """Resolve the output folder before creating or removing build files."""
+    target = OUTPUT.resolve()
+    expected = Path(paths.BACKEND_DIR).resolve() / "compilation" / "output"
+    if target != expected or OUTPUT.is_symlink():
+        raise SetupError(f"Compilation output resolves outside {expected}.")
+    return target
+
+
+def _install_build_packages(
+    backend: str, python: str, packages: Sequence[str], installed: Dict[str, str], fallback_dir: Path
+) -> Path:
     """Install the build packages into a new temporary folder; return that folder (packages in "packages").
 
     The PC's temp folder first: an interrupted build leaves nothing in the project, and it is usually
-    on the drive of uv's cache. OUTPUT if that fails (e.g. a full drive). A failed attempt is removed.
+    on the drive of uv's cache. Use the caller's fallback if that fails. A failed attempt is removed.
     """
-    for base in (None, OUTPUT):
+    for base in (None, fallback_dir):
         temporary: Optional[Path] = None
         try:
             temporary = Path(tempfile.mkdtemp(prefix=f".{backend}-build-", dir=base))
@@ -544,7 +555,7 @@ def _install_build_packages(backend: str, python: str, packages: Sequence[str], 
                 shutil.rmtree(temporary, ignore_errors=True)
             if base is not None or not isinstance(error, (OSError, SetupError)):
                 raise
-            print_info(f"Could not install them in the temp folder ({error}); trying {OUTPUT} instead.")
+            print_info(f"Could not install them in the temp folder ({error}); trying {fallback_dir} instead.")
     raise AssertionError("unreachable: the last attempt returns or raises")
 
 

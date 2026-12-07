@@ -24,6 +24,23 @@ from pyapp.DONT_CHANGE.scripts.dev_tools import housekeeping
 
 
 class ShortcutTests(unittest.TestCase):
+    def test_default_jump_list_offers_edit_code_next_to_settings(self):
+        from pyapp.DONT_CHANGE.data import developer_settings_default as settings
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        with mock.patch.object(jump_list, "set_tasks") as set_tasks:
+            shortcuts.sync_jump_lists(settings, "app.1")
+        self.assertTrue(set_tasks.called)
+        icon = Path(shortcuts.JUMP_LIST_ICON_DIR) / "open_code.ico"
+        for call in set_tasks.call_args_list:
+            tasks = call.args[1]
+            titles = [task.title for task in tasks]
+            edit_code = titles.index(settings.open_settings_shortcut_name) + 1
+            task = tasks[edit_code]
+            self.assertEqual(task.title, settings.open_code_shortcut_name)
+            self.assertEqual(task.arguments, f'"{shortcuts.LAUNCHER_OPEN_CODE}"')
+            self.assertEqual(task.icon, str(icon))
+
     def test_each_start_buttons_jump_list_offers_the_other_start_modes_and_the_chosen_shortcuts(self):
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list
 
@@ -51,7 +68,11 @@ class ShortcutTests(unittest.TestCase):
         )
         self.assertEqual(shown, lists["app.1"])
         stop, folder = set_tasks.call_args.args[1][2], set_tasks.call_args.args[1][-1]
-        self.assertEqual((stop.program, stop.arguments, stop.icon), (shortcuts.CONHOST_EXE, '"Q.bat"', "stop.ico"))
+        stop_icon = Path(shortcuts.JUMP_LIST_ICON_DIR) / "stop.ico"
+        self.assertTrue(stop_icon.is_file())
+        self.assertEqual((stop.program, stop.arguments, stop.icon), (shortcuts.CONHOST_EXE, '"Q.bat"', str(stop_icon)))
+        self.assertEqual(set_tasks.call_args.args[1][0].icon, "app.ico")
+        self.assertEqual(folder.icon, folder.program)
         self.assertTrue(folder.program.lower().endswith("explorer.exe"))
         self.assertEqual(folder.arguments, f'"{shortcuts.SHORTCUT_OUTPUT_DIR}"')
         # The only start mode enabled: no other start modes, so no separator in front of the rest.
@@ -135,12 +156,23 @@ class ShortcutTests(unittest.TestCase):
         self.assertTrue(task.arguments.endswith('minimize_to_tray.bat"'))
         self.assertTrue((Path(shortcuts.ENTRY_BATCHES_DIR) / "minimize_to_tray.bat").is_file())
 
-    def test_the_jump_lists_own_tasks_have_their_own_icons(self):
+    def test_jump_list_tasks_use_their_standalone_icons(self):
         from pyapp.DONT_CHANGE.scripts.github import issues
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list
 
-        rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
-        entries = ["minimize_to_tray", "restart", "report_problem", "request_feature", "check_for_updates"]
+        shortcut_entries = ["settings", "logs", "crash_logs", "stop", "open_code", "folder"]
+        rows = [
+            ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
+            *((kind, kind, "composite.ico", "Q.bat", "", None, "") for kind in shortcut_entries),
+        ]
+        entries = [
+            *shortcut_entries,
+            "minimize_to_tray",
+            "restart",
+            "report_problem",
+            "request_feature",
+            "check_for_updates",
+        ]
         s = SimpleNamespace(
             taskbar_jump_list=entries,
             github_repository="you/app",
@@ -156,7 +188,7 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual([icon.stem for icon in icons], entries)
         for icon in icons:
             self.assertTrue(icon.is_file(), icon)
-            self.assertEqual(icon.parent, Path(pyapp_settings.JUMP_LIST_ICON_DIR))
+            self.assertEqual(icon.parent, Path(shortcuts.JUMP_LIST_ICON_DIR))
 
     def test_restart_starts_the_clicked_buttons_way_again(self):
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list

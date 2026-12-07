@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import re
@@ -21,6 +22,42 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *
     import check_all as tool
     import check_changelog
     import check_protected
+    import test_compilation_presets as preset_tool
+
+
+class CompilationPresetChecks(unittest.TestCase):
+    def test_disposable_builds_leave_an_unowned_compiled_folder_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            compiled = Path(folder) / "compilation" / "output"
+            compiled.mkdir(parents=True)
+            existing = compiled / "keep.txt"
+            existing.write_text("existing output", encoding="utf-8")
+
+            def build(
+                name: str,
+                _options: preset_tool.compilation.BuildOptions,
+                probe: Path,
+                output: Path,
+                _env: Dict[str, str],
+            ) -> List[str]:
+                self.assertEqual(output, probe.parent / "builds" / name)
+                self.assertTrue(output.parent.is_dir())
+                return [name, "", "passed"]
+
+            with mock.patch.object(preset_tool.compilation, "OUTPUT", compiled), mock.patch.object(
+                preset_tool.compilation.paths, "BACKEND_DIR", folder
+            ), mock.patch.object(preset_tool, "VENV_PYTHON", Path(sys.executable)), mock.patch.object(
+                preset_tool.compilation, "temporary_compiler", return_value=contextlib.nullcontext({})
+            ), mock.patch.object(
+                preset_tool, "_test_preset", side_effect=build
+            ) as test_preset, contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(preset_tool.main(["pyinstaller"]), 0)
+                test_preset.assert_called_once()
+                with self.assertRaisesRegex(preset_tool.compilation.SetupError, "unowned output folder"):
+                    preset_tool.main(["pyinstaller", "--keep"])
+            self.assertEqual(list(compiled.iterdir()), [existing])
+            self.assertEqual(existing.read_text(encoding="utf-8"), "existing output")
+
 
 # By label, not position: steps can be added in between.
 VERIFY = next(step for step in tool.STEPS if step.label.startswith("Verify launcher"))

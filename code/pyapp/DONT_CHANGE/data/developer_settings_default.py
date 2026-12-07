@@ -246,6 +246,7 @@ desktop_shortcuts: List[str] = []
 # [] for none. Run Setup to apply.
 taskbar_jump_list: List[str] = [
     "settings",
+    "open_code",
     "logs",
     "crash_logs",
     "project_folder",

@@ -59,6 +59,40 @@ class MenuTests(unittest.TestCase):
             dev_tools.cmd_compilation_menu([])
         explorer.assert_called_once()
 
+    def test_github_report_menu_entries_open_the_matching_app_forms(self):
+        from pyapp.DONT_CHANGE.scripts.actions import report_issue
+
+        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
+        for command, kind in (("report-problem", "bug"), ("request-feature", "feature")):
+            url = f"https://github.com/owner/app/issues/new?template={kind}.yml"
+            selection = str(names.index(command) + 1)
+            with self.subTest(command=command), mock.patch.object(
+                dev_tools, "ask", side_effect=[selection, ""]
+            ), mock.patch.object(dev_tools, "wait_for_enter"), mock.patch("builtins.print"), mock.patch.object(
+                report_issue, "report_url", return_value=url
+            ) as resolve, mock.patch("os.startfile", create=True) as open_browser:
+                dev_tools.cmd_menu([])
+            resolve.assert_called_once_with("app", kind)
+            open_browser.assert_called_once_with(url)
+
+    def test_github_update_menu_entry_prints_the_app_release_result(self):
+        from pyapp.DONT_CHANGE.scripts.actions import check_for_updates
+
+        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
+        selection = str(names.index("check-for-updates") + 1)
+        settings = types.SimpleNamespace(program_name="App")
+        url = "https://github.com/owner/app/releases/tag/v2.0"
+        with mock.patch.object(dev_tools, "ask", side_effect=[selection, ""]), mock.patch.object(
+            dev_tools, "wait_for_enter"
+        ), mock.patch("builtins.print"), mock.patch(
+            "pyapp.DONT_CHANGE.scripts.config.settings", return_value=settings
+        ), mock.patch.object(
+            check_for_updates, "update_message", return_value=("App 2.0 is available", "You have version 1.0.", url)
+        ) as check, mock.patch.object(dev_tools, "print_info") as info:
+            dev_tools.cmd_menu([])
+        check.assert_called_once_with(settings)
+        self.assertEqual(info.call_args_list, [mock.call("You have version 1.0."), mock.call(url)])
+
     def test_headings_belong_to_commands(self):
         self.assertLessEqual(set(dev_tools.HEADINGS), set(dev_tools.COMMANDS))
 
