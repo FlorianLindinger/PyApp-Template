@@ -45,6 +45,7 @@ class Step(NamedTuple):
     # own launchers, which must not inherit them) and no input (a question must not wait forever).
     standalone: bool = False
     env: Tuple[Tuple[str, str], ...] = ()  # set for this step after the above
+    isolated_console: bool = False  # keep an invoked dev tool from renaming the checks window
 
 
 VERIFY_LAUNCHER = Step(
@@ -70,7 +71,7 @@ SLOW_STEPS = (
         env=(("PYAPP_SLOW_TESTS", "1"),),
     ),
     Step(
-        "Tests on Python 3.8 and the newest Python",
+        "Tests on Python 3.8, the configured Python and the newest Python",
         [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_all_pythons.py")],
         standalone=True,
     ),
@@ -91,6 +92,7 @@ SLOW_STEPS = (
         [str(DONT_CHANGE_DIR / "B" / "run.bat"), "dev", "run-tests"],
         standalone=True,
         env=(("PYAPP_ENTRYPOINT_NO_PAUSE", "1"),),
+        isolated_console=True,
     ),
 )
 # A build per preset: several minutes each with Nuitka, seconds with PyInstaller. Not standalone: the temporary Nuitka
@@ -239,15 +241,16 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
         if step.standalone:
             env = {key: value for key, value in env.items() if not key.upper().startswith("PYAPP_")}
         env.update(step.env)
+        captured = hook or step.isolated_console
         completed = subprocess.run(  # noqa: S603
             step.command,
             input=refs.encode("utf-8") if step.reads_refs else None,
             stdin=subprocess.DEVNULL if step.standalone and not step.reads_refs else None,
-            stdout=subprocess.PIPE if hook else None,
-            stderr=subprocess.STDOUT if hook else None,
+            stdout=subprocess.PIPE if captured else None,
+            stderr=subprocess.STDOUT if captured else None,
             check=False,
             env=env,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if hook else 0,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if captured else 0,
         )
     except OSError as error:
         if not hook:
@@ -257,6 +260,9 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
         )
         _ui.info(str(error))
         return 1
+    if step.isolated_console and not hook:
+        output = completed.stdout.decode("utf-8", "replace")
+        _ui.info("\n".join(output.splitlines()))
     if hook and completed.returncode and not (step.can_skip and completed.returncode == SKIPPED):
         # Normalize captured Windows line endings before print() translates them again.
         output = "\n".join(completed.stdout.decode("utf-8", "replace").splitlines()).strip()

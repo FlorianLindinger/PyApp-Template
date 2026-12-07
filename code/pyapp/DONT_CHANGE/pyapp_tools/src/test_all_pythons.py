@@ -1,6 +1,6 @@
-"""Run the launcher's regression tests on the oldest supported and the newest Python.
+"""Run the launcher's regression tests on the oldest, configured and newest Python.
 
-    test_all_pythons.bat                     Python 3.8 and the newest stable Python
+    test_all_pythons.bat                     Python 3.8, the configured Python and newest stable
     test_all_pythons.bat 3.10 3.12           these versions instead
     test_all_pythons.bat --pattern test_wrapper.py
     test_all_pythons.bat --pattern browser       one group of pyapp_tools/tests/src/groups.py
@@ -17,13 +17,17 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import _ui
-from _paths import DONT_CHANGE_DIR
+from _paths import CODE_DIR, DONT_CHANGE_DIR
+
+sys.path.insert(0, str(CODE_DIR))
+from pyapp.DONT_CHANGE.scripts.bootstrap.resolve_runtime import range_specifier, read_settings
 
 PYTHONS_DIR = Path(tempfile.gettempdir()) / "pyapp_test_pythons"
 RUNNER = DONT_CHANGE_DIR / "pyapp_tools" / "tests" / "src" / "run_regressions.py"
@@ -97,6 +101,19 @@ def resolve_requests(uv: str, requests: List[str]) -> List[str]:
     return resolved
 
 
+def configured_python_request() -> str:
+    """Read the template's Python setting, with the shipped default for a missing setting."""
+    project = CODE_DIR / "pyapp" / "developer_settings.py"
+    fallback = DONT_CHANGE_DIR / "data" / "developer_settings_default.py"
+    defaults = read_settings(fallback.read_text(encoding="utf-8-sig"))
+    config = read_settings(project.read_text(encoding="utf-8-sig")) if project.is_file() else {}
+    version = config.get("python_version", defaults["python_version"])
+    if not isinstance(version, str):
+        raise TypeError("developer_settings.py: python_version must be a string.")
+    version = version.strip()
+    return range_specifier(version) or version or NEWEST
+
+
 def python_for(uv: str, request: str) -> str:
     """The interpreter for a version, downloaded the first time."""
 
@@ -141,6 +158,7 @@ def run_tests(python: str, pattern: Optional[str]) -> Tuple[bool, str]:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=TIMEOUT_SECONDS,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -150,13 +168,15 @@ def run_tests(python: str, pattern: Optional[str]) -> Tuple[bool, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("versions", nargs="*", help='Python versions, or "newest" (default: 3.8 and newest)')
+    parser.add_argument(
+        "versions", nargs="*", help='Python versions, or "newest" (default: oldest, configured, newest)'
+    )
     parser.add_argument("--pattern", help="test file pattern or group, e.g. test_wrapper.py or browser")
     arguments = parser.parse_args()
 
     _ui.heading("Launcher tests on several Pythons")
     uv = find_uv()
-    requests = resolve_requests(uv, arguments.versions or [OLDEST_SUPPORTED, NEWEST])
+    requests = resolve_requests(uv, arguments.versions or [OLDEST_SUPPORTED, configured_python_request(), NEWEST])
     _ui.fields([("Pythons", ", ".join(requests)), ("Kept in", PYTHONS_DIR)])
     rows = []
     failures: List[Tuple[str, str]] = []

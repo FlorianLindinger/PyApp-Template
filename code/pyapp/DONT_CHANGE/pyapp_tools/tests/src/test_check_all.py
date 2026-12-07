@@ -378,6 +378,16 @@ class CheckAllTests(unittest.TestCase):
         self.assertEqual(env["PYAPP_SLOW_TESTS"], "1")  # the step's own variable is set afterwards
         self.assertIs(run.call_args.kwargs["stdin"], tool.subprocess.DEVNULL)
 
+    def test_app_tests_keep_the_checks_console_and_report_their_output(self):
+        step = next(step for step in tool.SLOW_STEPS if step.label == "App tests")
+        with mock.patch.object(
+            tool.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=b"App tests passed\r\n")
+        ) as run, mock.patch.object(tool._ui, "info") as info:
+            self.assertEqual(tool.run_step(step, ""), 0)
+        self.assertEqual(run.call_args.kwargs["creationflags"], getattr(tool.subprocess, "CREATE_NO_WINDOW", 0))
+        self.assertIs(run.call_args.kwargs["stdout"], tool.subprocess.PIPE)
+        info.assert_called_once_with("App tests passed")
+
     def test_a_failure_is_reported_but_the_rest_still_runs(self):
         code, ran = self.run_main({"Repository check": 1}, [])
         self.assertEqual(code, 1)

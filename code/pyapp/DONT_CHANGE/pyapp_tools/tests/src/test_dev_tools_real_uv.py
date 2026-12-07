@@ -90,6 +90,7 @@ class RealUvDevToolsTest(unittest.TestCase):
             env=env,
             input=answers.encode("utf-8"),
             capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=STEP_TIMEOUT_SECONDS,
             check=False,
         )

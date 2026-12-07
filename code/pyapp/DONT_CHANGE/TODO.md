@@ -2,9 +2,12 @@
 
 - generate alternative suggestions for base icon and sub-icons and all icons generally
 - jump-list: help via help_url?
+- why does check-all terminal change its name to change python. do other terminal do similar as well?
+- it should also test the template in the currently set default version
 
 ## 1. Release validation and publishing
 
+- Ask AI if it can improve presentation somewhere
 - Ask AI if all tests are reasonable and if tests are missing
 - Ask AI in end for big review
 - Ask AI to remove backwards compatibility

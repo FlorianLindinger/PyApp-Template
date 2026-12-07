@@ -194,6 +194,33 @@ class AllPythonsTests(unittest.TestCase):
         output = "printed while running\n=====\nFAIL: x\n"
         self.assertEqual(python_tool.failure_details(output), ["=====", "FAIL: x"])
 
+    def test_default_matrix_includes_the_configured_template_python(self):
+        with mock.patch.object(sys, "argv", ["test_all_pythons.py"]), mock.patch.object(
+            python_tool, "configured_python_request", return_value="3.13"
+        ), mock.patch.object(python_tool, "find_uv", return_value="uv"), mock.patch.object(
+            python_tool, "resolve_requests", return_value=[]
+        ) as resolve, mock.patch("builtins.print"):
+            self.assertEqual(python_tool.main(), 0)
+        resolve.assert_called_once_with("uv", ["3.8", "3.13", "newest"])
+
+    def test_configured_python_uses_the_setting_and_can_fall_back_to_the_default(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code = Path(folder)
+            pyapp = code / "pyapp"
+            launcher = pyapp / "DONT_CHANGE"
+            defaults = launcher / "data" / "developer_settings_default.py"
+            defaults.parent.mkdir(parents=True)
+            defaults.write_text('python_version: str = "3.14"\n', encoding="utf-8")
+            with mock.patch.object(python_tool, "CODE_DIR", code), mock.patch.object(
+                python_tool, "DONT_CHANGE_DIR", launcher
+            ):
+                self.assertEqual(python_tool.configured_python_request(), "3.14")
+                settings = pyapp / "developer_settings.py"
+                settings.write_text('python_version = "3.13"\n', encoding="utf-8")
+                self.assertEqual(python_tool.configured_python_request(), "3.13")
+                settings.write_text('python_version = ""\n', encoding="utf-8")
+                self.assertEqual(python_tool.configured_python_request(), "newest")
+
     def test_duplicates_are_dropped(self):
         with mock.patch.object(python_tool, "uv_output", return_value="[]"):
             self.assertEqual(python_tool.resolve_requests("uv", ["3.8", "3.8", "3.12"]), ["3.8", "3.12"])

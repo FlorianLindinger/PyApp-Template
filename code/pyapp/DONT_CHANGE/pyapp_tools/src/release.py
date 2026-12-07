@@ -6,7 +6,7 @@
     release.bat patch --quick       check_all --quick (not test_all_pythons, test_fresh_clone)
 
 Before anything changes, it runs check_all: leaks, changelog, repository, Ruff, Pyrefly, the tests,
-test_all_pythons (Python 3.8 and the newest) and test_fresh_clone. With the new version it also saves pyapp_settings' PROTECTED_* lists in
+test_all_pythons (Python 3.8, the configured Python and the newest) and test_fresh_clone. With the new version it also saves pyapp_settings' PROTECTED_* lists in
 data/protected_baseline.json: until the next MAJOR version, the tests refuse to take an entry off.
 The notes come from the "## unreleased" section of CHANGELOG.md, which becomes "## <version> - <date>";
 a new empty section is added above it. The zip holds the files of DONT_CHANGE that Git tracks, in a
@@ -167,7 +167,7 @@ def protected_baseline(version: str) -> str:
 def checks_pass(quick: bool, *, allow_warnings: bool = False) -> bool:
     """check_all: leaks, changelog, repository, Ruff, Pyrefly and tests, with its own output.
 
-    Without `quick` also test_all_pythons (Python 3.8 and the newest) and test_fresh_clone, which
+    Without `quick` also test_all_pythons (Python 3.8, the configured Python and the newest) and test_fresh_clone, which
     find what only an old or new Python breaks, files missing from Git and what only a first Setup
     shows; both take minutes.
     """

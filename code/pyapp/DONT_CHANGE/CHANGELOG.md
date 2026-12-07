@@ -9,6 +9,8 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- Include the template's configured Python in the version matrix, synchronize the browser terminal CPU
+  probe with its child process and keep developer test commands from renaming the checks console.
 - Store jump list icons and their PNG sources directly in `data/icons/` and remove obsolete overlays.
 - Use the jump list artwork as overlays on matching project shortcuts.
 - Give Logs and Crash Logs matching document-in-folder jump list icons.

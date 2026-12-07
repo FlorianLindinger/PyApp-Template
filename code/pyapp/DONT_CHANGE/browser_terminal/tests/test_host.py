@@ -474,23 +474,45 @@ class ResourceTest(unittest.TestCase):
         self.assertIsNone(sampler.sample())
 
     def test_real_sample_adds_up_a_busy_child(self):
-        busy = "import time\nend = time.time() + 3\nwhile time.time() < end: pass"
-        starter = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {busy!r}])"
-        process = subprocess.Popen([PYTHON, "-c", starter])  # noqa: S603 - fixed test program
-        self.addCleanup(process.wait)
-        sampler = resources.ResourceSampler(process.pid)
-        first = sampler.sample()
-        deadline = time.monotonic() + 2
-        while first is not None and first["processes"] < 2 and time.monotonic() < deadline:
-            time.sleep(0.05)
-            first = sampler.sample()
-        time.sleep(1)
-        second = sampler.sample()
-        self.assertIsNotNone(first)
-        self.assertIsNotNone(second)
-        self.assertGreaterEqual(second["processes"], 2)
-        self.assertGreater(second["memory"], 1_000_000)
-        self.assertGreater(second["cpu"], 0)  # one core busy; less while other tests load the PC
+        busy = """import sys, time
+from pathlib import Path
+
+if sys.stdin.buffer.read(1):
+    end = time.process_time() + 0.25
+    while time.process_time() < end:
+        pass
+    Path(sys.argv[1]).touch()
+    sys.stdin.buffer.read(1)
+"""
+        starter = "import subprocess, sys; subprocess.run([sys.executable, '-c', *sys.argv[1:]], check=True)"
+        with tempfile.TemporaryDirectory() as folder:
+            completed = Path(folder) / "cpu-work-done"
+            with subprocess.Popen(  # noqa: S603 - fixed test programs
+                [PYTHON, "-c", starter, busy, str(completed)], stdin=subprocess.PIPE
+            ) as process:
+                # The unit test covers core-count normalization. Here measure one core so rounding
+                # does not hide the sample on many-core machines.
+                sampler = resources.ResourceSampler(process.pid, cpus=1)
+                deadline = time.monotonic() + 15
+                first = sampler.sample()
+                while first is not None and first["processes"] < 2 and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                    first = sampler.sample()
+                self.assertIsNotNone(first)
+                self.assertGreaterEqual(first["processes"], 2, "the baseline must include the child")
+                stdin = process.stdin
+                self.assertIsNotNone(stdin)
+                stdin.write(b"x")  # start the CPU work after both processes have a baseline
+                stdin.flush()
+                deadline = time.monotonic() + 15
+                while not completed.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                self.assertTrue(completed.exists(), "the child did not finish its CPU work")
+                second = sampler.sample()  # the child waits for EOF before exiting
+                self.assertIsNotNone(second)
+                self.assertGreaterEqual(second["processes"], 2)
+                self.assertGreater(second["memory"], 1_000_000)
+                self.assertGreater(second["cpu"], 0)
 
 
 class PageClient:
