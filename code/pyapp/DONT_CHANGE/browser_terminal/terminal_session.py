@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Set, Tuple
 # Imported as a package, or the folder run as a script; type checkers see the package (see host.py).
 if TYPE_CHECKING:
     from .pseudoconsole import PseudoConsole, bring_to_front, user32, window_of_program, window_with_title_containing
+    from .resources import ResourceSampler
     from .web_server import ICON_TYPES, WebSocket
 else:
     try:
@@ -31,9 +32,11 @@ else:
             window_of_program,
             window_with_title_containing,
         )
+        from .resources import ResourceSampler
         from .web_server import ICON_TYPES, WebSocket
     except ImportError:
         from pseudoconsole import PseudoConsole, bring_to_front, user32, window_of_program, window_with_title_containing
+        from resources import ResourceSampler
         from web_server import ICON_TYPES, WebSocket
 
 # What a page that (re)connects receives first: the end of the output so far. ConPTY repaints the
@@ -92,9 +95,20 @@ def open_path(path: str) -> None:
         focus_when_shown(target.name or str(target), ("explorer.exe",))
 
 
+def select_in_explorer(path: str) -> None:
+    """Open the file's folder in Explorer with the file selected."""
+    target = Path(path)
+    explorer = os.environ.get("WINDIR", "C:\\Windows") + "\\explorer.exe"
+    # Explorer reads "/select," and the path as one argument, so the command line is built here.
+    subprocess.Popen(f'"{explorer}" /select,"{target}"')  # noqa: S603 - a path the program itself named
+    focus_when_shown(target.parent.name or str(target.parent), ("explorer.exe",))
+
+
 # How long an opened editor or folder window is looked for (a cold VS Code start takes seconds);
 # settings.py FOCUS_WAIT_SECONDS. 0: opened windows are left where Windows puts them.
 FOCUS_WAIT_SECONDS = 0.0
+# settings.py RESOURCES_EVERY_SECONDS: how often the CPU/memory/I/O line is measured while shown.
+RESOURCES_EVERY_SECONDS = 2.0
 
 
 def focus_when_shown(title_part: str, images: Tuple[str, ...]) -> None:
@@ -151,6 +165,7 @@ class Session:
         self.window_ready = threading.Event()
         self.window = 0  # the browser window of the page, once found (find_window)
         self.front_on_input = False  # the page's switch "bring to front when input is needed"
+        self.show_resources = False  # the page's switch "show CPU, memory and I/O"
         self._ui_lock = threading.Lock()
         self._ui_offset = 0
         self._ui_pending = b""  # an incomplete last line
@@ -188,6 +203,31 @@ class Session:
         except OSError:
             self.disconnect(client)
             client.close()
+
+    # -- resources
+
+    def report_resources(self, pid: int) -> None:
+        """Send the command's CPU, memory and I/O use to the pages, while one of them shows it.
+
+        Nothing is measured while the switch is off or no page is connected; a new sampler
+        after a pause keeps the first rate from averaging over the pause.
+        """
+        sampler: Optional[ResourceSampler] = None
+        try:
+            while self.exit_code is None:
+                time.sleep(RESOURCES_EVERY_SECONDS)
+                with self.lock:
+                    wanted = self.show_resources and bool(self.clients)
+                if not wanted:
+                    sampler = None
+                    continue
+                sampler = sampler or ResourceSampler(pid)
+                usage = sampler.sample()
+                if usage is None or self.exit_code is not None:
+                    return
+                self.broadcast({"t": "resources", **usage})
+        except Exception:
+            report_ignored("browser terminal: measure CPU and memory")
 
     # -- pages
 
@@ -275,6 +315,7 @@ class Session:
         elif kind == "p":
             # The page's preferences that the host acts on.
             self.front_on_input = message.get("frontOnInput") is True
+            self.show_resources = message.get("resources") is True
             if self.config.get("prefix_controls"):
                 values = {
                     key: message[key] for key in ("printPrefix", "inputPrefix") if isinstance(message.get(key), bool)
@@ -295,8 +336,12 @@ class Session:
         elif kind == "open" and message.get("what") in OPENABLE:
             # A button of the page: code, settings, logs, or crash logs.
             path = self.config.get(OPENABLE[message["what"]]) or ""
+            # Logs: the folder, with this run's log selected once the program named it (ui log_file).
+            log_file = (self.config.get("log_file") or "") if message["what"] == "logs" else ""
             try:
-                if path:
+                if log_file and Path(log_file).is_file():
+                    select_in_explorer(log_file)
+                elif path:
                     open_path(path)
             except Exception:
                 report_ignored("browser terminal: open " + message["what"])
@@ -379,6 +424,9 @@ class Session:
         if isinstance(title, str):
             self.config["title"] = title
             self.broadcast({"t": "title", "title": title})
+        log_file = request.get("log_file")
+        if isinstance(log_file, str):
+            self.config["log_file"] = log_file
         info = request.get("info")
         if isinstance(info, dict) and all(
             isinstance(label, str) and isinstance(text, str) for label, text in info.items()

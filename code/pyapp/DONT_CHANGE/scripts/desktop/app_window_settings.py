@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -45,6 +46,108 @@ SWP_FRAME_ONLY = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOSIZE, NOMOVE, N
 SHORTCUT_KINDS = {"no_terminal": "no_terminal", "browser": "browser_terminal", "conhost": "terminal", "wt": "terminal"}
 
 WindowAction = Callable[[int, bool], None]
+
+
+EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW = 0x8000, 0x8002
+WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS = 0x0000, 0x0002
+GWL_STYLE, GWL_EXSTYLE = -16, -20
+WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW = 0x00C00000, 0x40000000, 0x00000080
+SWP_MOVE_ONLY = 0x0004 | 0x0010  # NOZORDER, NOACTIVATE: move and size, but do not show
+PM_REMOVE = 0x0001
+
+
+def _move_new_windows(
+    rect: Tuple[int, int, int, int], process_ids: Callable[[], Set[int]], running: Callable[[], bool], timeout: float
+) -> None:
+    """RememberedPlacement.place_early: the hook and its message loop, on their own thread."""
+    try:
+        user = ctypes.WinDLL("user32", use_last_error=True)  # own instance: own argtypes
+        callback_type = ctypes.WINFUNCTYPE(
+            None,
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.HWND,
+            wintypes.LONG,
+            wintypes.LONG,
+            wintypes.DWORD,
+            wintypes.DWORD,
+        )
+        user.SetWinEventHook.restype = wintypes.HANDLE
+        user.SetWinEventHook.argtypes = [
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HMODULE,
+            callback_type,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+        ]
+        user.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+        user.GetWindowLongW.restype = ctypes.c_long
+        user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+        user.PeekMessageW.argtypes = [
+            ctypes.POINTER(wintypes.MSG),
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.UINT,
+            wintypes.UINT,
+        ]
+        done = threading.Event()
+        known_ids: List[Set[int]] = [set()]
+        refreshed = [0.0]
+
+        def app_ids() -> Set[int]:
+            # The job query costs more than an event: refreshed at most every 50 ms.
+            if time.monotonic() - refreshed[0] > 0.05:
+                known_ids[0], refreshed[0] = process_ids(), time.monotonic()
+            return known_ids[0]
+
+        def on_event(_hook: int, event: int, hwnd: int, object_id: int, child: int, _thread: int, _time: int) -> None:
+            if done.is_set() or object_id != 0 or child != 0 or not hwnd:
+                return  # only windows themselves, not their parts
+            style = user.GetWindowLongW(hwnd, GWL_STYLE)
+            if (
+                style & WS_CHILD
+                or (style & WS_CAPTION) != WS_CAPTION
+                or user.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW
+            ):
+                return
+            owner = wintypes.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value not in app_ids():
+                return
+            if event == EVENT_OBJECT_SHOW:
+                done.set()  # the first window is on screen: restore() takes over
+                return
+            left, top, right, bottom = rect
+            user.SetWindowPos(hwnd, None, left, top, right - left, bottom - top, SWP_MOVE_ONLY)
+
+        callback = callback_type(on_event)  # kept referenced while the hook exists
+        hook = user.SetWinEventHook(
+            EVENT_OBJECT_CREATE,
+            EVENT_OBJECT_SHOW,
+            None,
+            callback,
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+        if not hook:
+            return
+        try:
+            message = wintypes.MSG()
+            deadline = time.monotonic() + timeout
+            while not done.is_set() and time.monotonic() < deadline and running():
+                while user.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):
+                    user.TranslateMessage(ctypes.byref(message))
+                    user.DispatchMessageW(ctypes.byref(message))
+                time.sleep(0.005)
+        finally:
+            user.UnhookWinEvent(hook)
+    except Exception:
+        note_ignored("move the app window to its remembered place early")
 
 
 def manage_app_windows(
@@ -87,6 +190,7 @@ def manage_app_windows(
         actions.append(lambda hwnd, _first: set_title_bar_theme(hwnd, dark))
     placement = RememberedPlacement() if s.remember_app_window_placement else None
     if placement:
+        placement.place_early(process_ids, running)  # moves the window as it is created, before it shows
         actions.append(placement.restore)  # before the start state, which may then minimize or maximize
         pollers.append(placement.record)
     no_terminal = launch_mode == "no_terminal"
@@ -192,20 +296,48 @@ class RememberedPlacement:
         self.window = 0
         self.recorded: Optional[Dict[str, object]] = None
 
-    def restore(self, hwnd: int, first: bool) -> None:
-        if not first:
-            return
-        self.window = hwnd
+    def saved(self) -> Optional[Tuple[Tuple[int, int, int, int], bool]]:
+        """(rect, maximized) from the last run; None when nothing usable is saved."""
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             left, top, right, bottom = (int(value) for value in saved["rect"])
             maximized = saved.get("maximized") is True
         except (OSError, ValueError, KeyError, TypeError):
-            return  # nothing saved yet, or an unreadable file
+            return None  # nothing saved yet, or an unreadable file
         rect = (left, top, right, bottom)
         if right - left < 50 or bottom - top < 50 or not _on_screen(rect):
-            return  # too small, or off every screen
-        _set_placement(hwnd, rect, SW_SHOWMAXIMIZED if maximized else SW_SHOWNORMAL)
+            return None  # too small, or off every screen
+        return rect, maximized
+
+    def restore(self, hwnd: int, first: bool) -> None:
+        """For the first visible window: the saved place, size and maximized state."""
+        if not first:
+            return
+        self.window = hwnd
+        saved = self.saved()
+        if saved:
+            _set_placement(hwnd, saved[0], SW_SHOWMAXIMIZED if saved[1] else SW_SHOWNORMAL)
+
+    def place_early(
+        self, process_ids: Callable[[], Set[int]], running: Callable[[], bool], timeout: float = 60.0
+    ) -> None:
+        """Move the app's first window to the saved place while Windows creates it, before it is shown.
+
+        restore() acts only once a window is visible, so the window would first appear where the
+        GUI framework put it and then jump. A WinEvent hook hears of each new window of the app as
+        it is created; until the first one is shown, every captioned top-level window is moved
+        (frameworks make hidden helper windows first, e.g. Tk's taskbar handler). restore() then
+        still sets the maximized state. Gives up after ``timeout`` seconds or when the app ends.
+        """
+        saved = self.saved()
+        if saved is None or not hasattr(ctypes, "WINFUNCTYPE"):
+            return
+        threading.Thread(
+            target=_move_new_windows,
+            args=(saved[0], process_ids, running, timeout),
+            name="PyApp window placement",
+            daemon=True,
+        ).start()
 
     def record(self) -> None:
         current = _get_placement(self.window) if self.window else None

@@ -390,7 +390,8 @@ def build_command(
             "-m",
             "PyInstaller",
             "--noconfirm",
-            "--clean",
+            # No --clean: PyInstaller's cache of analyzed DLLs makes a rebuild much faster. Its work
+            # files are in the build folder, which reserve_output empties before every build.
             "--onefile" if mode == "onefile" else "--onedir",
             "--console" if terminal else "--windowed",
             f"--icon={paths.ICON_PATH}",
@@ -411,6 +412,8 @@ def build_command(
         f"--windows-icon-from-ico={paths.ICON_PATH}",
         f"--output-dir={output}",
         f"--report={output / 'compilation-report.xml'}",
+        # In CI (the "compile" GitHub Action) nobody can answer Nuitka's download questions.
+        *(["--assume-yes-for-downloads"] if os.environ.get("CI") and "--assume-yes-for-downloads" not in extra else []),
         *extra,
         str(script),
     ]

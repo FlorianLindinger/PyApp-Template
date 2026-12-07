@@ -290,12 +290,12 @@ def cmd_status(_arguments: List[str]) -> None:
 
 
 def cmd_test(arguments: List[str]) -> None:
-    """Run the launcher's own regression tests (DONT_CHANGE/tests); optional groups or file patterns."""
+    """Run the launcher's own regression tests (DONT_CHANGE/pyapp_tools/tests); optional groups or file patterns."""
     import subprocess
 
     script = paths.TEST_RUNNER_PATH
     if not Path(script).is_file():
-        print_info("The tests folder DONT_CHANGE/tests was removed; nothing to run.")
+        print_info("The tests folder DONT_CHANGE/pyapp_tools/tests was removed; nothing to run.")
         return
     print_heading("Launcher tests")
     # Run this checkout's test runner with the current Python interpreter.

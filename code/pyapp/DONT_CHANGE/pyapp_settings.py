@@ -69,7 +69,7 @@ GENERATED_DIR = BACKEND_DIR + "\\generated"
 # shortcuts Setup made, developer_settings.py and the files the launcher created in code/pyapp.
 # A new version must keep everything listed here; removing or renaming an entry breaks existing
 # projects (a MAJOR version, with steps in CHANGELOG.md). Everything else is free to change.
-# tests/src/test_template_contract.py checks each list against the code.
+# pyapp_tools/tests/src/test_template_contract.py checks each list against the code.
 
 # Files in DONT_CHANGE that something outside it starts (paths relative to DONT_CHANGE).
 # The fallback start (code/pyapp/fallback_start/"Start without launcher.cmd"): runs the app when the rest of the
@@ -176,6 +176,8 @@ PROTECTED_APP_API_NAMES = [
     "restart",
     "on_new_start",
     "reset_window_placement",
+    "add_packages",
+    "remove_packages",
 ]
 # Settings of developer_settings.py: a renamed or removed one silently stops working in existing
 # files (a new setting may be added: older files get its default from data/dev_settings_default.py).
@@ -344,6 +346,10 @@ PROCESS_REGISTRY_DIR = TEMPORARY_DIR + "\\running"
 RUNS_DIR = TEMPORARY_DIR + "\\runs"
 # Written into a run's folder by Stop/"replace"; the watchdog then ends without completion actions.
 STOP_REQUEST_FILE_NAME = "stop-requested"
+# Named event a watchdog waits on for the jump list's "Minimize to tray" (format with its PID).
+TRAY_REQUEST_EVENT_NAME = "Local\\PyAppTrayRequest-{pid}"
+# Written into a run's folder by the watchdog when execution_timeout_seconds ended the run.
+TIMEOUT_FILE_NAME = "timed-out"
 # Written into a run's folder by start_program.py for a watchdog it started early: go or cancel.
 LAUNCH_DECISION_FILE_NAME = "launch.json"
 # Output that bypasses Python's streams, while the app runs; kept next to the log only as
@@ -363,7 +369,7 @@ WATCHDOG_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\bg_watchdog.py"
 PROCESS_EXIT_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\process_exit.py"
 SCRIPT_WRAPPER_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\script_wrapper.py"
 CTRL_C_HELPER_PATH = DONT_CHANGE_DIR + "\\scripts\\runtime\\send_ctrl_c.py"
-TEST_RUNNER_PATH = DONT_CHANGE_DIR + "\\tests\\src\\run_regressions.py"  # the dev tool "test"
+TEST_RUNNER_PATH = DONT_CHANGE_DIR + "\\pyapp_tools\\tests\\src\\run_regressions.py"  # the dev tool "test"
 
 # ------------------------
 # browser terminal

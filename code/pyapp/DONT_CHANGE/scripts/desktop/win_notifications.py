@@ -171,8 +171,11 @@ def toast_xml(
     PNG) is shown as the notification's large icon.
     """
     log_link, crash_link = _file_link(log_path), _file_link(crash_log_path)
-    # open_path (pyapp_api.notify): what a click opens; it can also be a folder.
-    open_link = Path(open_path).resolve().as_uri() if open_path and Path(open_path).exists() else None
+    # open_path (pyapp_api.notify): what a click opens; it can also be a folder or an https:// address.
+    if open_path and open_path.startswith("https://"):
+        open_link: Optional[str] = open_path
+    else:
+        open_link = Path(open_path).resolve().as_uri() if open_path and Path(open_path).exists() else None
     attributes: Dict[str, str] = {}
     if open_link or crash_link or log_link:
         attributes = {"activationType": "protocol", "launch": open_link or crash_link or log_link or ""}

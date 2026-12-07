@@ -34,6 +34,7 @@ if os.name == "nt":
     import host as browser_terminal
     import opener
     import pseudoconsole
+    import resources
     import terminal_session
 
 PYTHON = getattr(sys, "_base_executable", sys.executable)
@@ -364,6 +365,23 @@ class PageButtonsTest(unittest.TestCase):
             self.assertEqual(popen.call_count, 1)
             self.focus.assert_called_once_with(Path(folder).name, ("explorer.exe",))
 
+    def test_the_logs_button_selects_this_runs_log_once_it_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "log 1.txt"
+            log.write_text("x", encoding="utf-8")
+            session = self.session(log_path=folder)
+            with tempfile.TemporaryDirectory() as requests:
+                request_file = Path(requests) / "ui.jsonl"
+                with mock.patch.dict(os.environ, {ui.ENV_VAR: str(request_file)}):
+                    ui.request(log_file=str(log))
+                with mock.patch.object(session, "broadcast"):
+                    session.read_ui_requests(request_file)
+            with mock.patch.object(browser_terminal.subprocess, "Popen") as popen:
+                session.handle_message(1, b'{"t": "open", "what": "logs"}')
+            ((command,), _) = popen.call_args
+            self.assertTrue(command.endswith(f' /select,"{log}"'), command)
+            self.focus.assert_called_once_with(Path(folder).name, ("explorer.exe",))
+
     def test_a_clicked_notification_brings_the_browser_window_to_the_front(self):
         session = self.session()
         with mock.patch.object(terminal_session, "bring_to_front") as front:
@@ -430,6 +448,49 @@ class FocusOpenedWindowTest(unittest.TestCase):
         if hwnd:  # Explorer's taskbar is always there on a desktop session
             self.assertEqual(pseudoconsole._program_of_window(hwnd), "explorer.exe")
         self.assertEqual(pseudoconsole.window_of_program("no window has this title 9f3c", {"explorer.exe"}), 0)
+
+
+@unittest.skipUnless(os.name == "nt", "Windows process counters")
+class ResourceTest(unittest.TestCase):
+    def test_tree_counts_children_but_not_a_reused_parent_id(self):
+        # 7 started 5; 9 names 5 as parent but is older: its real parent ended and 5 was reused.
+        readings = {5: (100, 0, 10, 0), 7: (150, 0, 20, 0), 9: (50, 0, 40, 0), 11: (160, 0, 80, 0)}
+        pairs = [(5, 1), (7, 5), (9, 5), (11, 7), (0, 0)]
+        tree = resources.tree_readings(5, pairs, readings.get)
+        self.assertEqual(sorted(tree), [5, 7, 11])
+        self.assertEqual(resources.tree_readings(3, pairs, readings.get), {})
+
+    def test_rates_count_only_processes_seen_in_both_samples(self):
+        now = [10.0]
+        readings: Dict[int, Tuple[int, int, int, int]] = {5: (100, 0, 1000, 0)}
+        sampler = resources.ResourceSampler(5, pairs=lambda: [(7, 5)], read=readings.get, clock=lambda: now[0], cpus=2)
+        self.assertEqual(sampler.sample(), {"cpu": None, "memory": 1000, "io": None, "processes": 1})
+        # 2 s later: 5 used 1 s of CPU (one of two cores half the time) and moved 4 MB; the new
+        # child 7 brings its earlier CPU time and I/O, which are not counted.
+        now[0] = 12.0
+        readings.update({5: (100, 10_000_000, 1500, 4_000_000), 7: (150, 50_000_000, 500, 9_000_000)})
+        self.assertEqual(sampler.sample(), {"cpu": 25.0, "memory": 2000, "io": 2_000_000, "processes": 2})
+        del readings[5]
+        self.assertIsNone(sampler.sample())
+
+    def test_real_sample_adds_up_a_busy_child(self):
+        busy = "import time\nend = time.time() + 3\nwhile time.time() < end: pass"
+        starter = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {busy!r}])"
+        process = subprocess.Popen([PYTHON, "-c", starter])  # noqa: S603 - fixed test program
+        self.addCleanup(process.wait)
+        sampler = resources.ResourceSampler(process.pid)
+        first = sampler.sample()
+        deadline = time.monotonic() + 2
+        while first is not None and first["processes"] < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+            first = sampler.sample()
+        time.sleep(1)
+        second = sampler.sample()
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertGreaterEqual(second["processes"], 2)
+        self.assertGreater(second["memory"], 1_000_000)
+        self.assertGreater(second["cpu"], 0)  # one core busy; less while other tests load the PC
 
 
 class PageClient:
@@ -506,6 +567,26 @@ class PageClient:
 
 @unittest.skipUnless(os.name == "nt", "Windows only")
 class HostTest(unittest.TestCase):
+    def setUp(self) -> None:  # pyrefly: ignore[missing-override-decorator]
+        # A restricted runner can bind a socket while denying client connections to it.
+        try:
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                with socket.create_connection(listener.getsockname(), timeout=1):
+                    pass
+        except PermissionError as error:
+            self.skipTest(f"local WebSocket tests require loopback socket access ({error})")
+
+        # Report an unexpected dialog as a test failure instead of blocking a host thread.
+        dialogs = mock.patch.object(browser_terminal.user32, "MessageBoxW", return_value=1)
+        message_box = dialogs.start()
+        self.addCleanup(dialogs.stop)
+        self.addCleanup(message_box.assert_not_called)
+        timeout = mock.patch.object(browser_terminal, "CONNECT_TIMEOUT_SECONDS", 20)
+        timeout.start()
+        self.addCleanup(timeout.stop)
+
     def test_hide_keeps_program_running_and_allows_reconnection(self):
         path, port, result = self.start(
             "name = input('ready? '); print('resumed ' + name, flush=True)", confirm_on_close="hide"
@@ -554,7 +635,7 @@ class HostTest(unittest.TestCase):
             daemon=True,
         )
         thread.start()
-        self.addCleanup(thread.join, 30)
+        self.addCleanup(thread.join, 40)
         deadline = time.monotonic() + 20
         while not urls and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -653,7 +734,7 @@ class HostTest(unittest.TestCase):
                 daemon=True,
             )
             thread.start()
-            self.addCleanup(thread.join, 30)
+            self.addCleanup(thread.join, 40)
             page = PageClient(port, "/early-key-123456/ws")
             self.addCleanup(page.close)
             self.assertEqual(page.status, 101)

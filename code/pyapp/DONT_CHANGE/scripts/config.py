@@ -38,6 +38,7 @@ CHOICES = {
     "keyboard_interrupt_action": ("interrupt", "ignore", "confirm"),
     "windows_startup_launch_mode": ("no_terminal", "terminal", "browser"),
     "confirm_on_close": ("prompt", "block", "close", "hide"),
+    "traceback_link_editor": ("vscode", "cursor", "pycharm", ""),
     "python_source": ("local", "uv_user", "system"),
     "uv_prefer": ("global", "local"),
     "uv_install_if_missing": ("global", "local", "never"),
@@ -56,9 +57,18 @@ SHORTCUT_KINDS = (
     "open_code",
 )
 # taskbar_jump_list entries besides the shortcut kinds (scripts/desktop/shortcuts.py JUMP_LIST_ENTRIES).
-JUMP_LIST_EXTRAS = ("start_modes", "separator", "project_folder", "report_problem", "request_feature")
+JUMP_LIST_EXTRAS = (
+    "start_modes",
+    "separator",
+    "project_folder",
+    "minimize_to_tray",
+    "report_problem",
+    "request_feature",
+)
 # GitHub Actions an app can choose in github_actions; one data/workflows/<name>.yml each.
-APP_WORKFLOWS = ("leaks", "checks")
+APP_WORKFLOWS = ("leaks", "checks", "compile")
+# Checks an app can choose in git_hooks (scripts/github/app_hooks.py).
+GIT_HOOKS = ("leaks", "ruff", "tests")
 APP_CHECK_EXCLUDES_HELP = "use a list of repository-relative folder paths without wildcards, commas or '..'"
 BOOLEANS = (
     "show_splash_screen_for_no_terminal_start",
@@ -457,6 +467,16 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: isinstance(v, (list, tuple)) and all(name in APP_WORKFLOWS for name in v),
         "use a list of " + ", ".join(repr(name) for name in APP_WORKFLOWS),
     )
+    need(
+        "git_hooks",
+        lambda v: isinstance(v, (list, tuple)) and all(name in GIT_HOOKS for name in v),
+        "use a list of " + ", ".join(repr(name) for name in GIT_HOOKS),
+    )
+    need(
+        "package_indexes",
+        lambda v: isinstance(v, (list, tuple)) and all(package_index_problem(i) is None for i in v),
+        _first_index_problem(getattr(s, "package_indexes", None)),
+    )
     need("app_check_exclude_folders", lambda v: app_check_excludes(v) is not None, APP_CHECK_EXCLUDES_HELP)
     need(
         "splash_screen_messages",
@@ -530,6 +550,11 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "use 0 (stop immediately) or a finite number of seconds",
     )
     need(
+        "execution_timeout_seconds",
+        lambda v: v is None or (_number(v) and math.isfinite(v) and v > 0),
+        "use None (no limit) or a number of seconds greater than 0",
+    )
+    need(
         "restart_after_crash",
         lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
         "use 0 (never) or how many restarts in a row, e.g. 2",
@@ -557,6 +582,18 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         ),
         'use "" (the git remote), a GitHub repository like "you/your-app", or an https:// issue form',
     )
+    need(
+        "app_update_repository",
+        lambda v: isinstance(v, str) and (v == "" or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v) is not None),
+        'use "" (off) or a GitHub repository like "you/your-app"',
+    )
+    need(
+        "app_version",
+        lambda v: v is None or (isinstance(v, str) and (v == "" or re.match(r"^v?\d+(\.\d+)*", v.strip()) is not None)),
+        'use None (no version) or a version number like "1.2.0"',
+    )
+    if get("app_update_repository") and not get("app_version"):
+        problems.append('app_update_repository needs app_version, e.g. app_version = "1.0.0"')
     need(
         "issue_log_lines",
         lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 100_000,
@@ -816,6 +853,33 @@ def _requirements_file_problems(module: Union[ModuleType, SimpleNamespace], pack
         if requirement_key(entry) in in_packages
     )
     return problems
+
+
+def package_index_problem(value: object) -> Optional[str]:
+    """Why a package_indexes entry is not "name=url" or a url (None when it is fine)."""
+    if not isinstance(value, str):
+        return 'use texts such as "mycorp=https://pkgs.example.com/simple"'
+    name, _, url = value.partition("=") if re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*=", value) else ("", "", value)
+    if not re.match(r"^(https?|file)://\S+$", url):
+        return f'{value!r}: use a url starting with https://, http:// or file://, optionally after "name="'
+    if re.match(r"^https?://[^/@]*:[^/@]*@", url):
+        return (
+            f"{name or 'the index'}: a password or token in the url would be shared with this file; set "
+            f"UV_INDEX_{(name or 'NAME').upper().replace('-', '_')}_PASSWORD in your user environment instead"
+        )
+    return None
+
+
+def _first_index_problem(value: object) -> str:
+    entries = value if isinstance(value, (list, tuple)) else []
+    problems = [package_index_problem(entry) for entry in entries]
+    return next((p for p in problems if p), 'use a list such as ["mycorp=https://pkgs.example.com/simple"]')
+
+
+def app_version_text(s: Union[ModuleType, SimpleNamespace]) -> str:
+    """app_version for display, e.g. "1.2.0" ("" when it is None or empty)."""
+    value = getattr(s, "app_version", None)
+    return value.strip() if isinstance(value, str) else ""
 
 
 def describe_python_request(value: str) -> str:

@@ -26,6 +26,7 @@ IID_SHELL_LINK = com.guid("000214F9-0000-0000-C000-000000000046")
 PKEY_TITLE = com.PROPERTYKEY(com.guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9"), 2)
 PKEY_IS_SEPARATOR = com.PROPERTYKEY(com.guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 6)
 VT_BOOL = 11
+SW_SHOWMINNOACTIVE = 7
 
 
 class Task(NamedTuple):
@@ -36,6 +37,7 @@ class Task(NamedTuple):
     arguments: str
     icon: str
     icon_index: int = 0
+    minimized: bool = False  # start the program's window minimized, without activating it
 
 
 # A line between groups of tasks.
@@ -137,6 +139,8 @@ def _shell_link(task: Task) -> ctypes.c_void_p:
                 _call(link, 17, ctypes.c_wchar_p, ctypes.c_int)(link, task.icon, task.icon_index), "SetIconLocation"
             )
             com.check_hresult(_call(link, 7, ctypes.c_wchar_p)(link, task.title), "SetDescription")
+            if task.minimized:
+                com.check_hresult(_call(link, 15, ctypes.c_int)(link, SW_SHOWMINNOACTIVE), "SetShowCmd")
         com.check_hresult(
             _call(link, 0, ctypes.c_void_p, ctypes.c_void_p)(
                 link, ctypes.byref(com.IID_PROPERTY_STORE), ctypes.byref(store)

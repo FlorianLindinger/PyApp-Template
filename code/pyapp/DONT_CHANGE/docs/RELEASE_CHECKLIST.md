@@ -25,12 +25,12 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
   affect the evidence. Keep experimental settings changes in a disposable copy.
 - [ ] Run `& $releasePython "$releaseTools\check_all.py"`; require no failed or skipped checks.
   This includes Ruff lint/format, strict Pyrefly, repository/leak/changelog checks, regressions,
-  the slow tests, `test_all_pythons` and `fresh_clone_test`.
+  the slow tests, `test_all_pythons` and `test_fresh_clone`.
 
 ## 2. Validate installation and supported Pythons
 
 - [ ] From the `check_all` output, record the Python versions `test_all_pythons` used and any
-  platform skips. `fresh_clone_test` must pass the fresh Setup, hidden launch/output log, Python
+  platform skips. `test_fresh_clone` must pass the fresh Setup, hidden launch/output log, Python
   error, hard crash, offline restart, moved-folder restart and refreshed shortcuts; it tests
   committed files in a temporary clone.
 - [ ] In a disposable copy, check a missing-package recovery menu and a self-contained/offline
@@ -65,5 +65,13 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
   on it, and repeat desktop checks if anything besides release metadata changed.
 - [ ] Check the ZIP version/content against that final commit. Install it into a disposable
   existing project, run Setup and verify its code, settings, environment and shortcuts survive.
+- [ ] Test the downloaded ZIP on a clean Windows without Python, uv or Git: Windows Sandbox
+  (Windows 11 Pro) for a quick run, and a fresh Windows 11 VM with **Smart App Control on**
+  (Windows Security, App & browser control; it can only be turned on in a new installation).
+  Download the ZIP with a browser, extract it with Explorer and record what Windows shows for
+  `Setup - run first and after moving folder.cmd` (SmartScreen, a security warning, or blocked).
+  After Setup, `code/pyapp/Open Developer Tools Menu.cmd`, `code/pyapp/icons/regenerate icons.cmd`
+  and `code/pyapp/fallback_start/Start without launcher.cmd` must open without a warning (Setup
+  removed the download mark), and every shortcut must start.
 - [ ] Record remaining limitations and every **not run** item before publishing the exact
   tested commit and artifact. Any subsequent code change creates a new candidate.

@@ -17,6 +17,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm, prepare
+from pyapp.DONT_CHANGE.scripts.env.pypy_check import installed_distributions, is_pypy_request, pypy_problems
 from pyapp.DONT_CHANGE.scripts.env.pythons import (
     app_base_python,
     available_summary,
@@ -68,6 +69,9 @@ def cmd_change_python(arguments: List[str]) -> None:
     problem = python_version_problem(new)
     if problem:
         raise SettingsError(problem)
+    if is_pypy_request(new) and not is_pypy_request(current or "") and not pypy_ready(new):
+        print_info("Nothing was changed.")
+        return
     print_settings_diff(edit_settings({"python_version": new}))
     if not new:
         print_info(
@@ -75,6 +79,30 @@ def cmd_change_python(arguments: List[str]) -> None:
         )
         return
     prepare()  # offers the migration menu because the setting now differs from pyapp/generated/.python-version
+
+
+def pypy_ready(request: str) -> bool:
+    """Warn about installed packages PyPy cannot install from a wheel; True to go on with the switch."""
+    import platform
+
+    from pyapp.DONT_CHANGE.pyapp_settings import UV_LOCK_PATH, VENV_DIR
+
+    try:
+        lock_text = Path(UV_LOCK_PATH).read_text(encoding="utf-8")
+    except OSError:
+        return True  # nothing locked yet: nothing to check
+    installed = installed_distributions(Path(VENV_DIR) / "Lib" / "site-packages")
+    problems = pypy_problems(lock_text, installed, request, platform.machine())
+    if not problems:
+        print_info("Every installed package has a wheel PyPy can use.")
+        return True
+    print_heading("Packages without a PyPy wheel")
+    print_fields([(label, reason, False) for label, reason in problems])
+    print_info(
+        "Switching re-locks first, which may pick other versions; if a package cannot be installed,"
+        " the switch is undone and the current Python is kept."
+    )
+    return confirm(f"Switch to {request} anyway?")
 
 
 def cmd_update_python(_arguments: List[str]) -> None:

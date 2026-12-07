@@ -203,6 +203,23 @@ def variable_dump(report: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def installed_packages() -> List[List[str]]:
+    """[name, version] of every package in the running environment, sorted by name.
+
+    For the crash log: "works on my PC" problems are often a different package version. Read
+    from the packages' metadata files, so it takes milliseconds and imports nothing.
+    """
+    from importlib import metadata
+
+    found: Dict[str, List[str]] = {}
+    for distribution in metadata.distributions():
+        name = distribution.metadata["Name"] or ""
+        key = name.lower().replace("_", "-").replace(".", "-")
+        if name and key not in found:  # the first one on sys.path is the one imports get
+            found[key] = [name, distribution.version or "?"]
+    return [found[key] for key in sorted(found)]
+
+
 def build_report(
     error: BaseException, script_path: str, app_root: Optional[str] = None, context_lines: Tuple[int, int] = (3, 3)
 ) -> Dict[str, Any]:
@@ -223,6 +240,11 @@ def build_report(
         variables = capture_variables(error)
     except BaseException:
         variables = []  # Variable inspection must never prevent the original traceback from being saved.
+    packages: List[List[str]]
+    try:
+        packages = installed_packages()
+    except Exception:
+        packages = []  # a broken metadata file must not cost the traceback either
     return {
         "script_path": script_path,
         "python_version": sys.version.split()[0],
@@ -234,6 +256,7 @@ def build_report(
         "chain": chain,
         "has_group": any(entry["group"] for entry in chain),
         "variables": variables,
+        "packages": packages,
     }
 
 

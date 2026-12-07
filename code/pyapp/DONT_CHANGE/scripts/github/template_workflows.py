@@ -26,7 +26,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import SHORTCUT_OUTPUT_DIR
 # Only versions in which every job has "if: endsWith(github.repository, '/PyApp-Template')":
 # the template's older fresh-clone.yml and launcher-tests.yml had no such condition and are not
 # listed, so a folder that still holds one of them is left alone.
-# After changing a workflow, add the hash that tests/src/test_template_workflows.py names.
+# After changing a workflow, add the hash that pyapp_tools/tests/src/test_template_workflows.py names.
 KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
     "pyapp-template-fresh-clone.yml": frozenset(
         {
@@ -34,6 +34,7 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
             "73e264f0ebaf22ebc439c1556a5d97b8c9184eff3b9b5057ab8c243a988dcb91",
             "c387fc41e5076d3d22e366a8d6d50b93f90af5748beafeed9eca15d2f8e05b44",
             "d7b6c93feb14826b61ca9ed7ec142c39486041468cdbe94fc853415424432e34",
+            "c3b666298677ba0fe3c8d0db1aa146c9515b5c329f238480f60855a05b6b6e1c",
         }
     ),
     "pyapp-template-launcher-tests.yml": frozenset(
@@ -52,7 +53,12 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
         }
     ),
     # Replaced the weekly workflow (kept above, so older apps still lose it).
-    "pyapp-template-monthly.yml": frozenset({"c060c741745f9ac4e12740f1b8229900d7dca95278f0fabc480306bc05224ed7"}),
+    "pyapp-template-monthly.yml": frozenset(
+        {
+            "c060c741745f9ac4e12740f1b8229900d7dca95278f0fabc480306bc05224ed7",
+            "7a7c7a826c7f489556385394415e9df7128b258b6c897f413e61e7fa618dc29b",
+        }
+    ),
 }
 # The same test as the workflows' own condition, but ignoring case and a ".git" ending.
 TEMPLATE_REMOTE = re.compile(r"[/:]PyApp-Template(?:\.git)?/?$", re.IGNORECASE)

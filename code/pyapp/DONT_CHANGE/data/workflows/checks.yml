@@ -36,3 +36,8 @@ jobs:
         run: |
           set "APP_PYTHON=%CD%\code\pyapp\generated\.venv\Scripts\python.exe"
           "%APP_PYTHON%" -B code/pyapp/DONT_CHANGE/pyapp_tools/src/check_app.py "%APP_PYTHON%" True project --ci
+      - name: App tests (code/tests)
+        shell: cmd
+        env:
+          PYAPP_ENTRYPOINT_NO_PAUSE: "1"
+        run: call code\pyapp\DONT_CHANGE\B\run.bat dev run-tests < NUL

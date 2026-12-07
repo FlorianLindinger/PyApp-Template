@@ -14,7 +14,7 @@
     "python.analysis.exclude": [
         "**/code/pyapp/generated",
         "**/code/pyapp/compiled",
-        "**/code/pyapp/DONT_CHANGE/tests",
+        "**/code/pyapp/DONT_CHANGE/pyapp_tools/tests",
         "**/__pycache__"
     ],
     // The launcher hides these folders in Explorer, but VS Code ignores the hidden attribute.
@@ -29,6 +29,7 @@
         "**/code/pyapp/generated": true,
         "**/code/pyapp/compiled": true
     },
+    // Not watched for changes either, so VS Code stays fast while they are rebuilt.
     "files.watcherExclude": {
         "**/code/pyapp/generated/**": true,
         "**/code/pyapp/compiled/**": true
@@ -41,9 +42,12 @@
     "[markdown]": {
         "files.trimTrailingWhitespace": false
     },
+    // Every other file: no spaces at line ends, and a final newline (as Ruff and Git expect).
     "files.trimTrailingWhitespace": true,
     "files.insertFinalNewline": true,
+    // For the Code Spell Checker extension, if installed: the launcher's name is not a typo.
     "cSpell.words": [
         "pyapp"
-    ]
+    ],
+    "cSpell.diagnosticLevel": "Hint",
 }

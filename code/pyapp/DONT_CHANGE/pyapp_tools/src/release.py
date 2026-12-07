@@ -3,14 +3,14 @@
     release.bat                     only check whether a release is possible
     release.bat patch               also: 1.2.3 -> 1.2.4 (minor, major, or an exact version)
     release.bat 1.0.0 --allow-dirty release although there are uncommitted changes
-    release.bat patch --quick       check_all --quick (not test_all_pythons, fresh_clone_test)
+    release.bat patch --quick       check_all --quick (not test_all_pythons, test_fresh_clone)
 
 Before anything changes, it runs check_all: leaks, changelog, repository, Ruff, Pyrefly, the tests,
-test_all_pythons (Python 3.8 and the newest) and fresh_clone_test. With the new version it also saves pyapp_settings' PROTECTED_* lists in
+test_all_pythons (Python 3.8 and the newest) and test_fresh_clone. With the new version it also saves pyapp_settings' PROTECTED_* lists in
 data/protected_baseline.json: until the next MAJOR version, the tests refuse to take an entry off.
 The notes come from the "## unreleased" section of CHANGELOG.md, which becomes "## <version> - <date>";
 a new empty section is added above it. The zip holds the files of DONT_CHANGE that Git tracks, in a
-top-level DONT_CHANGE folder, and is written to DONT_CHANGE/pyapp_tools/zip_releases (Git keeps only its
+top-level DONT_CHANGE folder, and is written to DONT_CHANGE/pyapp_tools/maintain/zip_releases (Git keeps only its
 .gitkeep, so the zips stay on this PC). Nothing is committed or tagged: review the result, then commit it.
 """
 
@@ -38,7 +38,7 @@ BASELINE_PATH = DONT_CHANGE_DIR / "data" / "protected_baseline.json"
 CHECK_ALL = Path(__file__).with_name("check_all.py")
 LAUNCHER_FOLDER = "code/pyapp/DONT_CHANGE/"
 # Inside the launcher, but ignored by Git (DONT_CHANGE/.gitignore), so a zip never contains older zips.
-RELEASES_FOLDER = "pyapp_tools/zip_releases"
+RELEASES_FOLDER = "pyapp_tools/maintain/zip_releases"
 VERSION_LINE = re.compile(r'^LAUNCHER_VERSION = "(\d+\.\d+\.\d+)"', flags=re.MULTILINE)
 # "## unreleased", or "## 1.2.3 - unreleased" while LAUNCHER_VERSION already names that coming version.
 UNRELEASED = re.compile(r"^## (?:(\d+\.\d+\.\d+) - )?unreleased[ \t]*$", flags=re.MULTILINE | re.IGNORECASE)
@@ -152,7 +152,7 @@ def build_zip(version: str, files: List[str]) -> Path:
 def protected_baseline(version: str) -> str:
     """The PROTECTED_* lists of pyapp_settings.py as JSON, recorded for the release `version`.
 
-    tests/src/test_template_contract.py refuses to take an entry off a list before the next MAJOR
+    pyapp_tools/tests/src/test_template_contract.py refuses to take an entry off a list before the next MAJOR
     version, so this snapshot is what existing projects of this release may rely on.
     """
     lists = runpy.run_path(str(SETTINGS_PATH), run_name="pyapp_settings_for_release")["PROTECTED"]
@@ -164,17 +164,22 @@ def protected_baseline(version: str) -> str:
     return json.dumps(data, indent=2) + "\n"
 
 
-def checks_pass(quick: bool) -> bool:
+def checks_pass(quick: bool, *, allow_warnings: bool = False) -> bool:
     """check_all: leaks, changelog, repository, Ruff, Pyrefly and tests, with its own output.
 
-    Without `quick` also test_all_pythons (Python 3.8 and the newest) and fresh_clone_test, which
+    Without `quick` also test_all_pythons (Python 3.8 and the newest) and test_fresh_clone, which
     find what only an old or new Python breaks, files missing from Git and what only a first Setup
     shows; both take minutes.
     """
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYAPP_")}
     # This Python runs a fixed tool of this checkout; its output is shown as it comes.
+    command = [sys.executable, "-B", "-X", "utf8", str(CHECK_ALL)]
+    if quick:
+        command.append("--quick")
+    if allow_warnings:
+        command.append("--allow-warnings")
     completed = subprocess.run(  # noqa: S603
-        [sys.executable, "-B", "-X", "utf8", str(CHECK_ALL), *(["--quick"] if quick else [])],
+        command,
         env=env,
         stdin=subprocess.DEVNULL,
         check=False,
@@ -188,6 +193,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--allow-dirty", action="store_true", help="allow uncommitted changes")
     parser.add_argument("--skip-tests", action="store_true", help="do not run check_all")
     parser.add_argument("--quick", action="store_true", help="check_all --quick: not on 3.8/newest or a clone")
+    parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
     arguments = parser.parse_args(argv)
 
     settings_text, settings_crlf = read_text(SETTINGS_PATH)
@@ -213,7 +219,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     if not arguments.skip_tests:
         _ui.step("Running check_all ...")
-        if not checks_pass(arguments.quick):
+        if not checks_pass(arguments.quick, allow_warnings=arguments.allow_warnings):
             _ui.error("A check failed, so nothing was changed.")
             return 1
     if not new:

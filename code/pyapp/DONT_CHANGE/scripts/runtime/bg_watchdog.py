@@ -18,12 +18,12 @@ import threading
 import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Union
 
 # Last, so app modules named like standard-library modules (code/random.py, ...) cannot shadow them.
 sys.path.append(str(Path(__file__).resolve().parents[4]))
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import main_script_path
+from pyapp.DONT_CHANGE.scripts.config import app_version_text, main_script_path
 from pyapp.DONT_CHANGE.scripts.config import settings as load_settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
@@ -124,6 +124,7 @@ def app_environment(
         script_directory = os.path.normcase(app_working_folder(settings, main_script)) == os.path.normcase(
             str(Path(main_script).parent)
         )
+    env["APP_VERSION"] = app_version_text(settings) or ""
     env.update(
         PROGRAM_NAME=settings.program_name,
         ICON_PATH=paths.ICON_PATH,
@@ -203,6 +204,8 @@ def end_note(mode: int, run_dir: Path, native: Optional[int], seconds: float) ->
     after = f"after {duration_text(seconds)}"
     if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists():
         return f"Stopped by the Stop shortcut (or a replacing start) {after}."
+    if (run_dir / paths.TIMEOUT_FILE_NAME).exists():
+        return f"Stopped by execution_timeout_seconds {after}."
     if mode == ExitMode.SUCCESS:
         return f"Ended normally {after} (exit code 0)."
     if mode == ExitMode.NO_REPORT:
@@ -265,12 +268,17 @@ def end_started_app(child: Optional[BinaryProcess]) -> None:
         note_ignored("end the app after a watchdog error")
 
 
-def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float) -> None:
-    """Stop only this run, keeping the watchdog alive to remove its tray icon and registration."""
+def stop_this_run(child: Optional[BinaryProcess], run_dir: Path, timeout: float, marker: str) -> None:
+    """Stop only this run, keeping the watchdog alive to report and unregister it.
+
+    marker: the file written into the run folder first, which tells the rest of the watchdog why
+    the app ended (STOP_REQUEST_FILE_NAME: quietly; TIMEOUT_FILE_NAME: as a failure). The app is
+    asked to close like with the Stop shortcut and terminated after timeout seconds.
+    """
     if child is None or child.poll() is not None:
         return
     try:
-        (run_dir / paths.STOP_REQUEST_FILE_NAME).write_text("stop", encoding="utf-8")
+        (run_dir / marker).write_text("stop", encoding="utf-8")
         if timeout > 0:
             from pyapp.DONT_CHANGE.scripts.runtime_state import request_close
 
@@ -282,7 +290,93 @@ def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float
                 pass
         end_started_app(child)
     except Exception:
-        note_ignored("stop this app from the system tray")
+        note_ignored("stop this run")
+
+
+def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float) -> None:
+    """The tray menu's Stop: like the Stop shortcut, for this run only."""
+    stop_this_run(child, run_dir, timeout, paths.STOP_REQUEST_FILE_NAME)
+
+
+def listen_for_tray_requests(
+    settings: Union[ModuleType, SimpleNamespace],
+    launch_mode: str,
+    child: Optional[BinaryProcess],
+    existing: Optional[Any],  # MinimizeToTray, imported only when used
+    on_stop: Callable[[], None],
+) -> List[Any]:
+    """The jump list's "Minimize to tray": hide this run's window into the tray on request.
+
+    scripts/actions/tray_program.py sets a named event per watchdog; this thread waits on it (no
+    polling). The window is the terminal, or without one the app's first window; the browser
+    terminal is left alone, since hiding the browser would hide every tab. Returns the list that
+    collects the tray controllers it creates; the caller closes them at the end of the run.
+    """
+    created: List[Any] = []
+    if os.name != "nt" or launch_mode == "browser" or "minimize_to_tray" not in settings.taskbar_jump_list:
+        return created
+    import ctypes
+    from ctypes import wintypes
+
+    from pyapp.DONT_CHANGE.scripts.standalone.system_tray import MinimizeToTray
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.CreateEventW.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    handle = kernel.CreateEventW(None, False, False, paths.TRAY_REQUEST_EVENT_NAME.format(pid=os.getpid()))
+    if not handle:
+        note_ignored("create the minimize-to-tray request event")
+        return created
+
+    def window() -> int:
+        if launch_mode in ("conhost", "wt"):
+            from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
+
+            return terminal_window() or 0
+        from pyapp.DONT_CHANGE.scripts.desktop.windows_focus import app_windows
+
+        windows = app_windows(process_tree([child.pid])) if child is not None else []
+        return windows[0] if windows else 0
+
+    def run() -> None:
+        while kernel.WaitForSingleObject(handle, 0xFFFFFFFF) == 0:  # WAIT_OBJECT_0; the event resets itself
+            try:
+                hwnd = window()
+                if not hwnd:
+                    continue
+                trays = [existing] if existing is not None else []
+                tray = next((t for t in [*trays, *created] if t.target == hwnd and t.thread.is_alive()), None)
+                if tray is None:
+                    tray = MinimizeToTray(hwnd, settings.program_name, paths.ICON_PATH, on_stop, note_ignored)
+                    tray.minimize_on_iconic = False  # an ordinary minimize stays ordinary
+                    tray.notify = settings.notify_when_hidden_in_tray
+                    tray.start()
+                    created.append(tray)
+                tray.request_minimize()
+            except Exception:
+                note_ignored("minimize to tray from the jump list")
+
+    threading.Thread(target=run, name="PyApp tray requests", daemon=True).start()
+    return created
+
+
+def start_execution_timer(
+    settings: Union[ModuleType, SimpleNamespace], child: Optional[BinaryProcess], run_dir: Path
+) -> Optional[threading.Timer]:
+    """execution_timeout_seconds: stop the run after that long; None when there is no limit."""
+    seconds = getattr(settings, "execution_timeout_seconds", None)
+    if seconds is None or child is None:
+        return None
+    timer = threading.Timer(
+        float(seconds),
+        stop_this_run,
+        args=(child, run_dir, float(settings.stop_timeout_seconds), paths.TIMEOUT_FILE_NAME),
+    )
+    timer.daemon = True
+    timer.start()
+    return timer
 
 
 def acknowledge(run_dir: Path, **payload: object) -> None:
@@ -418,8 +512,8 @@ def launch_crash_cleanup(
         return ""
     if env.get("CRASH_RECOVERY") == "1":
         return ""  # A recovery script may invoke the launcher; never recover that child again.
-    if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists():
-        return ""
+    if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists() or (run_dir / paths.TIMEOUT_FILE_NAME).exists():
+        return ""  # ended on purpose, not crashed
     script = Path(make_abs_path_relative_to_file(configured, paths.DEV_SETTINGS_PATH))
     output = Path(log_path).with_suffix(".recovery.log") if log_path else run_dir / "crash-recovery.log"
     try:
@@ -465,6 +559,8 @@ def handle_exit(
     env["PYAPP_RUN_DIR"] = str(run_dir)
     if native_code is not None:
         env["PYAPP_UNEXPECTED_EXIT"] = str(native_code)
+    if (run_dir / paths.TIMEOUT_FILE_NAME).exists():
+        env["PYAPP_EXECUTION_TIMEOUT"] = str(getattr(settings, "execution_timeout_seconds", "") or "")
     args = [
         sys.executable,
         "-I",
@@ -478,7 +574,7 @@ def handle_exit(
         log_path,
         script,
     ]
-    success = successful_application_exit(mode, run_dir)
+    success = successful_application_exit(mode, run_dir) and "PYAPP_EXECUTION_TIMEOUT" not in env
     if not has_terminal and success and settings.close_after_success:
         # Successful hidden runs perform their completion actions without a console. Nobody can
         # type into that console, so stdin is NUL: a prompt (e.g. after an error in the handler)
@@ -568,6 +664,7 @@ def main() -> None:
     exit_handled = False
     child: Optional[BinaryProcess] = None
     tray: Optional[MinimizeToTray] = None
+    requested_trays: List[MinimizeToTray] = []
     power_requested = False
     from pyapp.DONT_CHANGE.scripts.standalone.power import set_awake
 
@@ -627,6 +724,7 @@ def main() -> None:
                 ui.request(
                     env_var=paths.BROWSER_UI_ENV_VAR,
                     info={"Working folder": cwd, "Current log file": log_path or "off"},
+                    log_file=log_path or None,
                 )
             except (OSError, KeyError):
                 note_ignored("browser terminal: report working folder and current log")
@@ -646,6 +744,13 @@ def main() -> None:
             "tray_notification": settings.notify_when_hidden_in_tray,
             "confirm_on_close": settings.confirm_on_close,
             "issue_log_lines": settings.issue_log_lines,
+            # app_update_repository: the wrapper checks for a newer release of the app in the background.
+            "app_update": {
+                "repository": settings.app_update_repository,
+                "version": settings.app_version or "",
+            }
+            if settings.app_update_repository
+            else {},
             "app_root": paths.PYTHON_SCRIPTS_DIR,
             "traceback_lines_before": paths.traceback_lines_before,
             "traceback_lines_after": paths.traceback_lines_after,
@@ -762,18 +867,18 @@ def main() -> None:
                 set_terminal_icon(paths.ICON_PATH)
             except Exception:
                 note_ignored("set_terminal_icon")
+        stopping = threading.Event()
+
+        def stop_run() -> None:
+            if not stopping.is_set():
+                stopping.set()
+                threading.Thread(
+                    target=stop_from_tray, args=(child, run_dir, settings.stop_timeout_seconds), daemon=True
+                ).start()
+
         if settings.replace_minimize_with_minimize_to_system_tray and launch_mode in ("conhost", "wt"):
             from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
             from pyapp.DONT_CHANGE.scripts.standalone.system_tray import MinimizeToTray
-
-            stopping = threading.Event()
-
-            def stop_run() -> None:
-                if not stopping.is_set():
-                    stopping.set()
-                    threading.Thread(
-                        target=stop_from_tray, args=(child, run_dir, settings.stop_timeout_seconds), daemon=True
-                    ).start()
 
             try:
                 hwnd = terminal_window()
@@ -788,10 +893,14 @@ def main() -> None:
                 from pyapp.DONT_CHANGE.scripts.console_tools import print_warn
 
                 print_warn("Minimize to system tray is unavailable; the terminal stays accessible on the taskbar.")
+        requested_trays = listen_for_tray_requests(settings, launch_mode, child, tray, stop_run)
         # --- 7. The app runs. child.wait() returns when it has ended, with its exit code.
+        execution_timer = start_execution_timer(settings, child, run_dir)
         try:
             code = child.wait()
         finally:
+            if execution_timer is not None:
+                execution_timer.cancel()
             signal.signal(signal.SIGINT, previous)
             if power_requested:
                 try:
@@ -879,6 +988,8 @@ def main() -> None:
                 note_ignored("release power request after watchdog failure")
         if tray is not None:
             tray.close(activate=False)
+        for extra_tray in requested_trays:
+            extra_tray.close(activate=False)
         if registered:
             registry.remove()
 

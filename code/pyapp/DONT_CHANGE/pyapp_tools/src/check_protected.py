@@ -1,6 +1,6 @@
 """What existing projects rely on, before each commit (git_hooks/pre-commit).
 
-Runs tests/src/test_template_contract.py (well under a second) when the staged changes touch
+Runs pyapp_tools/tests/src/test_template_contract.py (well under a second) when the staged changes touch
 code/pyapp: the lists in pyapp_settings (PROTECTED_*) must still match the code, and nothing
 may be taken off them before a new MAJOR version. The hook runs this in an isolated staged
 checkout; direct invocation checks the working files.
@@ -21,7 +21,7 @@ from _paths import DONT_CHANGE_DIR, PROJECT_ROOT
 from check_all import with_links
 
 TEST_FILE = "test_template_contract.py"
-RUNNER = DONT_CHANGE_DIR / "tests" / "src" / "run_regressions.py"
+RUNNER = DONT_CHANGE_DIR / "pyapp_tools" / "tests" / "src" / "run_regressions.py"
 
 
 def staged_paths() -> List[str]:

@@ -178,7 +178,7 @@ def load_icon(icon_path: str) -> int:
         ctypes.c_int,
         ctypes.c_uint,
     ]
-    icon = user.LoadImageW(None, str(icon_path), 1, 16, 16, 0x10) or 0  # IMAGE_ICON, LR_LOADFROMFILE
+    icon = user.LoadImageW(None, icon_path, 1, 16, 16, 0x10) or 0  # IMAGE_ICON, LR_LOADFROMFILE
     if not icon:
         raise OSError(f"Cannot load icon: {icon_path}")
     return icon
@@ -487,12 +487,96 @@ def report_issue(
             path = folder / time.strftime("report_%Y-%m-%d_%H-%M-%S.txt")
             path.write_text(full, encoding="utf-8")
             show_in_explorer(str(folder), str(path))
-    return bool(webbrowser.open(url))
+    return webbrowser.open(url)
 
 
 def recent_output() -> List[str]:
     """The recorded lines, oldest first, with the unfinished last one."""
     return [*list(_output), *([_partial_line[0]] if _partial_line[0] else [])]
+
+
+# ------------------------------------------------------------------ packages
+
+
+def change_packages(names: List[str], add: bool, permanent: bool) -> bool:
+    """pyapp_api.add_packages / remove_packages: change the app's environment while the app runs.
+
+    Holds the launcher's environment lock, so a start or dev tool does not change the environment
+    at the same time. uv's output is printed (into the log). Packages the app has imported are not
+    uninstalled: Windows keeps their files open, and a half-removed package would stay broken.
+    """
+    from pyapp.DONT_CHANGE import pyapp_settings as paths
+    from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock
+
+    python = paths.VENV_PYTHON_EXE
+    if not Path(python).is_file():
+        print(f"pyapp_api: there is no app environment to change ({python}).", file=sys.stderr)
+        return False
+    in_use: List[str] = [] if add else imported_distributions(names)
+    if in_use and not permanent:
+        print(f"pyapp_api: not removed, this run has imported {', '.join(in_use)}.", file=sys.stderr)
+        return False
+    with FileLock(paths.ENVIRONMENT_LOCK_PATH, timeout=600):
+        if not permanent:
+            return _uv(["pip", "install" if add else "uninstall", "--python", python, *names])
+        from pyapp.DONT_CHANGE.scripts.env.pyproject import reconcile_pyproject
+
+        # Like the add and remove dev tools: uv records the change in pyproject.toml and uv.lock,
+        # reconcile_pyproject copies it into developer_settings.py. Installing is a separate step,
+        # so a failed install still leaves the change recorded for the next start.
+        reconcile_pyproject()
+        if not _uv(["add" if add else "remove", "--no-sync", *names]):
+            return False
+        reconcile_pyproject()
+        if add:
+            if _uv(["sync", "--locked", "--inexact", "--python", python]):
+                return True
+            print("pyapp_api: recorded; the next start installs it.", file=sys.stderr)
+            return False
+        removable = [name for name in names if name not in in_use]
+        if in_use:
+            print(
+                f"pyapp_api: recorded; still installed because this run imported {', '.join(in_use)}."
+                ' The "sync" dev tool uninstalls it.',
+                file=sys.stderr,
+            )
+        return _uv(["pip", "uninstall", "--python", python, *removable]) if removable else True
+
+
+def imported_distributions(names: List[str]) -> List[str]:
+    """Those of the installed packages ``names`` that have a module in sys.modules."""
+    import re
+    from importlib import metadata
+    from pathlib import PurePosixPath
+
+    loaded = {module.partition(".")[0] for module in list(sys.modules)}
+    found: List[str] = []
+    for name in names:
+        match = re.match(r"[A-Za-z0-9._-]+", name)
+        try:
+            distribution = metadata.distribution(match.group(0) if match else name)
+        except metadata.PackageNotFoundError:
+            continue
+        modules = set((distribution.read_text("top_level.txt") or "").split())
+        for file in distribution.files or []:
+            parts = PurePosixPath(str(file)).parts
+            if len(parts) and parts[0] != ".." and not parts[0].endswith((".dist-info", ".data")):
+                modules.add(parts[0].split(".")[0])  # six.py, _cffi_backend.cp312-win_amd64.pyd, requests/
+        if modules & loaded:
+            found.append(name)
+    return found
+
+
+def _uv(arguments: List[str]) -> bool:
+    """Run uv for the app's environment, print its output and return whether it succeeded."""
+    from pyapp.DONT_CHANGE.scripts.env.uv import run_uv_captured
+
+    # Captured and printed, so uv's messages reach the log also when the app has no console.
+    code, out, err = run_uv_captured(arguments, check=False)
+    for text in (out, err):
+        if text.strip():
+            print(text.rstrip(), file=sys.stderr if code else sys.stdout)
+    return code == 0
 
 
 # --- Private helpers ---

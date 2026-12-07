@@ -59,7 +59,8 @@ def helper_command(
     settings: Union[ModuleType, SimpleNamespace], minimum_seconds: float = 0.5, preview: bool = False
 ) -> List[str]:
     """The splash process's command line; app starts and the preview tool share it, so the preview
-    shows exactly what a start shows (name, icon, message, look)."""
+    shows exactly what a start shows (name, icon, message, version, look)."""
+    version = getattr(settings, "app_version", None)  # None: no version shown
     command = [
         sys.executable,
         "-I",
@@ -69,6 +70,7 @@ def helper_command(
         _icon_path(),
         _message_for_this_start(settings, advance=not preview),
         str(minimum_seconds),
+        version.strip() if isinstance(version, str) else "",
     ]
     return [*command, "preview"] if preview else command
 

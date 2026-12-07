@@ -36,6 +36,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.linux_build import (
     cmd_setup_linux,
     cmd_test_linux,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.package_files import cmd_package_files
 from pyapp.DONT_CHANGE.scripts.dev_tools.package_list import cmd_list_packages
 from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
     cmd_add,
@@ -100,6 +101,7 @@ COMMANDS = {
     "find-imports": cmd_find_imports,
     "reset-imports": cmd_reset_imports,
     "install-requirements": cmd_install_requirements,
+    "package-files": cmd_package_files,
     "terminal": cmd_terminal,
     "change-python": cmd_change_python,
     "update-python": cmd_update_python,
@@ -131,6 +133,7 @@ MENU_GROUPS = (
             "find-imports",
             "reset-imports",
             "install-requirements",
+            "package-files",
             "terminal",
             "export",
         ),

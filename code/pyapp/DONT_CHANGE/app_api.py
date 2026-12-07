@@ -14,6 +14,10 @@ Function overview (see each function's docstring for details)
         on_settings_changed(callback)       React when the user saves code/settings.py.
         restart()                           End this run and relaunch the app.
         keep_awake(display=False)           Prevent sleep within a with block.
+        add_packages(*names, permanent=True)
+                                            Install packages while the app runs.
+        remove_packages(*names, permanent=True)
+                                            Uninstall packages while the app runs.
 
     Windows and the taskbar
         bring_to_front()                    Bring the app window forward or flash its button.
@@ -75,11 +79,12 @@ import json
 import os
 import sys
 import traceback
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 from pyapp.DONT_CHANGE.scripts import app_api_support as support
 
 __all__ = [
+    "add_packages",
     "ask_yes_no",
     "bring_to_front",
     "check_for_update",
@@ -100,6 +105,7 @@ __all__ = [
     "on_stop",
     "open_crash_logs",
     "open_log",
+    "remove_packages",
     "report_error",
     "report_issue",
     "reset_window_placement",
@@ -123,7 +129,8 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
     title, message
         The notification's text.
     open_path
-        A file or folder that a click opens with its default program; None: a click does nothing.
+        A file, folder or https:// address that a click opens with its default program; None: a
+        click does nothing.
     via
         "toast" (default) or "tray", see below.
 
@@ -260,7 +267,7 @@ def bring_to_front() -> bool:
     try:
         from pyapp.DONT_CHANGE.scripts.desktop.windows_focus import focus_window
 
-        return bool(focus_window(hwnd))
+        return focus_window(hwnd)
     except Exception:
         return False
 
@@ -507,7 +514,7 @@ def set_title(text: str) -> bool:
         return False
     from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_title
 
-    set_terminal_title(str(text))
+    set_terminal_title(text)
     return True
 
 
@@ -525,7 +532,7 @@ def message_box(text: str, title: Optional[str] = None, *, kind: str = "info") -
         return
     import ctypes
 
-    ctypes.windll.user32.MessageBoxW(None, str(text), title or support.program_name(), icons[kind] | 0x10000)
+    ctypes.windll.user32.MessageBoxW(None, text, title or support.program_name(), icons[kind] | 0x10000)
 
 
 def ask_yes_no(question: str, title: Optional[str] = None) -> bool:
@@ -537,14 +544,12 @@ def ask_yes_no(question: str, title: Optional[str] = None) -> bool:
         return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
     import ctypes
 
-    answer = ctypes.windll.user32.MessageBoxW(
-        None, str(question), title or support.program_name(), 0x04 | 0x20 | 0x10000
-    )
+    answer = ctypes.windll.user32.MessageBoxW(None, question, title or support.program_name(), 0x04 | 0x20 | 0x10000)
     return answer == 6  # IDYES
 
 
 @contextlib.contextmanager
-def keep_awake(display: bool = False) -> Iterator[None]:
+def keep_awake(display: bool = False) -> Generator[None, None, None]:
     """While the ``with`` block runs, the PC does not go to sleep (``display=True``: nor the screen).
 
     Windows ends the request when the block ends or the app ends. Without the launcher: no effect.
@@ -638,6 +643,42 @@ def restart() -> None:
     raise SystemExit(0)
 
 
+def add_packages(*names: str, permanent: bool = True) -> bool:
+    """Install packages into the app's environment while it runs; True when they can be imported now.
+
+    E.g. an optional feature that needs a large package: ``add_packages("torch")`` on first use.
+    ``names`` are requirements like for the add dev tool: "requests", "numpy>=2".
+
+    permanent=True (default): recorded like the add dev tool does it, in developer_settings.py
+    ("packages") and uv.lock, so every later start and sync keeps them. This changes the project's
+    files, also on the PCs of the people using the app. If installing fails while recording worked
+    (e.g. a dependency in use would need an upgrade), the next start installs them.
+
+    permanent=False: installed into the environment only (uv pip install), not recorded. The next
+    exact sync (the "sync" dev tool, a Python change, a rebuilt environment) removes them again.
+
+    Runs uv, which can take a while and downloads from the package index: call it from a
+    background thread in a GUI. uv's messages go to the log. Without the launcher: False.
+    """
+    return _change_packages(names, add=True, permanent=permanent)
+
+
+def remove_packages(*names: str, permanent: bool = True) -> bool:
+    """Uninstall packages from the app's environment while it runs; True when it worked.
+
+    permanent=True (default): also removed from developer_settings.py and uv.lock, like the remove
+    dev tool. A package this run has imported stays installed (Windows keeps its files open) until
+    the "sync" dev tool runs; the removal is still recorded and True is returned.
+
+    permanent=False: only uninstalled (uv pip uninstall). A package recorded in uv.lock comes back
+    with the next start. Refused (False) for a package this run has imported.
+
+    Dependencies of a removed package stay installed until the next exact sync. Call it from a
+    background thread in a GUI. Without the launcher: False.
+    """
+    return _change_packages(names, add=False, permanent=permanent)
+
+
 def on_new_start(callback: Callable[[List[str], str], None]) -> bool:
     """Receive later starts of the app while it runs: ``callback(arguments, start_folder)``.
 
@@ -664,6 +705,25 @@ def _context_lines() -> Tuple[int, int]:
     """Source lines shown before and after the failing line in a crash report (from the launcher)."""
     before, after = [*list(_launch.get("context_lines") or []), 3, 3][:2]
     return int(before), int(after)
+
+
+def _change_packages(names: Tuple[str, ...], *, add: bool, permanent: bool) -> bool:
+    """add_packages / remove_packages: check the names, then let the support module run uv."""
+    if not names or not all(isinstance(name, str) and name.strip() for name in names):
+        raise ValueError("pass one or more package names, e.g. add_packages('requests')")
+    if any(name.strip().startswith("-") for name in names):
+        raise ValueError("package names cannot start with '-' (uv options are not accepted)")
+    if not _launched:
+        return False
+    try:
+        done = support.change_packages([name.strip() for name in names], add, permanent)
+    except Exception as error:
+        print(f"pyapp_api: changing packages failed: {error}", file=sys.stderr)
+        return False
+    import importlib
+
+    importlib.invalidate_caches()  # new packages can be imported right away
+    return done
 
 
 def _run_stop_callbacks() -> None:

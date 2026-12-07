@@ -9,10 +9,12 @@ Uses the launcher's own ruff.toml and pyrefly.toml (Python 3.8, 120 columns). Us
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -64,19 +66,40 @@ def tool_command(tool: str, *, minimum: Optional[Tuple[int, ...]] = None) -> Lis
     raise FileNotFoundError(f'Neither "{tool}" nor "uvx" was found on PATH.')
 
 
-def run_check(label: str, command: List[str]) -> bool:
-    _ui.heading(label)
-    # Execute the Ruff/Pyrefly command resolved from local PATH or uvx.
-    quiet = not _ui.interactive()
-    completed = subprocess.run(  # noqa: S603
-        command,
-        cwd=DONT_CHANGE_DIR,
-        check=False,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if quiet else 0,
-        stdout=subprocess.PIPE if quiet else None,
-        stderr=subprocess.STDOUT if quiet else None,
+def only_warnings(report: Path) -> bool:
+    """True when Pyrefly reported at least one diagnostic and all are warnings."""
+    try:
+        data = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    diagnostics = data.get("errors") if isinstance(data, dict) else None
+    return (
+        isinstance(diagnostics, list)
+        and bool(diagnostics)
+        and all(isinstance(item, dict) and item.get("severity") == "warn" for item in diagnostics)
     )
-    if quiet and completed.stdout:
+
+
+def _run_tool(command: List[str], cwd: Path, capture: bool) -> subprocess.CompletedProcess[bytes]:
+    # Execute the Ruff/Pyrefly command resolved from local PATH or uvx.
+    return subprocess.run(  # noqa: S603
+        command,
+        cwd=cwd,
+        check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if capture else 0,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.STDOUT if capture else None,
+    )
+
+
+def run_check(label: str, command: List[str], *, pyrefly: bool = False, allow_warnings: bool = False) -> bool:
+    _ui.heading(label)
+    capture = not _ui.interactive()
+    if pyrefly:
+        completed = run_pyrefly(command, DONT_CHANGE_DIR, capture, allow_warnings=allow_warnings)
+    else:
+        completed = _run_tool(command, DONT_CHANGE_DIR, capture)
+    if capture and completed.stdout:
         _ui.info(completed.stdout.decode("utf-8", "replace").rstrip())
     code = completed.returncode
     if code == 1:
@@ -86,10 +109,27 @@ def run_check(label: str, command: List[str]) -> bool:
     return code == 0
 
 
+def run_pyrefly(
+    command: List[str], cwd: Path, capture: bool, *, allow_warnings: bool = False
+) -> subprocess.CompletedProcess[bytes]:
+    command = [*command, "--min-severity", "warn", "--output=-"]
+    if not allow_warnings:
+        return _run_tool(command, cwd, capture)
+    # Pyrefly uses exit code 1 for any displayed diagnostic at --min-severity warn. Keep its
+    # normal text output, and use the structured report to distinguish warnings from errors.
+    with tempfile.TemporaryDirectory(prefix="pyapp-pyrefly-") as folder:
+        report = Path(folder) / "diagnostics.json"
+        completed = _run_tool([*command, f"--output=json:{report}"], cwd, capture)
+        if completed.returncode == 1 and only_warnings(report):
+            completed.returncode = 0
+        return completed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fix", action="store_true", help="apply safe Ruff fixes and formatting before checking")
     parser.add_argument("--unsafe-fixes", action="store_true", help="also apply Ruff's unsafe fixes")
+    parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
     arguments = parser.parse_args()
     fix = arguments.fix or arguments.unsafe_fixes
     try:
@@ -105,7 +145,6 @@ def main() -> int:
             [*ruff, "check", *(["--fix"] if fix else []), *(["--unsafe-fixes"] if arguments.unsafe_fixes else []), "."],
         ),
         ("Ruff format", [*ruff, "format", *([] if fix else ["--check"]), "."]),
-        ("Pyrefly", [*pyrefly, "check"]),
     ]
     _ui.heading("Verify the launcher")
     _ui.fields(
@@ -115,11 +154,13 @@ def main() -> int:
             ("Pyrefly config", DONT_CHANGE_DIR / "pyrefly.toml"),
         ]
     )
-    results = [run_check(label, command) for label, command in checks]
+    results = [(label, run_check(label, command)) for label, command in checks]
+    passed = run_check("Pyrefly", [*pyrefly, "check"], pyrefly=True, allow_warnings=arguments.allow_warnings)
+    results.append(("Pyrefly", passed))
     _ui.heading("Result")
-    _ui.fields((label, "passed" if passed else "FAILED") for (label, _), passed in zip(checks, results))
+    _ui.fields((label, "passed" if passed else "FAILED") for label, passed in results)
     _ui.blank_line()
-    if all(results):
+    if all(passed for _, passed in results):
         _ui.success("The launcher passed verification.")
         return 0
     _ui.error("The launcher failed verification.")

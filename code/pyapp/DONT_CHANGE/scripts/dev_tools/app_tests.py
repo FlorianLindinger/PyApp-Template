@@ -1,7 +1,7 @@
 """Dev tool run-tests: the app's own tests, with the app's environment.
 
 Looks for a "tests" folder in code/pyapp (where the template keeps an example) and in the code
-folder (code/tests), never in DONT_CHANGE: the launcher's tests are run by DONT_CHANGE/pyapp_tools/checks/tests/tests_all.bat.
+folder (code/tests), never in DONT_CHANGE: the launcher's tests are run by DONT_CHANGE/pyapp_tools/tests/run_all.bat.
 pytest runs them if the app has it among its packages, else Python's own unittest (test_*.py
 files with unittest.TestCase classes). They run from the code folder, so the tests import the
 app's modules as main.py does.

@@ -63,7 +63,7 @@ the browser UI, and a no-terminal run has no native terminal to restore.
 
 ## Evidence and remaining manual checks
 
-`tests/src/test_system_tray.py` covers repeated cycles, external/duplicate restore, icon and
+`pyapp_tools/tests/src/test_system_tray.py` covers repeated cycles, external/duplicate restore, icon and
 notification failures, owner safety, Explorer's restart message and native conhost cleanup.
 Its live conhost probe checks normal geometry, maximized restoration, duplicate callbacks,
 and drives caption-system commands through `SendMessageTimeoutW` to acknowledge the conhost
@@ -82,7 +82,7 @@ Windows behavior and made the check unreliable. No native assertions are skipped
 validation quieter. Background checker/WPF workers do not open extra consoles, and their
 captured diagnostics are preserved.
 
-`tests/src/test_completion.py` checks close/keep-open/foreground combinations for all
+`pyapp_tools/tests/src/test_completion.py` checks close/keep-open/foreground combinations for all
 three outcomes, hidden-window taskbar completion, activity/highlight/flash and notifications.
 `test_terminal_window.py` covers host capabilities and window styles. These regressions cannot
 prove WT/Shell rendering, notification banner delivery or multi-monitor/DPI behavior; use the

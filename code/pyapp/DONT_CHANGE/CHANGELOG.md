@@ -7,6 +7,106 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-07
+
+- Added portable shortcuts in `pyapp_tools` for the full check, path-length report, startup timing,
+  and release tool.
+- The launcher's Ruff check also covers import order (`I`), rule-less suppression comments (`PGH`),
+  standard-library idioms (`FURB`) and string joining (`FLY`); the comments in `ruff.toml` and
+  `pyrefly.toml` are clearer.
+- Browser terminal tests check for loopback socket access before starting and report unexpected
+  dialogs as test failures, so a failed test cannot leave a browser startup prompt open.
+- Git checks build their temporary snapshots from local objects and refs without launching an
+  upload-pack shell, avoiding Windows shell startup failures during local clones.
+- Launcher and app checks show Pyrefly warnings and fail on them by default. Use `--allow-warnings`
+  or `check_all_allow_warnings.bat` to allow warnings while still failing on errors.
+- Cleaned up Pyrefly warnings in the public launcher API, including the `keep_awake()` generator annotation.
+- The local environment-pin tool manages only its marked ignore block. It no longer migrates the
+  unmarked rules used by earlier template checkouts.
+- Renamed maintainer tools: `fresh_clone_test` is now `test_fresh_clone` (`.bat` and `.py`), and the
+  test group launchers `tests_<group>.bat` are now `run_<group>.bat` in `pyapp_tools/tests`.
+- Moved: the launcher's tests from `tests/` to `pyapp_tools/tests/`, with their `tests_*.bat` from
+  `pyapp_tools/checks/tests` (deleting `pyapp_tools` now
+  removes every maintainer file), the release zips to `pyapp_tools/maintain/zip_releases`, the app
+  Git hooks to `data/git_hooks`, and `docs/TODO.md` to `TODO.md` next to this file.
+- New `taskbar_jump_list` entry `"minimize_to_tray"` (in the default list): "Minimize to tray" in
+  the taskbar button's right-click menu hides the running app's window (the terminal, or a GUI's
+  first window) into the system tray, also with `replace_minimize_with_minimize_to_system_tray`
+  off; an ordinary minimize then stays ordinary. When the app is not running, a Windows
+  notification says so. Not offered on the browser terminal's button. `B\T.bat` runs
+  `scripts/actions/tray_program.py`, which signals each watchdog through a named event.
+- New `github_actions` choice `"compile"`: on each pushed `v*` tag (or started by hand) GitHub's
+  Windows runner builds the app with the preset in `compilation/settings.json`, signs a build
+  provenance attestation (`gh attestation verify <file> --repo <owner>/<repository>`) and adds the
+  build to the tag's release. In CI, Nuitka may download its helpers without asking.
+- New setting `execution_timeout_seconds` (default `None`): a run that takes longer is stopped like
+  with the Stop shortcut (asked to close, terminated after `stop_timeout_seconds`) and counts as a
+  failure, with crash log, sound and notification, but without `restart_after_crash` or
+  `after_interpreter_crash_script`. The log says "Stopped by execution_timeout_seconds".
+- `package-files` also takes over more from a `pyproject.toml`: the exact versions in a `uv.lock`,
+  `poetry.lock` or `Pipfile.lock` next to it (offered first, "as tested"), git and URL sources from
+  `[tool.uv.sources]` as direct references, package indexes (`[[tool.uv.index]]`, `--extra-index-url`,
+  Pipfile `[[source]]`), and, each asked separately, `requires-python` as `python_version` (only when
+  the current Python does not meet it), `name` as `program_name`, `version` as `app_version`, and
+  the missing packages of optional and dev dependency groups. Local path sources are only named.
+- New setting `package_indexes` (default `[]`): extra package indexes as `"url"` or `"name=url"`,
+  passed to uv as `UV_INDEX`. Addresses with a user name or password are rejected; put credentials
+  into uv's own environment variables or keyring instead.
+- `app_version` now sits next to `program_name` and defaults to `None`. When set, it is shown below
+  the banner and on the splash screen, and the app gets it as `APP_VERSION`.
+- Setup (and the new dev tool `package-files`) finds package lists from other tools in the code and
+  project folders (`requirements*.txt`, `requirements.in`, `pyproject.toml` incl. Poetry, `Pipfile`,
+  `setup.cfg`, `environment.yml`) and offers what to do with packages `packages` lacks: add, install
+  without recording, replace `packages`, use the file as `requirements_path`, not now, or don't ask
+  again until the files change (per PC, `generated/package_files_seen.json`).
+- Crash logs list the app's installed packages and versions below the report (read from the
+  environment's package metadata when the report is made; not in the terminal or in issue reports).
+- New setting `git_hooks` (default `["leaks"]`): Setup points the app's Git repository at
+  `DONT_CHANGE/data/git_hooks` (`core.hooksPath`). `"leaks"` checks the staged changes for secrets and
+  personal data before each commit; opt-in `"ruff"` checks the staged app files with Ruff
+  (`check_staged_ruff.py --app`), and `"tests"` runs the app's tests before each push. Hooks in
+  `code/git_hooks` and `.git/hooks` run afterwards. A `core.hooksPath` set by another tool, and the
+  template's own repository, are left alone.
+- The `"checks"` GitHub Action also runs the app's tests in `code/tests` on Windows.
+
+### 2026-12-06
+
+- Browser terminal: a gear-menu switch (default `SHOW_RESOURCES` in its `settings.py`, off) shows
+  the program's CPU, memory and I/O use next to the status, added up over every process it started
+  (`browser_terminal/resources.py`). It is measured every `RESOURCES_EVERY_SECONDS` (2) and only
+  while shown; one sample takes a few milliseconds.
+- A remembered GUI window placement is applied when Windows creates the window, before it is first
+  shown, instead of moving the window after it appeared (`app_window_settings.py`, WinEvent hook).
+- The minimize-to-tray notification is no longer repeated after the user has restored the window
+  from the tray once in that run.
+- Setup removes Windows' download mark from the project's scripts and programs
+  (`scripts/desktop/download_mark.py`), so a folder extracted from a downloaded zip no longer warns
+  before each `.cmd`. README Quick start explains the first warning and unblocking the zip; the
+  release checklist tests a downloaded zip on a clean Windows with Smart App Control on.
+- New `pyapp_api.add_packages(*names, permanent=True)` and `remove_packages(...)`: change the app's
+  packages while it runs. `permanent=True` records the change in `developer_settings.py` and
+  `uv.lock` like the add and remove dev tools; `permanent=False` only installs or uninstalls
+  (removed or restored by the next exact sync). Packages the run has imported are not uninstalled.
+- `change-python` to PyPy first lists the installed packages without a PyPy or pure-Python wheel in
+  `uv.lock` (`scripts/env/pypy_check.py`, offline) and asks before switching.
+- New settings `app_update_repository` and `app_version`: the people using the app get one Windows
+  notification per newer GitHub release (checked at most once a day on a background thread; state in
+  `tmp/app_update_check.json`). `pyapp_api.notify(open_path=...)` accepts `https://` addresses.
+- New setting `traceback_link_editor` (`"vscode"`, `"cursor"`, `"pycharm"` or `""`): in Windows Terminal
+  each frame's `path:line` in a crash report is a link that opens the line in that editor.
+- `code/pyapp/fallback_start/README.md` explains the two direct-start scripts.
+- `developer_settings.py`: niche settings moved from MEDIUM to ADVANCED (main_environment, working
+  folder, stop timeout, crash cleanup script, wrapping, opening logs after the end, sound files,
+  issue_log_lines, notification texts, batch shortcuts, log prefixes and relative-path switches,
+  error report settings). Names and values are unchanged.
+- Browser terminal toolbar: new order (search, wrap, save, clear; settings, logs, crash logs, code;
+  info, options, bookmark), and `BUTTONS` now sets the order too. The Logs button opens the log
+  folder with this run's log selected (`ui.request(log_file=...)`, sent by the launcher).
+- `.vscode/settings.json`: comments for the remaining settings.
+- PyInstaller builds no longer pass `--clean`, so its DLL analysis cache speeds up rebuilds.
+  `compilation/README.md`: new sections on repeated builds and on prints, crashes and
+  `faulthandler` in compiled programs.
+
 ### 2026-12-02
 
 - New compilation presets `release-gui` (`release` without a console) and `pyinstaller-gui`
@@ -45,7 +145,8 @@ The first versioned release; it contains every change below.
   fails when one is too long for Windows or the project folder path could grow by fewer than 40
   characters. `get_longest_paths.bat` uses it to list paths; `get_longest_paths.ps1` is gone.
 - `update-launcher` unpacks only `DONT_CHANGE` (not the archive's folders above it) into
-  `generated/update`, and keeps backups as `generated/backups/<version>-<yymmdd-hhmmss>`: short paths.
+  `generated/update` and keeps backups as `generated/backups/<yymmddhhmmss>`. The backed-up version
+  is recorded in its `pyapp_settings.py`.
 - PyInstaller as a second compiler: a preset (or settings.json) chooses `"backend": "pyinstaller"`.
   The structured settings map to PyInstaller's options, its build tool is installed temporarily like
   Nuitka, and new presets `pyinstaller` and `pyinstaller-onefile-gui` build in seconds without a C

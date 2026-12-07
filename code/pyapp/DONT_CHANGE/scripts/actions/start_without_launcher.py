@@ -39,6 +39,7 @@ ICON_PATH = PYAPP_DIR / "icons" / "icon.ico"
 # Used when developer_settings.py lacks a setting or cannot be read at all.
 DEFAULTS: Dict[str, object] = {
     "program_name": "App",
+    "app_version": None,
     "python_version": "",
     "main_script_path": "..\\main.py",
     "working_directory": "",
@@ -267,6 +268,7 @@ def main() -> int:
         return 1
     env.update(
         PROGRAM_NAME=program,
+        APP_VERSION=str(settings.get("app_version") or ""),  # None: no version
         PROGRAM_HAS_TERMINAL="1",
         WDIR_IS_SCRIPT_DIR=str(int(working == main_script.parent)),
         LOG_PATH="",

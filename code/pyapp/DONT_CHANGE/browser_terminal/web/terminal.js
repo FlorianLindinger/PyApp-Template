@@ -21,7 +21,8 @@
   // The rest of browser_terminal/settings.py (host.complete_config); fallbacks for an older host.
   const options = Object.assign(
     { cursorStyle: "block", cursorBlink: true, minFont: 6, maxFont: 72, zoomStep: 1.15, pinchSpeed: 1,
-      fastScroll: 5, scrollback: 9001, highlight: true, follow: true, frontOnInput: false, notifyEveryMs: 1000 },
+      fastScroll: 5, scrollback: 9001, highlight: true, follow: true, frontOnInput: false, notifyEveryMs: 1000,
+      resources: false },
     config.options || {},
   );
 
@@ -243,6 +244,8 @@
   const optHighlight = document.getElementById("opt-highlight");
   const optFollow = document.getElementById("opt-follow");
   const optFront = document.getElementById("opt-front");
+  const optResources = document.getElementById("opt-resources");
+  const resources = document.getElementById("resources");
   const optWrap = document.getElementById("opt-wrap");
   const optPrintPrefix = document.getElementById("opt-print-prefix");
   const optInputPrefix = document.getElementById("opt-input-prefix");
@@ -253,33 +256,37 @@
   optHighlight.checked = options.highlight;
   optFollow.checked = options.follow;
   optFront.checked = options.frontOnInput;
+  optResources.checked = options.resources;
   optWrap.checked = config.wrap_output !== false;
   try {
     const saved = JSON.parse(localStorage.getItem(VIEW) || "{}");
     if (typeof saved.highlight === "boolean") optHighlight.checked = saved.highlight;
     if (typeof saved.follow === "boolean") optFollow.checked = saved.follow;
     if (typeof saved.front === "boolean") optFront.checked = saved.front;
+    if (typeof saved.resources === "boolean") optResources.checked = saved.resources;
     if (typeof saved.wrap === "boolean") optWrap.checked = saved.wrap;
     if (typeof saved.printPrefix === "boolean") optPrintPrefix.checked = saved.printPrefix;
     if (typeof saved.inputPrefix === "boolean") optInputPrefix.checked = saved.inputPrefix;
   } catch (error) {
     // Defaults.
   }
-  // The host brings the browser window to the front (a page cannot); it needs to know.
-  const sendPreferences = () => send({ t: "p", frontOnInput: optFront.checked,
+  // The host brings the browser window to the front (a page cannot) and measures CPU and
+  // memory only while they are shown; it needs to know.
+  const sendPreferences = () => send({ t: "p", frontOnInput: optFront.checked, resources: optResources.checked,
     printPrefix: optPrintPrefix.checked, inputPrefix: optInputPrefix.checked });
-  for (const option of [optHighlight, optFollow, optFront, optWrap, optPrintPrefix, optInputPrefix]) {
+  for (const option of [optHighlight, optFollow, optFront, optResources, optWrap, optPrintPrefix, optInputPrefix]) {
     option.addEventListener("change", () => {
       try {
         localStorage.setItem(
           VIEW,
-          JSON.stringify({ highlight: optHighlight.checked, follow: optFollow.checked, front: optFront.checked, wrap: optWrap.checked,
+          JSON.stringify({ highlight: optHighlight.checked, follow: optFollow.checked, front: optFront.checked, resources: optResources.checked, wrap: optWrap.checked,
             printPrefix: optPrintPrefix.checked, inputPrefix: optInputPrefix.checked }),
         );
       } catch (error) {
         // Not remembered, but on for this page.
       }
       sendPreferences();
+      if (option === optResources && !optResources.checked) resources.hidden = true;
       if (option === optWrap) {
         resizeTerminal();
         document.getElementById("wrap-button").setAttribute("aria-pressed", String(optWrap.checked));
@@ -461,8 +468,12 @@
         config.info = message.info;
         showInfo({});
         break;
+      case "resources":
+        showResources(message);
+        break;
       case "exit":
         ended = true;
+        resources.hidden = true;
         if (applicationStatus === "running") updateStatus(message.code === 0 ? "success" : "failure");
         showInfo({ ended: message.at, code: message.code });
         endMark = message.code === 0 ? "\u2713 " : "\u2717 ";
@@ -477,6 +488,29 @@
         );
         break;
     }
+  };
+
+  // "CPU 12% \u00b7 340 MB \u00b7 I/O 1.2 MB/s" from the host's sample (resources.py); rates need two samples.
+  const bytes = (value) => {
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let unit = 0;
+    while (value >= 1000 && unit < units.length - 1) {
+      value /= 1000;
+      unit += 1;
+    }
+    return (unit && value < 10 ? value.toFixed(1) : Math.round(value)) + " " + units[unit];
+  };
+  const showResources = (usage) => {
+    if (!optResources.checked || ended) return;
+    const parts = [];
+    if (typeof usage.cpu === "number") parts.push("CPU " + Math.round(usage.cpu) + "%");
+    if (typeof usage.memory === "number") parts.push(bytes(usage.memory));
+    if (typeof usage.io === "number") parts.push("I/O " + bytes(usage.io) + "/s");
+    resources.textContent = parts.join(" \u00b7 ");
+    const count = usage.processes === 1 ? "1 process" : usage.processes + " processes";
+    resources.title = "The program and everything it started (" + count + "): CPU of all cores, " +
+      "private memory, and bytes read and written per second (files, pipes, network).";
+    resources.hidden = parts.length === 0;
   };
 
   let history = true; // the first output after connecting is the replay of what was printed before
@@ -777,6 +811,11 @@
   if (Array.isArray(config.buttons)) {
     for (const [name, id] of Object.entries(toolbarButtons)) {
       if (!config.buttons.includes(name)) document.getElementById(id).hidden = true;
+    }
+    // Left to right in the order of the list; the running-status indicator stays first.
+    const tools = document.getElementById("tools");
+    for (const name of config.buttons) {
+      if (toolbarButtons[name]) tools.appendChild(document.getElementById(toolbarButtons[name]));
     }
   }
 

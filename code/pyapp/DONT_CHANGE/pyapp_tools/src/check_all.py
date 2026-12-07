@@ -3,14 +3,14 @@
     check_all.py [full]       everything (checks/check_all.bat): quick, slow, then compile
     check_all.py quick        what the pre-push hook runs: static and the tests (about a minute)
     check_all.py static       no tests: leaks, changelog, repository, Ruff and Pyrefly (seconds)
-    check_all.py slow         the slow tests, test_all_pythons, fresh_clone_test, check_path_lengths,
+    check_all.py slow         the slow tests, test_all_pythons, test_fresh_clone, check_path_lengths,
                               the browser page tests (Node.js) and the app's tests (minutes)
     check_all.py compile      a build of every compilation preset (Nuitka: minutes each)
     check_all.py --pushing    used by git_hooks/pre-push: quick, with the refs Git gives the hook on
                               stdin, stopping at the first failure
 
 The leak and changelog checks look at the commits this branch has that its remote does not.
-fresh_clone_test sees only committed files. Without Ruff or Pyrefly, verify_launcher is skipped
+test_fresh_clone sees only committed files. Without Ruff or Pyrefly, verify_launcher is skipped
 rather than failed. Exit code 1 means a check failed.
 """
 
@@ -30,7 +30,7 @@ from _paths import DONT_CHANGE_DIR, PROJECT_ROOT
 from check_repository import git
 
 SOURCE = Path(__file__).resolve().parent
-TEST_RUNNER = DONT_CHANGE_DIR / "tests" / "src" / "run_regressions.py"
+TEST_RUNNER = DONT_CHANGE_DIR / "pyapp_tools" / "tests" / "src" / "run_regressions.py"
 NO_COMMIT = "0" * 40
 SKIPPED = 2  # verify_launcher's exit code when Ruff or Pyrefly is missing
 
@@ -46,12 +46,15 @@ class Step(NamedTuple):
     env: Tuple[Tuple[str, str], ...] = ()  # set for this step after the above
 
 
+VERIFY_LAUNCHER = Step(
+    "Verify launcher (Ruff, Pyrefly)", [sys.executable, "-B", str(SOURCE / "verify_launcher.py")], can_skip=True
+)
 STATIC_STEPS = (
     Step("Leak check", [sys.executable, "-B", str(SOURCE / "check_git_leaks.py"), "--pushing"], reads_refs=True),
     # Only for pushes to main (releases come from there); a no-op for other branches.
     Step("Changelog", [sys.executable, "-B", str(SOURCE / "check_changelog.py"), "--pushing"], reads_refs=True),
     Step("Repository check", [sys.executable, "-B", str(SOURCE / "check_repository.py")]),
-    Step("Verify launcher (Ruff, Pyrefly)", [sys.executable, "-B", str(SOURCE / "verify_launcher.py")], can_skip=True),
+    VERIFY_LAUNCHER,
 )
 # The pre-push hook's steps.
 STEPS = (*STATIC_STEPS, Step("Tests", [sys.executable, "-B", "-X", "utf8", str(TEST_RUNNER), "-q", "-j", "0"]))
@@ -69,7 +72,7 @@ SLOW_STEPS = (
         standalone=True,
     ),
     Step(
-        "Fresh clone test", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "fresh_clone_test.py")], standalone=True
+        "Fresh clone test", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_fresh_clone.py")], standalone=True
     ),
     # Every path, also .venv and the files that appear later (bytecode, logs, updates, builds); the
     # repository check sees only tracked files. Not in the hook: its snapshot has no environment.
@@ -271,6 +274,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--pushing", action="store_true", help="for the pre-push hook: reads its input, stops early")
     parser.add_argument("group", nargs="?", choices=list(GROUPS), default="full", help="which checks (default full)")
     parser.add_argument("--quick", action="store_true", help='the same as the group "quick"')
+    parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
     arguments = parser.parse_args(argv)
     steps = GROUPS["quick" if arguments.pushing or arguments.quick else arguments.group]
     refs = sys.stdin.read() if arguments.pushing else refs_of_current_branch()
@@ -285,7 +289,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         started = time.monotonic()
         if live:
             _ui.progress(f"  » {step.label} ...")
-        code = run_step(step, refs, hook=arguments.pushing)
+        selected = step
+        if step is VERIFY_LAUNCHER and arguments.allow_warnings:
+            selected = step._replace(command=[*step.command, "--allow-warnings"])
+        code = run_step(selected, refs, hook=arguments.pushing)
         status = "skipped" if step.can_skip and code == SKIPPED else "passed" if code == 0 else "FAILED"
         seconds = time.monotonic() - started
         results.append([step.label, status, f"{seconds:.1f} s"])

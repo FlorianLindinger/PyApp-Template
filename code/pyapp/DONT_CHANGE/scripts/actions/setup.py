@@ -22,10 +22,12 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_DIM,
     ANSI_GOOD,
     print_heading,
+    print_info,
     print_success,
     print_warn,
     styled,
 )
+from pyapp.DONT_CHANGE.scripts.desktop.download_mark import remove_download_marks
 from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     CSIDL_DESKTOPDIRECTORY,
     CSIDL_PROGRAMS,
@@ -44,6 +46,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     write_created_shortcuts,
 )
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
+from pyapp.DONT_CHANGE.scripts.github.app_hooks import HOOKS_PATH, sync_git_hooks
 from pyapp.DONT_CHANGE.scripts.github.app_workflows import sync_app_workflows
 from pyapp.DONT_CHANGE.scripts.github.template_workflows import remove_template_workflows
 from pyapp.DONT_CHANGE.scripts.launcher_ui import delete_finished_run_folders
@@ -124,6 +127,10 @@ def main() -> None:
                 "Change user_settings_path in developer_settings.py, or make sure the file exists at this path. "
                 'Set user_settings_path = "" to disable the Settings shortcut.'
             )
+    # Unzipped from a browser download: Windows would warn before every script of the folder.
+    unblocked = remove_download_marks(Path(SHORTCUT_OUTPUT_DIR))
+    if unblocked:
+        print_info(f"Removed the download mark from {unblocked} script files, so Windows no longer warns before them.")
     for kind in ("logs", "crash_logs"):
         if targets_by_kind[kind]:
             Path(targets_by_kind[kind]).mkdir(parents=True, exist_ok=True)  # so the shortcut can open it right away
@@ -145,6 +152,20 @@ def main() -> None:
             print(f"  {styled('+', ANSI_GOOD)} {name}")
         for name in removed_workflows:
             print(f"  {styled('-', ANSI_DIM)} {styled('removed ' + name, ANSI_DIM)}")
+
+    try:
+        hooks = sync_git_hooks(s.git_hooks)
+    except Exception:
+        hooks = ""
+        note_ignored("sync_git_hooks")  # the app runs without its Git hooks
+    if hooks == "on":
+        print_info(f"Git hooks on ({', '.join(s.git_hooks) or 'code/git_hooks'}): core.hooksPath = {HOOKS_PATH}")
+    elif hooks == "off":
+        print_info("Git hooks off: removed core.hooksPath, as git_hooks is empty.")
+    elif hooks.startswith("other:"):
+        print_info(
+            f"git_hooks is not active: this repository's core.hooksPath is {hooks[6:]!r}, set by something else."
+        )
 
     folders_by_label = [("project folder", SHORTCUT_OUTPUT_DIR)]
     if s.start_menu_shortcuts:
@@ -225,5 +246,11 @@ def main() -> None:
     from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
 
     hide_cache_folders()
+    if INSTALL_ENVIRONMENT_WHEN_GENERATING_SHORTCUTS:
+        # Last, so the shortcuts exist whatever is chosen: a requirements.txt or pyproject.toml
+        # that came with the app's code, with packages "packages" lacks.
+        from pyapp.DONT_CHANGE.scripts.dev_tools.package_files import check_package_files
+
+        check_package_files()
     print()
     print_success(" Setup completed. ")

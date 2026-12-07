@@ -3,7 +3,7 @@
     test_all_pythons.bat                     Python 3.8 and the newest stable Python
     test_all_pythons.bat 3.10 3.12           these versions instead
     test_all_pythons.bat --pattern test_wrapper.py
-    test_all_pythons.bat --pattern browser       one group of tests/src/groups.py
+    test_all_pythons.bat --pattern browser       one group of pyapp_tools/tests/src/groups.py
 
 The Pythons are kept in a folder in your temporary directory, so they are downloaded once and
 neither the project nor your installed Pythons change.
@@ -26,7 +26,7 @@ import _ui
 from _paths import DONT_CHANGE_DIR
 
 PYTHONS_DIR = Path(tempfile.gettempdir()) / "pyapp_test_pythons"
-RUNNER = DONT_CHANGE_DIR / "tests" / "src" / "run_regressions.py"
+RUNNER = DONT_CHANGE_DIR / "pyapp_tools" / "tests" / "src" / "run_regressions.py"
 OLDEST_SUPPORTED = "3.8"
 NEWEST = "newest"
 TIMEOUT_SECONDS = 600

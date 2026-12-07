@@ -41,10 +41,11 @@ SCROLLBACK_LINES = 9001
 # Default for the live Wrap lines switch; off uses a horizontally scrollable 1,000-column terminal.
 WRAP_OUTPUT = True
 
-# Toolbar controls to show, in their normal order. [] hides the toolbar buttons.
+# Toolbar controls to show, left to right. [] hides the toolbar buttons.
 # Open buttons also require their corresponding configured paths. The running-status
 # indicator stays visible. These settings also work when this folder runs on its own.
-BUTTONS = ["search", "save", "clear", "wrap", "code", "settings", "logs", "crash_logs", "info", "view", "bookmark"]
+# "logs" opens the log folder, with this run's log selected when the program names it.
+BUTTONS = ["search", "wrap", "save", "clear", "settings", "logs", "crash_logs", "code", "info", "view", "bookmark"]
 
 # --- New output (the page's gear menu changes and remembers these) ---
 # Light up new output for a moment.
@@ -55,6 +56,10 @@ FOLLOW_NEW_OUTPUT = True
 FRONT_ON_INPUT = False
 # Shortest time between two "on every output" notifications, in seconds.
 NOTIFY_EVERY_MIN_SECONDS = 1.0
+# Show the program's CPU, memory and I/O use next to the status (adds up every process it started).
+SHOW_RESOURCES = False
+# How often that is measured while it is shown, in seconds.
+RESOURCES_EVERY_SECONDS = 2.0
 
 # --- Opening files and folders (the page's buttons, clicked paths in the output) ---
 # Bring the editor or Explorer window to the front once it opens, waiting at most this long (seconds).

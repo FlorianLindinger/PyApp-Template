@@ -76,7 +76,7 @@ try:
     from pyapp.DONT_CHANGE.scripts.runtime_state import unique_log_path
     from pyapp.DONT_CHANGE.scripts.standalone.clipboard import copy_to_clipboard
     from pyapp.DONT_CHANGE.scripts.standalone.processes import exit_code_looks_like_interpreter_crash
-    from pyapp.DONT_CHANGE.scripts.traceback_render import render, rule_line
+    from pyapp.DONT_CHANGE.scripts.traceback_render import editor_linker, hyperlink, render, rule_line
 except Exception as import_error:
     _fail_while_loading(import_error)
 
@@ -139,10 +139,22 @@ def error_summary(report: Dict[str, Any], limit: int = 200) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+def _links_work() -> bool:
+    """Windows Terminal opens OSC 8 hyperlinks; the classic console and the browser terminal would show text."""
+    return (
+        bool(os.environ.get("WT_SESSION"))
+        and sys.stdout is not None
+        and sys.stdout.isatty()
+        and not in_browser_terminal()
+    )
+
+
 def print_report(report: Optional[Dict[str, Any]]) -> None:
     if report:
         colors, width = _report_style()
-        print("\n".join(render(report, colors=colors, date_format=settings().crash_report_date_format, width=width)))
+        s = settings()
+        link = editor_linker(getattr(s, "traceback_link_editor", "")) if _links_work() else None
+        print("\n".join(render(report, colors=colors, date_format=s.crash_report_date_format, width=width, link=link)))
 
 
 def append_printed_output(crash_log: str, log_path: Optional[str]) -> None:
@@ -162,11 +174,24 @@ def print_crash_log_path(path: str) -> None:
     """Show the saved filename, with an OSC 8 file link in Windows Terminal; other output stays plain."""
     target = Path(path).absolute()
     label = str(target)
-    if os.environ.get("WT_SESSION") and sys.stdout is not None and sys.stdout.isatty() and not in_browser_terminal():
+    if _links_work():
         enable_ansi()
-        label = f"\x1b]8;;{target.as_uri()}\x1b\\{label}\x1b]8;;\x1b\\"
+        label = hyperlink(label, target.as_uri())
     # The browser terminal recognizes this labeled path and opens it through its local host.
     print(styled("Crash log:", ANSI_BOLD) + " " + label)
+
+
+def package_lines(report: Optional[Dict[str, Any]]) -> List[str]:
+    """The crash log's list of the app's packages and versions ([] when the report has none)."""
+    packages = [entry for entry in (report or {}).get("packages") or () if isinstance(entry, list) and len(entry) == 2]
+    if not packages:
+        return []
+    width = max(len(str(name)) for name, _version in packages)
+    return [
+        "",
+        f"Installed packages ({len(packages)}):",
+        *(f"  {str(name).ljust(width)}  {version}" for name, version in packages),
+    ]
 
 
 def write_crash_log(
@@ -186,6 +211,7 @@ def write_crash_log(
     if report:
         lines += render(report, colors=False, date_format=s.crash_report_date_format)
     lines.append("=" * 30)
+    lines += package_lines(report)
     (Path(path).parent).mkdir(parents=True, exist_ok=True)
     with Path(path).open("w", encoding="utf-8") as stream:
         stream.write("\n".join(lines) + "\n")
@@ -552,6 +578,18 @@ def main() -> None:
     if new_terminal_was_created and app_id:
         # Started by the "(no Terminal)" shortcut: group this window with that shortcut.
         set_terminal_app_id(app_id + paths.NO_TERMINAL_APP_ID_SUFFIX)
+
+    if "PYAPP_EXECUTION_TIMEOUT" in os.environ:
+        # Ended by execution_timeout_seconds: whatever the app reported while it was being stopped
+        # (Ctrl+C, a forced end), the reason is the time limit. No restart: it would likely hang again.
+        complete(
+            "failure",
+            log_path,
+            None,
+            f'"{script_name}" was stopped because it ran longer than execution_timeout_seconds '
+            f"({os.environ['PYAPP_EXECUTION_TIMEOUT']} s).",
+        )
+        return
 
     if "PYAPP_UNEXPECTED_EXIT" in os.environ:
         native = int(os.environ["PYAPP_UNEXPECTED_EXIT"])

@@ -886,6 +886,16 @@ def main() -> None:
     record_recent_output(int(config.get("issue_log_lines") or 0))  # needs the code folder for its import
 
     register_app_api(config, script_path, app_root, context_lines)
+    app_update = config.get("app_update") or {}
+    if app_update.get("repository") and os.name == "nt":
+        try:
+            from pyapp.DONT_CHANGE.scripts.github.app_update import announce_in_background
+
+            announce_in_background(
+                str(app_update["repository"]), str(app_update.get("version", "")), str(config.get("program_name", ""))
+            )
+        except Exception as error:
+            print(f"Warning: could not check for a newer version of the app: {error}")
     pending_background_error = capture_background_errors(
         script_path, report_path + ".background", app_root, context_lines
     )

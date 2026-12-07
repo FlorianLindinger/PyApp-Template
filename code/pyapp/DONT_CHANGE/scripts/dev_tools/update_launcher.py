@@ -69,12 +69,12 @@ def cmd_update_launcher(arguments: List[str]) -> None:
         shutil.rmtree(UPDATE_DIR, ignore_errors=True)
         print_info("Nothing was changed.")
         return
-    _start_swap(launcher, current)
+    _start_swap(launcher)
 
 
-def backup_folder(version: str, when: Optional[float] = None) -> Path:
-    """Where the replaced launcher `version` is kept, e.g. generated/backups/0.2.0-261231-235959."""
-    return BACKUP_DIR / f"{version}-{time.strftime('%y%m%d-%H%M%S', time.localtime(when))}"
+def backup_folder(when: Optional[float] = None) -> Path:
+    """Where the replaced launcher is kept, e.g. generated/backups/261207022207."""
+    return BACKUP_DIR / time.strftime("%y%m%d%H%M%S", time.localtime(when))
 
 
 def launcher_version(launcher: Path) -> str:
@@ -228,9 +228,9 @@ def _show_changes(old: Path, new: Path, current: str) -> None:
             print(f"    ... and {len(names) - SHOWN} more")
 
 
-def _start_swap(new: Path, current: str) -> None:
+def _start_swap(new: Path) -> None:
     """Start launcher_swap.py outside DONT_CHANGE to replace it with the unpacked new launcher `new`."""
-    backup = backup_folder(current)
+    backup = backup_folder()
     helper = Path(tempfile.mkdtemp(prefix="pyapp_update_")) / "launcher_swap.py"
     shutil.copy2(Path(paths.SCRIPTS_DIR) / "standalone" / "launcher_swap.py", helper)
     setup = [os.environ.get("COMSPEC", "cmd.exe"), "/c", str(Path(paths.DONT_CHANGE_DIR) / "B" / "run.bat"), "setup"]

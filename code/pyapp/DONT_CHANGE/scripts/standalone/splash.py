@@ -237,7 +237,9 @@ class _Glow:
         )
 
 
-def show(title: str, icon: str, minimum_seconds: float = 0.0, preview: bool = False, message: str = "") -> None:
+def show(
+    title: str, icon: str, minimum_seconds: float = 0.0, preview: bool = False, message: str = "", version: str = ""
+) -> None:
     """Dark card with a turning neon glow. All Tk calls stay on this process's main thread."""
     import math
     import time
@@ -359,6 +361,10 @@ def show(title: str, icon: str, minimum_seconds: float = 0.0, preview: bool = Fa
     message_color = _mix(_gradient(_TITLE_COLORS, 0.5), (255, 255, 255), 0.45)
     message_font = font.Font(family="Segoe UI", size=-round(13 * scale))
     text(*message_xy, fit(message, message_font, 252 * scale), 13, _hex(message_color))
+    if version:  # small and dim, right-aligned below the loading bar
+        label = "v" + version if version[:1].isdigit() else version
+        dim = _hex(_mix(card_color, (255, 255, 255), 0.45))
+        text(520, 230, fit(label, message_font, 252 * scale), 11, dim, anchor="e")
 
     # Loading bar: a short gradient comet gliding along a dim track.
     bar_left, bar_right, bar_y = bar
@@ -446,5 +452,13 @@ def show(title: str, icon: str, minimum_seconds: float = 0.0, preview: bool = Fa
 
 if __name__ == "__main__":
     with contextlib.suppress(Exception):  # a cosmetic helper must never show an error dialog
-        # title, icon (PNG/GIF path or ""), message, minimum seconds, optional "preview"
-        show(sys.argv[1], sys.argv[2], float(sys.argv[4]), preview=sys.argv[5:] == ["preview"], message=sys.argv[3])
+        # title, icon (PNG/GIF path or ""), message, minimum seconds, version ("" for none), optional "preview"
+        arguments = sys.argv[1:]
+        show(
+            arguments[0],
+            arguments[1],
+            float(arguments[3]),
+            preview=arguments[-1:] == ["preview"],
+            message=arguments[2],
+            version=arguments[4] if len(arguments) > 4 and arguments[4] != "preview" else "",
+        )

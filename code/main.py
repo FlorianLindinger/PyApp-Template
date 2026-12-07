@@ -9,11 +9,12 @@ from tkinter import ttk
 import pyapp_api
 
 
-def main():
+def main() -> None:
+    """Show a window with one button per pyapp_api example."""
     root = tk.Tk()  # The launcher sets the window title and icon.
     crash_requested = False
 
-    def crash():
+    def crash() -> None:
         nonlocal crash_requested
         crash_requested = True
         root.destroy()

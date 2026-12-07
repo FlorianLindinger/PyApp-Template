@@ -69,9 +69,9 @@ input as "cancel", so pass the arguments it needs.
   `on_stop` (save on Stop, close, sign-out or shutdown), `set_progress`, dialogs (`message_box`,
   `ask_yes_no`), `keep_awake`, `minimize_to_tray` / `close_to_tray`, `confirm_close` / `on_close`,
   `reset_window_placement`, `instance_count` / `on_new_start`, `report_error`, `report_issue`,
-  `open_log`, `restart`, `check_for_update` and more. Every function is safe without the launcher.
-  See [the README's list](README.md#the-pyapp_api-helpers). `notify` takes about a second; call it
-  from a background thread in a GUI.
+  `open_log`, `restart`, `check_for_update`, `add_packages` / `remove_packages` and more. Every
+  function is safe without the launcher. See [the README's list](README.md#the-pyapp_api-helpers).
+  `notify` and the package functions take a while; call them from a background thread in a GUI.
 - **Values from the launcher:** read them with a fallback, e.g.
   `os.environ.get("PROGRAM_NAME", "My App")` or `os.environ.get("ICON_PATH")`, so the app also
   runs with plain `python main.py`. The README section "Talking to the launcher" lists every variable.
@@ -84,6 +84,8 @@ input as "cancel", so pass the arguments it needs.
   `code/pyapp/compilation/settings.json` (`include_data_files`, `include_packages`, ...), not
   into code workarounds.
 - **Platform:** the launcher is Windows only. Keep `.cmd` and `.bat` files with CRLF line endings.
+- **Git hooks:** `git_hooks` in `developer_settings.py` runs checks before commits and pushes (the
+  leak check by default). Fix what they report; do not use `--no-verify` unless asked.
 - **Git:** commit `code/pyapp/generated/uv.lock`, `.python-version` and
   `auto_generated_icons.json` together with the change that produced them. Never commit
   `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/`, `crash logs/` or `compiled/`.

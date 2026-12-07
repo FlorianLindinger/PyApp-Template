@@ -110,8 +110,10 @@ when the app is stopped or Windows signs out or shuts down, keeping the PC awake
 function also works, or quietly does nothing, without the launcher. [All functions](#the-pyapp_api-helpers).
 
 **Ready to share.** `.gitignore` keeps environments and machine-specific files out of Git, the
-license files are set up, and updates reach users through `git pull` or copied files. Updating the
-template itself means replacing one folder.
+license files are set up, and updates reach users through `git pull` or copied files. With
+`app_update_repository = "you/your-app"` and `app_version` set, the people using the app get a
+Windows notification once per newer GitHub release (checked at most once a day, in the background).
+Updating the template itself means replacing one folder.
 
 ### For the people using it
 
@@ -143,7 +145,7 @@ or maximized as the settings say, and shows the taskbar's running animation.
 
 **A taskbar jump list.** Right-click the app's taskbar button or pinned shortcut: its jump list starts
 the app the other ways (without a terminal, in the browser) and, below a line, opens the settings, the
-logs, the crash logs or the project folder, or stops the app (`taskbar_jump_list`).
+logs, the crash logs or the project folder, hides the window into the system tray, or stops the app (`taskbar_jump_list`).
 
 **Notifications without a Start Menu entry.** The app is registered with Windows by Setup, or by its
 first notification in a copied folder, so notifications show with its name and icon even when
@@ -167,7 +169,11 @@ or TOML? Point `user_settings_path` at that file and the shortcut opens it inste
 **You need:** Windows 11 (x64) and an internet connection for the first setup. Python is not required.
 Windows 10 should work too (the browser terminal needs version 1809 or newer), but it is not tested yet.
 
-1. Clone or [download](../../archive/refs/heads/main.zip) this repository. Windows may ask before running downloaded scripts ([see troubleshooting](#troubleshooting)).
+1. Clone or [download](../../archive/refs/heads/main.zip) this repository. If Windows shows
+   "Windows protected your PC" when you start Setup, choose **More info**, then **Run anyway**.
+   To avoid it, right-click the downloaded zip before extracting it, choose **Properties**, tick
+   **Unblock** and click **OK**. A Git clone never gets the warning, and Setup removes it from the
+   folder's other scripts.
 2. Optional: set `program_name` and `python_version` in `code/pyapp/developer_settings.py`.
 3. Run **`Setup - run first and after moving folder.cmd`**.
 4. Start the example app with the new **PyApp-Template** shortcut (it is named after `program_name`).
@@ -221,6 +227,8 @@ The block accepts what a `requirements.txt` accepts. Instead of editing it by ha
 
 - use *add* in `code/pyapp/Open Developer Tools Menu.cmd` to add packages by name,
 - use *find-imports* there to scan your code offline, review what it found and add what is missing,
+- bring a `requirements.txt`, `pyproject.toml`, `Pipfile` or similar into `code`: Setup offers to add its
+  packages, install them without recording, use the file as `requirements_path`, or not ask again,
 - or just start the app: a missing import offers to add the package and restart.
 
 A package removed from the block stays installed until you run *sync*, which also lists what changed.
@@ -289,6 +297,7 @@ Each function's docstring in [`app_api.py`](code/pyapp/DONT_CHANGE/app_api.py) h
 | `on_settings_changed(callback)` | React when the user saves `code/settings.py` |
 | `restart()` | End this run and start the app again |
 | `keep_awake(display=False)` | Keep the PC from sleeping inside a `with` block |
+| `add_packages(*names, permanent=True)` / `remove_packages(...)` | Install or uninstall packages while the app runs, recorded like `dev add` / `dev remove`, or with `permanent=False` only until the next exact sync |
 | **Windows and the taskbar** | |
 | `bring_to_front()` | Restore the app's window and bring it forward; where Windows refuses, flash its taskbar button |
 | `flash()` | Flash the taskbar button until the user switches to the app |
@@ -332,6 +341,7 @@ The launcher passes these environment variables to your app:
 | Variable | Value |
 | --- | --- |
 | `PROGRAM_NAME` | The `program_name` setting |
+| `APP_VERSION` | The `app_version` setting, empty if it is not set |
 | `ICON_PATH` | Path of the app's `.ico` file |
 | `PROGRAM_HAS_TERMINAL` | `1` if started with a terminal, otherwise `0` |
 | `LOG_PATH` | This run's log file, empty if logging is off |
@@ -477,17 +487,17 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `confirm_on_close` | `"close"` everywhere; `"block"` for conhost; `"prompt"` / `"hide"` for the browser |
 | `allow_minimize`, `allow_maximize` | Permit classic-console minimize/maximize actions; independent of hiding caption buttons |
 | `wrap_terminal_output` | Wrap terminal output (default `True`); browser gear menu can change it live. Native `False` can overwrite the rightmost column; browser `False` uses horizontal scrolling up to 1,000 columns. Logs retain full lines. |
-| `replace_minimize_with_minimize_to_system_tray` | Hide the minimized native terminal from the taskbar into the system tray; request a Windows notification on every minimize |
+| `replace_minimize_with_minimize_to_system_tray` | Hide the minimized native terminal from the taskbar into the system tray; a Windows notification explains it until the window was restored once |
 | `highlight_on_success`, `highlight_on_failure` | Steady green/red taskbar indicator while the completion window stays open |
 | `taskbar_flash_on_success`, `taskbar_flash_on_failure` | Windows taskbar attention flashing until the terminal is activated |
 | `have_running_animation_in_taskbar` | Moving indeterminate taskbar progress indicator while the app runs (without a terminal: on the app's own windows) |
 | `set_app_window_icon` | The project icon on the app's own windows while they show a GUI framework's default icon (any framework) |
 | `set_app_window_title` | `program_name` as the title of the app's own windows while they show a default title (`tk`, `python`, none) |
 | `remember_app_window_placement` | The app's first window reopens where, and as large as, it was last closed (per PC; not off-screen; `pyapp_api.reset_window_placement()` forgets it) |
-| `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon, each time a window is hidden into the tray (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
+| `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon when a window is hidden into the tray, until it was restored once (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
 | `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
 | `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
-| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"start_modes"` (the other enabled ways to start), `"separator"`, `"settings"`, `"logs"`, `"project_folder"`, `"report_problem"`, `"request_feature"`, ...; run Setup to apply |
+| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"start_modes"` (the other enabled ways to start), `"separator"`, `"settings"`, `"logs"`, `"project_folder"`, `"minimize_to_tray"`, `"report_problem"`, `"request_feature"`, ...; run Setup to apply |
 | `issue_log_lines` | How many of the app's last printed lines `pyapp_api.report_issue()` can include, kept in memory (also with logs off); `0`: none |
 | `app_window_title_bar` | Title bar of the app's windows: `"dark"` (default), `"light"`, `"windows"` (follows Windows' app mode), `""` leaves it |
 | `title_after_success`, `title_after_failure`, `title_after_keyboard_interrupt` | Completion titles evaluated as f-strings directly in developer settings |
@@ -498,12 +508,13 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `print_prefix`, `input_prefix` | Timestamps or other text before each line |
 | `log_path`, `crash_log_path` | Log locations; both accept date codes |
 | `stop_timeout_seconds` | How long the app gets to close before it is terminated |
+| `execution_timeout_seconds` | The longest one run may take before it is stopped and counted as a failure (default `None`: no limit) |
 | `working_directory` | Existing absolute or developer-settings-relative working folder; `""` keeps the usual folder selection |
 | `keyboard_interrupt_action` | Ctrl+C: `"interrupt"`, `"ignore"` or `"confirm"` (Windows dialog); explicit Stop still works |
 | `after_interpreter_crash_script` | Optional noninteractive cleanup script after a recognized hard interpreter crash; separate recovery output log |
 | `start_with_windows`, `windows_startup_launch_mode` | Per-user Windows sign-in shortcut; run Setup to apply/remove it. Modes: `"no_terminal"`, `"terminal"`, `"browser"` |
 | `main_script_path` | Which file to run, if not `main.py` |
-| `packages`, `requirements_path` | The packages the app needs |
+| `packages`, `requirements_path`, `package_indexes` | The packages the app needs, and extra package indexes |
 
 See [runtime settings](code/pyapp/DONT_CHANGE/docs/RUNTIME_SETTINGS.md) for path examples,
 Ctrl+C limits, crash-cleanup context and Windows Startup behavior, plus logging/buffering
@@ -522,7 +533,8 @@ is beside the clock, possibly inside the hidden-icons arrow: click it or its not
 restore the window, or right-click for **Restore / Stop program**. Restoring removes the tray
 icon; the next minimize recreates it before hiding the window. Stop affects only that run
 and uses `stop_timeout_seconds` before terminating its remaining app processes. A Windows tray
-notification explains where the window went on every minimize, independently of completion
+notification explains where the window went on minimize, until the window was restored once,
+independently of completion
 notification switches and without needing PowerShell or a Start Menu shortcut. Windows notification
 settings / Do not disturb can suppress the banner. The icon is created before hiding; startup
 failure leaves normal minimize behavior, and controller cleanup restores a hidden window. Explorer
@@ -575,7 +587,8 @@ Settings marked `[bootstrap]` are read before any Python exists, so keep them on
 - **`.output.log`:** that raw output next to it, including the last moments before a hard crash;
   written in `code/pyapp/DONT_CHANGE/tmp/runs/<run>` while the app runs, and moved next to the log only when the
   app does not end normally and something was written to it.
-- **Crash log:** the error report, written after every failure and Ctrl+C.
+- **Crash log:** the error report, written after every failure and Ctrl+C, followed by the app's
+  installed packages with their versions and everything the app printed.
 - **Sending a crash to you:** the crash window offers *c* to copy the report (on by default,
   `crash_report_copy_button`) and *i* to open a prefilled issue on `issue_repository`: by default the
   GitHub repository of the project's git remote, or one you name (`"you/your-app"`, or any `https://` issue
@@ -616,10 +629,16 @@ set `github_actions = ["leaks", "checks"]` and run Setup. Commit the generated f
 
 - `"leaks"` scans pushes and pull requests to `main` for secrets and personal data.
 - `"checks"` runs Ruff lint, Ruff format and Pyrefly in the app's Windows environment on pushes
-  and pull requests to `main` and in its merge queue. It uses the app's committed checker
+  and pull requests to `main` and in its merge queue, then the app's tests in `code/tests`
+  (like the dev tool `run-tests`; a folder without tests passes). It uses the app's committed checker
   configuration. Both checkers run for every pull request to `main`. To skip folders in both
   GitHub Actions and the local app hooks, set `app_check_exclude_folders = ["code/vendor"]` in
   `developer_settings.py`. Use paths relative to the repository root.
+- `"compile"` builds the app on GitHub's Windows runner for each pushed `v*` tag (or when started
+  by hand), with the preset in `code/pyapp/compilation/settings.json`. It signs a build provenance
+  attestation, so anyone can check that a download was built from your repository's commit
+  (`gh attestation verify <file> --repo you/your-app`), and adds the build to the tag's release.
+  Details: [compilation/README.md](code/pyapp/compilation/README.md#building-on-github-with-proof-of-origin).
 
 Once the workflow has run successfully on GitHub, add **PyApp app checks** as a required status
 check in the branch ruleset or protection rule for `main`. See
@@ -628,6 +647,24 @@ check in the branch ruleset or protection rule for `main`. See
 Setup updates its generated workflow files and removes them when you take the corresponding name
 out of `github_actions`. To customize a generated workflow, rename its file and remove the name
 from the setting.
+
+### Git hooks
+
+`git_hooks` in `developer_settings.py` chooses checks that Git runs on your PC. Setup turns them on
+when the project folder is a Git repository, by setting `core.hooksPath` to
+`code/pyapp/DONT_CHANGE/data/git_hooks` in the repository's own configuration:
+
+| Name | When | What |
+| --- | --- | --- |
+| `"leaks"` (default) | before each commit | Secrets and personal data in the staged changes. A secret in a commit is the hardest thing to take back once it is pushed. |
+| `"ruff"` | before each commit | Ruff lint and format check of the staged app files (`app_check_exclude_folders` applies) |
+| `"tests"` | before each push | The app's tests in `code/tests`, like the dev tool `run-tests` |
+
+Your own hooks go in `code/git_hooks` (for example a `pre-commit` or `pre-push` shell script); they
+run after the chosen checks and are committed with the app, so every clone runs them. A hook in
+`.git/hooks` keeps working too. To skip all of them once, use `git commit --no-verify` or
+`git push --no-verify`; `git_hooks = []` turns the chosen checks off. Setup leaves the setting alone
+when another tool (Husky, for example) already set `core.hooksPath`, and tells you.
 
 ### Linux
 
@@ -655,6 +692,10 @@ Everything stays in the project folder, except, with the default settings:
   with its name and icon, so Windows shows its notifications even without Start Menu shortcuts.
 - Explorer keeps the taskbar jump list for each of the app's taskbar identities.
 
+Inside the project folder, Setup also removes Windows' download mark ("Mark of the Web") from the
+scripts and programs (`.cmd`, `.bat`, `.ps1`, `.py`, `.exe`, ...), like *Unblock* in a file's
+Properties, so Windows does not warn before each of them. Files outside the folder keep theirs.
+
 The dev tool `remove-shortcuts` removes the shortcuts, the start link and the registration again.
 To keep uv, Python and its cache inside the project, set `python_source`, `uv_prefer`,
 `uv_install_if_missing` and `uv_cache` to `"local"`. To skip the Start Menu folder, set
@@ -667,7 +708,7 @@ launcher ignored on purpose.
 
 | Problem | Solution |
 | --- | --- |
-| Windows warns before running a downloaded `.cmd` | SmartScreen flags downloaded scripts. Choose **More info**, then **Run anyway**, if you trust the source. |
+| Windows warns before running a downloaded `.cmd` | Windows marks files from a browser download, and extracting a zip copies the mark. Choose **More info**, then **Run anyway**, if you trust the source; Setup then removes the mark from the folder's scripts. Or unblock the zip in its **Properties** before extracting. With Smart App Control on, Windows might block them instead (not tested yet); a Git clone carries no mark. |
 | Shortcuts stopped working | The folder moved or a path setting changed. Run Setup again. |
 | A package or Python change fails | Close all running instances first: Windows locks files in use. |
 | Installing fails with long-path errors | Move the project to a shorter path such as `C:\Apps\MyApp`. |

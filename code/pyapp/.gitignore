@@ -1,7 +1,7 @@
 # Git rules for code/pyapp. Leading "/" means relative to this folder.
 # Keep source/settings/icons/tools/tests eligible for Git even if a parent ignores
 # their extension or a subfolder. Later rules below exclude local artifacts again.
-# Deeper .gitignore files still apply (DONT_CHANGE/tmp, test temp files, release zips).
+# Deeper .gitignore files still apply (DONT_CHANGE/tmp and release zips).
 # This cannot help if code/ or code/pyapp/ itself is excluded: unignore that ancestor
 # in the parent .gitignore first. Inclusion does not automatically stage a file.
 !/**/*

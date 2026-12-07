@@ -112,7 +112,7 @@ test("completion keeps the explicit outcome title and embedded icon when closing
   const context = vm.createContext({
     favicon, applicationStatus: "running", showTitle: (value) => titles.push(value), showInfo() {}, applyTitle() {}, updateStatus() {},
     notifyEnd: { checked: false }, window: { close: () => closes++ },
-    setTimeout: (callback) => callback(), showNotice() {}, endText: () => "Finished",
+    setTimeout: (callback) => callback(), showNotice() {}, endText: () => "Finished", resources: {},
   });
   const start = source.indexOf("const handleControl =");
   const end = source.indexOf("let history =", start);
@@ -329,7 +329,7 @@ test('application failure and interruption indicators survive a successful watch
   const context = vm.createContext({
     document: { getElementById: () => indicator }, config: {}, favicon: {},
     showTitle() {}, showInfo() {}, applyTitle() {}, setColors() {}, notifyEnd: { checked: false },
-    window: { close() {} }, setTimeout: (callback) => callback(), showNotice() {}, endText: () => "Finished",
+    window: { close() {} }, setTimeout: (callback) => callback(), showNotice() {}, endText: () => "Finished", resources: {},
   });
   vm.runInContext(source.slice(source.indexOf('const runStatus ='), source.indexOf('const notice =')), context);
   vm.runInContext(source.slice(source.indexOf('const handleControl ='), source.indexOf('let history ='))
@@ -366,4 +366,21 @@ test('print and input prefix switches send and remember independent live prefere
   assert.equal(saved.inputPrefix, false);
   assert.equal(sent.at(-1).printPrefix, false);
   assert.equal(sent.at(-1).inputPrefix, false);
+});
+
+test('resource line shows CPU, memory and I/O once known and stays hidden while switched off', () => {
+  const line = { hidden: true };
+  const context = vm.createContext({ optResources: { checked: true }, resources: line, ended: false });
+  const start = source.indexOf('const bytes =');
+  const end = source.indexOf('let history = true;', start);
+  vm.runInContext(source.slice(start, end), context);
+  vm.runInContext('showResources({ cpu: null, memory: 340000000, io: null, processes: 1 })', context);
+  assert.equal(line.textContent, '340 MB');
+  assert.equal(line.hidden, false);
+  vm.runInContext('showResources({ cpu: 12.6, memory: 1530000000, io: 1250000, processes: 3 })', context);
+  assert.equal(line.textContent, 'CPU 13% \u00b7 1.5 GB \u00b7 I/O 1.3 MB/s');
+  assert.match(line.title, /3 processes/);
+  context.optResources.checked = false;
+  vm.runInContext('showResources({ cpu: 50, memory: 1, io: 0, processes: 1 })', context);
+  assert.equal(line.textContent, 'CPU 13% \u00b7 1.5 GB \u00b7 I/O 1.3 MB/s');
 });

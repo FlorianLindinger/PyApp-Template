@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from pyapp.DONT_CHANGE.pyapp_settings import BANNER_FONT_PATH
-from pyapp.DONT_CHANGE.scripts.config import settings
+from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
 
 _shown = False
 # The console window that shows the banner already. Child processes inherit it: one in the same
@@ -164,6 +164,11 @@ def console_can_show(text: str) -> bool:
     return False
 
 
+def version_label(version: str) -> str:
+    """ "v1.2.0" for "1.2.0"; a version with its own letters stays as it is."""
+    return "v" + version if version[:1].isdigit() else version
+
+
 def print_banner() -> None:
     """Print the program name in the banner font, once per process and window; never raises."""
     global _shown
@@ -186,6 +191,9 @@ def print_banner() -> None:
             rows = plain  # too wide for the window
         elif not _can_show("".join({character for row in rows for character in row if ord(character) > 127})):
             rows = plain  # the window's font would show the block characters as boxes
+        version = app_version_text(s)
+        if version:
+            rows = [*rows, version_label(version)]
         print("\n".join(rows) + "\n", flush=True)
         if console:
             os.environ[SHOWN_IN_CONSOLE_ENV] = console

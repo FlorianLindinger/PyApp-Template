@@ -19,7 +19,6 @@ RULE_LINES = (
     b"# End PyApp Tools: hide generated pins",
 )
 MANAGED = re.compile(rb"(?:\A|\r?\n)" + rb"\r?\n".join(map(re.escape, RULE_LINES)) + rb"(?:\r?\n|\Z)")
-LEGACY = re.compile(rb"\A# Local to this PyApp Template checkout\.\r?\n/\.python-version\r?\n/uv\.lock(?:\r?\n|\Z)")
 
 
 def set_hidden(root: Path, hide: bool) -> None:
@@ -37,7 +36,7 @@ def set_hidden(root: Path, hide: bool) -> None:
         raise RuntimeError(f"Git already tracks {', '.join(tracked_pins)}. Ignore rules apply to untracked files.")
 
     original = ignore.read_bytes() if ignore.is_file() else b""
-    updated = MANAGED.sub(b"", LEGACY.sub(b"", original, count=1))
+    updated = MANAGED.sub(b"", original)
     if hide:
         newline = b"\n" if b"\n" in original and b"\r\n" not in original else b"\r\n"
         separator = newline if updated else b""

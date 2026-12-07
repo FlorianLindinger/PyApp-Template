@@ -38,4 +38,4 @@ jobs:
           version: latest
           enable-cache: false
       - name: Clone, run Setup and start the launcher
-        run: uv run --no-project --python 3.14 python code/pyapp/DONT_CHANGE/pyapp_tools/src/fresh_clone_test.py
+        run: uv run --no-project --python 3.14 python code/pyapp/DONT_CHANGE/pyapp_tools/src/test_fresh_clone.py

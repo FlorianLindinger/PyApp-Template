@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from _paths import CODE_DIR, PROJECT_ROOT
-from verify_launcher import tool_command
+from verify_launcher import run_pyrefly, tool_command
 
 sys.path.insert(0, str(CODE_DIR))
 from pyapp.DONT_CHANGE.scripts.config import APP_CHECK_EXCLUDES_HELP, app_check_excludes, settings
@@ -26,6 +26,7 @@ def main(
     *,
     action: Optional[str] = "Commit",
     ruff_select: str = "",
+    allow_warnings: bool = False,
 ) -> int:
     """Check app sources with the enabled tools and use the app Python for imports."""
     hint = 'Click "Show Command Output" for details.'
@@ -57,13 +58,20 @@ def main(
     output: List[str] = []
     for label, command in commands:
         # The tool and its arguments come from the tool resolver and the staged project.
-        result = subprocess.run(  # noqa: S603
-            command, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
-        )
+        if label == "Pyrefly":
+            result = run_pyrefly(command, PROJECT_ROOT, capture=True, allow_warnings=allow_warnings)
+        else:
+            result = subprocess.run(  # noqa: S603
+                command, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
+            )
         if result.returncode:
             problems.append(label)
+        if result.returncode or (label == "Pyrefly" and action is None):
             output.append(result.stdout.decode("utf-8", "replace").strip())
     if not problems:
+        for diagnostics in output:
+            if diagnostics:
+                print(diagnostics)
         return 0
     failed = ", ".join(problems)
     headline = (
@@ -117,6 +125,7 @@ if __name__ == "__main__":
     parser.add_argument("ruff", choices=("True", "False"))
     parser.add_argument("pyrefly_preset")
     parser.add_argument("--ruff-select", default="")
+    parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ci", action="store_const", const=None, dest="action")
     mode.add_argument("--working", action="store_const", const=None, dest="action")
@@ -125,6 +134,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     raise SystemExit(
         main(
-            args.interpreter, args.ruff == "True", args.pyrefly_preset, action=args.action, ruff_select=args.ruff_select
+            args.interpreter,
+            args.ruff == "True",
+            args.pyrefly_preset,
+            action=args.action,
+            ruff_select=args.ruff_select,
+            allow_warnings=args.allow_warnings,
         )
     )

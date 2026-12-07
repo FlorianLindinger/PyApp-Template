@@ -103,9 +103,17 @@ START_KINDS = ("terminal", "no_terminal", "browser_terminal")
 JUMP_LIST_START_MODES = "start_modes"
 JUMP_LIST_SEPARATOR = "separator"
 JUMP_LIST_PROJECT_FOLDER = "project_folder"
+# Hides the running app's window into the system tray (B\T.bat; a notification when nothing runs).
+JUMP_LIST_TRAY = "minimize_to_tray"
 # The issue forms of issue_repository in the browser (left out when no repository is found).
 JUMP_LIST_ISSUES = {"report_problem": ("Report a problem", "bug"), "request_feature": ("Request a feature", "feature")}
-JUMP_LIST_ENTRIES = (JUMP_LIST_START_MODES, JUMP_LIST_SEPARATOR, JUMP_LIST_PROJECT_FOLDER, *JUMP_LIST_ISSUES)
+JUMP_LIST_ENTRIES = (
+    JUMP_LIST_START_MODES,
+    JUMP_LIST_SEPARATOR,
+    JUMP_LIST_PROJECT_FOLDER,
+    JUMP_LIST_TRAY,
+    *JUMP_LIST_ISSUES,
+)
 
 
 def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) -> str:
@@ -203,6 +211,8 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
         f'"{SHORTCUT_OUTPUT_DIR}"',
         WINDOWS_DIR + "\\explorer.exe",
     )
+    # Starts minimized and hides its own console at once; it reports through a notification.
+    tray = Task("Minimize to tray", CONHOST_EXE, f'"{Path(ENTRY_BATCHES_DIR) / "T.bat"}"', ICON_PATH, minimized=True)
     shown: List[str] = []
     for own_kind, *_rest, own_app_id, _description in starts:
         tasks: List[Task] = []
@@ -213,6 +223,10 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 continue
             if entry == JUMP_LIST_PROJECT_FOLDER:
                 tasks.append(folder)
+                continue
+            if entry == JUMP_LIST_TRAY:
+                if own_kind != "browser_terminal":  # hiding the browser would hide every tab
+                    tasks.append(tray)
                 continue
             if entry in JUMP_LIST_ISSUES:
                 from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url
