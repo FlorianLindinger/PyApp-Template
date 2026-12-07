@@ -9,6 +9,8 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- Store jump list icons and their PNG sources directly in `data/icons/` and remove obsolete overlays.
+- Use the jump list artwork as overlays on matching project shortcuts.
 - Give Logs and Crash Logs matching document-in-folder jump list icons.
 - Give Minimize to tray a bottom-right arrow icon.
 - Use the Windows Explorer icon for Open project folder and the purple icon for the custom folder.
@@ -25,7 +27,7 @@ The first versioned release; it contains every change below.
 - The build's temporary compiler packages (`.nuitka-build-*`) go to the PC's temp folder instead
   of the build output, so an interrupted build leaves nothing in the project; the output folder if that fails.
 - The jump list's own tasks (minimize to tray, restart, report a problem, request a feature,
-  check for updates) get their own icons, in `data/icons/jump_list/`, instead of the app's icon.
+  check for updates) get their own icons in `data/icons/`.
 - `data/dev_settings_default.py` is now `data/developer_settings_default.py`; the launcher update
   still reads an older launcher's file under the old name.
 - `issue_repository` is now `github_repository`, and also the repository for update checks:

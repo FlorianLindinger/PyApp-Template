@@ -20,11 +20,11 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     CONHOST_EXE,
     CRASH_LOG_ICON_PATH,
     CREATED_SHORTCUTS_LIST_PATH,
+    DEFAULT_ICON_DIR,
     DEV_SETTINGS_PATH,
     ENTRY_BATCHES_DIR,
     FOLDER_ICON_PATH,
     ICON_PATH,
-    JUMP_LIST_ICON_DIR,
     LAUNCHER_BROWSER_TERMINAL,
     LAUNCHER_NO_TERMINAL,
     LAUNCHER_OPEN_CODE,
@@ -486,5 +486,5 @@ def shortcut_definitions(
 
 def _task_icon(entry: str, fallback: str = ICON_PATH) -> str:
     """Return the bundled standalone jump list icon when available."""
-    path = Path(JUMP_LIST_ICON_DIR) / f"{entry}.ico"
+    path = Path(DEFAULT_ICON_DIR) / f"{entry}.ico"
     return str(path) if path.is_file() else fallback

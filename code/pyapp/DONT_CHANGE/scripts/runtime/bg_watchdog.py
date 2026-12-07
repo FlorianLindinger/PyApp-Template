@@ -159,7 +159,7 @@ def app_environment(
         CLOSE_AFTER_FAILURE="1" if settings.close_after_failure else "0",
         CLOSE_AFTER_SUCCESS="1" if settings.close_after_success else "0",
     )
-    jump_list_icons = Path(paths.JUMP_LIST_ICON_DIR)
+    jump_list_icons = Path(paths.DEFAULT_ICON_DIR)
     env.update(
         {
             f"JUMP_LIST_{entry.upper()}_ICON_PATH": str(jump_list_icons / f"{entry}.ico")

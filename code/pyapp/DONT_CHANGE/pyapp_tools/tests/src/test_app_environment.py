@@ -149,7 +149,7 @@ class AppEnvironmentTests(unittest.TestCase):
     def test_bundled_jump_list_icon_paths_are_available_to_the_app(self):
         with mock.patch.object(watchdog, "clean_python_environment", return_value={}):
             env = watchdog.app_environment(self.settings(), False, "", "app-id")
-        folder = project_location.DONT_CHANGE / "data" / "icons" / "jump_list"
+        folder = project_location.DONT_CHANGE / "data" / "icons"
         for name in (
             "CHECK_FOR_UPDATES",
             "CRASH_LOGS",

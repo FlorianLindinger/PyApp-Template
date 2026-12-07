@@ -5,6 +5,7 @@
 
 ## 1. Release validation and publishing
 
+- Ask AI if all tests are reasonable and if tests are missing
 - Ask AI in end for big review
 - Ask AI to remove backwards compatibility
 

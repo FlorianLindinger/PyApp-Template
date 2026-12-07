@@ -14,6 +14,7 @@ from project_location import DONT_CHANGE
 
 # isort: split
 
+from pyapp.DONT_CHANGE.pyapp_settings import JUMP_LIST_ICON_SOURCES
 from pyapp.DONT_CHANGE.scripts.actions import gen_icons
 
 
@@ -58,6 +59,19 @@ class GenIconsTests(unittest.TestCase):
             Path(folder, "failure.png").write_bytes(b"not used")
             overlays, _ = self.regenerate(folder)
         self.assertEqual(set(overlays), {str(DONT_CHANGE / "data" / "icons" / "failure.png")})
+
+    def test_shortcut_overlays_reuse_the_jump_list_artwork(self):
+        overlays = {Path(output).stem: overlay for output, _, _, _, overlay in gen_icons.ICON_GENERATION_SETTINGS}
+        for shortcut, task in (
+            ("settings", "settings"),
+            ("stop", "stop"),
+            ("log", "logs"),
+            ("crash_log", "crash_logs"),
+            ("open_code", "open_code"),
+            ("folder", "folder"),
+        ):
+            with self.subTest(shortcut=shortcut):
+                self.assertEqual(overlays[shortcut], JUMP_LIST_ICON_SOURCES[task])
 
     def test_generated_icons_update_without_a_question(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -578,7 +578,7 @@ wiring lives in the module that uses them.
 | `data/workflows/` | The GitHub Actions an app can switch on (`github_actions`). |
 | `data/git_hooks/` | The app's Git hooks (`pre-commit`, `pre-push`, `run_hook.sh`): the checks `git_hooks` chooses, then `code/git_hooks/` and `.git/hooks/`. LF line endings. |
 | `data/fonts/` | Banner font, an original drawing made for this project (see [Licensing](#licensing)). |
-| `data/icons/` | Bundled default PNGs: the default base image (used when the project's `icon.png` in `code/pyapp/icons` is missing or unchanged) and the overlays. `jump_list/` holds the standalone ICOs used directly by the jump list. The source PNGs live beside the ICOs or are shared with the shortcut overlays in `data/icons/`. How to change the icons is in `code/pyapp/icons/README.md` (`run.bat icons-help` opens it). |
+| `data/icons/` | Bundled default PNGs: the default base image (used when the project's `icon.png` in `code/pyapp/icons` is missing or unchanged) and the overlays. The standalone jump list ICOs sit alongside their source PNGs. Matching project shortcuts use those PNGs as overlays. How to change the icons is in `code/pyapp/icons/README.md` (`run.bat icons-help` opens it). |
 | `data/readme_resources/` | Screenshots and images used by the project README. |
 | `pyapp_tools/` | Development tools and the regression tests ([tests/README.md](pyapp_tools/tests/README.md)) for the launcher itself, `.bat` files whose code is in `pyapp_tools/src`: `checks`, `inspect`, `maintain` and the template's Git hooks; see [pyapp_tools/README.md](pyapp_tools/README.md). The launcher never uses them, except the app checks and app Git hooks. |
 

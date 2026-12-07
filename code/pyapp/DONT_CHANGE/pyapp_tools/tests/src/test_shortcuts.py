@@ -31,7 +31,7 @@ class ShortcutTests(unittest.TestCase):
         with mock.patch.object(jump_list, "set_tasks") as set_tasks:
             shortcuts.sync_jump_lists(settings, "app.1")
         self.assertTrue(set_tasks.called)
-        icon = Path(shortcuts.JUMP_LIST_ICON_DIR) / "open_code.ico"
+        icon = Path(pyapp_settings.DEFAULT_ICON_DIR) / "open_code.ico"
         for call in set_tasks.call_args_list:
             tasks = call.args[1]
             titles = [task.title for task in tasks]
@@ -68,7 +68,7 @@ class ShortcutTests(unittest.TestCase):
         )
         self.assertEqual(shown, lists["app.1"])
         stop, folder = set_tasks.call_args.args[1][2], set_tasks.call_args.args[1][-1]
-        stop_icon = Path(shortcuts.JUMP_LIST_ICON_DIR) / "stop.ico"
+        stop_icon = Path(pyapp_settings.DEFAULT_ICON_DIR) / "stop.ico"
         self.assertTrue(stop_icon.is_file())
         self.assertEqual((stop.program, stop.arguments, stop.icon), (shortcuts.CONHOST_EXE, '"Q.bat"', str(stop_icon)))
         self.assertEqual(set_tasks.call_args.args[1][0].icon, "app.ico")
@@ -188,7 +188,7 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual([icon.stem for icon in icons], entries)
         for icon in icons:
             self.assertTrue(icon.is_file(), icon)
-            self.assertEqual(icon.parent, Path(shortcuts.JUMP_LIST_ICON_DIR))
+            self.assertEqual(icon.parent, Path(pyapp_settings.DEFAULT_ICON_DIR))
 
     def test_restart_starts_the_clicked_buttons_way_again(self):
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list

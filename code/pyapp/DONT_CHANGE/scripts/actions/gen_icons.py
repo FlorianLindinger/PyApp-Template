@@ -21,6 +21,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     ICON_DIR,
     ICON_PATH,
     ICON_PLACEHOLDER_ID,
+    JUMP_LIST_ICON_SOURCES,
     LOG_ICON_PATH,
     OPEN_CODE_ICON_PATH,
     SETTINGS_ICON_PATH,
@@ -46,14 +47,14 @@ _base = ("icon.png", ICON_PLACEHOLDER_ID, "default_icon.png")
 ICON_GENERATION_SETTINGS = [
     # output ICO, base PNG, base PNG ID, fallback base PNG, bundled overlay PNG
     (ICON_PATH, *_base, None),
-    (SETTINGS_ICON_PATH, *_base, "settings.png"),
-    (STOP_ICON_PATH, *_base, "stop.png"),
-    (LOG_ICON_PATH, *_base, "log.png"),
+    (SETTINGS_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["settings"]),
+    (STOP_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["stop"]),
+    (LOG_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["logs"]),
     (SUCCESS_ICON_PATH, *_base, "success.png"),
     (FAILURE_ICON_PATH, *_base, "failure.png"),
-    (CRASH_LOG_ICON_PATH, *_base, "crash_log.png"),
-    (OPEN_CODE_ICON_PATH, *_base, "open_code.png"),
-    (FOLDER_ICON_PATH, *_base, "folder.png"),
+    (CRASH_LOG_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["crash_logs"]),
+    (OPEN_CODE_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["open_code"]),
+    (FOLDER_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["folder"]),
 ]
 # fmt: on
 
