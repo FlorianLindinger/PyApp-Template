@@ -38,7 +38,7 @@ class ShortcutTests(unittest.TestCase):
             edit_code = titles.index(settings.open_settings_shortcut_name) + 1
             task = tasks[edit_code]
             self.assertEqual(task.title, settings.open_code_shortcut_name)
-            self.assertEqual(task.arguments, f'"{shortcuts.LAUNCHER_OPEN_CODE}"')
+            self.assertEqual(task.arguments, f'--headless "{shortcuts.LAUNCHER_OPEN_CODE}"')
             self.assertEqual(task.icon, str(icon))
 
     def test_each_start_buttons_jump_list_offers_the_other_start_modes_and_the_chosen_shortcuts(self):
@@ -67,7 +67,13 @@ class ShortcutTests(unittest.TestCase):
             {"app.1": ["App (No-Terminal)", *rest], "app.1W": ["App", *rest]},  # Windows adds a button's own
         )
         self.assertEqual(shown, lists["app.1"])
-        stop, folder = set_tasks.call_args.args[1][2], set_tasks.call_args.args[1][-1]
+        # The no-terminal start opens no console window; the terminal start its minimized one.
+        starts = {call.args[0]: call.args[1][0] for call in set_tasks.call_args_list}
+        self.assertEqual(starts["app.1"].arguments, '--headless "N.bat" "app.1"')
+        self.assertEqual(starts["app.1W"].arguments, '"W.bat" "app.1"')
+        stop, logs, folder = (set_tasks.call_args.args[1][i] for i in (2, 3, -1))
+        # Openers have no console window either; Stop keeps its visible countdown.
+        self.assertEqual(logs.arguments, '--headless "L.bat"')
         stop_icon = Path(pyapp_settings.DEFAULT_ICON_DIR) / "stop.ico"
         self.assertTrue(stop_icon.is_file())
         self.assertEqual((stop.program, stop.arguments, stop.icon), (shortcuts.CONHOST_EXE, '"Q.bat"', str(stop_icon)))
@@ -322,6 +328,7 @@ class ShortcutTests(unittest.TestCase):
                 self.assertEqual(create.call_args.args[2], launcher)
                 self.assertEqual(create.call_args.kwargs["app_id"], "app.copy" + suffix)
                 self.assertEqual(create.call_args.kwargs["args"], "app.copy")
+                self.assertEqual(create.call_args.kwargs["headless"], mode == "no_terminal")
 
     @unittest.skipUnless(os.name == "nt", "Windows shell links")
     def test_startup_link_is_owned_recorded_and_removed_without_touching_an_unrelated_file(self):
@@ -353,6 +360,16 @@ class ShortcutTests(unittest.TestCase):
             # IShellLink's HasWorkingDir flag (bit 4 of LinkFlags at byte 20).
             flags = int.from_bytes(Path(shortcut).read_bytes()[20:24], "little")
             self.assertEqual(flags & 0x10, 0)
+
+    @unittest.skipUnless(os.name == "nt", "Windows shell links")
+    def test_a_headless_shortcut_passes_the_option_before_the_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = str(Path(shortcuts.ENTRY_BATCHES_DIR) / "N.bat")
+            shortcut = shortcuts.generate_shortcut(
+                "Headless probe", None, target, "app.1", output_dir=folder, headless=True
+            )
+            self.assertIn(f'--headless "{target}" "app.1"'.encode("utf-16le"), Path(shortcut).read_bytes())
+            self.assertTrue(shortcuts.is_generated_shortcut(shortcut))
 
     @unittest.skipUnless(os.name == "nt", "Windows shell links")
     def test_explicit_shortcut_start_folder_is_preserved(self):

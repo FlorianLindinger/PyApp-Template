@@ -4,6 +4,14 @@
 
 - jump-list: help via help_url? And somehow at other places. Or a help md/txt?. re or abs path
 
+code icon should be font + outline like classic meme font
+
+better crash folder icon
+
+should i have different labels in jumplist?
+
+should i similar make the openers like setting and code and so on not have terminal if no problem?
+
 ## 1. Release validation and publishing
 
 - Ask AI if it can improve presentation somewhere

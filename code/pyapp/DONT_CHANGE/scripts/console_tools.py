@@ -6,7 +6,7 @@ import contextlib
 import os
 import sys
 from pathlib import Path
-from typing import Any, Iterable, List, Optional, TextIO, Tuple, Union
+from typing import Any, Callable, Iterable, List, Optional, TextIO, Tuple, Union
 
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 
@@ -26,6 +26,8 @@ ANSI_GOOD = "\x1b[32m"  # green
 ANSI_DIM = "\x1b[90m"  # grey
 ANSI_BOLD = "\x1b[1m"
 ANSI_RESET = "\033[0m"
+# Called by show_console() before the console comes up (scripts/desktop/splash.py closes its window).
+BEFORE_SHOW_CONSOLE: List[Callable[[], None]] = []
 
 
 def enable_ansi() -> None:
@@ -70,7 +72,15 @@ def set_terminal_wrap(enabled: bool) -> None:
 
 
 def show_console() -> None:
-    """Restore and focus this process's console window (shortcuts start it minimized)."""
+    """Restore and focus this process's console window (shortcuts start it minimized).
+
+    First runs the callbacks in BEFORE_SHOW_CONSOLE, e.g. closing the splash screen.
+    """
+    for callback in BEFORE_SHOW_CONSOLE:
+        try:
+            callback()
+        except Exception:
+            note_ignored("before show_console")
     unminimize_terminal()
     foreground_terminal()
 

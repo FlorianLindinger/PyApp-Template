@@ -67,10 +67,12 @@ def generate_shortcut(
     start_minimized: bool = False,
     wdir: Union[str, TextPathLike] = "",
     output_dir: str = SHORTCUT_OUTPUT_DIR,
+    headless: bool = False,
 ) -> str:
     """Create one of the launcher's shortcuts: conhost.exe runs ``launcher_path`` (a batch file).
 
-    conhost opens the classic console for the batch file, which can then start minimized.
+    conhost opens the classic console for the batch file, which can then start minimized;
+    with ``headless`` it opens no window at all (CONHOST_HEADLESS).
     Without an explicit wdir, "Start in" is empty and Windows chooses the starting folder.
     The .lnk itself is written by standalone/shortcut_files.py.
     """
@@ -80,7 +82,8 @@ def generate_shortcut(
         return '"' + os.fspath(value).replace('"', '""') + '"'
 
     output_path = str(Path(output_dir) / shortcut_filename(os.fspath(shortcut_name)))
-    launcher_args = [_quote(launcher_path)]
+    launcher_args = [CONHOST_HEADLESS] if headless else []
+    launcher_args.append(_quote(launcher_path))
     if args not in ("", None):
         launcher_args.append(_quote(args))
     icon = os.path.normpath(str(Path(os.fspath(icon_path)).absolute())) if icon_path else None
@@ -101,6 +104,12 @@ def generate_shortcut(
 
 # The shortcut kinds that start the app; each has its own taskbar identity.
 START_KINDS = ("terminal", "no_terminal", "browser_terminal")
+# conhost.exe's option for a console without any window, for the no-terminal start and the openers
+# (their B\*.bat set PYAPP_MAY_START_HIDDEN=1). Microsoft does not document it (pseudoconsoles run
+# on it). scripts\bootstrap\run.bat starts again in a visible window when such a start needs one
+# (first start, changed packages, any failure). Stop stays visible: it shows a countdown.
+CONHOST_HEADLESS = "--headless"
+HEADLESS_KINDS = ("no_terminal", "settings", "logs", "crash_logs", "open_code", "folder")
 # In taskbar_jump_list besides shortcut kinds: the other enabled ways to start the app, a line
 # between groups, and the project folder in Explorer.
 JUMP_LIST_START_MODES = "START_MODES"  # upper case like SEPARATOR: it stands for several entries
@@ -278,6 +287,8 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 if row and kind != own_kind and all(task.title != row[1] for task in tasks):
                     _kind, name, icon, launcher, args, _app_id, _ = row
                     arguments = " ".join(f'"{part}"' for part in (launcher, args) if part)
+                    if kind in HEADLESS_KINDS:
+                        arguments = f"{CONHOST_HEADLESS} {arguments}"
                     tasks.append(Task(name, CONHOST_EXE, arguments, _task_icon(kind, icon)))
         while tasks and tasks[-1] == SEPARATOR:  # never last
             tasks.pop()
@@ -314,6 +325,7 @@ def create_windows_startup_shortcut(s: Union[ModuleType, SimpleNamespace], app_i
         output_dir=folder,
         description=f"Start {s.program_name} when signing in to Windows",
         start_minimized=True,
+        headless=s.windows_startup_launch_mode in HEADLESS_KINDS,
     )
 
 

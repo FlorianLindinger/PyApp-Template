@@ -96,9 +96,21 @@ def startup_splash(settings: Union[ModuleType, SimpleNamespace], mode: str = "")
             )
         except Exception:
             note_ignored("start splash screen")
+    from pyapp.DONT_CHANGE.scripts.console_tools import BEFORE_SHOW_CONSOLE
+
+    def close_now() -> None:
+        # The console comes up for progress, a question or an error: no splash in front of it,
+        # and no minimum time.
+        if child is not None and child.poll() is None:
+            child.kill()
+
+    if child is not None:
+        BEFORE_SHOW_CONSOLE.append(close_now)
     try:
         yield
     finally:
+        if close_now in BEFORE_SHOW_CONSOLE:
+            BEFORE_SHOW_CONSOLE.remove(close_now)
         if child is not None:
             if child.stdin is not None:
                 child.stdin.close()

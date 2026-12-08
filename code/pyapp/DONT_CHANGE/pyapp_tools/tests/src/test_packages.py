@@ -17,7 +17,7 @@ import support  # first: makes the template importable
 
 from pyapp.DONT_CHANGE.scripts import config
 from pyapp.DONT_CHANGE.scripts.env import pyproject, venv
-from pyapp.DONT_CHANGE.scripts.errors import SettingsError, SetupError
+from pyapp.DONT_CHANGE.scripts.errors import NeedsVisibleConsole, SettingsError, SetupError
 from pyapp.DONT_CHANGE.scripts.standalone import python_request
 
 
@@ -275,6 +275,38 @@ class RunningInstanceTests(unittest.TestCase):
             # An unchanged environment is not touched, so a second instance can still start.
             read_stamp.return_value = "new"
             venv.ensure_environment()
+
+    def test_a_hidden_start_only_takes_the_fast_path(self):
+        s = SimpleNamespace(python_version="3.14")
+        read_stamp = mock.Mock(return_value="old")
+        version_file = mock.Mock(return_value="3.14")
+        with mock.patch.multiple(
+            venv,
+            settings=mock.Mock(return_value=s),
+            validate=mock.DEFAULT,
+            FileLock=mock.Mock(return_value=contextlib.nullcontext()),
+            read_python_version_file=version_file,
+            write_python_version_file=mock.DEFAULT,
+            reconcile_pyproject=mock.Mock(return_value=s),
+            current_requires_python=mock.Mock(return_value="==3.14.*"),
+            environment_fingerprint=mock.Mock(return_value="new"),
+            _read_stamp=read_stamp,
+            _write_stamp=mock.DEFAULT,
+            refuse_mutation_while_running=mock.DEFAULT,
+            sync=mock.DEFAULT,
+        ) as mocks:
+            with self.assertRaises(NeedsVisibleConsole):
+                venv.ensure_environment(fast_only=True)
+            mocks["refuse_mutation_while_running"].assert_not_called()
+            mocks["sync"].assert_not_called()
+            read_stamp.return_value = "new"
+            self.assertEqual(venv.ensure_environment(fast_only=True).exe, venv.VENV_PYTHON_EXE)
+            # The first start and a changed python_version are slower work, too.
+            for recorded in (None, "3.13"):
+                version_file.return_value = recorded
+                with self.subTest(recorded=recorded), self.assertRaises(NeedsVisibleConsole):
+                    venv.ensure_environment(fast_only=True)
+            mocks["write_python_version_file"].assert_not_called()
 
 
 @mock.patch.dict(os.environ, {"NO_COLOR": "1"})

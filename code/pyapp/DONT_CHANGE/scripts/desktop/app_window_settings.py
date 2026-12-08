@@ -416,7 +416,7 @@ class TaskbarIdentity:
         import os
 
         from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_APP_ID_SUFFIX, CONHOST_EXE, NO_TERMINAL_APP_ID_SUFFIX
-        from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import shortcut_definitions
+        from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import CONHOST_HEADLESS, HEADLESS_KINDS, shortcut_definitions
         from pyapp.DONT_CHANGE.scripts.standalone import com_tools as com
 
         kind = SHORTCUT_KINDS.get(launch_mode, "terminal")
@@ -426,7 +426,9 @@ class TaskbarIdentity:
         self.values = {"System.AppUserModel.ID": (com.PKEY_APP_USER_MODEL_ID, app_id + suffix)}
         if row:  # what pinning a window stores
             _kind, name, icon, launcher, args, _window_id, _description = row
-            command = " ".join(f'"{os.fspath(part)}"' for part in (CONHOST_EXE, launcher, args) if part)
+            parts = [f'"{CONHOST_EXE}"', *([CONHOST_HEADLESS] if kind in HEADLESS_KINDS else [])]
+            parts += [f'"{os.fspath(part)}"' for part in (launcher, args) if part]
+            command = " ".join(parts)
             self.values.update(
                 {
                     "System.AppUserModel.RelaunchCommand": (com.PKEY_RELAUNCH_COMMAND, command),

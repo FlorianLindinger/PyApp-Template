@@ -14,3 +14,7 @@ class SetupError(RuntimeError):
 
 class LaunchCancelled(Exception):
     """The user chose to cancel this launch."""
+
+
+class NeedsVisibleConsole(Exception):
+    """A hidden start needs slower work that must be visible; run.bat starts again in a window."""

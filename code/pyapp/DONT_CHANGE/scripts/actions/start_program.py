@@ -258,6 +258,11 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
     # environment variables; PYAPP_LAUNCH_MODE was set by the B\*.bat file (terminal, no_terminal, ...).
     app_id = sys.argv[1] if len(sys.argv) > 1 else ""
     requested = os.environ.pop("PYAPP_LAUNCH_MODE", "") or (sys.argv[2] if len(sys.argv) > 2 else "terminal")
+    # Set by scripts\bootstrap\run.bat for a no-terminal start that may have no console window: it
+    # only takes the fast path, and run.bat starts again in a visible window for anything else.
+    # Removed here, so the app's own starts (pyapp_api.restart) decide again.
+    hidden = os.environ.pop("PYAPP_HIDDEN_START", "") == "1"
+    os.environ.pop("PYAPP_VISIBLE_RESTART", None)
     # Load developer_settings.py (s.program_name, s.instance_policy, ...) and check every value.
     s = settings()
     validate(s)
@@ -304,7 +309,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
 
         hide_cache_folders()  # e.g. code\__pycache__ from the previous run
-        app = ensure_environment(interactive=True)
+        app = ensure_environment(interactive=True, fast_only=hidden)
 
         # --- 4. A folder for this run (DONT_CHANGE\tmp\runs\<random name>): the processes of this run
         # exchange files there, such as the startup status and the crash report.

@@ -687,14 +687,19 @@ class PrestartedWatchdog(unittest.TestCase):
                 mock.patch.object(start_program, "startup_splash", return_value=contextlib.nullcontext())
             )
             app = SimpleNamespace(exe="app-python.exe", flags=())
-            stack.enter_context(mock.patch.object(start_program, "ensure_environment", return_value=app))
+            ensure = stack.enter_context(mock.patch.object(start_program, "ensure_environment", return_value=app))
             popen = stack.enter_context(mock.patch.object(start_program.subprocess, "Popen"))
             wait = stack.enter_context(mock.patch.object(start_program, "wait_for_watchdog", return_value=0))
             prestarted = mock.Mock(run_dir=Path(folder))
+            # Set by run.bat for a start without a console window: only the fast path, and the
+            # app's own later starts decide again.
+            os.environ.update(PYAPP_HIDDEN_START="1", PYAPP_VISIBLE_RESTART="1")
 
             self.assertEqual(start_program.launch(prestarted), 0)
             popen.assert_not_called()
+            ensure.assert_called_once_with(interactive=True, fast_only=True)
             env = prestarted.release.call_args.args[0]
+            self.assertFalse({"PYAPP_HIDDEN_START", "PYAPP_VISIBLE_RESTART"} & set(env))
             self.assertEqual(env["PYAPP_RUN_DIR"], folder)
             self.assertEqual(json.loads(env["PYAPP_APP_PYTHON"])["exe"], "app-python.exe")
             wait.assert_called_once_with(prestarted.process, Path(folder), "no_terminal")
@@ -791,6 +796,24 @@ class StartupSplash(unittest.TestCase):
                 thread.call_args.kwargs["target"]()
                 child.wait.assert_called_once_with(timeout=5)
                 self.assertIn("Test App", spawn.call_args.args[0])
+
+    def test_showing_the_console_closes_the_splash_at_once(self):
+        # Installing packages, a question or an error brings the console up: the splash must not cover it.
+        from pyapp.DONT_CHANGE.scripts import console_tools
+
+        with mock.patch.object(splash.subprocess, "Popen") as spawn, mock.patch.object(
+            splash.threading, "Thread"
+        ), mock.patch.object(console_tools, "unminimize_terminal"), mock.patch.object(
+            console_tools, "foreground_terminal"
+        ):
+            child = spawn.return_value
+            child.poll.return_value = None
+            with splash.startup_splash(self.settings(), "no_terminal"):
+                console_tools.show_console()
+                child.kill.assert_called_once()
+            self.assertEqual(console_tools.BEFORE_SHOW_CONSOLE, [])
+            console_tools.show_console()  # after the start: nothing left to close
+            child.kill.assert_called_once()
 
     def test_spawn_failure_does_not_prevent_startup(self):
         with mock.patch.object(splash.subprocess, "Popen", side_effect=OSError("unavailable")), mock.patch(

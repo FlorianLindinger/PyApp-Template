@@ -382,7 +382,9 @@ class TaskbarTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in set_strings.call_args_list], [5, 6])  # every window
         values = set_strings.call_args.args[1]
         self.assertEqual(values["System.AppUserModel.ID"][1], "app.1W")  # the no-terminal shortcut's identity
-        self.assertIn('"C:\\B\\N.bat" "app.1"', values["System.AppUserModel.RelaunchCommand"][1])
+        self.assertTrue(
+            values["System.AppUserModel.RelaunchCommand"][1].endswith('conhost.exe" --headless "C:\\B\\N.bat" "app.1"')
+        )
         self.assertEqual(values["System.AppUserModel.RelaunchDisplayNameResource"][1], "App (No-Terminal)")
         with mock.patch.object(com, "set_window_strings") as set_strings:
             self.run_app_windows()  # not started from a shortcut: no identity to give

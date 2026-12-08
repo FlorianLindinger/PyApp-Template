@@ -8,9 +8,10 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
-from typing import List, Sequence
+from typing import Dict, List, Sequence
 from unittest import mock
 
 from project_location import DONT_CHANGE
@@ -79,6 +80,14 @@ class RunFileTests(unittest.TestCase):
             ["Press Enter to close this window."],
         )
 
+    def test_a_hidden_start_that_needs_a_window_fails_without_waiting(self):
+        # Nobody could answer a prompt in a console without a window; run.bat starts again visibly.
+        source = (
+            "from pyapp.DONT_CHANGE.scripts.errors import NeedsVisibleConsole\n"
+            "def main():\n    raise NeedsVisibleConsole('x')\n"
+        )
+        self.assertEqual(self.run_tool(source), (1, []))
+
     def test_expected_problems_are_recognised_by_class(self):
         self.assertEqual(entrypoint.expected_problem(SetupError("fix this")), "fix this")
         self.assertIsNone(entrypoint.expected_problem(RuntimeError("bug")))
@@ -86,6 +95,60 @@ class RunFileTests(unittest.TestCase):
 
 @mock.patch.dict(os.environ, {"NO_COLOR": "1"})
 class RunnerProcessTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt" and sys.executable.isascii(), "batch files; stand-in written as ASCII")
+    def test_a_hidden_no_terminal_start_hands_a_failure_to_a_visible_window(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(remove_when_free, folder)
+        bootstrap = folder / "scripts" / "bootstrap"
+        bootstrap.mkdir(parents=True)
+        shutil.copyfile(DONT_CHANGE / "scripts" / "bootstrap" / "run.bat", bootstrap / "run.bat")
+        # Stand-ins: the runtime is found at once, and the "entrypoint" records how it ran. It fails,
+        # except in the visible second start, which therefore does not wait for a key.
+        (bootstrap / "ensure_runtime.bat").write_bytes(f'@echo off\r\nset "PYAPP_PYTHON={sys.executable}"\r\n'.encode())
+        log = folder / "starts.log"
+        (folder / "scripts" / "entrypoint.py").write_text(
+            "import os, sys\n"
+            f"with open({str(log)!r}, 'a') as stream:\n"
+            "    stream.write('%s|%s|%s|%s\\n' % (os.environ.get('PYAPP_HIDDEN_START', ''),"
+            " os.environ.get('PYAPP_VISIBLE_RESTART', ''), sys.argv[2:],"
+            " os.environ.get('PYAPP_MAY_START_HIDDEN', '')))\n"
+            "sys.exit(0 if os.environ.get('PYAPP_VISIBLE_RESTART') == '1' else 1)\n",
+            encoding="utf-8",
+        )
+        env = {**os.environ, "PYAPP_LAUNCH_MODE": "no_terminal", "PYAPP_ENTRY_SCRIPT": "tool.py"}
+        for name in (
+            "PYAPP_ENTRYPOINT_NO_PAUSE",
+            "PYAPP_HIDDEN_START",
+            "PYAPP_VISIBLE_RESTART",
+            "PYAPP_MAY_START_HIDDEN",
+        ):
+            env.pop(name, None)
+
+        def start(environment: Dict[str, str]) -> int:
+            # The copied run.bat of this test, without a window like the "(No-Terminal)" shortcut.
+            return subprocess.run(  # noqa: S603
+                ["cmd.exe", "/d", "/c", str(bootstrap / "run.bat"), "app.1"],  # noqa: S607
+                env=environment,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                timeout=60,
+                check=False,
+            ).returncode
+
+        # The openers (B\S.bat, ...) ask for the same with PYAPP_MAY_START_HIDDEN; it ends in run.bat.
+        opener = {**env, "PYAPP_MAY_START_HIDDEN": "1"}
+        del opener["PYAPP_LAUNCH_MODE"]
+        for environment in (env, opener):
+            with self.subTest(launch_mode=environment.get("PYAPP_LAUNCH_MODE")):
+                self.assertEqual(start(environment), 0)
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and len(read_lines(log)) < 2:
+                    time.sleep(0.1)
+                self.assertEqual(read_lines(log), ["1||['app.1']|", "|1|['app.1']|"])
+                log.unlink()
+        # A caller that keeps its own window open gets the failure itself, without a second start.
+        self.assertEqual(start({**env, "PYAPP_ENTRYPOINT_NO_PAUSE": "1"}), 1)
+        self.assertEqual(read_lines(log), ["||['app.1']|"])
+
     def test_runner_as_bootstrap_runs_it(self):
         with tempfile.TemporaryDirectory() as folder:
             tool = Path(folder, "tool.py")
@@ -134,6 +197,27 @@ class RunnerProcessTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+
+def read_lines(path: Path) -> List[str]:
+    """The lines of a file, [] while it does not exist."""
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+
+
+def remove_when_free(folder: Path, seconds: float = 10) -> None:
+    """Delete a folder; a console started by the test may still have its batch file open for a moment."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            shutil.rmtree(folder)
+            return
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.1)
 
 
 if __name__ == "__main__":

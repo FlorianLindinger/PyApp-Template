@@ -90,11 +90,21 @@ Three Pythons can be involved, but usually they are the same installation:
 
 1. **Shortcut.** Setup creates `PyApp-Template.lnk` with target
    `conhost.exe "...\DONT_CHANGE\B\W.bat" <app id>` (classic console) and the AppUserModelID
-   of this project copy. The `(no Terminal)` shortcut targets `B\N.bat`. Both start minimized.
+   of this project copy. Its console starts minimized. The `(no Terminal)` shortcut targets
+   `conhost.exe --headless "...\B\N.bat" <app id>`: a console without any window. `--headless` is
+   not documented by Microsoft; it is what pseudoconsoles (ConPTY) run on. The opener shortcuts
+   (Settings, Edit-Code, Logs, Crash-Logs, open_folder) start headless too; Stop does not.
 2. **`B\W.bat` / `B\N.bat`** set `PYAPP_LAUNCH_MODE` (`terminal` / `no_terminal`) and
    `PYAPP_ENTRY_SCRIPT=scripts\actions\start_program.py`, then call `scripts\bootstrap\run.bat`.
 3. **`scripts\bootstrap\run.bat`** calls `ensure_runtime.bat` and then runs
    `"%PYAPP_PYTHON%" -I -S -X utf8 scripts\entrypoint.py "%PYAPP_ENTRY_SCRIPT%" %*`.
+   For `no_terminal`, and for openers whose `B\*.bat` set `PYAPP_MAY_START_HIDDEN=1`, it sets
+   `PYAPP_HIDDEN_START=1` (not when `PYAPP_ENTRYPOINT_NO_PAUSE=1`): such
+   a start takes only the fast paths of `ensure_runtime.bat` and `ensure_environment()`. Anything
+   slower (installing uv, Python or packages, a changed `python_version`) and every failure end it,
+   and `run.bat` runs itself again in a visible, minimized `conhost.exe` with `PYAPP_VISIBLE_RESTART=1`,
+   which shows progress and errors like a terminal start. Nothing in a window-less console can wait
+   for a key (a `pause` there would hang unseen).
 4. **`scripts\bootstrap\ensure_runtime.bat`** creates `tmp\` if needed and loads `tmp\runtime.cmd`
    (the paths of uv and the launcher Python) when its stamp still matches: this folder's path
    (a copied project never uses the original's uv/Python), the time and size of
@@ -112,7 +122,7 @@ Three Pythons can be involved, but usually they are the same installation:
    `scripts\actions\start_program.py`'s `main()`.
 7. **`scripts\actions\start_program.py`** validates the settings, resolves the launch mode (`conhost`,
    `wt`, `browser` or `no_terminal`; Windows Terminal falls back to the classic console when missing),
-   gives its own minimized window the app's title, icon and taskbar group, applies
+   gives its own minimized window (if it has one) the app's title, icon and taskbar group, applies
    `instance_policy` (allow / focus the running one / ask / replace / block, see
    `scripts\instance_policy.py`), deletes old run folders when no instance is running and
    calls `ensure_environment()` (see [The Python environment](#the-python-environment)).

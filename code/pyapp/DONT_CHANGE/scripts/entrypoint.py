@@ -21,7 +21,7 @@ if __name__ == "__main__":
     sys.path.append(os.path.normpath(str((Path(__file__).parent / ".." / ".." / "..").absolute())))
 
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
-from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, SettingsError, SetupError
+from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, NeedsVisibleConsole, SettingsError, SetupError
 
 
 def normalize_exit_code(value: object) -> int:
@@ -87,6 +87,9 @@ def run_file(path: Union[str, Path], arguments: Sequence[str] = ()) -> int:
         if isinstance(error, LaunchCancelled):
             print("Launch cancelled.")
             return 0
+        if isinstance(error, NeedsVisibleConsole):
+            # Nobody sees this console; run.bat starts again in a visible one on any failure code.
+            return 1
         problem = expected_problem(error)
         if problem is not None:
             _show_console()

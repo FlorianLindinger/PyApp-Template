@@ -9,6 +9,13 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-07
 
+- The `(No-Terminal)` shortcut, its jump list entry, its pinned-window relaunch command and a
+  `no_terminal` Windows sign-in shortcut start `conhost.exe --headless`, so a usual start shows no
+  launcher console at all. Such a start takes only the fast paths; a first start, changed packages or
+  Python, and every launcher failure start again in a visible, minimized console (`PYAPP_HIDDEN_START`,
+  `PYAPP_VISIBLE_RESTART` in `scripts/bootstrap/run.bat`). The Settings, Edit-Code, Logs, Crash-Logs
+  and open_folder shortcuts and jump list entries start the same way (their `B\*.bat` set
+  `PYAPP_MAY_START_HIDDEN=1`); Stop keeps its visible console. Run Setup to update existing shortcuts.
 - Use singular or plural wording in Stop messages based on the number of instances.
 - Use the launching batch or CMD filename as the terminal title for checks, tests and other tools.
   Internal shortcut batches use readable action titles. Startup failures and the launcher update

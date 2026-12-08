@@ -1,6 +1,8 @@
 @echo off
 rem N.bat: what the "(No-Terminal)" shortcut runs. N = no terminal: meant for GUI apps; prints go
 rem to the log, and a window appears only if the app fails.
+rem The shortcut runs it with "conhost.exe --headless": not even the launcher's console has a window.
+rem scripts\bootstrap\run.bat starts again in a visible one when the start is slow or fails.
 rem It works like W.bat; see W.bat for the step-by-step start and the batch basics.
 setlocal EnableExtensions DisableDelayedExpansion
 if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Start app without terminal"

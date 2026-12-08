@@ -64,7 +64,7 @@ from pyapp.DONT_CHANGE.scripts.env.pythons import (
     write_python_version_file,
 )
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv, run_uv_captured, uv_environment, uv_exe, uv_succeeds
-from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, SetupError
+from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, NeedsVisibleConsole, SetupError
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock
 from pyapp.DONT_CHANGE.scripts.standalone.python_request import recorded_request, request_matches
 
@@ -313,8 +313,16 @@ def swap_in_venv(staging: str) -> None:
             print_warn(f'The old environment could not be deleted completely: "{previous}"')
 
 
-def ensure_environment(interactive: bool = True) -> AppPython:
-    """Validate settings and make sure the app's interpreter and packages are ready."""
+def ensure_environment(interactive: bool = True, fast_only: bool = False) -> AppPython:
+    """Validate settings and make sure the app's interpreter and packages are ready.
+
+    Parameters
+    ----------
+    interactive
+        Ask in the console when the Python version changed; False uses the defaults.
+    fast_only
+        Raise NeedsVisibleConsole instead of anything slower than the up-to-date check.
+    """
     s = settings()
     validate(s)
     Path(PROJECT_DIR).mkdir(parents=True, exist_ok=True)
@@ -326,6 +334,8 @@ def ensure_environment(interactive: bool = True) -> AppPython:
         remove_abandoned_venvs()
         base_version = app_base_version()
         file_request = read_python_version_file()
+        if fast_only and (file_request is None or not request_matches(s.python_version, file_request)):
+            raise NeedsVisibleConsole("first start or changed python_version")
 
         if file_request is None:
             # First run: the bootstrap resolved the launcher Python from python_version.
@@ -344,6 +354,8 @@ def ensure_environment(interactive: bool = True) -> AppPython:
         fingerprint = environment_fingerprint(s)
         if _read_stamp() == fingerprint:
             return AppPython(VENV_PYTHON_EXE, APP_PYTHON_FLAGS)
+        if fast_only:
+            raise NeedsVisibleConsole("the environment needs to be checked or synced")
         # From here on the environment may be synced or rebuilt, which a running instance would
         # see change under it (or block with its open files).
         refuse_mutation_while_running()

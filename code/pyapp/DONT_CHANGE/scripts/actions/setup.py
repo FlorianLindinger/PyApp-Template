@@ -31,6 +31,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.download_mark import remove_download_mark
 from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     CSIDL_DESKTOPDIRECTORY,
     CSIDL_PROGRAMS,
+    HEADLESS_KINDS,
     create_windows_startup_shortcut,
     generate_shortcut,
     leftover_shortcuts,
@@ -192,6 +193,7 @@ def main() -> None:
                         description=description,
                         start_minimized=kind != "stop",  # Stop shows a short countdown
                         output_dir=folder,
+                        headless=kind in HEADLESS_KINDS,
                     )
                 )
             names_by_places.setdefault(", ".join(label for label, _ in places), []).append(
