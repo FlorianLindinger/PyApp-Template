@@ -41,6 +41,9 @@ MINIMUM_PYTHON = (3, 8)                             # oldest Python the launcher
 # disk with real-time scanning can take long, and both waits end early when the process exits.
 STARTUP_ACKNOWLEDGEMENT_TIMEOUT_SECONDS = 180
 WRAPPER_READY_TIMEOUT_SECONDS = 120
+# Seconds the splash of a no-terminal start stays, after the app started, for its first window;
+# an app without a window (or a slow one) then simply loses the splash.
+SPLASH_APP_WINDOW_WAIT_SECONDS = 30
 # Source lines of your own code shown before and after each failing line (0: none).
 # Library code always shows just the failing line, like Python does.
 traceback_lines_before: int = 3
@@ -101,6 +104,7 @@ PROTECTED_PATHS = [
 # A version that looked for one elsewhere would not find it, without any error:
 PROTECTED_PROJECT_FILES = [
     "developer_settings.py",                      # the app's whole configuration
+    "package_files_seen.json",                    # answers to the package-file offers (committed)
     "generated\\uv.lock",                         # the locked package versions (committed)
     "generated\\.python-version",                 # the chosen Python (committed)
     "generated\\shortcuts_created_by_setup.json", # else old shortcuts are no longer removed
@@ -309,6 +313,8 @@ PROTECTED_BASELINE_PATH = make_abs("data\\protected_baseline.json")
 # settings files
 
 DEV_SETTINGS_PATH = BACKEND_DIR + "\\developer_settings.py"
+# Answers to Setup's offers of the packages in requirements.txt, pyproject.toml, ... (committed).
+PACKAGE_FILES_SEEN_PATH = BACKEND_DIR + "\\package_files_seen.json"
 DEV_SETTINGS_DIR = BACKEND_DIR
 DEFAULT_SETTINGS_PATH = DATA_DIR + "\\developer_settings_default.py"  # defaults for missing settings
 
@@ -360,6 +366,9 @@ STOP_REQUEST_FILE_NAME = "stop-requested"
 TRAY_REQUEST_EVENT_NAME = "Local\\PyAppTrayRequest-{pid}"
 # Written into a run's folder by the watchdog when execution_timeout_seconds ended the run.
 TIMEOUT_FILE_NAME = "timed-out"
+# Written into a run's folder by the watchdog of a no-terminal start once the app's first window
+# shows, or the app ends: the waiting start closes its splash then.
+APP_WINDOW_SHOWN_FILE_NAME = "app-window-shown"
 # Written into a run's folder by start_program.py for a watchdog it started early: go or cancel.
 LAUNCH_DECISION_FILE_NAME = "launch.json"
 # Output that bypasses Python's streams, while the app runs; kept next to the log only as
@@ -418,6 +427,8 @@ LAUNCHER_OPEN_CODE = ENTRY_BATCHES_DIR + "\\M.bat"
 LAUNCHER_OPEN_FOLDER = ENTRY_BATCHES_DIR + "\\F.bat"
 # Machine-specific list of every generated .lnk, used to remove stale shortcuts.
 CREATED_SHORTCUTS_LIST_PATH = GENERATED_DIR + "\\shortcuts_created_by_setup.json"
+# Setup runs the dev tool check-migration once per project folder; this file records that it did.
+MIGRATION_CHECKED_PATH = GENERATED_DIR + "\\migration_checked.txt"
 # Every generated shortcut's arguments contain this fragment; stale-shortcut removal
 # only deletes .lnk files that contain it.
 SHORTCUT_SIGNATURE = "\\DONT_CHANGE\\B\\"

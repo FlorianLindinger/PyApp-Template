@@ -12,6 +12,33 @@ should i have different labels in jumplist?
 
 should i similar make the openers like setting and code and so on not have terminal if no problem?
 
+shoudl i offer to take out depejdceis for pyproject?
+how can i make it standalone again wihtouit app after moveing over? 
+
+ask AI how to deal with preexsiting pyrpject in code or root folder. if i should just read it and accept as input for eg name and pacakgs i guess. and it should then refer in dev setting to those as sometihn like app name = "see pyproject.toml" and so on for common files that do that
+
+how to deal with pyreflyy and ruff needing changes if someone has them in tomls or pyprojects?
+
+add easy way for custom folder icon. maybe replaceable png like for base
+
+can i dissoble camacondas pyproject toml fully in dev settings. should i auto do that with a tool? should i prompt to dissoble?
+
+"""
+Answer n to the seek question. Setup remembers an answer only when every question in that run got y or n; Enter on any one of them means all of them are asked again next time. With all answered, Setup records the files in code/pyapp/generated/package_files_seen.json and doesn't ask about them again until pyproject.toml changes.
+
+There is a catch: that file is per PC. It's git-ignored, like the rest of generated/ except uv.lock and .python-version. On any other clone, including a user's PC where Setup runs for the first time, the same questions come up again. There's no setting today to turn them off for everyone.
+
+There are two ways to fix that in the template:
+
+Commit the answers: keep the file with paths relative to the project instead of absolute ones, and stop ignoring it, like uv.lock. Your "n" then applies to every clone, and the questions come back only when pyproject.toml changes.
+A setting: for example package_file_offers = False in developer_settings.py, which turns Setup's package-file questions off completely. The dev tool package-files would still let you run them by hand.
+I'd go with option 1. It keeps the helpful first-time questions for a new migration, but nobody gets asked a second time.
+
+Should I build option 1 in the template and copy it into Camaconda: commit the package-file answers with paths relative to the project?
+"""
+
+do i have run app tests pre commit hook?
+
 ## 1. Release validation and publishing
 
 - Ask AI if it can improve presentation somewhere

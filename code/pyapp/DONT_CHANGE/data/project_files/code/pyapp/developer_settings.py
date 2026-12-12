@@ -30,6 +30,20 @@ program_name = "PyApp-Template"
 # None: no version is shown.
 app_version = None
 
+# --- Shortcuts ---
+# Which shortcuts Setup creates and their names; "" for no such shortcut. Run Setup after a change.
+# The Settings shortcut also needs user_settings_path and the Folder shortcut open_folder_path (below).
+# <folder> in a name: the last folder of open_folder_path, capitalized ("..\\..\\captures" -> "Captures").
+terminal_shortcut_name = f"{program_name}"
+no_terminal_shortcut_name = f"{program_name} (No-Terminal)"
+browser_terminal_shortcut_name = f"{program_name} (Browser)"
+open_settings_shortcut_name = f"{program_name} (Settings)"
+stop_shortcut_name = f"{program_name} (STOP)"
+open_log_folder_shortcut_name = f"{program_name} (Logs)"
+open_crash_log_folder_shortcut_name = f"{program_name} (Crash-Logs)"
+open_code_shortcut_name = f"{program_name} (Edit-Code)"
+open_folder_shortcut_name = f"{program_name} (<folder>)"
+
 # --- Python and packages ---
 # [bootstrap] Python version requested from uv:
 #   ""        newest stable Python, chosen once and then kept (see dev tool "update-python")
@@ -126,7 +140,8 @@ browser_terminal_address = ""
 
 # --- Startup ---
 # Only for no-terminal starts: show a branded, animated splash during environment preparation and startup.
-# No extra packages; skipped for minimized starts. Closes at app handoff, not GUI readiness.
+# No extra packages; skipped for minimized starts. Closes when the app's first window shows
+# (or the app ends; at most 30 s after the app started).
 # No-terminal starts show it for at least 0.5 s, in parallel with the app (no startup delay).
 # Begins after the bootstrap has found Python; unavailable Tk is silently skipped.
 show_splash_screen_for_no_terminal_start = True
@@ -166,10 +181,10 @@ replace_minimize_with_minimize_to_system_tray = False
 notify_when_hidden_in_tray = True
 
 # --- When the program ends ---
-# success            end of file, sys.exit(0) or sys.exit()
+# success            end of file, sys.exit(0) or sys.exit(), also os._exit(0) (it skips the launcher's report)
 # failure            anything that went wrong: an unhandled exception (including SyntaxError and missing packages),
 #                    sys.exit(non-zero), a Python interpreter crash (where even try/except fails, e.g. an access
-#                    violation or os.abort()), the program ending unexpectedly without a report, or a launcher error
+#                    violation or os.abort()), the program ending unexpectedly without a report (e.g. os._exit(1)), or a launcher error
 # keyboard_interrupt the user pressed Ctrl+C
 
 # Close the window right away (False: it stays open until Enter is pressed):
@@ -303,18 +318,6 @@ terminal_text_color = "F"
 # Tab bar color, e.g. "#3B78FF". "" for Windows default.
 windows_terminal_tab_color = "#3B78FF"
 
-# --- Shortcut names ---
-# Shortcut names. "" to disable.
-terminal_shortcut_name = f"{program_name}"
-no_terminal_shortcut_name = f"{program_name} (No-Terminal)"
-browser_terminal_shortcut_name = f"{program_name} (Browser)"
-open_settings_shortcut_name = f"{program_name} (Settings)"
-stop_shortcut_name = f"{program_name} (STOP)"
-open_log_folder_shortcut_name = f"{program_name} (Logs)"
-open_crash_log_folder_shortcut_name = f"{program_name} (Crash-Logs)"
-open_code_shortcut_name = f"{program_name} (Edit-Code)"
-open_folder_shortcut_name = f"{program_name} (Folder)"
-
 # --- Where uv and Python come from ---
 # The dev tool "make-self-contained" sets these three to "local" and puts uv, Python and all packages into
 # code/pyapp/generated: the folder then runs on other PCs without internet or installing anything.
@@ -370,7 +373,9 @@ github_actions = []
 # is a Git repository:
 #   "leaks"   before each commit: look for secrets and personal data in the staged changes
 #   "ruff"    before each commit: Ruff lint and format check of the staged app files
-#   "tests"   before each push: the app's tests in code/tests (like the dev tool run-tests)
+#   "pyrefly" before each commit: Pyrefly errors (not warnings) in the app's files, with the app's
+#             environment; errors listed in pyrefly-baseline.json in the project folder do not block
+#   "tests"   before each push: the app's tests (like the dev tool run-tests)
 # Your own hooks go in code/git_hooks (e.g. code/git_hooks/pre-commit); they run after these.
 # To skip the hooks once: git commit --no-verify / git push --no-verify. [] turns them off.
 git_hooks = ["leaks"]

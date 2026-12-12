@@ -76,8 +76,11 @@ def helper_command(
 
 
 @contextlib.contextmanager
-def startup_splash(settings: Union[ModuleType, SimpleNamespace], mode: str = "") -> Generator[None, None, None]:
-    """Show during startup; no-terminal minimum visibility runs independently of handoff."""
+def startup_splash(settings: Union[ModuleType, SimpleNamespace], mode: str = "") -> Generator[bool, None, None]:
+    """Show during startup; no-terminal minimum visibility runs independently of handoff.
+
+    Yields whether a splash shows, so the start can keep it until the app's first window.
+    """
     child = None
     if (
         mode == "no_terminal"
@@ -107,7 +110,7 @@ def startup_splash(settings: Union[ModuleType, SimpleNamespace], mode: str = "")
     if child is not None:
         BEFORE_SHOW_CONSOLE.append(close_now)
     try:
-        yield
+        yield child is not None
     finally:
         if close_now in BEFORE_SHOW_CONSOLE:
             BEFORE_SHOW_CONSOLE.remove(close_now)

@@ -73,7 +73,7 @@ JUMP_LIST_EXTRAS = (
 # GitHub Actions an app can choose in github_actions; one data/workflows/<name>.yml each.
 APP_WORKFLOWS = ("leaks", "checks", "compile")
 # Checks an app can choose in git_hooks (scripts/github/app_hooks.py).
-GIT_HOOKS = ("leaks", "ruff", "tests")
+GIT_HOOKS = ("leaks", "ruff", "pyrefly", "tests")
 APP_CHECK_EXCLUDES_HELP = "use a list of repository-relative folder paths without wildcards, commas or '..'"
 BOOLEANS = (
     "show_splash_screen_for_no_terminal_start",
@@ -273,7 +273,24 @@ def settings() -> ModuleType:
             raise
         raise SettingsError(problem) from None
     fill_missing_settings(module)
+    for name in SHORTCUT_NAME_SETTINGS:
+        value = getattr(module, name, "")
+        if isinstance(value, str) and FOLDER_PLACEHOLDER in value:
+            setattr(module, name, with_folder_name(value, getattr(module, "open_folder_path", "")))
     return module
+
+
+# In a shortcut name: the last folder of open_folder_path. Windows forbids < and > in file names,
+# so the token never clashes with a real name.
+FOLDER_PLACEHOLDER = "<folder>"
+
+
+def with_folder_name(name: str, open_folder_path: object) -> str:
+    """name with FOLDER_PLACEHOLDER replaced by the capitalized last folder of open_folder_path ("Folder" if none)."""
+    from pathlib import PureWindowsPath
+
+    folder = PureWindowsPath(open_folder_path).name if isinstance(open_folder_path, str) else ""
+    return name.replace(FOLDER_PLACEHOLDER, folder[:1].upper() + folder[1:] if folder else "Folder")
 
 
 def default_setting_expressions(path: Optional[str] = None) -> Dict[str, ast.expr]:

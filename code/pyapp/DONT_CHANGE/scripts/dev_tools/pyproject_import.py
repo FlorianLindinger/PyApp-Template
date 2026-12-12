@@ -317,7 +317,12 @@ def settings_offers(details: ProjectDetails, s: object, known_packages: Sequence
         )
     known = {requirement_key(entry) for entry in known_packages}
     for group, entries in details.groups.items():
-        missing = [entry for entry in entries if requirement_key(entry) not in known]
+        # Developer tools never go to the users: run-tests brings pytest itself, checkers run on their own.
+        missing = [
+            entry
+            for entry in entries
+            if requirement_key(entry) not in known and not is_developer_tool(requirement_key(entry))
+        ]
         if missing:
 
             def add(missing: List[str] = missing) -> None:
@@ -328,5 +333,36 @@ def settings_offers(details: ProjectDetails, s: object, known_packages: Sequence
                 add_packages(missing)
 
             shown = ", ".join(missing[:4]) + (", ..." if len(missing) > 4 else "")
-            offers.append(Offer(f'Add the "{group}" group ({shown}) to packages, e.g. for the tests?', add))
+            offers.append(Offer(f'Add the "{group}" group ({shown}) to packages?', add))
     return offers
+
+
+# Test runners, checkers, formatters, hook managers and documentation builders: not app packages.
+DEVELOPER_TOOLS = frozenset(
+    (
+        "pytest",
+        "pre-commit",
+        "ruff",
+        "pyrefly",
+        "mypy",
+        "pyright",
+        "black",
+        "isort",
+        "flake8",
+        "pylint",
+        "coverage",
+        "tox",
+        "nox",
+        "build",
+        "twine",
+        "sphinx",
+        "mkdocs",
+        "nuitka",
+        "pyinstaller",
+    )
+)
+
+
+def is_developer_tool(key: str) -> bool:
+    """Whether a normalized package name is a development tool (pytest plugins and Sphinx/MkDocs themes included)."""
+    return key in DEVELOPER_TOOLS or key.startswith(("pytest-", "sphinx-", "mkdocs-", "types-"))

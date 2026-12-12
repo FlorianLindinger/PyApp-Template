@@ -37,6 +37,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.linux_build import (
     cmd_setup_linux,
     cmd_test_linux,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.migration import cmd_check_migration
 from pyapp.DONT_CHANGE.scripts.dev_tools.package_files import cmd_package_files
 from pyapp.DONT_CHANGE.scripts.dev_tools.package_list import cmd_list_packages
 from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
@@ -141,6 +142,7 @@ COMMANDS = {
     "check-pyrefly": cmd_check_pyrefly,
     "check-ruff-pyrefly": cmd_check_ruff_pyrefly,
     "run-tests": cmd_run_tests,
+    "check-migration": cmd_check_migration,
     "test": cmd_test,
     "update-launcher": cmd_update_launcher,
     "report-problem": cmd_report_problem,
@@ -149,7 +151,7 @@ COMMANDS = {
 }
 
 
-# Every command, in the order and groups of the menu.
+# Every command except COMMAND_LINE_ONLY, in the order and groups of the menu.
 MENU_GROUPS = (
     (
         "Packages",
@@ -171,9 +173,22 @@ MENU_GROUPS = (
     ("Python", ("change-python", "update-python")),
     ("Compilation", ("compilation",)),
     ("App checks", ("check-ruff", "check-pyrefly", "check-ruff-pyrefly")),
-    ("Project", ("run-tests", "status", "clean", "remove-shortcuts", "make-self-contained", "test", "update-launcher")),
+    (
+        "Project",
+        (
+            "run-tests",
+            "check-migration",
+            "status",
+            "clean",
+            "remove-shortcuts",
+            "make-self-contained",
+            "update-launcher",
+        ),
+    ),
     ("GitHub", ("report-problem", "request-feature", "check-for-updates")),
 )
+# Template development, not the app's: run by DONT_CHANGE/pyapp_tools/tests/run_all.bat.
+COMMAND_LINE_ONLY = ("test",)
 SUBMENU_GROUPS = {
     "compilation": (
         (

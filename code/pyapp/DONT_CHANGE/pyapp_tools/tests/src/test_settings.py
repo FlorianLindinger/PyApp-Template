@@ -327,6 +327,14 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNone(entrypoint.settings_file_problem(ValueError("x")))
 
 
+class FolderShortcutNameTests(unittest.TestCase):
+    def test_the_folder_token_names_the_shortcut_after_open_folder_path(self):
+        self.assertEqual(config.with_folder_name("App (<folder>)", "..\\..\\captures"), "App (Captures)")
+        self.assertEqual(config.with_folder_name("App (<folder>)", "D:/data/run logs/"), "App (Run logs)")
+        self.assertEqual(config.with_folder_name("App (<folder>)", ""), "App (Folder)")
+        self.assertEqual(config.with_folder_name("App (Data)", "x"), "App (Data)")
+
+
 class DefaultsTests(unittest.TestCase):
     """Settings missing in an older developer_settings.py fall back to data/developer_settings_default.py."""
 

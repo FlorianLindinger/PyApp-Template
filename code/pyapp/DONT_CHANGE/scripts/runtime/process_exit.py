@@ -625,6 +625,9 @@ def main() -> None:
         native = int(os.environ["PYAPP_UNEXPECTED_EXIT"])
         crashed = exit_code_looks_like_interpreter_crash(native)
         hint = " See the .output.log next to the log file for the interpreter's last output." if log_path else ""
+        if not crashed:
+            # e.g. os._exit(1), or a library ending Python itself; os._exit(0) counts as a success
+            hint = " It may have called os._exit() with a non-zero code." + hint
         complete(
             "failure",
             log_path,

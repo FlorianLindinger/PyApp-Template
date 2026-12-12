@@ -8,9 +8,9 @@ import shutil
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
     CRASH_LOG_ICON_PATH,
@@ -126,8 +126,12 @@ def _may_replace(output_path: str) -> bool:
         return False
 
 
-def _install(output_path: str, built_path: str, record: Dict[str, str]) -> None:
-    """Put a freshly built ICO in place: generated ones update silently, others only when the user agrees."""
+def _install(output_path: str, built_path: str, record: Dict[str, str], shipped: Callable[[], str]) -> None:
+    """Put a freshly built ICO in place: generated ones update silently, others only when the user agrees.
+
+    ``shipped`` returns the hash of this ICO as the template ships it; such a copy (e.g. copied into an
+    existing app with the launcher) is replaced without a question too.
+    """
     name = Path(output_path).name
     built = _file_hash(built_path)
     if Path(output_path).is_file():
@@ -136,7 +140,7 @@ def _install(output_path: str, built_path: str, record: Dict[str, str]) -> None:
             record[name] = built
             print(f"  {styled('=', ANSI_DIM)} {name} (unchanged)")
             return
-        if current != record.get(name) and not _may_replace(output_path):
+        if current != record.get(name) and current != shipped() and not _may_replace(output_path):
             print(f"  {styled('=', ANSI_DIM)} {name} (kept)")
             return
     _delete_existing_icon(output_path)
@@ -151,6 +155,7 @@ def main() -> None:
     record = _read_record()
     with tempfile.TemporaryDirectory() as folder:
         jobs: List[Tuple[str, str, str, Optional[str], float, str]] = []
+        fallbacks: Dict[str, Optional[str]] = {}
         for output_path, base_name, base_id, base_fallback, overlay_name in ICON_GENERATION_SETTINGS:
             base_path = _pick_png(base_name, base_id, base_fallback)
             # e.g. stop.ico -> SUB_ICONS["stop"]
@@ -163,6 +168,7 @@ def main() -> None:
             scale, alignment = placement or (0.35, "bottom right")
             built_path = str(Path(folder) / Path(output_path).name)
             jobs.append((output_path, built_path, base_path, overlay_path, scale, alignment))
+            fallbacks[output_path] = base_fallback
 
         def generate(job: Tuple[str, str, str, Optional[str], float, str]) -> str:
             """Build one ICO from the resolved base image, overlay and placement settings."""
@@ -177,10 +183,28 @@ def main() -> None:
 
         with ThreadPoolExecutor(max_workers=max(1, min(4, len(jobs)))) as executor:
             list(executor.map(generate, jobs))
+
+        def shipped(job: Tuple[str, str, str, Optional[str], float, str]) -> str:
+            """The hash of this ICO built from the bundled default picture, as the template ships it."""
+            output_path, built_path, _, overlay_path, scale, alignment = job
+            fallback = fallbacks[output_path]
+            if fallback is None:
+                return ""
+            default_path = str(Path(built_path).with_name("shipped_" + Path(built_path).name))
+            generate_ico_from_png(
+                default_path,
+                str(Path(ICON_FALLBACK_PNG_DIR) / fallback),
+                overlay_path,
+                sub_icon_area_scale_factor=scale,
+                sub_icon_alignment=alignment,
+            )
+            return _file_hash(default_path)
+
         # One at a time, in order: this may ask questions.
         try:
-            for output_path, built_path, *_ in jobs:
-                _install(output_path, built_path, record)
+            for job in jobs:
+                # Built only for an ICO the generator did not make, before asking about it.
+                _install(job[0], job[1], record, partial(shipped, job))
         finally:
             # Icons from the bundled default picture can always be built again, so only icons from
             # the app's own icon.png are recorded.

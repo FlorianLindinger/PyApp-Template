@@ -93,8 +93,22 @@ class HookChecksTests(unittest.TestCase):
             names("pre-commit", ["leaks", "ruff", "tests"]), ["check_git_leaks.py", "check_staged_ruff.py"]
         )
         self.assertEqual(names("pre-commit", ["tests"]), [])
+        self.assertEqual(names("pre-commit", ["pyrefly"]), ["check_app.py"])
+        self.assertIn("--app-hook", run_app_hooks.commands("pre-commit", ["pyrefly"])[0])
         self.assertEqual(names("pre-push", ["leaks", "tests"]), ["run-tests"])
         self.assertEqual(run_app_hooks.commands("pre-push", ["leaks"]), [])
+
+    def test_hooks_use_the_uv_the_launcher_found(self):
+        with tempfile.TemporaryDirectory() as folder:
+            uv = Path(folder, "uv.exe")
+            uv.write_bytes(b"")
+            (Path(folder) / "tmp").mkdir()
+            runtime = Path(folder, "tmp", "runtime.cmd")
+            runtime.write_text(f'rem ascii\r\nset "PYAPP_UV={uv}"\r\n', encoding="utf-8")
+            with mock.patch.object(run_app_hooks, "DONT_CHANGE_DIR", Path(folder)):
+                self.assertEqual(run_app_hooks.launcher_uv(), str(uv))
+                uv.unlink()
+                self.assertEqual(run_app_hooks.launcher_uv(), "", "a uv that is gone is not used")
 
     def test_unreadable_settings_still_run_the_leak_check(self):
         with mock.patch("pyapp.DONT_CHANGE.scripts.config.settings", side_effect=ValueError("broken")):

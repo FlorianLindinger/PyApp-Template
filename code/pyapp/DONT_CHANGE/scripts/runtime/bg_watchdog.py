@@ -206,18 +206,23 @@ def duration_text(seconds: float) -> str:
     return f"{hours} h {minutes} min"
 
 
-def end_note(mode: int, run_dir: Path, native: Optional[int], seconds: float) -> str:
-    """How the run ended, in words, for the log: normal end, exit code, error, Ctrl+C, Stop, crash."""
+def end_note(mode: int, run_dir: Path, native: Optional[int], seconds: float, hard_exit: bool = False) -> str:
+    """How the run ended, in words, for the log: normal end, exit code, error, Ctrl+C, Stop, crash.
+
+    ``hard_exit``: a success with exit code 0 but without the wrapper's report, e.g. os._exit(0).
+    """
     after = f"after {duration_text(seconds)}"
     if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists():
         return f"Stopped by the Stop shortcut (or a replacing start) {after}."
     if (run_dir / paths.TIMEOUT_FILE_NAME).exists():
         return f"Stopped by execution_timeout_seconds {after}."
     if mode == ExitMode.SUCCESS:
+        if hard_exit:
+            return f"Ended with exit code 0 {after} but without the launcher's report, e.g. os._exit(0): counted as a normal end."
         return f"Ended normally {after} (exit code 0)."
     if mode == ExitMode.NO_REPORT:
         code = (native or 0) & 0xFFFFFFFF
-        return f"Python ended without finishing its report {after}: exit code {code} ({code:#010x}), e.g. a hard crash or a forced end."
+        return f"Python ended without finishing its report {after}: exit code {code} ({code:#010x}), e.g. a hard crash, a forced end or os._exit()."
     report: Dict[str, Any] = {}
     with contextlib.suppress(OSError, ValueError):  # no report: described as a launcher problem below
         report = json.loads((run_dir / "traceback.json").read_text(encoding="utf-8"))
@@ -436,6 +441,27 @@ def wait_for_browser_console(poll_seconds: float = 0.01, limit_seconds: float = 
     deadline = time.monotonic() + limit_seconds
     while not Path(ready).exists() and time.monotonic() < deadline:
         time.sleep(poll_seconds)
+
+
+def exit_mode_for(run_dir: Path, code: int) -> Tuple[int, Optional[int], bool]:
+    """How the app ended, from its exit code and the wrapper's result.json: (mode, native, hard_exit).
+
+    native is the exit code for NO_REPORT, else None. hard_exit: exit code 0 without a report.
+    """
+    try:
+        result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+        if result["wrapper_exit_code"] != code:
+            raise ValueError("Abrupt exit during shutdown")
+        return EXIT_MODE_FOR_WRAPPER_EXIT[code], None, False
+    except FileNotFoundError:
+        if code == 0:
+            # main.py ended Python itself with exit code 0, e.g. os._exit(0) past hanging threads:
+            # a normal end, only without the report (and without atexit handlers).
+            return ExitMode.SUCCESS, None, True
+        return ExitMode.NO_REPORT, code, False  # native crash, os._exit(1), killed, ...
+    except (OSError, ValueError, KeyError):
+        # No matching completion report: e.g. ended abruptly while shutting down.
+        return ExitMode.NO_REPORT, code, False
 
 
 def successful_application_exit(mode: int, run_dir: Path) -> bool:
@@ -815,18 +841,30 @@ def main() -> None:
         app_process = child
         job = own_job_name()
         watchdog_pid = os.getpid()
-        threading.Thread(
-            target=manage_app_windows,
-            args=(
-                settings,
-                launch_mode,
-                # Without venv_interpreter, the venv's python.exe only starts the real Python as a child.
-                lambda: (job_process_ids(job) or set(process_tree([app_process.pid]))) - {watchdog_pid},
-                lambda: app_process.poll() is None,
-            ),
-            kwargs={"app_id": app_id},
-            daemon=True,
-        ).start()
+
+        def signal_window_shown() -> None:
+            # Without a terminal the start's splash waits for this file: the first window, or the app's end.
+            with contextlib.suppress(OSError):
+                (run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME).touch()
+
+        window_shown = signal_window_shown if launch_mode == "no_terminal" else None
+
+        def follow_windows() -> None:
+            try:
+                manage_app_windows(
+                    settings,
+                    launch_mode,
+                    # Without venv_interpreter, the venv's python.exe only starts the real Python as a child.
+                    lambda: (job_process_ids(job) or set(process_tree([app_process.pid]))) - {watchdog_pid},
+                    lambda: app_process.poll() is None,
+                    app_id=app_id,
+                    on_first_window=window_shown,
+                )
+            finally:
+                if window_shown is not None:
+                    window_shown()  # the app ended without a window: no splash in front of what follows
+
+        threading.Thread(target=follow_windows, daemon=True).start()
         if log_path:
             output = child.stdout
             if not isinstance(output, io.BufferedReader):
@@ -920,15 +958,7 @@ def main() -> None:
         save_early_output(raw_path, bytes(early_output))
         # --- 8. How did it end? The wrapper writes result.json when main.py returned or raised an
         # error. Without it, Python itself crashed or was killed ("no report").
-        native = None
-        try:
-            result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
-            if result["wrapper_exit_code"] != code:
-                raise ValueError("Abrupt exit during shutdown")
-            mode = EXIT_MODE_FOR_WRAPPER_EXIT[code]
-        except (OSError, ValueError, KeyError):
-            # No (matching) completion report: native crash, os._exit, killed, ...
-            mode, native = ExitMode.NO_REPORT, code
+        mode, native, hard_exit = exit_mode_for(run_dir, code)
         # Worker threads can fail after main.py returned, while Python waits for them.
         background = run_dir / "traceback.json.background"
         if background.is_file() and successful_application_exit(mode, run_dir):
@@ -937,7 +967,7 @@ def main() -> None:
                 json.loads(background.read_text(encoding="utf-8")),
             )
             mode = ExitMode.APP_EXIT
-        log_note(log_path, end_note(mode, run_dir, native, time.monotonic() - started))
+        log_note(log_path, end_note(mode, run_dir, native, time.monotonic() - started, hard_exit))
         keep_raw_output(raw_path, log_path, mode, run_dir)
         from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
 

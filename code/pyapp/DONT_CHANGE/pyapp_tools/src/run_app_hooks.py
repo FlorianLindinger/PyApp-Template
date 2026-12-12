@@ -2,7 +2,9 @@
 
     pre-commit  "leaks"  secrets and personal data in the staged changes (check_git_leaks.py)
                 "ruff"   Ruff lint and format check of the staged app files (check_staged_ruff.py --app)
-    pre-push    "tests"  the app's tests in code/tests, like the dev tool run-tests (working files)
+                "pyrefly" Pyrefly errors in the app's files, with the app's environment and the project's
+                         pyrefly-baseline.json if there is one (check_app.py --app-hook; working files)
+    pre-push    "tests"  the app's tests, like the dev tool run-tests (working files)
 
 DONT_CHANGE/data/git_hooks/run_hook.sh runs this; Setup points Git there (scripts/github/app_hooks.py).
 
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import List, Sequence
 
 import _ui
-from _paths import CODE_DIR, DONT_CHANGE_DIR
+from _paths import CODE_DIR, DONT_CHANGE_DIR, VENV_PYTHON
 
 sys.path.insert(0, str(CODE_DIR))
 
@@ -47,9 +49,26 @@ def commands(hook: str, wanted: Sequence[str]) -> List[List[str]]:
             result.append([*python, str(SOURCE / "check_git_leaks.py"), "--committing"])
         if "ruff" in wanted:
             result.append([*python, str(SOURCE / "check_staged_ruff.py"), "--app"])
+        if "pyrefly" in wanted:
+            # Warnings show in the editor; only errors block a commit.
+            checker = [str(SOURCE / "check_app.py"), str(VENV_PYTHON), "False", "project", "--allow-warnings"]
+            result.append([*python, *checker, "--app-hook"])
     elif hook == "pre-push" and "tests" in wanted:
         result.append(["cmd", "/d", "/c", str(DONT_CHANGE_DIR / "B" / "run.bat"), "dev", "run-tests"])
     return result
+
+
+def launcher_uv() -> str:
+    """The uv the launcher last used (tmp/runtime.cmd); "" if unknown."""
+    try:
+        lines = (DONT_CHANGE_DIR / "tmp" / "runtime.cmd").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        if line.startswith('set "PYAPP_UV=') and line.rstrip().endswith('"'):
+            path = line.rstrip()[len('set "PYAPP_UV=') : -1]
+            return path if Path(path).is_file() else ""
+    return ""
 
 
 def main(arguments: Sequence[str]) -> int:
@@ -59,6 +78,10 @@ def main(arguments: Sequence[str]) -> int:
     hook = arguments[0]
     action = "Commit" if hook == "pre-commit" else "Push"
     environment = {**os.environ, "PYAPP_ENTRYPOINT_NO_PAUSE": "1"}
+    # Hooks start outside the launcher: the uv it found lets the checkers fetch Ruff and Pyrefly.
+    uv = environment.get("PYAPP_UV") or launcher_uv()
+    if uv:
+        environment["PYAPP_UV"] = uv
     for command in commands(hook, wanted_checks()):
         # Fixed launcher tools; no input, so a tool that would ask a question cancels instead.
         code = subprocess.run(command, stdin=subprocess.DEVNULL, env=environment, check=False).returncode  # noqa: S603

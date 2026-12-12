@@ -21,7 +21,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import SHORTCUT_OUTPUT_DIR
 # Relative to the repository root, so the setting keeps working when the folder moves.
 HOOKS_PATH = "code/pyapp/DONT_CHANGE/data/git_hooks"
 APP_HOOKS_DIR = "code/git_hooks"
-CHOICES = ("leaks", "ruff", "tests")
+CHOICES = ("leaks", "ruff", "pyrefly", "tests")
 
 # (exit code, output) of `git -C root <arguments>`.
 GitRunner = Callable[[List[str]], Tuple[int, str]]

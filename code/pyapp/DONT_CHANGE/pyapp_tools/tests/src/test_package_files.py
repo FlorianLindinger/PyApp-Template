@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import shutil
 import tempfile
 import textwrap
@@ -193,6 +194,16 @@ class QuestionTests(unittest.TestCase):
         (self.base / "requirements.txt").write_text("requests>=2\nnumpy\nrich\n")
         self.assertEqual(self.run_choice("1"), ["add", "requests>=2", "rich"])
 
+    def test_answers_name_files_relative_to_the_project_and_ignore_line_endings(self):
+        requirements = self.base / "requirements.txt"
+        with mock.patch.object(tool, "PROJECT_DIR", self.base):
+            tool.dismiss([(requirements, ["requests>=2", "numpy"])])
+            self.assertEqual(list(json.loads(self.state.read_text(encoding="utf-8"))), ["requirements.txt"])
+            # the same content with the other line endings, as another checkout has it
+            other = b"\r\n" if b"\r\n" not in requirements.read_bytes() else b"\n"
+            requirements.write_bytes(b"requests>=2\nnumpy\n".replace(b"\n", other))
+            self.assertEqual(self.run_choice("1"), [])  # still answered
+
     def test_no_console_means_not_now(self):
         def closed(_question: str) -> str:
             raise EOFError
@@ -325,14 +336,28 @@ class ProjectImportTests(unittest.TestCase):
         fresh = SimpleNamespace(python_version="3.14", program_name="PyApp-Template", app_version=None)
         with mock.patch("pyapp.DONT_CHANGE.scripts.env.pythons.read_python_version_file", return_value="3.14.2"):
             questions = [offer.question for offer in project.settings_offers(details, fresh, ["matplotlib"])]
-            self.assertEqual(len(questions), 3)  # program_name, app_version, the dev group; 3.14.2 meets >=3.11
+            # program_name and app_version; 3.14.2 meets >=3.11, and the dev group holds only pytest
+            self.assertEqual(len(questions), 2)
             self.assertIn("old-app", questions[0])
-            self.assertIn("pytest>=8", questions[2])
             old = SimpleNamespace(python_version="3.10", program_name="Mine", app_version="2.0")
         with mock.patch("pyapp.DONT_CHANGE.scripts.env.pythons.read_python_version_file", return_value="3.10.11"):
             questions = [offer.question for offer in project.settings_offers(details, old, ["matplotlib", "pytest"])]
         self.assertEqual(len(questions), 1)
         self.assertIn('python_version to ">=3.11"', questions[0])
+
+    def test_groups_are_offered_without_their_developer_tools(self):
+        groups = {
+            "dev": ["pytest>=8", "pre-commit", "ruff==0.17.6", "pyrefly==1.4.1", "pytest-qt"],
+            "seek": ["pyusb", "libusb"],
+            "test": ["pytest", "pyqtgraph"],
+        }
+        details = project.read_details(self.PYPROJECT)._replace(groups=groups)
+        configured = SimpleNamespace(python_version="3.14", program_name="App", app_version="1.0")
+        with mock.patch("pyapp.DONT_CHANGE.scripts.env.pythons.read_python_version_file", return_value="3.14.2"):
+            questions = [offer.question for offer in project.settings_offers(details, configured, [])]
+        self.assertEqual(len(questions), 2, questions)
+        self.assertIn('"seek" group (pyusb, libusb)', questions[0])
+        self.assertIn('"test" group (pyqtgraph)', questions[1])
 
 
 if __name__ == "__main__":

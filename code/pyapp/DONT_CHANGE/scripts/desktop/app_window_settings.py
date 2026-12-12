@@ -157,6 +157,7 @@ def manage_app_windows(
     running: Callable[[], bool],
     poll_seconds: float = 0.5,
     app_id: str = "",
+    on_first_window: Optional[Callable[[], None]] = None,
 ) -> None:
     """Apply the window settings to the app's windows as they appear, until the app ends; never raises.
 
@@ -174,6 +175,8 @@ def manage_app_windows(
         How often new windows are looked for.
     app_id
         The taskbar identity the starting shortcut passed; "" for none (then no identity is set).
+    on_first_window
+        Called once the app's first window shows, after the settings were applied to it; None: not called.
     """
     from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status
 
@@ -200,6 +203,9 @@ def manage_app_windows(
     animate = no_terminal and s.have_running_animation_in_taskbar
     if animate:
         actions.append(taskbar_status.animate_app_window)
+    if on_first_window is not None:
+        notify = on_first_window
+        actions.append(lambda _hwnd, first: notify() if first else None)
     if not actions:
         return
     try:

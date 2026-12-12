@@ -37,7 +37,8 @@ class GenIconsTests(unittest.TestCase):
             sub_icon_alignment: str,
         ):
             overlays.append(overlay)
-            Path(output).write_bytes(content)
+            # Built from the bundled default picture: the ICO as the template ships it.
+            Path(output).write_bytes(b"shipped" if Path(base).name == "default_icon.png" else content)
             return output
 
         table = [
@@ -109,6 +110,16 @@ class GenIconsTests(unittest.TestCase):
             self.assertEqual(self.regenerate(folder, ["n"], content=b"new base image")[1], 1)
             self.assertEqual(failure.read_bytes(), b"mine")
             self.assertEqual(Path(folder, "success.ico").read_bytes(), b"new base image")
+
+    def test_the_templates_own_icons_are_replaced_without_a_question(self):
+        # E.g. the launcher's files copied into an existing app: the template's ICOs, never recorded.
+        with tempfile.TemporaryDirectory() as folder:
+            failure = Path(folder, "failure.ico")
+            failure.write_bytes(b"shipped")
+            Path(folder, "success.ico").write_bytes(b"mine")
+            self.assertEqual(self.regenerate(folder, ["n"])[1], 1, "only the app's own ICO is asked about")
+            self.assertEqual(failure.read_bytes(), b"generated")
+            self.assertEqual(Path(folder, "success.ico").read_bytes(), b"mine")
 
     def test_no_answer_keeps_the_icon(self):
         with tempfile.TemporaryDirectory() as folder:

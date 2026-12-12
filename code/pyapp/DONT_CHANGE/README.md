@@ -562,6 +562,7 @@ wiring lives in the module that uses them.
 | `python_versions.py` | change-python, update-python. |
 | `self_contained.py` | make-self-contained. |
 | `app_checks.py`, `app_tests.py` | check-ruff, check-pyrefly, check-ruff-pyrefly; run-tests. |
+| `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
 | `linux_build.py`, `linux_worker.py` | Linux builds and test-linux in WSL Ubuntu; the worker runs inside Linux and imports nothing of the launcher. |
 | `update_launcher.py` | update-launcher: download, compare and swap in a newer `DONT_CHANGE`. |

@@ -1,5 +1,6 @@
 """The dev tools menu offers every command exactly once."""
 
+import contextlib
 import os
 import sys
 import tempfile
@@ -15,10 +16,11 @@ from pyapp.DONT_CHANGE.scripts.dev_tools import main as dev_tools
 
 
 class MenuTests(unittest.TestCase):
-    def test_every_command_is_in_the_menu_once(self):
+    def test_every_command_is_in_the_menu_once_except_template_development(self):
         names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
         names += [name for groups in dev_tools.SUBMENU_GROUPS.values() for _, group in groups for name in group]
-        self.assertEqual(sorted(names), sorted(dev_tools.COMMANDS))
+        self.assertNotIn("test", names)  # the launcher's own tests: run_all.bat
+        self.assertEqual(sorted(names + list(dev_tools.COMMAND_LINE_ONLY)), sorted(dev_tools.COMMANDS))
 
     def test_compilation_is_a_submenu_and_returns_without_an_extra_pause(self):
         with mock.patch.object(dev_tools, "_run_menu") as show:
@@ -570,12 +572,130 @@ class AppTestsTests(unittest.TestCase):
 
         folders = [Path("C:/code/tests"), Path("C:/code/pyapp/tests")]
         self.assertEqual(
-            app_tests.test_commands("py.exe", ["-E"], folders, True, ["-k", "x"]),
+            app_tests.test_commands(["py.exe"], ["-E"], folders, True, ["-k", "x"]),
             [["py.exe", "-E", "-m", "pytest", str(folders[0]), str(folders[1]), "-k", "x"]],
         )
-        commands = app_tests.test_commands("py.exe", [], folders, False, [])
+        commands = app_tests.test_commands(["py.exe"], [], folders, False, [])
         self.assertEqual(len(commands), 2)
         self.assertEqual(commands[1][-4:], ["-s", str(folders[1]), "-t", str(folders[1])])
+
+    def test_the_projects_pytest_configuration_is_found_like_pytest_finds_it(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
+            (root / "setup.cfg").write_text("[metadata]\n", encoding="utf-8")
+            self.assertIsNone(app_tests.pytest_config(root), "files without a pytest section do not count")
+            (root / "setup.cfg").write_text("[tool:pytest]\ntestpaths = src\n", encoding="utf-8")
+            self.assertEqual(app_tests.pytest_config(root), root / "setup.cfg")
+            (root / "pyproject.toml").write_text('[tool.pytest.ini_options]\ntestpaths = ["t"]\n', encoding="utf-8")
+            self.assertEqual(app_tests.pytest_config(root), root / "pyproject.toml")
+            (root / "pytest.ini").write_text("", encoding="utf-8")
+            self.assertEqual(app_tests.pytest_config(root), root / "pytest.ini", "pytest.ini wins, even empty")
+
+    def test_a_configured_project_runs_pytest_from_its_folder_without_installing_it(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests
+        from pyapp.DONT_CHANGE.scripts.env import uv
+
+        with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
+            config = Path(folder, "pyproject.toml")
+            config.write_text('[tool.pytest.ini_options]\ntestpaths = ["code/src/tests"]\n', encoding="utf-8")
+            stack.enter_context(mock.patch.object(app_tests, "PROJECT_FOLDER", Path(folder)))
+            stack.enter_context(mock.patch.object(app_tests, "settings"))
+            app_python = types.SimpleNamespace(exe="app.exe", flags=["-E"])
+            stack.enter_context(mock.patch.object(app_tests, "prepare", return_value=app_python))
+            stack.enter_context(mock.patch.object(app_tests, "has_pytest", return_value=False))
+            stack.enter_context(mock.patch.object(uv, "uv_exe", return_value="uv.exe"))
+            stack.enter_context(mock.patch.object(uv, "uv_environment", return_value={"UV": "1"}))
+            for name in ("print_heading", "print_fields", "print_success"):
+                stack.enter_context(mock.patch.object(app_tests, name))
+            stack.enter_context(mock.patch("builtins.print"))
+            run = stack.enter_context(mock.patch.object(app_tests.subprocess, "run"))
+            run.return_value.returncode = 0
+            app_tests.cmd_run_tests(["-v"])
+        (command,), options = run.call_args
+        # No folder argument: pytest takes its testpaths; uv adds pytest over the app's environment.
+        # The launcher's own tests stay out even without testpaths.
+        ignore = "--ignore=" + str(Path(app_tests.paths.PYTHON_SCRIPTS_DIR) / "pyapp")
+        prefix = app_tests.pytest_for_this_run("uv.exe", "app.exe")
+        self.assertEqual(command, [*prefix, "-E", "-m", "pytest", ignore, "-v"])
+        self.assertEqual((options["cwd"], options["env"]), (folder, {"UV": "1"}))
+
+    def test_the_migration_check_finds_what_an_existing_app_still_needs(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import migration
+
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            code = project / "code"
+            (code / "src" / "tests").mkdir(parents=True)
+            (code / "pyapp").mkdir()
+            (code / "src" / "install.py").write_text(
+                "import os, subprocess, sys\n"
+                "# pip install x  (a comment)\n"
+                'subprocess.run([sys.executable, "-m", "pip", "install", "x"])\n'
+                "os._exit(3)\n",
+                encoding="utf-8",
+            )
+            (code / "src" / "tests" / "test_a.py").write_text("", encoding="utf-8")
+            (code / "pyapp" / "launcher.py").write_text("os._exit(1)\n", encoding="utf-8")  # not the app's
+            findings = migration.code_findings(code, project)
+            self.assertEqual(
+                [(f.path, f.line) for f in findings],
+                [("code/src/install.py", 3), ("code/src/install.py", 4), ("code/src/tests", 0)],
+            )
+            (project / "pytest.ini").write_text("[pytest]\ntestpaths = code/src/tests\n", encoding="utf-8")
+            self.assertEqual(len(migration.code_findings(code, project)), 2, "configured tests are found")
+
+    def test_the_migration_check_adds_the_launcher_to_ruff_and_pyrefly_settings(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import migration
+
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            pyproject = project / "pyproject.toml"
+            pyproject.write_bytes(
+                b'[project]\r\nname = "app"\r\n\r\n[tool.ruff]\r\nline-length = 100\r\n\r\n'
+                b'[tool.ruff.lint]\r\nselect = ["E"]\r\n\r\n[tool.pyrefly]\r\nproject-excludes = ["x"]\r\n'
+            )
+            gaps = migration.config_gaps(project)
+            self.assertEqual([(g.section, bool(g.line)) for g in gaps], [("tool.ruff", True), ("tool.pyrefly", False)])
+            # Pyrefly's own project-excludes is never rewritten: only a missing key is added.
+            migration.add_exclude(gaps[0])
+            text = pyproject.read_bytes().decode("utf-8")
+            self.assertIn('[tool.ruff]\r\nextend-exclude = ["code/pyapp"]', text)
+            self.assertEqual(text.count("\r\n"), text.count("\n"), "line endings kept")
+            self.assertEqual([g.section for g in migration.config_gaps(project)], ["tool.pyrefly"])
+
+    def test_checker_settings_in_the_code_folder_use_paths_relative_to_it(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import migration
+
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            (project / "code").mkdir()
+            (project / "code" / "pyrefly.toml").write_text('search-path = ["."]\n', encoding="utf-8")
+            (project / "code" / "ruff.toml").write_text('extend-exclude = ["pyapp"]\n', encoding="utf-8")
+            (project / "pyproject.toml").write_text("[tool.mypy]\nstrict = true\n", encoding="utf-8")
+            gaps = migration.config_gaps(project)
+            self.assertEqual(
+                [(g.path.name, g.launcher) for g in gaps], [("pyproject.toml", "code/pyapp"), ("pyrefly.toml", "pyapp")]
+            )
+            self.assertEqual(gaps[0].line, "", "mypy is only reported")
+            self.assertIn('"pyapp/**"', gaps[1].line)
+            migration.add_exclude(gaps[1])
+            self.assertEqual(migration.config_gaps(project)[1:], [])
+
+    def test_setup_runs_the_migration_check_once(self):
+        from pyapp.DONT_CHANGE import pyapp_settings
+        from pyapp.DONT_CHANGE.scripts.dev_tools import migration
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            pyapp_settings, "MIGRATION_CHECKED_PATH", str(Path(folder, "checked.txt"))
+        ), mock.patch.object(migration, "code_findings", return_value=[]) as find, mock.patch.object(
+            migration, "config_gaps", return_value=[]
+        ):
+            migration.run_first_migration_check()
+            migration.run_first_migration_check()
+        find.assert_called_once()
 
     def test_no_tests_at_all_is_a_note_not_a_failure(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests

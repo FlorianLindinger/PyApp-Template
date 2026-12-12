@@ -17,6 +17,8 @@ from pyapp.DONT_CHANGE.scripts.config import APP_CHECK_EXCLUDES_HELP, app_check_
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 
 EXCLUDED = ("code/pyapp/DONT_CHANGE", "code/pyapp/generated", "code/pyapp/compiled", "code/pyapp/compilation/output")
+# In the project folder: Pyrefly errors accepted for now (pyrefly check --baseline=... --update-baseline).
+BASELINE_FILE_NAME = "pyrefly-baseline.json"
 
 
 def main(
@@ -27,8 +29,13 @@ def main(
     action: Optional[str] = "Commit",
     ruff_select: str = "",
     allow_warnings: bool = False,
+    app_hook: bool = False,
 ) -> int:
-    """Check app sources with the enabled tools and use the app Python for imports."""
+    """Check app sources with the enabled tools and use the app Python for imports.
+
+    app_hook: run from the app's own Git hook (git_hooks "pyrefly"): quiet when all is well,
+    and with the project's baseline file (BASELINE_FILE_NAME) when it has one.
+    """
     hint = 'Click "Show Command Output" for details.'
     commands: List[Tuple[str, List[str]]] = []
     try:
@@ -49,7 +56,11 @@ def main(
                 )
             )
         if pyrefly_preset != "off":
-            commands.append(("Pyrefly", _pyrefly_command(interpreter, pyrefly_preset, folders)))
+            pyrefly = _pyrefly_command(interpreter, pyrefly_preset, folders)
+            baseline = PROJECT_ROOT / BASELINE_FILE_NAME
+            if app_hook and baseline.is_file():
+                pyrefly.append(f"--baseline={baseline}")  # errors listed there do not block
+            commands.append(("Pyrefly", pyrefly))
     except (FileNotFoundError, SettingsError) as error:
         print(f"{action} blocked: {error} {hint}" if action else str(error), file=sys.stderr)
         return 1
@@ -66,7 +77,7 @@ def main(
             )
         if result.returncode:
             problems.append(label)
-        if result.returncode or (label == "Pyrefly" and action is None):
+        if result.returncode or (label == "Pyrefly" and action is None and not app_hook):
             output.append(result.stdout.decode("utf-8", "replace").strip())
     if not problems:
         for diagnostics in output:
@@ -74,11 +85,12 @@ def main(
                 print(diagnostics)
         return 0
     failed = ", ".join(problems)
-    headline = (
-        f"{action} blocked on main: app checks failed ({failed}). {hint}"
-        if action
-        else (f"App checks failed ({failed}).")
-    )
+    if app_hook:
+        headline = f"Commit blocked: {failed} found errors (see below)."
+    elif action:
+        headline = f"{action} blocked on main: app checks failed ({failed}). {hint}"
+    else:
+        headline = f"App checks failed ({failed})."
     print(headline, file=sys.stderr)
     print("\n".join(output), file=sys.stderr)
     return 1
@@ -89,8 +101,9 @@ def main(
 
 def _pyrefly_command(interpreter: str, preset: str, folders: List[str]) -> List[str]:
     config = _pyrefly_config()
-    # Only an existing project config needs the additive flag introduced in Pyrefly 1.5.
-    minimum = (1, 5, 0) if config is not None and folders else None
+    # A project config needs the additive flag introduced in Pyrefly 1.5: it keeps the launcher's
+    # folders out even when the config's own project-excludes forgot them.
+    minimum = (1, 5, 0) if config is not None else None
     command = [*tool_command("pyrefly", minimum=minimum), "check", "--python-interpreter-path", interpreter]
     if config is None:
         command.append("code/**/*.py")
@@ -100,7 +113,7 @@ def _pyrefly_command(interpreter: str, preset: str, folders: List[str]) -> List[
             preset = "default"
     else:
         command.extend(("--config", str(config)))
-        for folder in folders:
+        for folder in (*EXCLUDED, *folders):
             pattern = (PROJECT_ROOT / folder).as_posix()
             command.extend(("--extend-project-excludes", f"{pattern}/**"))
     if preset != "project":
@@ -126,6 +139,7 @@ if __name__ == "__main__":
     parser.add_argument("pyrefly_preset")
     parser.add_argument("--ruff-select", default="")
     parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
+    parser.add_argument("--app-hook", action="store_true", help="from the app's Git hook: quiet, with its baseline")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ci", action="store_const", const=None, dest="action")
     mode.add_argument("--working", action="store_const", const=None, dest="action")
@@ -140,5 +154,6 @@ if __name__ == "__main__":
             action=args.action,
             ruff_select=args.ruff_select,
             allow_warnings=args.allow_warnings,
+            app_hook=args.app_hook,
         )
     )

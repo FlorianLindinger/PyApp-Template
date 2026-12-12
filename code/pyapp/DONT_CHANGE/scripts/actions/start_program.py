@@ -302,7 +302,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         if errors:
             raise RuntimeError("Could not stop the running instance(s): " + "; ".join(errors))
 
-    with startup_splash(s, mode):
+    with startup_splash(s, mode) as splash_shown:
         # --- 3. Housekeeping, then the environment: ensure_environment() creates code/pyapp/generated/.venv
         # and installs the packages from uv.lock when something changed; usually it only checks and returns.
         delete_finished_run_folders()
@@ -329,7 +329,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         if prestarted is not None:
             # Already running hidden; it continues with the environment it would have been started with.
             prestarted.release(env)
-            return wait_for_watchdog(prestarted.process, run_dir, mode)
+            return wait_for_watchdog(prestarted.process, run_dir, mode, until_window=splash_shown)
         # --- 5. The command that starts the watchdog.
         args = watchdog_command(app_id, mode)
         # Window options for the new process; 7 means "minimized, without taking the focus".
@@ -367,11 +367,15 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
                 stdout=diagnostics if hidden else None,
                 stderr=diagnostics if hidden else None,
             )
-        return wait_for_watchdog(child, run_dir, mode)
+        return wait_for_watchdog(child, run_dir, mode, until_window=splash_shown)
 
 
-def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
-    """Wait until the watchdog writes startup.json: 0 for "started" or "cancelled", else raise."""
+def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str, until_window: bool = False) -> int:
+    """Wait until the watchdog writes startup.json: 0 for "started" or "cancelled", else raise.
+
+    With until_window, a start also waits for the app's first window (or its end, or a time limit),
+    so the splash stays until the app shows something.
+    """
     deadline = time.monotonic() + paths.STARTUP_ACKNOWLEDGEMENT_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         # Before reading the status: a watchdog that cancels the launch writes "cancelled" and
@@ -383,6 +387,8 @@ def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
         except (OSError, ValueError):  # not written yet, or being replaced right now
             status = None
         if status:
+            if status["status"] == "started" and until_window:
+                _wait_for_app_window(child, run_dir)
             if status["status"] in {"started", "cancelled"}:
                 return 0
             raise RuntimeError(status.get("message", "Watchdog startup failed"))
@@ -393,6 +399,14 @@ def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
 
 
 # --- Private helpers ---
+
+
+def _wait_for_app_window(watchdog: BinaryProcess, run_dir: Path) -> None:
+    # The watchdog writes the file at the first window or the app's end; it may also end itself.
+    deadline = time.monotonic() + paths.SPLASH_APP_WINDOW_WAIT_SECONDS
+    marker = run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME
+    while not marker.exists() and watchdog.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.02)
 
 
 def _wt_installed() -> bool:

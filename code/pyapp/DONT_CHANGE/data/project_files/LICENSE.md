@@ -1,13 +1,13 @@
 # Licensing
 
-This repository is a project template and may contain components governed by different licenses. The sections below define which license applies to each part of the repository.
+This repository may contain components governed by different licenses. The sections below define which license applies to each part of the repository.
 
 ## 1. Main project files
 
 Except for the paths listed in Sections 2 and 3, all files in this repository are governed by the license chosen by the project author:
 
 ```text
-[Replace this notice with the complete text of your chosen project license. 
+[Replace this notice with the complete text of your chosen project license.
 
 Until that placeholder is replaced, no license is granted for those files beyond rights provided by applicable law.]
 ```
@@ -33,6 +33,6 @@ Each Python distribution and third-party package remains governed by its own lic
 
 ## 4. Git sharing and other distribution
 
-The repository's current `.gitignore` rules exclude all directories listed in Section 3. The intended Git repository therefore contains the project source and dual-licensed template files, but not installed or generated Python distributions and packages.
+The repository's current `.gitignore` rules exclude all directories listed in Section 3. The intended Git repository therefore contains the project source and PyApp-Template backend files, but not installed or generated Python distributions and packages.
 
 `.gitignore` controls which files Git normally tracks; it does not change the license of any file. If you force-add an excluded file, change the ignore rules, or distribute a populated project folder by another method, you are responsible for complying with the license terms of every included Python distribution and third-party package.

@@ -23,6 +23,7 @@ that can run in a browser tab.
 
 - [Why PyApp-Template](#why-pyapp-template)
 - [Quick start](#quick-start)
+- [Move an existing app](#move-an-existing-app)
 - [Building your app](#building-your-app)
 - [The browser terminal](#the-browser-terminal)
 - [Shipping your app](#shipping-your-app)
@@ -186,6 +187,62 @@ Windows 10 should work too (the browser terminal needs version 1809 or newer), b
 Setup creates the shortcuts in the project folder and the Start Menu. **Run it again after moving or
 renaming the folder**, and pin the new shortcut if you had pinned the old one. The Python
 environment adapts to a new location by itself.
+
+## Move an existing app
+
+To give an app you already have the launcher, copy these from this repository into its folder:
+
+- `code/pyapp/` (the launcher in `DONT_CHANGE`, your settings, icons and dev tools), `code/pyapp_api.py`,
+  `Setup - run first and after moving folder.cmd` and `.gitattributes`;
+- `LICENSE.md` and `.gitignore` from `code/pyapp/DONT_CHANGE/data/project_files/`: put your own license
+  text into section 1 of `LICENSE.md` and your own ignore rules into the app section of `.gitignore`.
+
+Then, in `code/pyapp/developer_settings.py`:
+
+| Setting | What to set |
+| --- | --- |
+| `program_name`, `app_version` | The app's name (shortcuts, window titles) and version |
+| `main_script_path` | The script that starts the app, relative to `code/pyapp`, e.g. `"..\\src\\app.py"` |
+| `python_version` | The version the app is tested with. Apps with vendor or native wheels (camera SDKs, CUDA builds) often need an older one than the newest Python. |
+| `packages` | Run Setup: it finds a `requirements.txt` or `pyproject.toml` and offers to take its packages (or use `requirements_path`); *find-imports* scans the code for anything missing |
+| `user_settings_path`, `open_folder_path` | The file the Settings shortcut opens (`""`: none) and the folder of the Folder shortcut, e.g. where the app saves its results; that shortcut is named after the folder (`<folder>` in `open_folder_shortcut_name`) |
+
+Replace `code/pyapp/icons/icon.png` with the app's icon and run `regenerate icons.cmd` there; the
+template's own icons are replaced without a question.
+
+Code changes are usually small:
+
+- **Installing packages from the app** (`pip install` in a subprocess): the launcher's environment
+  has no pip. Use `pyapp_api.add_packages(...)`; it returns `False` without the launcher, so keep
+  the old way for `python main.py` starts.
+- **Ending with `os._exit(code)`**: it skips the launcher's completion report. Code 0 still counts
+  as a normal end (the log notes it); any other code shows as an unexpected end.
+- **Restarts, notifications, progress, settings files**: see [the pyapp_api helpers](#the-pyapp_api-helpers)
+  for what the launcher already offers.
+
+Setup runs the dev tool `check-migration` once and shows what it finds: pip installs from the
+app's code, `os._exit()`, tests that `run-tests` would miss, and Ruff/Pyrefly settings that would
+check the launcher, which it offers to fix. Run it again any time from the developer tools.
+Checkers in the project's own configuration should skip the launcher, which has its own checks:
+
+```toml
+[tool.ruff]
+extend-exclude = ["code/pyapp"]
+
+[tool.pyrefly]
+# Pyrefly's defaults are replaced, not extended: keep them in the list
+project-excludes = ["**/node_modules", "**/__pycache__", "**/venv/**", "**/.[!/.]*/**", "code/pyapp/**"]
+```
+
+Tests outside `code/tests`: configure pytest (`[tool.pytest.ini_options]` with `testpaths` and
+`pythonpath` in `pyproject.toml`); the dev tool `run-tests`, the `"tests"` hook and the `"checks"`
+workflow then follow that configuration, with pytest added for the run if it is not in `packages`.
+
+An existing hook setup (pre-commit, Husky) keeps working: hooks in `.git/hooks` run after the
+launcher's [Git hooks](#git-hooks), and another tool's `core.hooksPath` is left alone. The launcher's
+hooks can also replace it: `"leaks"`, `"ruff"`, `"pyrefly"` (with a `pyrefly-baseline.json`) and
+`"tests"`, plus your own checks in `code/git_hooks`. Finally commit
+`code/pyapp` including `generated/uv.lock` and `generated/.python-version`, and run Setup.
 
 ## Building your app
 
@@ -659,6 +716,7 @@ give it a command in a terminal, e.g. `"Open Developer Tools Menu.cmd" add reque
 | `compilation` | Build an `.exe` (or a Linux version); settings in `code/pyapp/compilation` |
 | `check-ruff` / `check-pyrefly` / `check-ruff-pyrefly` | Check the app's saved code with selectable levels |
 | `run-tests` / `status` / `clean` / `remove-shortcuts` | Tests, state, cleanup and shortcut removal |
+| `check-migration` | What an app moved onto the launcher may still need to change (Setup runs it once) |
 | `update-launcher` | Update `code/pyapp/DONT_CHANGE` to the newest release, showing the changes first |
 
 The [code/pyapp guide](code/pyapp/README.md#developer-tools) describes every command and typical workflows.
@@ -700,7 +758,8 @@ when the project folder is a Git repository, by setting `core.hooksPath` to
 | --- | --- | --- |
 | `"leaks"` (default) | before each commit | Secrets and personal data in the staged changes. A secret in a commit is the hardest thing to take back once it is pushed. |
 | `"ruff"` | before each commit | Ruff lint and format check of the staged app files (`app_check_exclude_folders` applies) |
-| `"tests"` | before each push | The app's tests in `code/tests`, like the dev tool `run-tests` |
+| `"pyrefly"` | before each commit | Pyrefly errors in the app's files with the app's environment (warnings do not block). Errors listed in `pyrefly-baseline.json` in the project folder do not block either; make it with `pyrefly check --baseline=pyrefly-baseline.json --update-baseline`. |
+| `"tests"` | before each push | The app's tests (`code/tests`, or as the project's pytest configuration says), like the dev tool `run-tests` |
 
 Your own hooks go in `code/git_hooks` (for example a `pre-commit` or `pre-push` shell script); they
 run after the chosen checks and are committed with the app, so every clone runs them. A hook in

@@ -50,7 +50,9 @@ from pyapp.DONT_CHANGE.scripts.errors import SetupError
 # Where to look, and for which names (exact names, then requirements*.txt).
 SEARCH_FOLDERS = (paths.PYTHON_SCRIPTS_DIR, paths.SHORTCUT_OUTPUT_DIR)  # code/ and the project folder
 FILE_NAMES = ("pyproject.toml", "Pipfile", "setup.cfg", "environment.yml", "environment.yaml", "requirements.in")
-STATE_PATH = Path(paths.GENERATED_DIR) / "package_files_seen.json"  # "don't ask again", per PC
+# The answers, committed next to developer_settings.py so other PCs aren't asked again.
+STATE_PATH = Path(paths.PACKAGE_FILES_SEEN_PATH)
+PROJECT_DIR = Path(paths.SHORTCUT_OUTPUT_DIR)  # the answers name files relative to it
 
 Found = List[Tuple[Path, List[str]]]  # (file, its packages)
 
@@ -266,14 +268,23 @@ def replacement_plan(current: Sequence[str], offered: Sequence[str], in_file: Se
 
 
 def fingerprint(found: Found) -> Dict[str, str]:
-    """{file: hash of its content}: "don't ask again" lasts until a file changes."""
+    """{file: hash of its content}: an answer lasts until a file changes.
+
+    Files are named relative to the project folder (others by their full path) and hashed
+    with LF line endings, so the answers fit every checkout of the project.
+    """
     result: Dict[str, str] = {}
     for path, packages in found:
         try:
-            data = path.read_bytes()
+            data = path.read_bytes().replace(b"\r\n", b"\n")
         except OSError:
             data = "\n".join(packages).encode("utf-8")
-        result[os.path.normcase(str(path))] = hashlib.sha256(data).hexdigest()[:16]
+        try:
+            name = path.resolve().relative_to(PROJECT_DIR.resolve()).as_posix()
+        except ValueError:
+            name = path.as_posix()
+        # lower case, not normcase: that would turn the slashes into backslashes on Windows
+        result[name.lower()] = hashlib.sha256(data).hexdigest()[:16]
     return result
 
 
@@ -413,7 +424,8 @@ def _ask_packages(
     for path, packages in found:
         print_info(f"{_relative(path)}: {len(packages)} package" + ("" if len(packages) == 1 else "s"))
     if missing:
-        print_info('Not yet in "packages" of developer_settings.py:')
+        # A warning badge: the app may lack these until the developer chooses below.
+        print_warn('Not yet in "packages" of developer_settings.py; choose below what should happen:')
         print_choices(
             [
                 e + (f"   (tested: {versions[requirement_key(e)]})" if requirement_key(e) in versions else "")
@@ -437,7 +449,7 @@ def _ask_packages(
         options += [
             ("add", f'Add them to "packages" and install the newest allowed versions{recommended}'),
             ("install", "Install them only, without recording them (the next exact sync removes them)"),
-            ("replace", 'Replace "packages" with the packages of these files'),
+            ("replace", 'Use exactly the packages of these files: "packages" loses the others (shown first)'),
         ]
         plain = [path for path, _packages in found if path.suffix.lower() in (".txt", ".in")]
         if len(found) == 1 and plain and not own and not project_options(plain[0]):

@@ -23,6 +23,7 @@ from project_location import DONT_CHANGE
 
 # isort: split
 
+from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
 from pyapp.DONT_CHANGE.scripts import config, console_tools
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
@@ -684,7 +685,7 @@ class PrestartedWatchdog(unittest.TestCase):
             stack.enter_context(mock.patch.object(start_program, "delete_finished_run_folders"))
             stack.enter_context(mock.patch("pyapp.DONT_CHANGE.scripts.hidden_caches.hide_cache_folders"))
             stack.enter_context(
-                mock.patch.object(start_program, "startup_splash", return_value=contextlib.nullcontext())
+                mock.patch.object(start_program, "startup_splash", return_value=contextlib.nullcontext(False))
             )
             app = SimpleNamespace(exe="app-python.exe", flags=())
             ensure = stack.enter_context(mock.patch.object(start_program, "ensure_environment", return_value=app))
@@ -702,7 +703,7 @@ class PrestartedWatchdog(unittest.TestCase):
             self.assertFalse({"PYAPP_HIDDEN_START", "PYAPP_VISIBLE_RESTART"} & set(env))
             self.assertEqual(env["PYAPP_RUN_DIR"], folder)
             self.assertEqual(json.loads(env["PYAPP_APP_PYTHON"])["exe"], "app-python.exe")
-            wait.assert_called_once_with(prestarted.process, Path(folder), "no_terminal")
+            wait.assert_called_once_with(prestarted.process, Path(folder), "no_terminal", until_window=False)
 
             with mock.patch.object(start_program, "_prestarted", prestarted), mock.patch.object(
                 start_program, "launch", side_effect=RuntimeError("settings")
@@ -753,9 +754,39 @@ class StartupSplash(unittest.TestCase):
     def test_disabled_and_minimized_launches_do_not_spawn(self):
         for changes in ({"show_splash_screen_for_no_terminal_start": False}, {"start_minimized": True}):
             with mock.patch.object(splash.subprocess, "Popen") as spawn:
-                with splash.startup_splash(self.settings(**changes), "no_terminal"):
-                    pass
+                with splash.startup_splash(self.settings(**changes), "no_terminal") as shown:
+                    self.assertFalse(shown)  # the start then does not wait for the app's window
                 spawn.assert_not_called()
+
+    def test_the_start_keeps_the_splash_until_the_apps_first_window(self):
+        from pyapp.DONT_CHANGE.scripts.actions import start_program
+
+        with tempfile.TemporaryDirectory() as folder:
+            run_dir = Path(folder)
+            (run_dir / "startup.json").write_text('{"status": "started"}', encoding="utf-8")
+            watchdog = mock.Mock()
+            watchdog.poll.return_value = None
+            sleeps: List[float] = []
+
+            def sleep(seconds: float) -> None:
+                sleeps.append(seconds)
+                if len(sleeps) == 3:  # the watchdog saw the window after a few polls
+                    (run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME).touch()
+
+            with mock.patch.object(start_program.time, "sleep", sleep):
+                self.assertEqual(start_program.wait_for_watchdog(watchdog, run_dir, "no_terminal"), 0)
+                self.assertEqual(sleeps, [], "without a splash: back at the handoff")
+                self.assertEqual(
+                    start_program.wait_for_watchdog(watchdog, run_dir, "no_terminal", until_window=True), 0
+                )
+                self.assertEqual(len(sleeps), 3)
+
+            # An app that ends without a window, or a watchdog that ends: no wait for the time limit.
+            (run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME).unlink()
+            watchdog.poll.return_value = 1
+            with mock.patch.object(start_program.time, "sleep") as no_sleep:
+                start_program.wait_for_watchdog(watchdog, run_dir, "no_terminal", until_window=True)
+                no_sleep.assert_not_called()
 
     def test_terminal_and_browser_modes_do_not_spawn(self):
         for mode in ("conhost", "wt", "browser", "terminal", ""):

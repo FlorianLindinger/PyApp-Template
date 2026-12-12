@@ -252,5 +252,11 @@ def main() -> None:
         from pyapp.DONT_CHANGE.scripts.dev_tools.package_files import check_package_files
 
         check_package_files()
+    try:
+        from pyapp.DONT_CHANGE.scripts.dev_tools.migration import run_first_migration_check
+
+        run_first_migration_check()  # an existing app moved onto the launcher: what may still need changing
+    except Exception:
+        note_ignored("run_first_migration_check")
     print()
     print_success(" Setup completed. ")

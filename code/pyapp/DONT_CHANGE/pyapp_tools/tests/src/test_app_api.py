@@ -34,8 +34,19 @@ class ContractTests(unittest.TestCase):
             self.assertTrue(callable(getattr(app_api, name)), name)
 
     def test_the_forwarder_in_code_exposes_the_same_names(self):
+        # Apps keep their copy when the launcher is updated: the star import takes newer helpers too.
+        import importlib.util
+
         forwarder = (CODE / "pyapp_api.py").read_text(encoding="utf-8")
         self.assertIn("from pyapp.DONT_CHANGE.app_api import *", forwarder)
+        # A project's own Ruff stays quiet, whether or not its rules include F401/F403.
+        self.assertIn("# ruff: noqa: F401, F403, RUF100", forwarder)
+        spec = importlib.util.spec_from_file_location("pyapp_api_forwarder_probe", CODE / "pyapp_api.py")
+        if spec is None or spec.loader is None:
+            self.fail("the forwarder cannot be loaded as a module")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(sorted(name for name in app_api.__all__ if hasattr(module, name)), sorted(app_api.__all__))
 
 
 class WithoutLauncherTests(unittest.TestCase):

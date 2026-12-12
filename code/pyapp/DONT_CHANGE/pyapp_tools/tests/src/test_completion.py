@@ -161,7 +161,11 @@ class TaskbarTests(unittest.TestCase):
             ignored.assert_called_once()
 
     def run_app_windows(
-        self, launch_mode: str = "no_terminal", app_id: str = "", **settings: object
+        self,
+        launch_mode: str = "no_terminal",
+        app_id: str = "",
+        on_first_window: Optional[mock.Mock] = None,
+        **settings: object,
     ) -> Dict[str, mock.Mock]:
         """manage_app_windows over three polls: no window yet, the main window, then a second one."""
         from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings, windows_focus
@@ -191,6 +195,7 @@ class TaskbarTests(unittest.TestCase):
                 lambda: next(polls),
                 poll_seconds=0,
                 app_id=app_id,
+                on_first_window=on_first_window,
             )
         return {"found": found, "progress": progress, "show": show, "process_ids": process_ids}
 
@@ -207,6 +212,12 @@ class TaskbarTests(unittest.TestCase):
         )
         self.assertEqual(mocks["process_ids"].call_count, 3)  # the process list is asked again on every poll
         mocks["show"].assert_not_called()
+
+    def test_the_first_window_is_reported_once_even_without_window_settings(self):
+        # The no-terminal splash waits for it; the settings above are all off here.
+        shown = mock.Mock()
+        self.run_app_windows(on_first_window=shown)
+        shown.assert_called_once_with()
 
     def test_without_a_terminal_the_start_state_applies_to_the_first_window_only(self):
         from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings

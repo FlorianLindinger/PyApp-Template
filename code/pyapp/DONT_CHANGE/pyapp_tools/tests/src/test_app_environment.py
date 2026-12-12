@@ -89,6 +89,17 @@ class AppEnvironmentTests(unittest.TestCase):
             # Shown in a new window, not handled hidden like a success.
             self.assertEqual(completion.call_args.kwargs.get("creationflags"), subprocess.CREATE_NEW_CONSOLE)
 
+    def test_exit_code_zero_without_a_report_is_a_normal_end(self):
+        # os._exit(0) (e.g. past hanging threads) skips the wrapper's result.json.
+        with tempfile.TemporaryDirectory() as folder:
+            run = Path(folder)
+            self.assertEqual(watchdog.exit_mode_for(run, 0), (watchdog.ExitMode.SUCCESS, None, True))
+            self.assertEqual(watchdog.exit_mode_for(run, 7), (watchdog.ExitMode.NO_REPORT, 7, False))
+            self.assertIn("os._exit(0)", watchdog.end_note(watchdog.ExitMode.SUCCESS, run, None, 1, hard_exit=True))
+            (run / "result.json").write_text('{"wrapper_exit_code": 1}', encoding="utf-8")
+            # A report that does not match the exit code: ended abruptly while shutting down.
+            self.assertEqual(watchdog.exit_mode_for(run, 0), (watchdog.ExitMode.NO_REPORT, 0, False))
+
     def test_the_log_says_how_each_run_ended_and_after_how_long(self):
         with tempfile.TemporaryDirectory() as folder:
             run = Path(folder)
