@@ -9,6 +9,8 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-13
 
+- Fixed two local package tests when Windows uses a short path for the temporary folder.
+
 - Fixed the graceful shutdown test annotation for Python 3.8 compatibility.
 
 - Set `requirements_path = "../../pyproject.toml"` with an empty `packages` block to read
