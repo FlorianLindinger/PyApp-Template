@@ -7,6 +7,15 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-13
+
+- Manual app checks, Git hooks and GitHub Actions show Pyrefly warnings and continue when there
+  are no errors. Clean hooks stay quiet. Use `--fail-on-warnings` for stricter manual app checks.
+  Existing `--allow-warnings` commands still work.
+- App Pyrefly checks in the developer tools, Git hooks and GitHub Actions use the same temporary
+  pytest setup as `run-tests` when the project configures pytest and the app lacks it.
+- Include `FRAMEWORK_REVIEW.md` in the project files bundled with the launcher.
+
 ### 2026-12-08
 
 - Generated leak workflows report on merge groups. All-branch workflows skip queue-created push
