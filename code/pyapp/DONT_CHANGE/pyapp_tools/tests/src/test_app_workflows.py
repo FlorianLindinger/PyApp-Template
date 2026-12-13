@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import List
 from unittest import mock
 
@@ -52,8 +53,50 @@ class SyncTests(unittest.TestCase):
 
 class SettingTests(unittest.TestCase):
     def test_every_choice_has_a_workflow_file(self):
-        for name in config.APP_WORKFLOWS:
-            self.assertTrue((DONT_CHANGE / "data" / "workflows" / f"{name}.yml").is_file(), name)
+        source = DONT_CHANGE / "data/workflows"
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)
+            for name in config.APP_WORKFLOWS:
+                with self.subTest(name=name):
+                    sync_app_workflows([name], str(source), str(target))
+                    workflow = name.split("-")[0]
+                    self.assertTrue((target / f"pyapp-app-{workflow}.yml").is_file())
+
+    def test_scopes_update_the_existing_workflows_in_place(self):
+        source = DONT_CHANGE / "data/workflows"
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)
+            for name in ("leaks", "checks"):
+                with self.subTest(name=name):
+                    all_branches = f"{name}-all"
+                    main_only = f"{name}-main"
+                    path = target / f"pyapp-app-{name}.yml"
+                    sync_app_workflows([name], str(source), str(target))
+                    original = path.read_text(encoding="utf-8")
+                    self.assertEqual(sync_app_workflows([all_branches], str(source), str(target)), ([all_branches], []))
+                    text = path.read_text(encoding="utf-8")
+                    self.assertIn("push:\n    branches: ['**', '!gh-readonly-queue/**']", text)
+                    self.assertIn("pull_request:\n    branches: ['**']", text)
+                    self.assertIn("merge_group:\n    types: [checks_requested]\n    branches: ['**']", text)
+                    self.assertEqual(list(target.iterdir()), [path])
+                    self.assertEqual(sync_app_workflows([main_only], str(source), str(target)), ([main_only], []))
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_compile_main_checks_tag_ancestry_before_building(self):
+        source = DONT_CHANGE / "data/workflows"
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder)
+            path = target / "pyapp-app-compile.yml"
+            sync_app_workflows(["compile-main"], str(source), str(target))
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("github.ref == 'refs/heads/main'", text)
+            self.assertIn("fetch-depth: 0", text)
+            self.assertLess(
+                text.index("git merge-base --is-ancestor HEAD refs/remotes/origin/main"), text.index("dev sync")
+            )
+            self.assertIn('tags: ["v*"]', text)
+            sync_app_workflows(["compile-all"], str(source), str(target))
+            self.assertEqual(path.read_bytes(), (source / "compile.yml").read_bytes())
 
     def test_app_checks_can_be_enabled_alongside_leaks(self):
         def enable_both(text: str):
@@ -90,9 +133,19 @@ class SettingTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CI": ""}):
             self.assertNotIn("--assume-yes-for-downloads", command())
 
-    def test_the_default_is_off(self):
-        with support.temporary_settings() as (_, load):
-            self.assertEqual(load().github_actions, [])
+    def test_the_default_generates_main_checks_and_leaks(self):
+        source = DONT_CHANGE / "data/workflows"
+        with support.temporary_settings() as (_, load), tempfile.TemporaryDirectory() as folder:
+            settings = load()
+            config.validate(settings)
+            target = Path(folder)
+            self.assertEqual(
+                sync_app_workflows(settings.github_actions, str(source), str(target)),
+                (["leaks-main", "checks-main"], []),
+            )
+            self.assertFalse((target / "pyapp-app-compile.yml").exists())
+            for name in ("leaks", "checks"):
+                self.assertEqual((target / f"pyapp-app-{name}.yml").read_bytes(), (source / f"{name}.yml").read_bytes())
 
     def test_app_checker_exclusions_must_be_relative_folders(self):
         self.assertEqual(
@@ -109,6 +162,15 @@ class SettingTests(unittest.TestCase):
         with support.temporary_settings(bad) as (_, load), self.assertRaises(SettingsError) as raised:
             config.validate(load())
         self.assertIn("github_actions", str(raised.exception))
+
+    def test_each_workflow_accepts_one_scope(self):
+        with support.temporary_settings() as (_, load):
+            settings = SimpleNamespace(**vars(load()))
+            settings.github_actions = ["leaks-all", "checks-main", "compile-main"]
+            config.validate(settings)
+            settings.github_actions.append("leaks-main")
+            with self.assertRaisesRegex(SettingsError, "choose one variant per workflow"):
+                config.validate(settings)
 
 
 if __name__ == "__main__":
