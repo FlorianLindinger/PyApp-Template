@@ -66,7 +66,7 @@ again"; closed input ends them.
 2. Remove it from `scripts/config.py` (the bool/list name tuples and `validate`) and from the code
    that reads it; search the launcher for its name.
 3. Take it off `PROTECTED_SETTING_NAMES` (a MAJOR version; see Rules for the baseline).
-4. Update the root `README.md` and `README_suggestion.md` tables, and the tests that name it.
+4. Update references in the root `README.md`, `code/pyapp/README.md` and the tests that name it.
 5. In `CHANGELOG.md`, say what projects do: e.g. "Delete the line from `developer_settings.py`".
    An unknown setting is ignored, so an old line does no harm, but it no longer does anything.
 

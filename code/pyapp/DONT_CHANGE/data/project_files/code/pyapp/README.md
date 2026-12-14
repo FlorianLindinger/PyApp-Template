@@ -79,7 +79,7 @@ not wait for Enter at the end.
 
 ### Packages
 
-If `requirements_path` selects a [read-only pyproject.toml](DONT_CHANGE/data/project_files/README.md#use-the-root-pyprojecttoml-as-the-dependency-source),
+If `requirements_path` selects a [read-only pyproject.toml](#dependencies-from-pyprojecttoml),
 edit dependencies there and run `sync`. Package-list edits and import offers are disabled.
 Select extras or groups with `dependency_groups`. The editing commands below apply to the
 default `packages` block.
@@ -115,6 +115,42 @@ into `package_indexes`, and git or URL sources become direct references. From a 
 it also offers, one question each, `requires-python` as `python_version` (only when the current
 Python does not meet it), `name` as `program_name`, `version` as `app_version`, and the missing
 packages of its optional and dev dependency groups.
+
+#### Dependencies from pyproject.toml
+
+To use an existing `pyproject.toml` in the project root, edit these values in
+[`developer_settings.py`](developer_settings.py). The path is relative to that file.
+
+```python
+packages = ""
+requirements_path = "../../pyproject.toml"
+dependency_groups = []
+```
+
+The launcher reads `[project].dependencies`. Set `dependency_groups = ["hardware"]` to
+include a group or extra named `hardware` from `[dependency-groups]` or
+`[project.optional-dependencies]`. Each name must identify exactly one group or extra.
+Use static requirements. Dynamic dependencies and overrides in `[tool.uv.sources]` are
+unsupported. Keep Python and index settings in `developer_settings.py`.
+
+After a change, run `sync` and commit the root file and `code/pyapp/generated/uv.lock`.
+The launcher leaves your root lock file alone. To manage packages in the developer tools
+again, clear `requirements_path`, reset `dependency_groups` to `[]` and fill in `packages`.
+
+#### Packages for one PC
+
+For a dependency such as a camera driver that only one PC needs, call
+`pyapp_api.install_packages("pypylon", scope="local")` from a launched app. In a GUI,
+run the call on a worker thread. It returns `False` on failure or without the launcher.
+
+The launcher remembers local requirements in `generated/local_packages.json` and restores
+them after a sync or environment rebuild. Preserve that file when updating the app.
+For a local wheel, keep the file at the recorded path. Use `status` to see the saved
+requirements and `list-packages` to check installed versions.
+
+To forget a local requirement, call `pyapp_api.remove_packages("pypylon", scope="local")`.
+Close the app and run `sync` to remove packages that nothing else needs. For a one-time
+install that expires at the next exact sync, choose `scope="temporary"`.
 
 ### Python, checks and the project
 
@@ -202,7 +238,7 @@ The launcher creates and maintains this folder. Change packages and the Python v
 | `.python-version` | The Python version the project uses | Commit |
 | `auto_generated_icons.json` | Records which icons in `icons/` the launcher generated from your own `icon.png`, so it can update them and ask before replacing other icons; absent while the default picture is used | Commit |
 | `pyproject.toml` | Generated from `developer_settings.py`. With editable settings, `uv add` changes are copied into `packages`. With a read-only project source, generated edits are discarded. | Ignored |
-| `local_packages.json` | Requirements saved by [local installs](DONT_CHANGE/data/project_files/README.md#optional-packages-for-one-installation), including vendor wheel paths. Keep this file when updating the app. | Ignored |
+| `local_packages.json` | Requirements saved by [local installs](#packages-for-one-pc), including vendor wheel paths. Keep this file when updating the app. | Ignored |
 | `.venv/` | The app's Python environment | Ignored |
 | `uv/` | Local copy of uv when configured, for example after `make-self-contained` | Ignored |
 | `pythons/` | Python installed for this project when `python_source = "local"` | Ignored |

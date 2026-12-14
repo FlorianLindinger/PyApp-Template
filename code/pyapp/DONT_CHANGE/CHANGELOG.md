@@ -9,6 +9,9 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-14
 
+- The project README walks through the demo, a CSV checker and distribution on Windows.
+  The developer guide covers dependencies from `pyproject.toml` and per-PC packages.
+
 - The root `AGENTS.md` starts with an empty "This app" section for the app's own rules; the
   template's part follows under "PyApp-Template", so it can be replaced with a newer copy. Setup
   never overwrites an existing `AGENTS.md`: move your own notes into "This app" to use this.
