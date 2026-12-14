@@ -46,6 +46,27 @@ class ValidationTests(unittest.TestCase):
             ), self.assertRaisesRegex(SettingsError, name):
                 config.validate(load())
 
+    def test_jump_list_dictionary_and_mode_labels_are_validated(self):
+        for entries, labels, invalid in (
+            (
+                {"no_terminal": "auto", "SEPARATOR_2": "auto", "logs": "off", "always_on_top": "on"},
+                {"terminal": ""},
+                "",
+            ),
+            ({"always_on_top": "auto"}, {"terminal": ""}, "taskbar_jump_list"),
+            ({"START_MODES": "auto"}, {"terminal": ""}, "taskbar_jump_list"),
+            ({"SEPARATOR_0": "auto"}, {"terminal": ""}, "taskbar_jump_list"),
+            ({"logs": True}, {"terminal": ""}, "taskbar_jump_list"),
+            ({"logs": "auto"}, {"terminal": " "}, "jump_list_labels"),
+        ):
+            lines = [f"taskbar_jump_list = {entries!r}", f"jump_list_labels = {labels!r}"]
+            with self.subTest(entries=entries, labels=labels), support.temporary_settings(append(lines)) as (_, load):
+                if invalid:
+                    with self.assertRaisesRegex(SettingsError, invalid):
+                        config.validate(load())
+                else:
+                    config.validate(load())
+
     def test_github_repository_and_app_version_are_checked(self):
         for lines, problem in (
             (['github_repository = "github.com/you/app"'], "github_repository"),

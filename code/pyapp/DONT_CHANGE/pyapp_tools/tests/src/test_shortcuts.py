@@ -97,6 +97,49 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])
         self.assertEqual(set_tasks.call_args.args[1], [])  # an empty list removes earlier tasks
 
+    def test_jump_list_dictionary_follows_shortcuts_and_collapses_separators_per_button(self):
+        from pyapp.DONT_CHANGE.data import developer_settings_default as defaults
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        s = SimpleNamespace(
+            **{
+                **vars(defaults),
+                "program_name": "App",
+                "stop_shortcut_name": "App (STOP)",
+                "terminal_shortcut_name": "App (Console)",
+                "no_terminal_shortcut_name": "",
+                "browser_terminal_shortcut_name": "App (Browser)",
+                "taskbar_jump_list": {
+                    "SEPARATOR_1": "auto",
+                    "browser_terminal": "auto",
+                    "settings": "off",
+                    "SEPARATOR_2": "auto",
+                    "no_terminal": "auto",
+                    "SEPARATOR_3": "on",
+                    "folder": "on",
+                    "terminal": "auto",
+                    "SEPARATOR_4": "auto",
+                    "stop": "on",
+                    "SEPARATOR_5": "auto",
+                    "restart": "off",
+                },
+                "jump_list_labels": {"terminal": "", "no_terminal": "Start silently", "browser_terminal": "Browser UI"},
+            }
+        )
+
+        def menus():
+            with mock.patch.object(jump_list, "set_tasks") as set_tasks:
+                shortcuts.sync_jump_lists(s, "app.1")
+            return [[task.title or "---" for task in call.args[1]] for call in set_tasks.call_args_list]
+
+        self.assertEqual(menus(), [["Browser UI", "---", "STOP"], ["Console", "---", "STOP"]])
+        s.taskbar_jump_list["no_terminal"] = "on"
+        s.taskbar_jump_list["SEPARATOR_4"] = "off"
+        self.assertEqual(
+            menus(),
+            [["Browser UI", "---", "Start silently", "---", "STOP"], ["Start silently", "---", "Console", "STOP"]],
+        )
+
     def test_the_jump_list_offers_the_issue_forms_only_with_a_repository(self):
         from pyapp.DONT_CHANGE.scripts.github import issues
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list

@@ -214,7 +214,7 @@ class TrayLogicTests(unittest.TestCase):
         window = mock.Mock(target=77, thread=mock.Mock(is_alive=lambda: True))
         window.request_minimize.side_effect = requested.set
         s = SimpleNamespace(
-            taskbar_jump_list=["minimize_to_tray"], program_name="Test", notify_when_hidden_in_tray=False
+            taskbar_jump_list={"minimize_to_tray": "on"}, program_name="Test", notify_when_hidden_in_tray=False
         )
         with mock.patch("pyapp.DONT_CHANGE.scripts.desktop.taskbar_status.terminal_window", return_value=77):
             created = bg_watchdog.listen_for_tray_requests(s, "conhost", None, window, mock.Mock())
@@ -224,6 +224,10 @@ class TrayLogicTests(unittest.TestCase):
         self.assertEqual(tray_program.signal_instances([{"pid": 999999999}]), 0)  # nobody listens
         # The browser terminal and lists without the entry do not listen at all.
         self.assertEqual(bg_watchdog.listen_for_tray_requests(s, "browser", None, None, mock.Mock()), [])
+        s.taskbar_jump_list["minimize_to_tray"] = "off"
+        with mock.patch("ctypes.WinDLL") as win_dll:
+            self.assertEqual(bg_watchdog.listen_for_tray_requests(s, "conhost", None, None, mock.Mock()), [])
+        win_dll.assert_not_called()
 
     def test_setting_defaults_off_validates_boolean_and_isolates_wt(self):
         s = config.settings()

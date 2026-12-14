@@ -337,7 +337,11 @@ def listen_for_tray_requests(
     collects the tray controllers it creates; the caller closes them at the end of the run.
     """
     created: List[Any] = []
-    if os.name != "nt" or launch_mode == "browser" or "minimize_to_tray" not in settings.taskbar_jump_list:
+    entries = settings.taskbar_jump_list
+    tray_enabled = (
+        entries.get("minimize_to_tray", "off") != "off" if isinstance(entries, dict) else "minimize_to_tray" in entries
+    )
+    if os.name != "nt" or launch_mode == "browser" or not tray_enabled:
         return created
     import ctypes
     from ctypes import wintypes

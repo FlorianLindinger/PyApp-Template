@@ -9,6 +9,11 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-14
 
+- `taskbar_jump_list` uses an ordered dictionary with `"on"` and `"off"`. Shortcuts and
+  separators also accept `"auto"`. List launch modes individually and number separators. Setup collapses
+  neighboring separators after skipping hidden entries. Existing lists still work, and
+  `jump_list_labels` provides titles for the launch modes and Stop.
+
 - New settings `print_postfix`, `input_postfix`, `log_print_postfix` and `log_input_postfix`: text
   (with date codes, like the prefixes) at the end of each printed line and after each input prompt,
   in the window and in the log.

@@ -262,46 +262,48 @@ open_folder_path = ""
 start_menu_shortcuts = True
 # Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder". Example: ["no_terminal"]
 desktop_shortcuts: List[str] = []
-# Right-click menu (jump list) of the app's taskbar button and pinned shortcut, in this order: the same
-# kinds as desktop_shortcuts, "START_MODES" (the other enabled ways to start; Windows adds the
-# button's own below the list, so put them last to keep all ways to start together), "SEPARATOR"
-# (a line), "project_folder" (Explorer), "minimize_to_tray" (hides the running app's window into the
-# system tray; a notification when it is not running; not in the browser terminal's list), "always_on_top"
-# (keeps the running app's windows above other windows, or its classic terminal when it has none;
-# a second click ends it; not in the browser terminal's list), "restart"
-# (stops the app and starts it again the same way), "report_problem" / "request_feature" (the issue
-# forms of github_repository in the browser; left out without one or with problem_reports /
-# feature_requests off), "check_for_updates" (asks GitHub now for a newer release; a window shows
-# the answer; left out without check_for_app_updates). Switched-off shortcuts are left out.
-# [] for none. Run Setup to apply.
-taskbar_jump_list: List[str] = [
-    "settings",
-    "open_code",
-    "logs",
-    "crash_logs",
-    "project_folder",
-    "folder",
-    "SEPARATOR",
-    "minimize_to_tray",
-    "always_on_top",
-    "SEPARATOR",
-    "report_problem",
-    "request_feature",
-    "check_for_updates",
-    "SEPARATOR",
-    "restart",
-    "stop",
-    "SEPARATOR",
-    "START_MODES",
-]
-# Titles in that menu, by entry. Shortcuts (and each start kind) left out show their name without
-# program_name ("Settings" for "<program_name> (Settings)"), so they follow a renamed shortcut; add
-# one to set its title, e.g. "no_terminal": "Start without terminal" (<folder> as in the shortcut names).
+# Taskbar right-click menu, in dictionary order. Use "on" or "off" for menu actions.
+# Shortcut entries also accept "auto" to follow the shortcut setting. "on" shows an available
+# action even without a named shortcut. Report and feature-request entries require their switches and
+# github_repository; the update entry requires check_for_app_updates and a GitHub repository.
+# Minimize to tray and Always on top apply to desktop windows. Restart uses this button's mode.
+# Each button's own launch mode is supplied by Windows below the menu. Keep the other launch modes
+# last to group them with it. For each separator, use a unique key like "SEPARATOR_1".
+# "auto" and "on" both keep a separator only between groups, collapsing adjacent ones after
+# unavailable entries are skipped. Use {} to clear the menu. Run Setup to apply.
+taskbar_jump_list: Dict[str, str] = {
+    "settings": "auto",
+    "open_code": "auto",
+    "logs": "auto",
+    "crash_logs": "auto",
+    "project_folder": "on",
+    "folder": "auto",
+    "SEPARATOR_1": "auto",
+    "minimize_to_tray": "on",
+    "always_on_top": "on",
+    "SEPARATOR_2": "auto",
+    "report_problem": "on",
+    "request_feature": "on",
+    "check_for_updates": "on",
+    "SEPARATOR_3": "auto",
+    "restart": "on",
+    "stop": "auto",
+    "SEPARATOR_4": "auto",
+    "terminal": "auto",
+    "no_terminal": "auto",
+    "browser_terminal": "auto",
+}
+# Titles by entry. "" or an omitted label uses the shortcut name without program_name when
+# available, e.g. "Settings" from "<program_name> (Settings)". Labels support <folder>.
 jump_list_labels: Dict[str, str] = {
+    "terminal": "Start with terminal",
+    "no_terminal": "Start without terminal",
+    "browser_terminal": "Start in browser",
     "project_folder": "Open project folder",
     "minimize_to_tray": "Minimize to tray",
     "always_on_top": "Always on top (on/off)",
     "restart": "Restart",
+    "stop": "Stop",
     "report_problem": "Report a problem",
     "request_feature": "Request a feature",
     "check_for_updates": "Check for updates",
