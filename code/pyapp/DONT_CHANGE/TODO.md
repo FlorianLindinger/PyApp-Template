@@ -1,5 +1,21 @@
 # TODO
 
+make more clean. replce "?" with seomthing like ... "Enter how to proceed:" "? Enter = close, v = save all traceback values and open them (not redacted), c = copy the report to send it to the developer, i = report it on the issue page (you see the text before sending):"
+do change for all similar
+. what does save all values do? whoudl it not do that nromalay to crash log file? imporve underabitliy of text. maybe also save variables to file next to it with saem naem and _varaibales in case tahts very large adn make hard to open. maybe auto do that in case it is smaller than 1mb and propt otehrwise with size warnign. maybe also setting to copy vatiables to clipnorad? maybe nubers indsof of letters and probper list as overciew liek in dev menui? more good options?
+
+i guess since i have jumplist i down want replace_minimize_with_minimize_to_system_tray
+
+move way more dev settings to advanced
+
+need crash_report_date_format = "%Y-%m-%d %H:%M" setting?
+
+do i wnat dependency_groups setting?,package_indexes?
+
+doint i need enable_log_for... options?
+
+look at all dev setgins if prio is corret and order
+
 improve developer settings
 
 fix readme and suggested readme
