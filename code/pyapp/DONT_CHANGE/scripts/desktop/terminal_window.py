@@ -184,7 +184,7 @@ def configure(s: Union[ModuleType, SimpleNamespace], mode: str) -> None:
     if mode == "conhost":  # the jump list's toggle reaches the classic terminal only
         from pyapp.DONT_CHANGE.scripts.desktop.app_window_settings import on_top_at_start
 
-        on_top = on_top_at_start(on_top)
+        on_top = on_top_at_start(on_top, "terminal")
     if mode == "conhost" and not (
         needs_window(s)
         or on_top

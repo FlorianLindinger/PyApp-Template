@@ -690,7 +690,7 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `notify_when_hidden_in_tray` | The Windows notification that explains the tray icon when a window is hidden into the tray, until it was restored once (`False`: silently; API: `minimize_to_tray(notify=False)`, `close_to_tray(notify=False)`) |
 | `close_app_window_to_tray` | The X of the app's first window hides it into the system tray instead of ending the app; Stop still ends it (also `pyapp_api.close_to_tray()`) |
 | `restart_after_crash` | Start the app again after a crash, up to this many times in a row (`0`: never) |
-| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"START_MODES"` (the other enabled ways to start; Windows adds the button's own below the list), `"SEPARATOR"`, `"settings"`, `"open_code"`, `"logs"`, `"project_folder"`, `"folder"`, `"minimize_to_tray"`, `"always_on_top"` (on/off for the running app's windows), `"restart"`, `"report_problem"`, `"request_feature"`, `"check_for_updates"`, ...; run Setup to apply |
+| `taskbar_jump_list` | Entries in the right-click menu (jump list) of the app's taskbar button: `"START_MODES"` (the other enabled ways to start; Windows adds the button's own below the list), `"SEPARATOR"`, `"settings"`, `"open_code"`, `"logs"`, `"project_folder"`, `"folder"`, `"minimize_to_tray"`, `"always_on_top"` (on/off for the running app's windows, or its terminal without them), `"restart"`, `"report_problem"`, `"request_feature"`, `"check_for_updates"`, ...; run Setup to apply |
 | `issue_log_lines` | How many of the app's last printed lines `pyapp_api.report_issue()` can include, kept in memory (also with logs off); `0`: none |
 | `app_window_title_bar` | Title bar of the app's windows: `"dark"` (default), `"light"`, `"windows"` (follows Windows' app mode), `""` leaves it |
 | `jump_list_labels` | Titles in the jump list by entry, e.g. `{"settings": "Edit settings"}`; by default shortcuts show their name without `program_name` |
@@ -700,6 +700,7 @@ All in `developer_settings.py`. Mistakes are reported with the setting's name wh
 | `windows_notification_title`, `windows_notification_message_on_*` | Use f-strings for the program name; optional runtime fields: `{outcome}`, `{message}`, `{log_path}`, `{crash_log_path}` |
 | `browser_terminal_address` | The browser terminal's address (`""`: automatic and stable) |
 | `print_prefix`, `input_prefix` | Timestamps or other text before each line |
+| `print_postfix`, `input_postfix` | Text at the end of each printed line and after each input prompt; `log_*` variants for the log |
 | `log_path`, `crash_log_path` | Log locations; both accept date codes |
 | `stop_timeout_seconds` | How long the app gets to close before it is terminated |
 | `execution_timeout_seconds` | The longest one run may take before it is stopped and counted as a failure (default `None`: no limit) |

@@ -287,6 +287,13 @@ class TaskbarTests(unittest.TestCase):
                 ), mock.patch.object(windows, "set_topmost") as topmost:
                     self.run_app_windows("conhost", app_window_always_on_top=setting)
                 self.assertEqual(topmost.call_args_list, expected)
+            # The app's windows and the terminal remember their own choice.
+            with mock.patch.object(app_api_settings, "ALWAYS_ON_TOP_STATE_PATH", state):
+                windows.remember_on_top(True, ["terminal"])
+                windows.remember_on_top(False, ["windows"])
+                self.assertEqual(
+                    (windows.on_top_at_start(False, "terminal"), windows.on_top_at_start(True)), (True, False)
+                )
 
     def test_the_title_bar_setting_chooses_dark_light_or_windows(self):
         from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows

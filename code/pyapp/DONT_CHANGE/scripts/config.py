@@ -138,6 +138,7 @@ BOOLEANS = (
 
 
 OUTCOMES = ("success", "failure", "keyboard_interrupt")
+PRINT_POSTFIX_SETTINGS = ("print_postfix", "input_postfix", "log_print_postfix", "log_input_postfix")
 SHORTCUT_NAME_SETTINGS = (
     "terminal_shortcut_name",
     "no_terminal_shortcut_name",
@@ -693,6 +694,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "input_prefix",
         "log_print_prefix",
         "log_input_prefix",
+        *PRINT_POSTFIX_SETTINGS,
         "crash_report_date_format",
         "log_path",
         "crash_log_path",
@@ -702,7 +704,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             problem = _strftime_problem(value)
             if problem:
                 problems.append(f"{name} = {value!r}: {problem}")
-    for name in ("print_prefix", "input_prefix", "log_print_prefix", "log_input_prefix"):
+    for name in ("print_prefix", "input_prefix", "log_print_prefix", "log_input_prefix", *PRINT_POSTFIX_SETTINGS):
         need(name, lambda v: isinstance(v, str), 'use a text such as "%H:%M:%S | " or "" to disable')
     need("crash_report_date_format", lambda v: isinstance(v, str), 'use a date format such as "%Y-%m-%d %H:%M:%S"')
 

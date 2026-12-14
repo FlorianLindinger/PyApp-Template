@@ -7,6 +7,21 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-14
+
+- New settings `print_postfix`, `input_postfix`, `log_print_postfix` and `log_input_postfix`: text
+  (with date codes, like the prefixes) at the end of each printed line and after each input prompt,
+  in the window and in the log.
+
+- Output that bypasses Python's `print` (C extensions such as Qt, child processes) gets the print
+  prefix in the window too, not only in the log.
+
+- The jump list's "Always on top" switches only the app's windows when it has any, else its
+  terminal, and a notification says the new state ("Always on top: ON" / "OFF"). Its icon is a
+  larger pin without the window behind it, readable at small sizes.
+
+- The default jump list shows "Restart" and "STOP" in their own section below "Check for updates".
+
 ### 2026-12-13
 
 - The jump list's "Check for updates" shows its answer in a terminal window instead of a
@@ -19,10 +34,10 @@ The first versioned release; it contains every change below.
   shortcut's icon.
 
 - New jump list entry `"always_on_top"` (in the default list): "Always on top (on/off)" keeps the
-  running app's windows, whatever GUI framework made them, and its classic terminal above other
-  windows, the app's windows above the terminal; a second click ends it. The last choice is
-  remembered per PC (`generated/always_on_top.json`) and wins over the settings at the next start;
-  clicked while the app is not running, it switches only that. New setting
+  running app's windows, whatever GUI framework made them, above other windows, or its classic
+  terminal when it has no window; a second click ends it. The last choice is remembered per PC,
+  separately for app windows and terminal (`generated/always_on_top.json`), and wins over the
+  settings at the next start; clicked while the app is not running, it switches only that. New setting
   `app_window_always_on_top` puts the app's windows on top from the start.
 
 - The jump list shows shortcuts without the program name ("Settings" instead of "App (Settings)").

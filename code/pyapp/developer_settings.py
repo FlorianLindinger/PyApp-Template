@@ -98,6 +98,9 @@ enable_log_for_no_terminal_start = True
 # Text added before each print and input in the window. Accepts strftime codes, e.g. "%H:%M:%S | ". "" to disable.
 print_prefix = "%H:%M:%S | "
 input_prefix = "%H:%M:%S > "
+# Text added at the end of each printed line and after each input prompt (same format). "" for none.
+print_postfix = ""
+input_postfix = ""
 
 # --- Started while already running ---
 #   "allow"    start another instance
@@ -254,8 +257,8 @@ desktop_shortcuts = []
 # button's own below the list, so put them last to keep all ways to start together), "SEPARATOR"
 # (a line), "project_folder" (Explorer), "minimize_to_tray" (hides the running app's window into the
 # system tray; a notification when it is not running; not in the browser terminal's list), "always_on_top"
-# (keeps the running app's windows and classic terminal above other windows, a second click ends
-# it; not in the browser terminal's list), "restart"
+# (keeps the running app's windows above other windows, or its classic terminal when it has none;
+# a second click ends it; not in the browser terminal's list), "restart"
 # (stops the app and starts it again the same way), "report_problem" / "request_feature" (the issue
 # forms of github_repository in the browser; left out without one or with problem_reports /
 # feature_requests off), "check_for_updates" (asks GitHub now for a newer release; a window shows
@@ -271,12 +274,13 @@ taskbar_jump_list = [
     "SEPARATOR",
     "minimize_to_tray",
     "always_on_top",
-    "restart",
-    "stop",
     "SEPARATOR",
     "report_problem",
     "request_feature",
     "check_for_updates",
+    "SEPARATOR",
+    "restart",
+    "stop",
     "SEPARATOR",
     "START_MODES",
 ]
@@ -329,8 +333,8 @@ remember_app_window_placement = True
 # its tray icon restores it, the tray's Stop and the Stop shortcut still end it (any framework; pyapp_api.close_to_tray()).
 close_app_window_to_tray = False
 # Keep the app's windows above other windows (any framework: Tk, Qt, wx, pygame, ...); always_on_top does
-# the same for the classic terminal. The jump list's "always_on_top" switches both, the app's windows
-# above the terminal; its last choice is remembered on this PC and wins over these two settings:
+# the same for the classic terminal. The jump list's "always_on_top" switches the app's windows, or the
+# terminal if there are none; its last choice for each is remembered on this PC and wins over these settings:
 app_window_always_on_top = False
 # Title bar of the app's windows: "dark", "light", "windows" (follows Windows' app mode), or "" to leave it.
 app_window_title_bar = "dark"
@@ -498,6 +502,9 @@ log_path_is_relative_to_start_folder_if_relative = False
 # Text added before each print and input in the log file (same format as print_prefix):
 log_print_prefix = "%H:%M:%S | "
 log_input_prefix = "%H:%M:%S > "
+# Text added at the end of each printed line and after each input prompt in the log file:
+log_print_postfix = ""
+log_input_postfix = ""
 
 # A relative crash_log_path starts at: False = this file, True = the folder of the starting shortcut.
 crash_log_path_is_relative_to_start_folder_if_relative = False

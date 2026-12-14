@@ -802,6 +802,8 @@ def main() -> None:
             "traceback_lines_after": paths.traceback_lines_after,
             "print_prefix": settings.print_prefix,
             "input_prefix": settings.input_prefix,
+            "print_postfix": settings.print_postfix,
+            "input_postfix": settings.input_postfix,
             # The browser terminal's UI request file: input() announces itself there.
             "browser_ui": os.environ.get(paths.BROWSER_UI_ENV_VAR, "") if launch_mode == "browser" else "",
             "bring_to_front_on_first_print": settings.bring_to_front_on_first_print and has_terminal,
@@ -810,6 +812,8 @@ def main() -> None:
             "stop_request": str(run_dir / paths.STOP_REQUEST_FILE_NAME),
             "log_print_prefix": settings.log_print_prefix,
             "log_input_prefix": settings.log_input_prefix,
+            "log_print_postfix": settings.log_print_postfix,
+            "log_input_postfix": settings.log_input_postfix,
             "log_path": log_path,
             # Output that bypasses Python's streams is captured here and merged into the log.
             "native_output": raw_path,
