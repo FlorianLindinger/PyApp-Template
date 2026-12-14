@@ -267,7 +267,6 @@ class ValidationTests(unittest.TestCase):
             'main_script_path = "notes.txt"',
             'main_environment = {"A": 1}',
             'packages = ["requests", "  "]',
-            "crash_report_date_format = 5",
         ]
         with support.temporary_settings(append(bad)) as (_, load), self.assertRaises(SettingsError) as raised:
             config.validate(load())

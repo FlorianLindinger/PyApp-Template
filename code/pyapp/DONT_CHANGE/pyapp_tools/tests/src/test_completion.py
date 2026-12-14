@@ -720,37 +720,36 @@ class CrashSharingTests(unittest.TestCase):
     def test_only_the_enabled_options_are_offered(self):
         from pyapp.DONT_CHANGE.scripts.github import issues
 
+        variables = ["open_variables", "copy_variables"]
         for copy, issue, expected in (
-            (True, "", ["v", "c"]),  # no git remote found
-            (False, "", ["v"]),
-            (True, "https://example.org/new", ["v", "c", "i"]),
-            (True, "you/app", ["v", "c", "i"]),
+            (True, "", [*variables, "copy_report"]),  # no git remote found
+            (False, "", variables),
+            (True, "https://example.org/new", [*variables, "copy_report", "issue"]),
+            (True, "you/app", [*variables, "copy_report", "issue"]),
         ):
             s = settings(crash_report_copy_button=copy, github_repository=issue)
             with self.subTest(copy=copy, issue=issue), mock.patch.object(
                 process_exit, "settings", return_value=s
             ), mock.patch.object(issues, "detected_repository", return_value=""), mock.patch.object(
-                process_exit, "ask", return_value=""
-            ) as ask:
-                process_exit.wait_for_report(crash_report())
-            prompt = ask.call_args.args[0]
-            for key in ("v", "c", "i"):
-                self.assertEqual(f"{key} = " in prompt, key in expected, prompt)
+                process_exit, "_launch", ("conhost", "")
+            ):
+                actions = [action for action, _ in process_exit.crash_options(crash_report())]
+            self.assertEqual(actions, expected)
 
     def test_no_issue_option_when_problem_reports_are_off(self):
         s = settings(github_repository="you/app", problem_reports=False)
-        with mock.patch.object(process_exit, "settings", return_value=s), mock.patch.object(
-            process_exit, "ask", return_value=""
-        ) as ask:
-            process_exit.wait_for_report(crash_report())
-        self.assertNotIn("i = ", ask.call_args.args[0])
+        with mock.patch.object(process_exit, "settings", return_value=s):
+            actions = [action for action, _ in process_exit.crash_options(crash_report())]
+        self.assertNotIn("issue", actions)
 
     def test_copy_puts_the_report_on_the_clipboard(self):
         with mock.patch.object(process_exit, "settings", return_value=settings()), mock.patch.object(
-            process_exit, "ask", side_effect=["c", ""]
-        ), mock.patch.object(process_exit, "copy_to_clipboard", return_value=True) as copy, mock.patch(
-            "builtins.print"
-        ):
+            process_exit,
+            "ask",
+            side_effect=["3", ""],  # after the two variable choices
+        ), mock.patch.object(process_exit, "_launch", ("conhost", "")), mock.patch.object(
+            process_exit, "copy_to_clipboard", return_value=True
+        ) as copy, mock.patch("builtins.print"):
             process_exit.wait_for_report(crash_report())
         self.assertIn("ValueError: bad input", copy.call_args.args[0])
 

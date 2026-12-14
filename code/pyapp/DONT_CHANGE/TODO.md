@@ -1,18 +1,10 @@
 # TODO
 
-make more clean. replce "?" with seomthing like ... "Enter how to proceed:" "? Enter = close, v = save all traceback values and open them (not redacted), c = copy the report to send it to the developer, i = report it on the issue page (you see the text before sending):"
-do change for all similar
-. what does save all values do? whoudl it not do that nromalay to crash log file? imporve underabitliy of text. maybe also save variables to file next to it with saem naem and _varaibales in case tahts very large adn make hard to open. maybe auto do that in case it is smaller than 1mb and propt otehrwise with size warnign. maybe also setting to copy vatiables to clipnorad? maybe nubers indsof of letters and probper list as overciew liek in dev menui? more good options?
+fix: Tray for both GUI and terminal: not currently. With a terminal, "Minimize to tray" hides only the terminal and the app windows stay. Without one, it hides the app's first window. I can make it hide all of them behind one tray icon.
 
-i guess since i have jumplist i down want replace_minimize_with_minimize_to_system_tray
-
-move way more dev settings to advanced
-
-need crash_report_date_format = "%Y-%m-%d %H:%M" setting?
-
-do i wnat dependency_groups setting?,package_indexes?
-
-doint i need enable_log_for... options?
+enable_log_for_…: the code only knows "with a terminal" and "without one".
+Keep the terminal switch: logging turns output into a pipe, and apps that need a real console must be able to turn it off.
+The no-terminal switch could go (always log), since turning it off just loses the prints. Your call.
 
 look at all dev setgins if prio is corret and order
 
@@ -34,6 +26,8 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 
 ## 1. Release validation and publishing
 
+- Check crash options
+- I guess check all option menus. Ask AI to give do a showcase of all common interfaces
 - Ask AI if it can improve presentation somewhere
 - Ask AI if all tests are reasonable and if tests are missing
 - Ask AI in end for big review

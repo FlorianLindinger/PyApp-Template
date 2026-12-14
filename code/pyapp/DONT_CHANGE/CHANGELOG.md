@@ -9,6 +9,31 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-14
 
+- The crash window shows a numbered menu ("What now?") instead of a line of letter choices: open
+  the crash log, open or copy the variable values, copy the report, report the problem, report it
+  to PyApp-Template, and restart the app. Enter still closes the window. The missing-package menu
+  offers the same choices before "Quit".
+
+- Variable values no longer go into the crash log, which people send to the developer. They are
+  saved beside it as `<crash log name>_variables.txt` right after the crash, when at most 1 MB;
+  a larger snapshot is saved only when chosen, and the menu shows its size.
+
+- Prompts drop the leading "?"; menus ask "Choose a number (Enter = ...)".
+
+- Removed the setting `replace_minimize_with_minimize_to_system_tray`: the jump list's "Minimize
+  to tray" does this on request. Delete the line from `developer_settings.py`.
+
+- Removed the setting `crash_report_date_format`; crash reports use `CRASH_REPORT_DATE_FORMAT` in
+  `pyapp_settings.py`. Delete the line from `developer_settings.py`.
+
+- `developer_settings.py`: rarely needed settings moved to ADVANCED (more package sources,
+  Ctrl+C handling, print postfixes, browser terminal address, Windows Terminal tab color, bringing
+  the window forward, the tray notification, jump list titles, hidden root items, uv and Python
+  installation, app check exclusions).
+
+- The pre-push hook skips Ruff, Pyrefly and the launcher tests when the pushed commits change only
+  `.md` files; the full check still runs them.
+
 - Setup applies the Windows hidden attribute to root entries configured in `hide_root_items`.
   Use `True` to hide an item or `False` to make it visible again.
 

@@ -98,7 +98,6 @@ BOOLEANS = (
     "generate_batch_shortcuts_for_args_launch",
     "start_with_windows",
     "wrap_terminal_output",
-    "replace_minimize_with_minimize_to_system_tray",
     "allow_minimize",
     "allow_maximize",
     "highlight_on_success",
@@ -726,7 +725,6 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "log_print_prefix",
         "log_input_prefix",
         *PRINT_POSTFIX_SETTINGS,
-        "crash_report_date_format",
         "log_path",
         "crash_log_path",
     ):
@@ -737,7 +735,6 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
                 problems.append(f"{name} = {value!r}: {problem}")
     for name in ("print_prefix", "input_prefix", "log_print_prefix", "log_input_prefix", *PRINT_POSTFIX_SETTINGS):
         need(name, lambda v: isinstance(v, str), 'use a text such as "%H:%M:%S | " or "" to disable')
-    need("crash_report_date_format", lambda v: isinstance(v, str), 'use a date format such as "%Y-%m-%d %H:%M:%S"')
 
     if problems:
         raise SettingsError(

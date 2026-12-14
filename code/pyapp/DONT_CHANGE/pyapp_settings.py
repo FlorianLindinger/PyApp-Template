@@ -41,6 +41,8 @@ MINIMUM_PYTHON = (3, 8)                             # oldest Python the launcher
 # disk with real-time scanning can take long, and both waits end early when the process exits.
 STARTUP_ACKNOWLEDGEMENT_TIMEOUT_SECONDS = 180
 WRAPPER_READY_TIMEOUT_SECONDS = 120
+# Date and time format of the crash reports (window, crash log and the text sent to the developer).
+CRASH_REPORT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 # Seconds the splash of a no-terminal start stays, after the app started, for its first window;
 # an app without a window (or a slow one) then simply loses the splash.
 SPLASH_APP_WINDOW_WAIT_SECONDS = 30
@@ -206,7 +208,6 @@ PROTECTED_SETTING_NAMES = [
     "prevent_sleep",
     "keep_display_awake",
     "generate_batch_shortcuts_for_args_launch",
-    "replace_minimize_with_minimize_to_system_tray",
     "sound_after_success",
     "sound_after_failure",
     "title_after_success",
@@ -243,7 +244,6 @@ PROTECTED_SETTING_NAMES = [
     "enable_log_for_no_terminal_start",
     "enable_log_for_terminal_start",
     "main_environment",
-    "crash_report_date_format",
     "github_actions",
     "input_postfix",
     "input_prefix",
