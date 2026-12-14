@@ -1,11 +1,5 @@
 # TODO
 
-fix: Tray for both GUI and terminal: not currently. With a terminal, "Minimize to tray" hides only the terminal and the app windows stay. Without one, it hides the app's first window. I can make it hide all of them behind one tray icon.
-
-enable_log_for_…: the code only knows "with a terminal" and "without one".
-Keep the terminal switch: logging turns output into a pipe, and apps that need a real console must be able to turn it off.
-The no-terminal switch could go (always log), since turning it off just loses the prints. Your call.
-
 look at all dev setgins if prio is corret and order
 
 improve developer settings
