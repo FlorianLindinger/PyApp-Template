@@ -1,5 +1,11 @@
 # TODO
 
+auto check for minor version update as settingh and prompt to update with windows prompt.
+also offer mayjor cehck ?
+maybe a way for people to just know and tell how to udapet? should be written in changlelog. somejhow declare safe update? i guess anyway via version
+
+
+
 look at all dev setgins if prio is corret and order
 
 improve developer settings
