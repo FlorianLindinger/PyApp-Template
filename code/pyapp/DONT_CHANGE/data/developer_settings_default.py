@@ -103,10 +103,12 @@ enable_log_for_terminal_start = True
 # Without a terminal, the log is the only place where prints end up:
 enable_log_for_no_terminal_start = True
 
-# Text added before each print and input in the window. Accepts strftime codes, e.g. "%H:%M:%S | ". "" to disable.
+# Text added before each print and input in the window. Accepts strftime codes, e.g. "%H:%M:%S | " or
+# "%y-%m-%d %H:%M:%S | " (with the date as 2-digit year-month-day). "" to disable.
 print_prefix = "%H:%M:%S | "
 input_prefix = "%H:%M:%S > "
-# Text added at the end of each printed line and after each input prompt (same format). "" for none.
+# Text added at the end of each printed line and after each input prompt (same format), e.g. " (%H:%M:%S)" or
+# " (%y-%m-%d %H:%M:%S)". "" for none.
 print_postfix = ""
 input_postfix = ""
 

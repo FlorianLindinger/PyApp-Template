@@ -24,6 +24,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     DEV_SETTINGS_PATH,
     ENTRY_BATCHES_DIR,
     FOLDER_ICON_PATH,
+    GENERATED_DIR,
     ICON_PATH,
     LAUNCHER_BROWSER_TERMINAL,
     LAUNCHER_NO_TERMINAL,
@@ -532,9 +533,34 @@ def _short_name(name: str, program_name: str) -> str:
 def _task_icon(entry: str, fallback: str = ICON_PATH) -> str:
     """Return the bundled standalone jump list icon when available.
 
-    A shortcut icon made with the app's own symbol (icons\\folder_symbol.png for folder.ico) is used instead.
+    The app's own symbol for a shortcut icon (icons\\folder_symbol.png for folder.ico) is used
+    instead, made into an ICO of its own like the bundled ones.
     """
-    if fallback != ICON_PATH and Path(fallback).with_name(Path(fallback).stem + "_symbol.png").is_file():
-        return fallback
+    if fallback != ICON_PATH:
+        symbol = Path(fallback).with_name(Path(fallback).stem + "_symbol.png")
+        if symbol.is_file():
+            return _symbol_icon(symbol, fallback)
     path = Path(DEFAULT_ICON_DIR) / f"{entry}.ico"
     return str(path) if path.is_file() else fallback
+
+
+def _symbol_icon(symbol: Path, fallback: str) -> str:
+    """symbol as an ICO in generated\\jump_list_icons, built once per picture; fallback if that fails.
+
+    The name holds the picture's hash: Windows caches jump list icons by path.
+    """
+    from pyapp.DONT_CHANGE.scripts.standalone.image_tools import generate_ico_from_png
+
+    digest = hashlib.sha256(symbol.read_bytes()).hexdigest()[:12]
+    folder = Path(GENERATED_DIR) / "jump_list_icons"
+    path = folder / f"{symbol.stem}_{digest}.ico"
+    if not path.is_file():
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            for old in folder.glob(f"{symbol.stem}_*.ico"):
+                old.unlink()
+            generate_ico_from_png(str(path), str(symbol))
+        except Exception as error:  # a missing jump list picture must not stop Setup
+            print_warn(f'Could not make a jump list icon from "{symbol}": {error}')
+            return fallback
+    return str(path)

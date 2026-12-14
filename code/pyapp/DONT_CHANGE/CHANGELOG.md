@@ -31,7 +31,7 @@ The first versioned release; it contains every change below.
 
 - An app can replace a shortcut icon's symbol with its own PNG next to `icon.png`, named after
   the icon plus `_symbol` (`folder_symbol.png` for `folder.ico`). The jump list then shows that
-  shortcut's icon.
+  symbol alone, like its bundled ones (made into `generated/jump_list_icons/` by Setup).
 
 - New jump list entry `"always_on_top"` (in the default list): "Always on top (on/off)" keeps the
   running app's windows, whatever GUI framework made them, above other windows, or its classic
