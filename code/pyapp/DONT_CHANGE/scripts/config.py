@@ -533,6 +533,20 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: isinstance(v, (list, tuple)) and all(k in SHORTCUT_KINDS for k in v),
         "use a list of " + ", ".join(repr(k) for k in SHORTCUT_KINDS),
     )
+    need(
+        "hide_root_items",
+        lambda v: (
+            isinstance(v, dict)
+            and all(
+                isinstance(name, str)
+                and name == name.rstrip(" .")
+                and re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]+', name)
+                and isinstance(hidden, bool)
+                for name, hidden in v.items()
+            )
+        ),
+        'use root file and folder names with True or False, e.g. {".github": True, "AGENTS.md": False}',
+    )
     jump_list_entries = (*SHORTCUT_KINDS, *JUMP_LIST_EXTRAS)
     legacy_jump_list_entries = (*jump_list_entries, *LEGACY_JUMP_LIST_ENTRIES)
     need(

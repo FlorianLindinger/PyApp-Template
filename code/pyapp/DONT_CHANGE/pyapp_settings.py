@@ -236,6 +236,7 @@ PROTECTED_SETTING_NAMES = [
     "crash_log_path",
     "crash_log_path_is_relative_to_start_folder_if_relative",
     "desktop_shortcuts",
+    "hide_root_items",
     "open_folder_path",
     "open_folder_shortcut_name",
     "enable_crash_log",

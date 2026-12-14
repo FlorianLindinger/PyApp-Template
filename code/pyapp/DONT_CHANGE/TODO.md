@@ -1,8 +1,6 @@
 # TODO
 
-
-
-maybe improve developer settings
+improve developer settings
 
 fix readme and suggested readme
 

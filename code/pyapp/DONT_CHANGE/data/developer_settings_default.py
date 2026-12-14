@@ -262,6 +262,18 @@ open_folder_path = ""
 start_menu_shortcuts = True
 # Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder". Example: ["no_terminal"]
 desktop_shortcuts: List[str] = []
+
+# Windows hidden attribute for files and folders directly in the project root. Setup applies
+# True to hide and False to unhide. The names must refer to direct children of the root.
+hide_root_items: Dict[str, bool] = {
+    ".github": True,
+    ".vscode": True,
+    ".gitignore": True,
+    ".gitattributes": True,
+    "AGENTS.md": True,
+    "pyproject.toml": True,
+}
+
 # Taskbar right-click menu, in dictionary order. Use "on" or "off" for menu actions.
 # Shortcut entries also accept "auto" to follow the shortcut setting. "on" shows an available
 # action even without a named shortcut. Report and feature-request entries require their switches and

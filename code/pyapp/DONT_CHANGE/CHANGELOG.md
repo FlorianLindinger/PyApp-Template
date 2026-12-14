@@ -9,6 +9,11 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-14
 
+- Setup applies the Windows hidden attribute to root entries configured in `hide_root_items`.
+  Use `True` to hide an item or `False` to make it visible again.
+
+- Setup shows the app and launcher versions on consecutive lines below the banner.
+
 - `taskbar_jump_list` uses an ordered dictionary with `"on"` and `"off"`. Shortcuts and
   separators also accept `"auto"`. List launch modes individually and number separators. Setup collapses
   neighboring separators after skipping hidden entries. Existing lists still work, and

@@ -46,6 +46,24 @@ class ValidationTests(unittest.TestCase):
             ), self.assertRaisesRegex(SettingsError, name):
                 config.validate(load())
 
+    def test_hide_root_items_requires_root_names_and_booleans(self):
+        with support.temporary_settings(append(['hide_root_items = {"AGENTS.md": False, ".github": True}'])) as (
+            _,
+            load,
+        ):
+            config.validate(load())
+        for entries in (
+            {"../outside": True},
+            {"sub\\file": False},
+            {"C:relative": True},
+            {".. ": True},
+            {"file": "yes"},
+        ):
+            with self.subTest(entries=entries), support.temporary_settings(
+                append([f"hide_root_items = {entries!r}"])
+            ) as (_, load), self.assertRaisesRegex(SettingsError, "hide_root_items"):
+                config.validate(load())
+
     def test_jump_list_dictionary_and_mode_labels_are_validated(self):
         for entries, labels, invalid in (
             (
