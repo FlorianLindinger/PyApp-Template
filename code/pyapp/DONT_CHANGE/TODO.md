@@ -1,5 +1,7 @@
 # TODO
 
+is everything in api actually needed and not exactly code AI would write if it were not in template? api for setting not sleep?
+
 check all icons if good. maybe larger sub icon?
 
 look at all dev setgins if prio is corret and order
