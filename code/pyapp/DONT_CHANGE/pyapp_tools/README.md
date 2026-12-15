@@ -13,6 +13,7 @@ files pass their arguments to the underlying tool. The terminal title shows the 
 including when an alias forwards to another batch.
 
 - [`checks`: tests and checks](#checks-tests-and-checks)
+- [Clean Windows 11](#clean-windows-11)
 - [`inspect`: measurements and previews](#inspect-measurements-and-previews)
 - [`maintain`: releases, data and Git settings](#maintain-releases-data-and-git-settings)
 - [The template's Git hooks](#the-templates-git-hooks)
@@ -28,20 +29,214 @@ groups and files you name, `tests/run_<group>.bat` one group (`app`, `setup`, `b
 
 | Batch | What it runs |
 | --- | --- |
-| `checks/check_all.bat` | **The maximal test**, with a summary: the leak check over the commits this branch has that its remote does not, the changelog check (`src/check_changelog.py`: for `main`, launcher changes need a `CHANGELOG.md` entry), the repository check, `verify_launcher` and the tests (in parallel), then `check_slow` (the `slow` test group, `test_all_pythons`, `test_fresh_clone` with committed files only, the browser page tests and the app's tests) and `check_compile` (a build of every compilation preset). These take a while and need internet; `check_quick.bat` leaves them out. Manual invocation checks working files. The pre-push hook runs only the fast steps, in submitted-commit checkouts, stopping at the first failure. Double-click `link - check_all.cmd` from the `pyapp_tools` folder for the same check. |
+| `checks/check_all.bat` | [Full release checks](#full-release-checks) with an HTML report. Includes the [Windows 11 guests](#clean-windows-11) and all compilation presets. The `link - check_all.cmd` shortcut runs the same command. |
 | `checks/check_quick.bat` | What the pre-push hook runs: `check_static` and the launcher tests, in parallel (about a minute). |
 | `checks/check_static.bat` | No tests: the leak check, the changelog check, the repository check and `verify_launcher` (seconds). |
 | `checks/check_all_allow_warnings.bat` | Runs `check_all.bat --allow-warnings`. Pyrefly warnings are shown and allowed. Errors, tool failures and Ruff findings still fail the run. |
-| `checks/check_slow.bat` | The `slow` test group, `test_all_pythons`, `test_fresh_clone`, `check_path_lengths` (fails when the project folder path could grow by fewer than 40 characters), `test_browser_page` and the app's own tests in `code/tests` (minutes, internet). |
+| `checks/check_slow.bat` | The `slow` test group, `test_all_pythons`, `test_fresh_clone`, `check_path_lengths` (fails when the project folder path could grow by fewer than 40 characters), `test_browser_page`, the app's own tests in `code/tests` and `test_linux` (minutes, internet). |
 | `checks/check_compile.bat` | `test_compilation_presets`: a build of every compilation preset (Nuitka or PyInstaller) (minutes per preset). |
 | `checks/single/check_git_leaks.bat [--no-history]` | Looks for secrets (token formats, private keys, passwords in code, secret files) and personal data (home folder paths, email addresses, machine files) in the files Git would publish and in every commit. Secrets are masked; exits nonzero if any are found. Put `leak-check: ignore` on a line to accept it. It finds common formats and cannot prove that a repository is clean. |
 | `checks/single/check_repository.bat [--max-mb 5] [--why PATH] [--ignored]` | Finds what breaks clones, other PCs or Windows: tracked files that `.gitignore` says to ignore, `!` exceptions in `.gitignore` files that do not take effect, mixed line endings (fix: `git add --renormalize .`), paths that differ only in letter case, names Windows cannot use, paths too long for Windows, large files, tracked caches and environments, nested Git repositories. `--why PATH` shows which `.gitignore` line decides a path (also an exception that keeps it); `--ignored` lists the ignored files and folders by size, i.e. what stays on this PC. Read-only. Secrets are `check_git_leaks.bat`'s job. |
-| `checks/single/verify_launcher.bat [--fix] [--allow-warnings]` | Runs Ruff lint (including pathlib `PTH` and security `S` checks), Ruff format and strict Pyrefly on `DONT_CHANGE`, targeting Python 3.8 with its own `ruff.toml` and `pyrefly.toml`. Pyrefly warnings are shown and fail by default. Pass `--allow-warnings` to allow a warnings-only run, including through `check_all.bat`, `check_quick.bat`, and `check_static.bat`. `--fix` applies safe Ruff fixes and formatting first; `--unsafe-fixes` also applies Ruff's unsafe ones. Needs `ruff` and `pyrefly` on PATH, or `uvx`. |
+| `checks/single/verify_launcher.bat [--fix] [--allow-warnings] [--latest]` | Runs Ruff lint (including pathlib `PTH` and security `S` checks), Ruff format and strict Pyrefly on `DONT_CHANGE`, targeting Python 3.8 with its own `ruff.toml` and `pyrefly.toml`. Pyrefly warnings are shown and fail by default. Pass `--allow-warnings` to allow a warnings-only run, including through `check_all.bat`, `check_quick.bat`, and `check_static.bat`. `--fix` applies safe Ruff fixes and formatting first; `--unsafe-fixes` also applies Ruff's unsafe ones. Needs `ruff` and `pyrefly` on PATH, or `uvx`. Use `--latest` with uv for a fresh isolated resolution. |
 | `checks/single/test_all_pythons.bat [versions] [--pattern]` | Runs the regression tests on Python 3.8, the template's configured Python and the newest stable Python, or on the versions you name. The Pythons are kept in your temporary folder. |
-| `checks/single/test_fresh_clone.bat [--timeout] [--keep]` | Clones the current commit into a temporary folder with spaces in its path, runs Setup, starts the launcher without a terminal and runs a dev tool, which finds files missing from Git. Then smoke tests: the log without a terminal (prints and native output), a Python error (crash log), a hard interpreter crash (crash log, last output kept), a start without internet, a start after moving the folder, and Setup updating the shortcuts for the new place. Only committed files are tested, and it lists what isn't committed. `main.py` in the clone is replaced by a probe, and Setup there leaves your Start Menu and Desktop alone. Not covered: a missing package, whose recovery menu waits for an answer. |
+| `checks/single/test_clean_windows.bat [ZIP] [--vm NAME] [--timeout SECONDS]` | Test a trusted launcher ZIP or a temporary build of the tracked launcher files in a disposable Windows 11 VM. [Setup and evidence](#clean-windows-11). |
+| `checks/single/test_fresh_clone.bat [--timeout] [--keep]` | Clones the current commit into a temporary folder with spaces in its path, runs Setup, starts the launcher without a terminal and runs a dev tool, which finds files missing from Git. Then smoke tests: the log without a terminal (prints and native output), a Python error (crash log), a hard interpreter crash (crash log, last output kept), a start without internet, a start after moving the folder, a start from a network path (`\\localhost\C$`, when this account may open it), and Setup updating the shortcuts for the new place. Only committed files are tested, and it lists what isn't committed. `main.py` in the clone is replaced by a probe, and Setup there leaves your Start Menu and Desktop alone. Not covered: a missing package, whose recovery menu waits for an answer. |
 | `checks/single/check_path_lengths.bat [count] [--headroom 40] [--report]` | Checks every path against the Windows limit (files 259 characters, folders 247): the existing ones, also ignored ones such as `.venv`, and the ones that appear later: `__pycache__` files, this PC's log and crash log, a run folder, `update-launcher`'s download and backup of `DONT_CHANGE`, and every compilation preset's build (an estimate from the installed packages). Fails when a path is too long or the project folder path could grow by fewer than `--headroom` characters. With a folder argument it scans that folder only. |
 | `checks/single/test_browser_page.bat` | Runs the browser terminal page's tests (`browser_terminal/tests/test_web.cjs`) with Node.js. The regression tests skip them without Node.js; here a missing Node.js is a failure. |
-| `checks/single/test_compilation_presets.bat [presets] [--keep]` | Builds a small probe with each preset of `compilation/presets.json` (the preset's own options, not `settings.json`) using the app's Python and the preset's compiler (Nuitka or PyInstaller), then starts each program and checks that it ran. Builds use a temporary folder. With `--keep`, builds are saved to `code/pyapp/compilation/output/windows/preset-test`. Nuitka may download a C compiler on the first run. |
+| `checks/single/test_linux.bat [--distribution Ubuntu] [--no-build]` | Checks the Linux parts in WSL: runs `sh "Start without launcher --LINUX.sh"` from a copy in Linux's file system with a probe as `main.py` (Linux's Python, the settings' arguments and variables), then builds a probe with the `compile-linux` worker and starts the built program. Installs nothing with sudo: a missing WSL, `python3` or build tool (`setup-linux` dev tool) fails. About a minute; the first build downloads uv, Python and Nuitka into Linux. |
+| `checks/single/test_compilation_presets.bat [presets] [--keep]` | Builds the Tk example for `gui` and `pyinstaller-gui` and a small probe for the other presets of `compilation/presets.json` (the preset's own options, not `settings.json`) using the app's Python and the preset's compiler (Nuitka or PyInstaller), then starts each program and checks that it ran. Builds use a temporary folder. With `--keep`, builds are saved to `code/pyapp/compilation/output/windows/preset-test`. Nuitka may download a C compiler on the first run. |
+
+## Full release checks
+
+Run `checks\check_all.bat` in the template. The console prints the path to
+`%TEMP%\pyapp-checks-*\index.html`. Keep the whole directory together for the linked
+logs, screenshots and `results.json`. To choose another empty directory, pass
+`--report-dir "D:\Reports\Candidate"`. Review local paths and screenshots before sharing.
+
+| Stage | What it checks |
+| --- | --- |
+| Quick | Outgoing commits, changelog on main, repository, project file copy, installed Ruff and Pyrefly or uv fallback, launcher regressions |
+| History | The leak check over every commit on every branch and tag: the quick check reads only outgoing commits, a release publishes all of them. |
+| Latest tools | Fresh isolated Ruff and Pyrefly via uv. The monthly GitHub workflow runs `verify_launcher.py --latest` too. |
+| Candidate | Exact ZIP contents against tracked working files. The real updater extracts and swaps the launcher in a customized fixture, encounters a Windows sharing violation, retries and rolls back. Checks app code, settings, dependencies, lock file, icon and a read-only ZIP destination. |
+| Documentation | Checks the quick-start setting names and developer commands, then runs the CSV example with the documented Python and pandas in an isolated environment. Replaces the dialogs with the sample file and checks the result. |
+| Slow | Real downloads, supported Python checks, a fresh clone of HEAD, path lengths, Node.js browser tests, the app's tests and Linux in WSL (fallback start and build) |
+| Windows | Two disposable clones of the same powered-off Windows 11 snapshot, described below |
+| Compilation | Builds and launches each preset, including the example GUI and its buttons with both compilers |
+
+Full runs require every step. Exit 0 means success, 1 means a failure, and 2 means
+`--skip-clean-windows` omitted the VM and the other steps passed. Quick runs and Git hooks
+keep their existing behavior if the checkers are missing. Run the full suite from a clean
+commit for release evidence. Untracked files are absent from both the ZIP and fresh clone.
+
+## Clean Windows 11
+
+Both `checks\check_all.bat` and `checks\check_all_allow_warnings.bat` run this test. Missing
+VirtualBox, a missing snapshot or a timeout fails the check. For development on a PC without
+a VM, use `checks\check_all.bat --skip-clean-windows`. Quick checks and Git hooks never start a VM.
+
+### Prepare the guest once
+
+This takes about an hour, mostly for the Windows installation. The test needs the exact names
+`PyApp-Windows11` (the VM) and `Automated-Testing` (the snapshot); `--vm NAME` picks another VM.
+
+**1. Prepare the host**
+
+- Turn on hardware virtualization (Intel VT-x or AMD-V, often called "SVM" or "Virtualization
+  Technology") in the PC's BIOS/UEFI settings if Task Manager → Performance → CPU shows
+  "Virtualization: Disabled".
+- Plan for about 64 GB of free disk space, 4 GB of RAM and 2 CPU cores for the VM.
+- Install VirtualBox 7.2 from <https://www.virtualbox.org/wiki/Downloads> ("Windows hosts")
+  into any folder. The test finds `VBoxManage.exe` on PATH or through the installer's
+  registry entry, also on another drive.
+- Download the Windows 11 ISO from <https://www.microsoft.com/software-download/windows11>
+  ("Download Windows 11 Disk Image (ISO) for x64 devices"). No product key is needed: an
+  unactivated test system works.
+
+**2. Create the VM**
+
+1. In VirtualBox choose **Machine → New**. Name: `PyApp-Windows11`; ISO Image: the downloaded
+   ISO; Type/Version: Microsoft Windows, Windows 11 (64-bit). Tick **Skip Unattended
+   Installation** so that you choose the account yourself.
+2. Hardware: at least 4096 MB memory and 2 processors; leave **Enable EFI** on (Windows 11
+   needs EFI, Secure Boot and the TPM 2.0 that VirtualBox adds for this version).
+   Hard disk: create a new 64 GB disk. Finish.
+3. In the VM's **Settings**: Network → Adapter 1 attached to **NAT** (the default);
+   Shared Folders → none. Leave the other defaults.
+
+**3. Install Windows**
+
+1. Start the VM and install Windows 11 (Home or Pro, "I don't have a product key").
+2. Create a local account `tester` with a simple throwaway password (setup requires one).
+   It is the administrator you use to maintain the VM; the tests run as a second account.
+   If setup insists on a Microsoft account, press **Shift+F10** on the network screen and run
+   `start ms-cxh:localonly`. Use no personal account or data in this VM.
+3. Decline the optional privacy and sync offers.
+
+**4. Add the test account and sign it in automatically**
+
+The tests run as a standard user (most people who get an app have no administrator rights)
+whose name has a space and a non-ASCII letter, so the profile path, `%TEMP%` and uv's
+folders have them too. The guest probe fails when the account does not match.
+
+1. Install the Guest Additions: in the VM window's menu **Devices → Insert Guest Additions
+   CD image**, open the CD drive in Explorer, run `VBoxWindowsAdditions.exe`, accept the
+   defaults and restart. The test needs them for its `\\VBOXSVR` shares and screenshots.
+2. Open **Command Prompt as administrator** (Start, type `cmd`, **Run as administrator**) and
+   create the standard user `Jürgen Test` with another throwaway password; then make Windows
+   sign it in at every start:
+
+   ```bat
+   net user "Jürgen Test" YourPassword /add
+   reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v AutoAdminLogon /t REG_SZ /d 1 /f
+   reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v DefaultUserName /t REG_SZ /d "Jürgen Test" /f
+   reg add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v DefaultPassword /t REG_SZ /d YourPassword /f
+   ```
+
+   `net user` makes a standard user unless you add it to the Administrators group. The
+   password is stored readable in the registry: use one you use nowhere else.
+3. Restart the VM. It must reach the desktop of `Jürgen Test` without a sign-in screen.
+
+**5. Set up Windows for the test account**
+
+Do this signed in as `Jürgen Test`. Where Windows asks for administrator rights, enter
+`tester` and its password.
+
+1. Keep the desktop usable without anyone at the keyboard:
+   - Settings → System → Power: screen and sleep timeouts **Never**.
+   - Settings → Accounts → Sign-in options: "If you've been away" **Never**; no PIN.
+   - Settings → Windows Update: **Pause updates** for the longest time offered, so no update
+     restarts the guest during a test. Repeat this when you refresh the snapshot.
+2. Open Edge (or install Chrome or Firefox), finish its first-run prompts and make it the
+   default browser (Settings → Apps → Default apps).
+3. Leave the taskbar visible (no auto-hide) and notifications on (Settings → System →
+   Notifications).
+4. Install no Python, uv or Git. In a Command Prompt, `where python` may list only
+   `...\Microsoft\WindowsApps\python.exe` (the Store alias).
+5. Bring [windows_guest.bat](src/windows_guest.bat) into the VM, for example through a
+   temporary shared folder (VM Settings → Shared Folders → add the `pyapp_tools\src` folder,
+   read-only) or by downloading the raw file from GitHub in the VM's browser.
+6. Press **Win+R**, enter `shell:common startup` and copy the file itself (not a shortcut)
+   into that folder (Windows asks for administrator rights). It starts at every sign-in, waits
+   up to three minutes for the test's shares and then exits; that is harmless when you start
+   the VM by hand.
+7. Remove the temporary shared folder again: the test refuses a snapshot with shared folders.
+8. Optional: shut down and take a snapshot named `Clean` now, for manual download tests.
+
+**6. Take the snapshot and try it**
+
+1. Shut Windows down (Start → Power → Shut down) and wait until VirtualBox shows the VM as
+   **Powered Off**.
+2. In VirtualBox select the VM, open **Snapshots** and **Take** one named `Automated-Testing`.
+3. On the host run `checks\single\test_clean_windows.bat`. It never changes the snapshot:
+   each guest is a linked clone that is deleted afterwards. A pass means the setup works.
+
+To change the guest later (for example a new `windows_guest.bat` or browser): restore
+`Automated-Testing`, start the VM, make the change, shut down, delete the old snapshot and
+take a new one with the same name. Only one snapshot may have that name.
+
+A VM made before the test account existed (tests running as `tester`) fails with "The guest
+account is an administrator". Update it once: restore `Automated-Testing`, start the VM, do
+steps 4.2, 4.3 and 5.1 to 5.3, then move the guest script for every account in an
+administrator Command Prompt, and take the snapshot again:
+
+```bat
+move "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\windows_guest.bat" "%ProgramData%\Microsoft\Windows\Start Menu\Programs\StartUp\"
+```
+
+**Optional: Windows in another language**
+
+Windows' language and code page change how it names folders, formats messages and converts
+text for older programs. The guest log (`bootstrap.log`) lists the language and code pages
+it ran with. To test another language, make a second VM:
+
+1. In VirtualBox, **Clone** `PyApp-Windows11` as a full clone named for example
+   `PyApp-Windows11-ja` (current state only).
+2. In the clone, signed in as `tester`: Settings → Time & language → Language & region → add
+   the language and make it the Windows display language; under **Administrative language
+   settings → Change system locale** pick the same language. Restart.
+3. Create its test account with a name in that language that has a space (for example
+   `田中 テスト`), switch the automatic sign-in to it as in step 4, and do step 5 as that account.
+   Choose a name the language's code page can write: `ü` cannot be written in Japanese.
+4. Take its `Automated-Testing` snapshot and run
+   `checks\single\test_clean_windows.bat --vm PyApp-Windows11-ja`. `check_all` tests only
+   `PyApp-Windows11`.
+
+### What gets tested
+
+The host shares each input read-only and creates a separate evidence folder per guest.
+It checks each payload hash, takes a final screenshot and removes each linked clone.
+Allow up to 1,800 seconds per guest. The standalone command prints its own
+`%TEMP%\pyapp-windows-*` output directory. If `online\bootstrap.log` is missing, check
+Guest Additions, automatic sign-in and the Startup copy.
+
+1. **Online** checks Windows 11, a standard user whose profile path has a space and a
+   non-ASCII letter and a clean PATH, creates a project from the launcher
+   ZIP and installs a pinned dependency. It checks crash logs, relocation to a path with
+   spaces, Unicode and shell characters, real shortcuts, recovery from an interrupted
+   environment swap and a missing import, then builds a self-contained copy.
+2. **Desktop** uses the example app to check title and icon pixels, remembered position,
+   minimize and restore, topmost state, tray registration and cleanup, concurrent starts,
+   all five instance policies, Stop and a child process. It samples handles and working
+   set across tray cycles, checks notification acceptance, records the shortcut taskbar
+   identity and sends input to the browser terminal. Review the screenshots for appearance,
+   grouping, jump lists and notification visibility. Windows may hide these from UI Automation.
+3. **Offline** boots a second fresh clone. Before boot the host disables every virtual
+   network adapter and checks the result. The guest runs Setup from the self-contained
+   copy with uv offline, verifies local executables and launches via the recreated shortcut.
+   The probe must import the pinned dependency. The host removes the temporary payload
+   after success.
+
+The median of three warm GUI starts must be at most 30 seconds. Save
+`windows\online\startup.json` with each release. For comparison set
+`$env:PYAPP_STARTUP_BASELINE` to the absolute path of the previous release's file on the
+same VM. The allowed increase is the larger of 25% and 0.5 seconds. Without a baseline
+the log says that only the absolute limit ran.
+
+A full versioned release defers the VM test until the new ZIP is ready. Failure restores
+the version, changelog and compatibility baseline and keeps any previous ZIP. A standalone
+check uses tracked working files and never replaces a release ZIP. Keep the browser download,
+Smart App Control and desktop checks in the [release checklist](../docs/RELEASE_CHECKLIST.md).
 
 ## `inspect`: measurements and previews
 
@@ -55,7 +250,7 @@ groups and files you name, `tests/run_<group>.bat` one group (`app`, `setup`, `b
 
 | Batch | What it does |
 | --- | --- |
-| `maintain/release.bat [patch\|minor\|major\|X.Y.Z]` | Checks that a release is possible, runs `check_all` (everything, including the slow checks; `--quick`: `check_all --quick`), sets `LAUNCHER_VERSION`, saves the `PROTECTED_*` lists of `pyapp_settings.py` in `data/protected_baseline.json` (until the next MAJOR version the tests refuse to take an entry off), turns the `## unreleased` changelog section into `## <version> - <date>` and writes a zip of the tracked `DONT_CHANGE` files to `pyapp_tools/maintain/zip_releases` (ignored by Git except its `.gitkeep`). Without a version it only checks. It refuses uncommitted changes unless you pass `--allow-dirty`, and commits nothing. It does not offer to run again. Also available as `link - release.cmd` in `pyapp_tools`. |
+| `maintain/release.bat [patch\|minor\|major\|X.Y.Z]` | Checks that a release is possible, runs `check_all` (including the [clean Windows test](#clean-windows-11) on the candidate ZIP for a full release. `--quick` runs only the quick checks), sets `LAUNCHER_VERSION`, saves the `PROTECTED_*` lists of `pyapp_settings.py` in `data/protected_baseline.json` (until the next MAJOR version the tests refuse to take an entry off), turns the `## unreleased` changelog section into `## <version> - <date>` and writes a zip of the tracked `DONT_CHANGE` files to `pyapp_tools/maintain/zip_releases` (ignored by Git except its `.gitkeep`). Without a version it only checks. It refuses uncommitted changes unless you pass `--allow-dirty`, and commits nothing. It does not offer to run again. Also available as `link - release.cmd` in `pyapp_tools`. |
 | `maintain/update_project_files.bat [--check]` | Makes `data/project_files` (what `Create missing project files.cmd` copies) match the files Git tracks outside `DONT_CHANGE`, without the `.ico` files: adds, replaces and removes files. Run it after changing a file outside `DONT_CHANGE` and commit both together. `--check` only lists the differences (exit code 1), as the `check_all` step "Project files copy" does. Does nothing in an app made from the template. |
 | `maintain/regenerate_jump_list_icons.bat` | Rebuilds the bundled jump list ICOs from the dedicated jump list PNGs and shared overlay PNGs using the standard icon renderer. |
 | `maintain/make_import_map.bat` | Regenerates `data/import_to_package.txt`, the import name to PyPI project list that `find_imports` uses for packages that aren't installed yet. Needs internet and takes a few minutes; progress is cached in `DONT_CHANGE/tmp`, so an interrupted run continues. Cached projects older than 30 days are read again. Options: `--count` (default 8000), `--workers`, `--output`, `--cache`, `--max-age-days`, `--refresh` (read every project again). |

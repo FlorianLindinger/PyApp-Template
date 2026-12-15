@@ -1,13 +1,18 @@
-"""pyapp_tools: test_fresh_clone, test_all_pythons and check_path_lengths, without a clone or a build."""
+"""Launcher development tools, including clean Windows checks without a VM."""
 
 from __future__ import annotations
 
 import ast
+import functools
+import hashlib
+import json
 import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from typing import List, Set, Tuple
 from unittest import mock
 
 from project_location import DONT_CHANGE
@@ -18,7 +23,9 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *
     import check_path_lengths as paths_tool
     import ignore_local_environment_pins as pins_tool
     import test_all_pythons as python_tool
+    import test_clean_windows as windows_tool
     import test_fresh_clone as clone_tool
+    import test_linux as linux_tool
 
 
 def assigned_values(source: str):
@@ -74,7 +81,187 @@ class HideGeneratedPinsTests(unittest.TestCase):
             self.assertFalse(ignore.exists())
 
 
+class CleanWindowsTests(unittest.TestCase):
+    def test_only_the_disposable_clone_is_started_and_removed(self):
+        for case in (
+            "pass",
+            "wrong zip",
+            "timeout",
+            "existing share",
+            "clone failed",
+            "network enabled",
+            "offline failed",
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                self.check_clone(case, Path(folder))
+
+    def test_virtualbox_is_found_outside_path_and_drive_c(self):
+        with tempfile.TemporaryDirectory() as folder:
+            binary = Path(folder) / "VBoxManage.exe"
+            binary.write_bytes(b"")
+            # A session started before the installation has neither PATH nor the variable: the registry.
+            with mock.patch.object(windows_tool.shutil, "which", return_value=None), mock.patch.dict(
+                windows_tool.os.environ, {"VBOX_MSI_INSTALL_PATH": ""}
+            ), mock.patch.object(windows_tool, "_registered_virtualbox_folder", return_value=folder + "\\"):
+                self.assertEqual(windows_tool.vboxmanage(), binary)
+            with mock.patch.object(windows_tool.shutil, "which", return_value=None), mock.patch.dict(
+                windows_tool.os.environ, {"VBOX_MSI_INSTALL_PATH": folder}
+            ), mock.patch.object(windows_tool, "_registered_virtualbox_folder", return_value=""):
+                self.assertEqual(windows_tool.vboxmanage(), binary)
+
+    def test_startup_baseline_has_noise_margin_and_absolute_limit(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print"):
+            previous, current = Path(folder) / "old.json", Path(folder) / "new.json"
+            previous.write_text('{"median": 2}', encoding="utf-8")
+            current.write_text('{"median": 2.4}', encoding="utf-8")
+            windows_tool.compare_startup(current, str(previous))
+            current.write_text('{"median": 2.6}', encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                windows_tool.compare_startup(current, str(previous))
+            current.write_text('{"median": 31}', encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                windows_tool.compare_startup(current, None)
+
+    def test_a_guest_that_signed_in_but_never_reported_fails_early_with_the_reason(self):
+        for users, log, message in (
+            ("Jürgen Test", False, "windows_guest.bat did not report"),
+            ("", False, "nobody signed in"),
+            ("Jürgen Test", True, "Guest timed out. See"),  # the script runs: wait for the whole time limit
+        ):
+            with self.subTest(users=users, log=log), tempfile.TemporaryDirectory() as folder:
+                output = Path(folder)
+                if log:
+                    (output / "bootstrap.log").write_text("probe", encoding="utf-8")
+                clock = iter(range(0, 10_000, 60))
+                with mock.patch.object(windows_tool.time, "monotonic", side_effect=clock), mock.patch.object(
+                    windows_tool.time, "sleep"
+                ), self.assertRaisesRegex(RuntimeError, message):
+                    windows_tool._wait_for_guest(output, "digest", 1800, lambda users=users: users)
+                # The script's five minutes end long before the 30 minutes of the whole test.
+                if users and not log:
+                    self.assertLess(next(clock), 1800)
+
+    def check_clone(self, case: str, root: Path) -> None:
+        package = root / "launch test.zip"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("DONT_CHANGE/Create missing project files.cmd", "")
+            archive.writestr("DONT_CHANGE/pyapp_tools/src/test_fresh_clone.py", "")
+        calls: List[Tuple[str, ...]] = []
+        output = root / "online"
+        disabled: Set[str] = set()
+        clock = iter(range(0, 100, 3))
+
+        def fake_vbox(command: List[str], **kwargs: object):
+            nonlocal output
+            _, op, *args = command
+            if op == "modifyvm":
+                disabled.add(args[1])
+            if op == "sharedfolder" and "PyAppOutput" in args:
+                output = Path(args[args.index("--hostpath") + 1])
+            calls.append((op, *args))
+            if op == "clonevm" and case == "clone failed":
+                return mock.Mock(returncode=1, stderr="no snapshot")
+            if op == "sharedfolder" and "PyAppInput" in args:
+                share = Path(args[args.index("--hostpath") + 1])
+                self.assertIn("--readonly", args)
+                for script in ("windows_desktop.py", "windows_ui.ps1", "windows_probe.py"):
+                    self.assertTrue((share / script).is_file())
+                offline = (share / "offline.txt").exists()
+                self.assertEqual((share / "launcher.zip").read_bytes(), b"offline" if offline else package.read_bytes())
+            if op == "startvm" and case != "timeout":
+                if output.name == "online":
+                    (output / "offline.zip").write_bytes(b"offline")
+                    (output / "startup.json").write_text('{"median": 2}', encoding="ascii")
+                    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+                else:
+                    self.assertEqual(disabled, {"--nic1", "--nic3"})
+                    digest = hashlib.sha256(b"offline").hexdigest()
+                if case == "wrong zip" or (case == "offline failed" and output.name == "offline"):
+                    digest = "wrong"
+                (output / "passed.txt").write_text(digest, encoding="ascii")
+                (output / "done").write_text("0", encoding="ascii")
+            info = 'VMState="poweroff"\nnic1="nat"\nnic2="none"\nnic3="bridged"'
+            if disabled and case != "network enabled":
+                info = info.replace("nat", "none").replace("bridged", "none")
+            if case == "existing share":
+                info += '\nSharedFolderPathMachineMapping1="private"'
+            return mock.Mock(returncode=0, stdout=info)
+
+        with mock.patch.object(windows_tool, "vboxmanage", return_value=Path("VBoxManage.exe")), mock.patch.object(
+            windows_tool.subprocess, "run", side_effect=fake_vbox
+        ), mock.patch.object(windows_tool, "tempfile", wraps=tempfile) as temp, mock.patch.object(
+            temp, "mkdtemp", return_value=str(root)
+        ), mock.patch.object(windows_tool.time, "monotonic", side_effect=lambda: next(clock)), mock.patch(
+            "builtins.print"
+        ):
+            if case == "pass":
+                windows_tool.check_zip(package, "Source VM", timeout=1)
+            else:
+                with self.assertRaises(RuntimeError):
+                    windows_tool.check_zip(package, "Source VM", timeout=1)
+        self.assertEqual(calls[0][:4], ("clonevm", "Source VM", "--snapshot", "Automated-Testing"))
+        clone = calls[0][calls[0].index("--uuid") + 1]
+        clones = [call[call.index("--uuid") + 1] for call in calls if call[0] == "clonevm"]
+        if case in ("pass", "network enabled", "offline failed"):
+            self.assertEqual(len(set(clones)), 2)
+            self.assertIn(("unregistervm", clone, "--delete"), calls)
+            clone = clones[-1]
+        for call in calls[1:]:
+            if call[0] == "clonevm":
+                continue
+            self.assertTrue(any(value in call for value in clones))
+            self.assertNotIn("Source VM", call)
+        if case == "clone failed":
+            self.assertEqual(len(calls), 1)
+        elif case == "network enabled":
+            self.assertNotIn(("startvm", clone, "--type", "headless"), calls)
+            self.assertEqual(calls[-1], ("unregistervm", clone, "--delete"))
+        elif case == "existing share":
+            self.assertEqual([call[0] for call in calls], ["clonevm", "showvminfo", "unregistervm"])
+        else:
+            self.assertEqual(calls[-2:], [("controlvm", clone, "poweroff"), ("unregistervm", clone, "--delete")])
+            self.assertTrue(any(call[:3] == ("controlvm", clone, "screenshotpng") for call in calls))
+
+
+class LinuxTests(unittest.TestCase):
+    def test_a_missing_wsl_fails_with_the_command_that_fixes_it(self):
+        failed = RuntimeError("WSL is missing.")
+        with mock.patch.object(linux_tool, "_wsl", side_effect=failed), mock.patch.object(
+            _ui, "error"
+        ) as error, mock.patch("builtins.print"):
+            self.assertEqual(linux_tool.main(["--no-build"]), 1)
+        self.assertIn("wsl --install -d Ubuntu", error.call_args.args[0])
+
+    def test_the_fallback_start_must_pass_settings_and_arguments_to_the_app(self):
+        linux_temp = "/home/user/work"
+        project = linux_temp + "/my app"
+        for reported, passes in ((["one two", "ä", "extra"], True), (["one two", "extra"], False)):
+            calls: List[List[str]] = []
+            probe = {"platform": "linux", "args": reported, "program": "Linux probe", "cwd": project + "/code"}
+
+            fake = functools.partial(_fake_wsl, calls=calls, line="header\nPROBE " + json.dumps(probe))
+            with self.subTest(passes=passes), mock.patch.object(linux_tool, "_wsl", fake), mock.patch("builtins.print"):
+                if passes:
+                    linux_tool.check_fallback_start("Ubuntu", linux_temp)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        linux_tool.check_fallback_start("Ubuntu", linux_temp)
+            # Started the way the README tells Linux users, with an argument of its own.
+            self.assertEqual(
+                calls[-1], ["sh", project + "/code/pyapp/fallback_start/" + linux_tool.SHELL_FILE, "extra"]
+            )
+
+
 class FreshCloneTests(unittest.TestCase):
+    def test_the_network_start_uses_the_administrative_share_when_it_opens(self):
+        folder = Path(r"D:\Temp\fresh clone\Moved")
+        with mock.patch.object(Path, "is_dir", return_value=True):
+            self.assertEqual(clone_tool.network_path(folder), Path(r"\\localhost\D$\Temp\fresh clone\Moved"))
+        # An account without administrator rights cannot open the share: not tested instead of failed.
+        with mock.patch.object(Path, "is_dir", side_effect=PermissionError):
+            self.assertIsNone(clone_tool.network_path(folder))
+        self.assertIsNone(clone_tool.network_path(Path(r"\\server\share\app")))
+
     def test_setup_in_the_clone_cannot_touch_the_real_shortcuts(self):
         values = assigned_values(
             "start_menu_shortcuts = True\ndesktop_shortcuts = ['terminal']\n" + clone_tool.TEST_SETTINGS
@@ -251,6 +438,23 @@ class PathLengthTests(unittest.TestCase):
         self.assertEqual(sources, {"update", "update backup"})
         self.assertFalse(any(path.endswith("cache.txt") for path in later))
         self.assertIn("run folder", later.values())
+
+
+# --- Private helpers ---
+
+
+def _fake_wsl(
+    distribution: str,
+    arguments: List[str],
+    timeout: float = 120,
+    check: bool = True,
+    *,
+    calls: List[List[str]],
+    line: str,
+) -> str:
+    # The probe's line for the start, a Linux path for everything else.
+    calls.append(arguments)
+    return line if arguments[0] == "sh" else "/mnt/c/x"
 
 
 if __name__ == "__main__":

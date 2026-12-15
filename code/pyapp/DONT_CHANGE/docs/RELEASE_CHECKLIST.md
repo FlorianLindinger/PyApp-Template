@@ -23,9 +23,13 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
 - [ ] Commit the intended files. Record `git rev-parse HEAD` and `git status --short`.
   Run the release checks from a clean checkout of that commit, so local preferences cannot
   affect the evidence. Keep experimental settings changes in a disposable copy.
-- [ ] Run `& $releasePython "$releaseTools\check_all.py"`; require no failed or skipped checks.
+- [ ] Set `$env:PYAPP_STARTUP_BASELINE` to the last release's `windows\online\startup.json`
+  on the same VM if available. For the first release save the measured baseline.
+- [ ] Run `& $releasePython "$releaseTools\check_all.py"` and save the complete HTML report
+  directory. Require no failed or omitted stages.
   This includes Ruff lint/format, strict Pyrefly, repository/leak/changelog checks, regressions,
-  the slow tests, `test_all_pythons` and `test_fresh_clone`.
+  the slow tests, `test_all_pythons`, `test_fresh_clone`, the [Windows 11 VM](../pyapp_tools/README.md#clean-windows-11)
+  and all compilation presets. Prepare the VM snapshot before the first full check.
 
 ## 2. Validate installation and supported Pythons
 
@@ -33,8 +37,9 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
   platform skips. `test_fresh_clone` must pass the fresh Setup, hidden launch/output log, Python
   error, hard crash, offline restart, moved-folder restart and refreshed shortcuts; it tests
   committed files in a temporary clone.
-- [ ] In a disposable copy, check a missing-package recovery menu and a self-contained/offline
-  distribution. Confirm Stop ends child processes and a second app instance stays independent.
+- [ ] Check the online and offline guest logs for successful dependency recovery, portable
+  Setup with all adapters disabled, concurrent starts, Stop and child process cleanup.
+  Review the screenshots for window layout, grouping, jump lists and notifications.
 
 ## 3. Check the desktop
 
@@ -63,7 +68,12 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
   version, changelog and protected baseline, creates a ZIP, and does not commit or publish.
 - [ ] Review and commit those release changes. Record the final commit, rerun sections 1 and 2
   on it, and repeat desktop checks if anything besides release metadata changed.
-- [ ] Check the ZIP version/content against that final commit. Install it into a disposable
+- [ ] Save the clean Windows evidence directory printed by the versioned release run.
+  Compare its SHA-256 with `Get-FileHash` on the ZIP you plan to publish. The VM uses a
+  shared ZIP, so the browser download test below is still required.
+- [ ] From a clean checkout of that final commit, compare the ZIP with all tracked launcher files.
+  Run `& $releasePython "$releaseTools\release.py" --verify-zip $zip` with `$zip` set to the
+  full path of the candidate. Install it into a disposable
   existing project, run Setup and verify its code, settings, environment and shortcuts survive.
 - [ ] Test the downloaded ZIP on a clean Windows without Python, uv or Git: Windows Sandbox
   (Windows 11 Pro) for a quick run, and a fresh Windows 11 VM with **Smart App Control on**

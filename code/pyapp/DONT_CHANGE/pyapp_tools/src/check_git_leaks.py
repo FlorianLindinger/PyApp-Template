@@ -55,6 +55,12 @@ SKIPPED_FILES = {
     "code/pyapp/DONT_CHANGE/pyapp_tools/src/check_git_leaks.py",
     "code/pyapp/DONT_CHANGE/scripts/standalone/leak_patterns.py",
     "code/pyapp/DONT_CHANGE/pyapp_tools/tests/src/test_git_leaks.py",
+    # The same files at their earlier places, still in old commits of the template.
+    "code/backend/DONT_CHANGE/scripts/tools/check_git_leaks.py",
+    "code/backend/DONT_CHANGE/tests/test_git_leaks.py",
+    "code/pyapp/DONT_CHANGE/template_tools/src/check_git_leaks.py",
+    "code/pyapp/DONT_CHANGE/tests/src/test_git_leaks.py",
+    "code/pyapp/DONT_CHANGE/tests/test_git_leaks.py",
 }
 NO_PERSONAL_CHECK = ("*LICENSE*", "*/LICENSES/*", "*.lock")
 # Other people's published code, also in old commits: its examples, CA bundles and author addresses are not leaks.

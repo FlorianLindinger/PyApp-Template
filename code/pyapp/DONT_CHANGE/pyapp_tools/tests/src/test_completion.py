@@ -58,6 +58,14 @@ class DwordReference(Protocol):
 
 
 class TaskbarTests(unittest.TestCase):
+    def test_first_output_wrapper_normalizes_custom_terminal_streams(self):
+        with mock.patch.object(sys, "stdout", SimpleNamespace(isatty=lambda: 1)), mock.patch.object(
+            sys, "stderr", object()
+        ):
+            console_tools.enable_unminimize_and_foreground_terminal_on_first_print()
+            self.assertIs(sys.stdout.isatty(), True)
+            self.assertIs(sys.stderr.isatty(), False)
+
     @unittest.skipUnless(os.name == "nt", "Windows native window handles")
     def test_foreground_uses_owned_hidden_wt_window_and_rejects_stale_handles(self):
         with mock.patch.dict(os.environ, {taskbar.WINDOW_ENV: "record"}), mock.patch.object(

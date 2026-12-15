@@ -361,6 +361,15 @@ class ValidationTests(unittest.TestCase):
         self.assertRegex(problem, r"line \d+")
         self.assertIn("capital letter", problem)
 
+    def test_syntax_error_with_a_path_filename_reports_the_settings_line(self):
+        filename = Path("app") / "developer_settings.py"
+        error = SyntaxError("invalid syntax", (None, 7, 1, "invalid"))
+        with mock.patch.object(error, "filename", filename):
+            message = entrypoint.settings_file_problem(error)
+        self.assertIn("line 7", message or "")
+        self.assertIn(str(filename), message or "")
+        self.assertIsNone(entrypoint.settings_file_problem(SyntaxError("no filename")))
+
     def test_errors_elsewhere_are_not_blamed_on_the_settings(self):
         self.assertIsNone(entrypoint.settings_file_problem(ValueError("x")))
 

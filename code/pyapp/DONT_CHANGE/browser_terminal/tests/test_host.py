@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -691,10 +692,11 @@ class HostTest(unittest.TestCase):
         self.assertEqual(page.status, 101)
         page.send({"t": "r", "c": 100, "r": 30})
         self.assertTrue(page.wait_for(b"name? "), page.output)
-        self.assertIn("tty True True", page.output.decode("utf-8", "replace"))
+        text = _visible_text(page.output)
+        self.assertIn("tty True True", text)
         # The program started at the page's size, not at a default one that would be redrawn later.
-        self.assertIn("size 100 30", page.output.decode("utf-8", "replace"))
-        self.assertIn("äöü €", page.output.decode("utf-8", "replace"))
+        self.assertIn("size 100 30", text)
+        self.assertIn("äöü €", text)
         page.send({"t": "i", "d": "Bob\r"})
         self.assertTrue(page.wait_for(b"hi Bob, waiting for Ctrl+C"), page.output)
         # Icon and color requests of the launcher processes reach the page.
@@ -810,6 +812,17 @@ class HostTest(unittest.TestCase):
             while "code" not in result and time.monotonic() < deadline:
                 time.sleep(0.05)
         self.assertIn("code", result)
+
+
+# --- Private helpers ---
+
+# OSC (ended by BEL or ST) and CSI sequences: ConPTY may put a window title or a cursor
+# change anywhere in the output, even in the middle of a printed line.
+_ESCAPE_SEQUENCE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def _visible_text(output: bytes) -> str:
+    return _ESCAPE_SEQUENCE.sub("", output.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":

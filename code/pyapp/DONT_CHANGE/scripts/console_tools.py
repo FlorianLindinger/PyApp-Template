@@ -397,7 +397,9 @@ def enable_unminimize_and_foreground_terminal_on_first_print() -> None:
 
         def isatty(self) -> bool:
             """Return whether the wrapped stream behaves like a terminal."""
-            return bool(getattr(self.stream, "isatty", lambda: False)())
+            # A replacement stdout or stderr may return a truthy value instead of a bool.
+            result: object = getattr(self.stream, "isatty", lambda: False)()
+            return bool(result)
 
         def writable(self) -> bool:
             """Return whether the wrapped stream accepts writes."""

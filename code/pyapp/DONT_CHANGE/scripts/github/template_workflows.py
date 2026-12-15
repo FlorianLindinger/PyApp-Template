@@ -57,6 +57,7 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
         {
             "c060c741745f9ac4e12740f1b8229900d7dca95278f0fabc480306bc05224ed7",
             "7a7c7a826c7f489556385394415e9df7128b258b6c897f413e61e7fa618dc29b",
+            "77ba8fbe239e18a5c4462fd7d50a83df26703573526dc20ebb11697bef032058",
         }
     ),
 }

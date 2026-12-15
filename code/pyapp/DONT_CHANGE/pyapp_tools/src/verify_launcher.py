@@ -66,6 +66,14 @@ def tool_command(tool: str, *, minimum: Optional[Tuple[int, ...]] = None) -> Lis
     raise FileNotFoundError(f'Neither "{tool}" nor "uvx" was found on PATH.')
 
 
+def latest_command(tool: str) -> List[str]:
+    """Resolve the latest release independently of user-installed tools."""
+    uv = os.environ.get("PYAPP_UV") or shutil.which("uv")
+    if not uv:
+        raise FileNotFoundError("The latest checker test needs uv.")
+    return [uv, "tool", "run", "--isolated", "--refresh", "--from", tool, tool]
+
+
 def only_warnings(report: Path) -> bool:
     """True when Pyrefly reported at least one diagnostic and all are warnings."""
     try:
@@ -141,11 +149,12 @@ def main() -> int:
     parser.add_argument("--fix", action="store_true", help="apply safe Ruff fixes and formatting before checking")
     parser.add_argument("--unsafe-fixes", action="store_true", help="also apply Ruff's unsafe fixes")
     parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
+    parser.add_argument("--latest", action="store_true", help="resolve fresh isolated Ruff and Pyrefly releases")
     arguments = parser.parse_args()
     fix = arguments.fix or arguments.unsafe_fixes
     try:
-        ruff = tool_command("ruff")
-        pyrefly = tool_command("pyrefly")
+        ruff = latest_command("ruff") if arguments.latest else tool_command("ruff")
+        pyrefly = latest_command("pyrefly") if arguments.latest else tool_command("pyrefly")
     except FileNotFoundError as error:
         _ui.error(error)
         return 2
@@ -165,6 +174,9 @@ def main() -> int:
             ("Pyrefly config", DONT_CHANGE_DIR / "pyrefly.toml"),
         ]
     )
+    for tool in (ruff, pyrefly):
+        if not run_check("Tool version", [*tool, "--version"]):
+            return 1
     results = [(label, run_check(label, command)) for label, command in checks]
     passed = run_check("Pyrefly", [*pyrefly, "check"], pyrefly=True, allow_warnings=arguments.allow_warnings)
     results.append(("Pyrefly", passed))

@@ -9,6 +9,33 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-14
 
+- Full checks also scan the whole Git history for leaks and test Linux in WSL
+  (`test_linux.bat`: the Linux fallback start and a build with the `compile-linux` worker).
+  The fresh clone test also starts the app from a network path. The Windows 11 guest must run
+  as a standard user whose name has a space and a non-ASCII letter, and reports its language
+  and code pages; update an existing VM as described in `pyapp_tools/README.md`. A guest that
+  signs in but whose startup script never reports fails after five minutes with that reason,
+  instead of after the 30-minute limit.
+
+- The Clean Windows 11 check finds VirtualBox outside `C:\Program Files` through the
+  installer's registry entry, also in sessions started before the installation.
+
+- Two launcher tests no longer fail by chance: the browser console test ignores the window
+  title and cursor sequences ConPTY may insert mid-line, and the splash test counts only its
+  own thread's sleeps.
+
+- Full checks require every stage and write an HTML report with logs and screenshots.
+  Exercise the latest checkers, README example, upgrade and rollback, ZIP contents,
+  the compiled Tk example and Windows desktop recovery. A second fresh VM verifies
+  portable Setup offline. The monthly workflow also checks the latest Ruff and Pyrefly.
+
+- Keep terminal detection boolean for custom streams and handle path objects in syntax
+  errors while passing the strict checks with Pyrefly 1.5.3.
+
+- Full checks use disposable Windows 11 VirtualBox clones. A full release
+  tests the versioned ZIP before accepting it. See [VM setup](pyapp_tools/README.md#clean-windows-11)
+  or use `check_all.bat --skip-clean-windows` for local checks without a VM.
+
 - The project README walks through the demo, a CSV checker and distribution on Windows.
   The developer guide covers dependencies from `pyproject.toml` and per-PC packages.
 

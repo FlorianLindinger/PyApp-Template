@@ -307,6 +307,11 @@ diff --git a/app.py b/app.py
             ["app.py:1 (commit abc1234)", "app.py:1 (commit def5678)"],
         )
 
+    def test_the_checkers_own_examples_at_earlier_places_are_skipped(self):
+        """Old commits hold the checker's tests at former paths; the whole-history check must pass."""
+        old = self.LOG.replace("app.py", "code/backend/DONT_CHANGE/tests/test_git_leaks.py")
+        self.assertEqual(tool.parse_history(old), [])
+
     def test_history_is_read_line_by_line_too(self):
         """scan_history streams git log; parse_history gets the lines with their line breaks."""
         lines = [line + "\n" for line in self.LOG.splitlines()]

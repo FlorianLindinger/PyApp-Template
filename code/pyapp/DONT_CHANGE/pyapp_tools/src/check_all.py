@@ -1,18 +1,19 @@
 """Run a group of checks with a summary: leaks, changelog, repository, Ruff, Pyrefly, tests and more.
 
-    check_all.py [full]       everything (checks/check_all.bat): quick, slow, then compile
+    check_all.py [full]       everything (checks/check_all.bat): quick, slow, clean Windows VM, compile
     check_all.py quick        what the pre-push hook runs: static and the tests (about a minute)
     check_all.py static       no tests: leaks, changelog, repository, project files copy, Ruff and
                               Pyrefly (seconds)
     check_all.py slow         the slow tests, test_all_pythons, test_fresh_clone, check_path_lengths,
-                              the browser page tests (Node.js) and the app's tests (minutes)
+                              the browser page tests (Node.js), the app's tests and Linux in WSL
+                              (minutes)
     check_all.py compile      a build of every compilation preset (Nuitka: minutes each)
     check_all.py --pushing    used by git_hooks/pre-push: quick, with the refs Git gives the hook on
                               stdin, stopping at the first failure
 
 The leak and changelog checks look at the commits this branch has that its remote does not.
-test_fresh_clone sees only committed files. Without Ruff or Pyrefly, verify_launcher is skipped
-rather than failed. Exit code 1 means a check failed.
+test_fresh_clone sees only committed files. A missing checker blocks a full run. Exit code 1 means failure,
+2 means the full run explicitly omitted Windows.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import List, NamedTuple, Optional, Tuple
 
 import _ui
+import check_report
 from _paths import DONT_CHANGE_DIR, PROJECT_ROOT
 from check_repository import git
 
@@ -46,6 +48,7 @@ class Step(NamedTuple):
     standalone: bool = False
     env: Tuple[Tuple[str, str], ...] = ()  # set for this step after the above
     isolated_console: bool = False  # keep an invoked dev tool from renaming the checks window
+    log: Optional[Path] = None
 
 
 VERIFY_LAUNCHER = Step(
@@ -97,6 +100,8 @@ SLOW_STEPS = (
         env=(("PYAPP_ENTRYPOINT_NO_PAUSE", "1"),),
         isolated_console=True,
     ),
+    # The Linux fallback start and a Linux build; a missing WSL fails, like a missing Node.js.
+    Step("Linux in WSL (fallback start, build)", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")]),
 )
 # A build per preset: several minutes each with Nuitka, seconds with PyInstaller. Not standalone: the temporary Nuitka
 # installation uses the uv this launcher chose.
@@ -106,9 +111,21 @@ COMPILE_STEPS = (
         [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_compilation_presets.py")],
     ),
 )
+WINDOWS_STEP = Step(
+    "Clean Windows 11 (VirtualBox)",
+    [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_clean_windows.py")],
+    standalone=True,
+)
+LATEST = Step("Latest Ruff and Pyrefly", [*VERIFY_LAUNCHER.command, "--latest"])
+# The quick leak check reads only the commits being pushed; a release publishes the whole history.
+HISTORY = Step("Leak check (whole history)", [sys.executable, "-B", str(SOURCE / "check_git_leaks.py")])
+CANDIDATE = Step(
+    "ZIP contents, upgrade and rollback", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_candidate.py")]
+)
+EXAMPLES = Step("README examples and commands", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_examples.py")])
 # Each has a batch file in pyapp_tools/checks (check_<name>.bat; "full" is check_all.bat).
 GROUPS = {
-    "full": STEPS + SLOW_STEPS + COMPILE_STEPS,
+    "full": (*STEPS, HISTORY, LATEST, CANDIDATE, EXAMPLES, *SLOW_STEPS, WINDOWS_STEP, *COMPILE_STEPS),
     "quick": STEPS,
     "static": STATIC_STEPS,
     "slow": SLOW_STEPS,
@@ -261,7 +278,29 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
             env.pop("PYAPP_SETTINGS_PUSH_REFS", None)
         if step.standalone:
             env = {key: value for key, value in env.items() if not key.upper().startswith("PYAPP_")}
+        if step.label == WINDOWS_STEP.label and "PYAPP_STARTUP_BASELINE" in os.environ:
+            env["PYAPP_STARTUP_BASELINE"] = os.environ["PYAPP_STARTUP_BASELINE"]
         env.update(step.env)
+        if step.log is not None:
+            env.update(PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+            # Only commands from the fixed groups above. Preserve live progress on long builds.
+            with step.log.open("w", encoding="utf-8") as log, subprocess.Popen(  # noqa: S603
+                step.command,
+                stdin=subprocess.PIPE if step.reads_refs else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                env=env,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if step.isolated_console else 0,
+            ) as child:
+                if child.stdin:
+                    child.stdin.write(refs.encode("utf-8"))
+                    child.stdin.close()
+                if child.stdout:
+                    for raw in child.stdout:
+                        line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                        log.write(_ui.strip_ansi(line) + "\n")
+                        _ui.info(line)
+                return child.wait()
         captured = hook or step.isolated_console
         completed = subprocess.run(  # noqa: S603
             step.command,
@@ -274,6 +313,10 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if captured else 0,
         )
     except OSError as error:
+        if step.log is not None:
+            step.log.write_text(str(error), encoding="utf-8")
+            _ui.error(str(error))
+            return 1
         if not hook:
             raise
         _ui.info(
@@ -305,11 +348,23 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("group", nargs="?", choices=list(GROUPS), default="full", help="which checks (default full)")
     parser.add_argument("--quick", action="store_true", help='the same as the group "quick"')
     parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
+    parser.add_argument("--skip-clean-windows", action="store_true", help="omit the VirtualBox check from full")
+    parser.add_argument("--report-dir", type=Path, help="empty folder for full check results")
     arguments = parser.parse_args(argv)
-    steps = GROUPS["quick" if arguments.pushing or arguments.quick else arguments.group]
+    group = "quick" if arguments.pushing or arguments.quick else arguments.group
+    steps = GROUPS[group]
     refs = sys.stdin.read() if arguments.pushing else refs_of_current_branch()
     results: List[List[str]] = []
     failed = False
+    full = group == "full"
+    report = (arguments.report_dir or check_report.new_report()) if full else None
+    if report:
+        report = report.resolve()
+        report.mkdir(parents=True, exist_ok=True)
+        if any(report.iterdir()):
+            raise RuntimeError(f"Choose an empty report directory: {report}")
+        _ui.info(f"Report: {report / 'index.html'}")
+    revision = refs.strip()
     # A push watched in a terminal shows each step as it finishes; editors (VS Code) get no extra
     # lines, so that a failure still starts with the "Push blocked: ..." line they display.
     live = arguments.pushing and _ui.interactive()
@@ -318,6 +373,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         _ui.heading("Checks before the push")
     for step in steps:
         started = time.monotonic()
+        if step is WINDOWS_STEP and arguments.skip_clean_windows:
+            results.append([step.label, "omitted by request", ""])
+            continue
         if text_only and step.label in NOT_FOR_TEXT_ONLY_PUSHES:
             results.append([step.label, "skipped (only .md files changed)", ""])
             if live:
@@ -326,15 +384,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         if live:
             _ui.progress(f"  » {step.label} ...")
         selected = step
-        if step is VERIFY_LAUNCHER and arguments.allow_warnings:
+        if step in (VERIFY_LAUNCHER, LATEST) and arguments.allow_warnings:
             selected = step._replace(command=[*step.command, "--allow-warnings"])
+        if report:
+            selected = selected._replace(log=report / f"{len(results) + 1:02}.log")
+            if step is WINDOWS_STEP:
+                selected = selected._replace(command=[*selected.command, "--evidence", str(report / "windows")])
+            _ui.heading(step.label)
         code = run_step(selected, refs, hook=arguments.pushing)
         status = "skipped" if step.can_skip and code == SKIPPED else "passed" if code == 0 else "FAILED"
         seconds = time.monotonic() - started
         results.append([step.label, status, f"{seconds:.1f} s"])
         if live:
             _ui.done(step.label, status != "FAILED", seconds, "skipped" if status == "skipped" else "")
-        if status == "FAILED":
+        if report:
+            pending = [[item.label, "not run", ""] for item in steps[len(results) :]]
+            check_report.render(report, results + pending, revision)
+        if status == "FAILED" or (full and status == "skipped"):
             failed = True
             if arguments.pushing:
                 break  # the push stops anyway; no need to wait for the rest
@@ -346,13 +412,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         # The table aligns all but the last column right: the names read best as that last one.
         _ui.table(("result", "time", "check"), [[status, seconds, label] for label, status, seconds in results])
     _ui.blank_line()
+    if report:
+        _ui.info(f"Report: {report / 'index.html'}")
+        if arguments.skip_clean_windows and not failed:
+            _ui.warn("Incomplete. Windows checks were omitted.")
+            return 2
     if failed:
         how = "To push anyway, once: git push --no-verify" if arguments.pushing else "See the output above."
         _ui.error(f"A check failed. {how}")
         return 1
     if any(status == "skipped" for _, status, _ in results):
         _ui.warn("verify_launcher was skipped: put Ruff and Pyrefly on PATH, or install uv for uvx.")
-    _ui.success("All checks passed.")
+    _ui.success("Selected checks passed." if arguments.skip_clean_windows else "All checks passed.")
     return 0
 
 

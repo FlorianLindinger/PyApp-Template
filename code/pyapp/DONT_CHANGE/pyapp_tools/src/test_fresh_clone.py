@@ -3,7 +3,8 @@
 Clones the current commit into a temporary folder whose path has spaces, runs Setup there, starts
 the launcher without a terminal and runs a dev tool. Then the smoke tests: the log without a
 terminal (prints and native output), a Python error (crash log), a hard interpreter crash (crash
-log and the last output kept), a start without internet, a start after moving the folder, and Setup
+log and the last output kept), a start without internet, a start after moving the folder, a start
+from a network path (this PC's administrative share C$ through localhost, when the account may open it), and Setup
 updating the shortcuts for the new place. main.py in the clone is replaced by a probe that writes a
 marker file and does what the current scenario needs, so this tests the launcher and not the app.
 The project itself is never touched, and the clone's settings keep Setup away from your Start Menu
@@ -243,6 +244,18 @@ def move_when_free(source: Path, target: Path, seconds: float = 30) -> bool:
     return wait_until(attempt, seconds)
 
 
+def network_path(folder: Path) -> Optional[Path]:
+    """The folder through this PC's administrative share (\\\\localhost\\C$\\...), if this account may open it."""
+    drive = folder.drive
+    if len(drive) != 2 or drive[1] != ":":
+        return None
+    shared = Path(f"\\\\localhost\\{drive[0]}$\\") / folder.relative_to(folder.anchor)
+    try:
+        return shared if shared.is_dir() else None
+    except OSError:  # access denied for an account without administrator rights
+        return None
+
+
 def no_instance_left(clone: Path) -> bool:
     return not any((clone / "code" / "pyapp" / "DONT_CHANGE" / "tmp" / "running").glob("*.json"))
 
@@ -322,6 +335,14 @@ def run_checks(clone: Path, marker: Path, log: Path, timeout: float, moved: Path
         return results
     if not check("Starts after moving the folder", run_app("ok", moved, env)):
         return results
+    network = network_path(moved)
+    if network is None:
+        _ui.info("Not tested: a start from a network path (this account cannot open \\\\localhost\\C$).")
+    else:
+        # Started with the network path as working folder, as from a shortcut on a network drive.
+        _ui.step("Smoke tests: starting from a network path ...")
+        if not check("Starts from a network path", run_app("ok", network, env)):
+            return results
     _ui.step("Running Setup again for the new place ...")
     if not check("Setup after moving", run_quietly(batch_command(moved / SETUP_FILE), env, moved, log, timeout)):
         return results

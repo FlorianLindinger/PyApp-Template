@@ -335,23 +335,56 @@ class CheckAllTests(unittest.TestCase):
             ran.append(step.label)
             self.assertEqual(hook, "--pushing" in argv)
             self.assertEqual(
-                "--allow-warnings" in step.command, step.label == VERIFY.label and "--allow-warnings" in argv
+                "--allow-warnings" in step.command,
+                step.label in (VERIFY.label, tool.LATEST.label) and "--allow-warnings" in argv,
             )
             if step.reads_refs:
                 self.assertTrue(refs.startswith("refs/heads/"))
             return codes.get(step.label, 0)
 
-        with mock.patch.object(tool, "run_step", side_effect=fake_run), mock.patch.object(
+        with tempfile.TemporaryDirectory() as output, mock.patch.object(
+            tool.check_report, "new_report", return_value=Path(output)
+        ), mock.patch.object(tool, "run_step", side_effect=fake_run), mock.patch.object(
             tool, "refs_of_current_branch", return_value="refs/heads/dev a refs/heads/dev b\n"
         ), mock.patch.object(tool.sys, "stdin", mock.Mock(read=lambda: "refs/heads/x 1 refs/heads/x 2\n")), mock.patch(
             "builtins.print"
         ):
             return tool.main(argv), ran
 
+    def test_full_report_escapes_failures_and_links_windows_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "windows").mkdir()
+            (root / "windows/screen shot.png").touch()
+            (root / "windows/bootstrap.log").write_text("PASS Guest <test>", encoding="utf-8")
+            step = tool.Step(
+                "Probe", [sys.executable, "-c", "print('<failure>');raise SystemExit(1)"], log=root / "01.log"
+            )
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(tool.run_step(step, ""), 1)
+            tool.check_report.render(root, [["Probe", "FAILED", "1 s"]], "dev")
+            page = (root / "index.html").read_text(encoding="utf-8")
+            self.assertIn("&lt;failure&gt;", page)
+            self.assertIn("windows/screen%20shot.png", page)
+            self.assertIn("PASS Guest &lt;test&gt;", page)
+            self.assertIn("01.log", page)
+
     def test_everything_passes(self):
         code, ran = self.run_main({}, [])
         self.assertEqual(code, 0)
         self.assertEqual(ran, [step.label for step in tool.GROUPS["full"]])
+
+    def test_clean_windows_is_required_for_full_and_can_be_omitted_explicitly(self):
+        failed = {tool.WINDOWS_STEP.label: 1}
+        full: List[List[str]] = [[], ["full"], ["full", "--allow-warnings"]]
+        for argv in full:
+            code, ran = self.run_main(failed, argv)
+            self.assertEqual(code, 1)
+            self.assertEqual(ran.count(tool.WINDOWS_STEP.label), 1)
+        for argv in (["full", "--skip-clean-windows"], ["quick"], ["--pushing"], ["slow"], ["compile"]):
+            code, ran = self.run_main(failed, argv)
+            self.assertEqual(code, 2 if "--skip-clean-windows" in argv else 0)
+            self.assertNotIn(tool.WINDOWS_STEP.label, ran)
 
     def test_every_group_has_its_batch_file(self):
         checks = DONT_CHANGE / "pyapp_tools" / "checks"
@@ -413,7 +446,9 @@ class CheckAllTests(unittest.TestCase):
         self.assertEqual(ran, [step.label for step in tool.STATIC_STEPS if step is not VERIFY])
 
     def test_missing_ruff_or_pyrefly_skips_verification(self):
-        code, _ = self.run_main({"Verify launcher (Ruff, Pyrefly)": tool.SKIPPED}, [])
+        code, _ = self.run_main({VERIFY.label: tool.SKIPPED}, [])
+        self.assertEqual(code, 1)
+        code, _ = self.run_main({VERIFY.label: tool.SKIPPED}, ["quick"])
         self.assertEqual(code, 0)
         code, _ = self.run_main({"Tests": tool.SKIPPED}, [])
         self.assertEqual(code, 1, "only verify_launcher may be skipped")

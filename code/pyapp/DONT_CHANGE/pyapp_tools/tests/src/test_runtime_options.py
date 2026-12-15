@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -793,8 +794,14 @@ class StartupSplash(unittest.TestCase):
             watchdog = mock.Mock()
             watchdog.poll.return_value = None
             sleeps: List[float] = []
+            real_sleep = time.sleep
+            test_thread = threading.get_ident()
 
             def sleep(seconds: float) -> None:
+                # time.sleep is patched for the whole process: threads left by other tests also sleep.
+                if threading.get_ident() != test_thread:
+                    real_sleep(seconds)
+                    return
                 sleeps.append(seconds)
                 if len(sleeps) == 3:  # the watchdog saw the window after a few polls
                     (run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME).touch()
@@ -810,9 +817,10 @@ class StartupSplash(unittest.TestCase):
             # An app that ends without a window, or a watchdog that ends: no wait for the time limit.
             (run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME).unlink()
             watchdog.poll.return_value = 1
-            with mock.patch.object(start_program.time, "sleep") as no_sleep:
+            sleeps.clear()
+            with mock.patch.object(start_program.time, "sleep", sleep):
                 start_program.wait_for_watchdog(watchdog, run_dir, "no_terminal", until_window=True)
-                no_sleep.assert_not_called()
+            self.assertEqual(sleeps, [])
 
     def test_terminal_and_browser_modes_do_not_spawn(self):
         for mode in ("conhost", "wt", "browser", "terminal", ""):

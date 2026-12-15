@@ -110,15 +110,15 @@ folders. They do not register an actual Windows sign-in entry or display a Ctrl+
 | `test_git_hooks.py` | Real shell hooks in disposable repositories: failure diagnostics reach stderr and push refs reach the check |
 | `test_git_leaks.py` | `pyapp_tools/check_git_leaks`: what counts as a leak; secrets are never printed in full |
 | `test_staged_ruff.py` | `pyapp_tools/check_staged_ruff` (pre-commit hook): Ruff on the staged launcher files |
-| `test_check_all.py` | `pyapp_tools/check_all` (pre-push hook): every check at once, with a summary, links to the lines in failed output; `check_changelog`: a push to main with launcher changes needs a `CHANGELOG.md` entry |
+| `test_check_all.py` | `pyapp_tools/check_all` (pre-push hook): full check status, HTML evidence, links to the lines in failed output; `check_changelog`: a push to main with launcher changes needs a `CHANGELOG.md` entry |
 | `test_repository_check.py` | `pyapp_tools/check_repository`: problems that break clones, other PCs or Windows |
 
 ### `tools`: the maintainer tools in `pyapp_tools`
 
 | File | Covers |
 | --- | --- |
-| `test_release.py` | `pyapp_tools/release`: version numbers, the changelog, the zip, the saved protected lists, `check_all` (`--quick` passed on) |
-| `test_tools.py` | `pyapp_tools/test_fresh_clone`, `test_all_pythons` and `check_path_lengths`: the parts that can be checked without a clone |
+| `test_release.py` | `pyapp_tools/release`: version numbers, the changelog, the zip, the saved protected lists, `check_all` and rollback after a Windows guest failure |
+| `test_tools.py` | `test_fresh_clone`, `test_linux` (simulated WSL), `test_all_pythons`, `check_path_lengths` and simulated VirtualBox runs, cleanup and evidence checks |
 | `test_verify_launcher.py` | diagnostic warnings, tool errors, successful checks and continuing after a failed check |
 | `test_import_map.py` | `make_import_map`: approved HTTPS download sources, redirect restrictions, range headers and byte responses without network access, the cache |
 

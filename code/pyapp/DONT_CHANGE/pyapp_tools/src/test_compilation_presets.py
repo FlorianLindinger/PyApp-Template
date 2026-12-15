@@ -1,4 +1,4 @@
-"""Build a small probe with every compilation preset and start each build.
+"""Build and launch the example for gui and pyinstaller-gui and a probe for the other presets.
 
     test_compilation_presets.bat                    every preset of compilation/presets.json
     test_compilation_presets.bat standalone gui     only these presets
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,39 @@ print("probe ok")
 RUN_TIMEOUT_SECONDS = 120
 
 
+def prepare_gui(work: Path) -> Path:
+    """Build the shipped Tk example with a one-shot event loop smoke test."""
+    gui = work / "gui"
+    gui.mkdir()
+    template = CODE_DIR / "pyapp/DONT_CHANGE/data/project_files/code"
+    source = (template / "main.py").read_text(encoding="utf-8")
+    if source.count("    root.mainloop()") != 1:
+        raise RuntimeError("Update the GUI smoke test for the example's new event loop.")
+    shutil.copyfile(template / "pyapp_api.py", gui / "pyapp_api.py")
+    launcher = CODE_DIR / "pyapp/DONT_CHANGE"
+    target = gui / "pyapp/DONT_CHANGE"
+    shutil.copytree(launcher / "scripts", target / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("app_api.py", "pyapp_settings.py"):
+        shutil.copyfile(launcher / name, target / name)
+    probe = gui / "probe.py"
+    probe.write_text(
+        source.replace(
+            "    root.mainloop()",
+            """    root.after(350, root.quit)
+    root.mainloop()
+    if not root.winfo_viewable() or len(frame.winfo_children()) < 5:
+        raise RuntimeError("Example window or buttons missing")
+    root.destroy()
+    import os
+    import sys
+    from pathlib import Path
+    Path(os.environ["PYAPP_PRESET_PROBE"]).write_text("ok " + sys.version.split()[0], encoding="utf-8")""",
+        ),
+        encoding="utf-8",
+    )
+    return probe
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("presets", nargs="*", help="preset names (default: all)")
@@ -58,6 +92,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             compilation.reserve_output(output)
         probe = work / "probe.py"
         probe.write_text(PROBE, encoding="utf-8")
+        gui_presets = ("gui", "pyinstaller-gui")
+        gui = prepare_gui(work) if any(name in gui_presets for name in presets) else probe
         # Only preset defaults: a missing settings file.
         no_settings = work / "no_settings.json"
         builds: Dict[str, compilation.BuildOptions] = {}
@@ -71,7 +107,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             names = [name for name, build in builds.items() if build.backend == backend]
             if names:
                 with compilation.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
-                    results.extend(_test_preset(name, builds[name], probe, output / name, env) for name in names)
+                    results.extend(
+                        _test_preset(name, builds[name], gui if name in gui_presets else probe, output / name, env)
+                        for name in names
+                    )
     _ui.heading("Result")
     _ui.table(("preset", "build", "result"), [(name, seconds, result) for name, seconds, result in results])
     _ui.blank_line()
@@ -94,6 +133,8 @@ def _test_preset(
     started = time.monotonic()
     # No questions while building, e.g. whether Nuitka may download a C compiler.
     extra = [*build.extra_args, "--assume-yes-for-downloads"] if build.backend == "nuitka" else build.extra_args
+    if name == "gui":
+        extra = [*extra, "--enable-plugin=tk-inter"]
     command = compilation.build_command(
         str(VENV_PYTHON), probe, build.mode, build.variant == "terminal", extra, output, build.backend
     )
