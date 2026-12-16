@@ -1,27 +1,25 @@
 # TODO
 
-in template have a system to have some tests on commit/push to dev some on push/commit to main. some that never run auto. 
 
-is everything in api actually needed and not exactly code AI would write if it were not in template? api for setting not sleep?
 
-make defaulr windows_startup_launch_mode= "terminal"
 
-maybe metion possibitly that user force stoppend: """───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- ERROR  "main.py" ended unexpectedly without a completion report (exit status 3489660927, 0xCFFFFFFF). It may have called os._exit() with a non-zero code. See the .output.log next to the log file for the interpreter's last output.
-Crash log: Camaconda/crash logs/crash_log_26-12-15_15-14_9badaf686e11.txt
 
-── What now? ───────────────────────────────────────────────────────────
-   1  Open the crash log
-   2  Restart Camaconda
-Choose a number (Enter = close): 1
 
-── What now? ───────────────────────────────────────────────────────────
-   1  Open the crash log
-   2  Restart Camaconda
-Choose a number (Enter = close):
-"""
 
-it shpuld offer to open variables file on crash prompt and mention that it wasnt craested if too large and offer to crasee it anyway and show size and offer to open after crastion
+
+"""find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the app
+
+From the PyApp Template repository root."""
+
+
+
+
+
+
+
+
+
+
 
 check all icons if good. maybe larger sub icon?
 

@@ -144,6 +144,13 @@ even when the console is hidden.
 
 Keep your code outside `code/pyapp/DONT_CHANGE/`. Launcher updates replace that folder.
 
+### Choose when to test
+
+In `code/pyapp/developer_settings.py`, use `test_runs` to run a few tests before a push and
+the full suite on main and in GitHub Actions. Run Setup to apply hook and workflow changes.
+Open Developer Tools → **run-tests** to run a suite yourself.
+See [test selection](code/pyapp/README.md#test-selection) for pytest and unittest examples.
+
 ## Share your app
 
 **For a PC with internet access**, share a Git checkout or a ZIP of the tracked project

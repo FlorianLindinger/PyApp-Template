@@ -9,6 +9,9 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-16
 
+- Apps can choose test suites for commits, pushes, main, CI and a weekly schedule with
+  `test_runs`. Developer Tools offers the same suites and explicit manual tests. Named
+  suites fail on empty selection. Configured push tests skip documentation-only updates.
 - The root `AGENTS.md` tells AI agents to match the checks to the change: only the tests for the
   changed part while working, all tests at most once at the end.
 
