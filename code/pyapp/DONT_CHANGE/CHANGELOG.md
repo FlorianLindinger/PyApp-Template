@@ -7,6 +7,11 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-16
+
+- The root `AGENTS.md` tells AI agents to match the checks to the change: only the tests for the
+  changed part while working, all tests at most once at the end.
+
 ### 2026-12-14
 
 - Full checks also scan the whole Git history for leaks and test Linux in WSL

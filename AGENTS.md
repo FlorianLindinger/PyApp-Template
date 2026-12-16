@@ -59,8 +59,12 @@ input as "cancel", so pass the arguments it needs.
 
 ### Checking your work
 
-- Run the app's tests and `check-ruff-pyrefly` after a change. Add or extend a test in
-  `code/tests/` for a fixed bug.
+- Match the checks to the change. While working, run only the tests for the changed part, and
+  `check-ruff-pyrefly` once at the end. Small changes (text, layout, defaults) need no more.
+- Run all tests once, when the whole task is done, and only if it changed shared code,
+  calculations or saved data. Skip them if a Git hook runs them anyway. After a failure, rerun
+  only the failed tests.
+- Add or extend a test in `code/tests/` for a fixed bug.
 - A GUI app started directly keeps running until its window is closed, so do not start it from a
   command that must return. Test the logic in `code/tests/` instead.
 - When the app failed: read the newest file in `crash logs/` (the full traceback, with the
