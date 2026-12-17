@@ -25,6 +25,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     ENTRY_BATCHES_DIR,
     FOLDER_ICON_PATH,
     GENERATED_DIR,
+    ICON_DIR,
     ICON_PATH,
     LAUNCHER_BROWSER_TERMINAL,
     LAUNCHER_NO_TERMINAL,
@@ -250,7 +251,8 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 continue
             if entry == JUMP_LIST_PROJECT_FOLDER:
                 explorer = WINDOWS_DIR + "\\explorer.exe"
-                tasks.append(Task(label(entry, "Open project folder"), explorer, f'"{SHORTCUT_OUTPUT_DIR}"', explorer))
+                title, picture = label(entry, "Open project folder"), jump_list_icon(entry, explorer)
+                tasks.append(Task(title, explorer, f'"{SHORTCUT_OUTPUT_DIR}"', picture))
                 continue
             if entry == JUMP_LIST_TRAY:
                 if own_kind != "browser_terminal":  # hiding the browser would hide every tab
@@ -260,7 +262,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                             label(entry, "Minimize to tray"),
                             CONHOST_EXE,
                             f'"{Path(ENTRY_BATCHES_DIR) / "minimize_to_tray.bat"}"',
-                            _task_icon(entry),
+                            jump_list_icon(entry),
                             minimized=True,
                         )
                     )
@@ -273,7 +275,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                             label(entry, "Always on top (on/off)"),
                             CONHOST_EXE,
                             f'"{Path(ENTRY_BATCHES_DIR) / "always_on_top.bat"}"',
-                            _task_icon(entry),
+                            jump_list_icon(entry),
                             minimized=True,
                         )
                     )
@@ -283,7 +285,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 restart = " ".join(
                     f'"{part}"' for part in (Path(ENTRY_BATCHES_DIR) / "restart.bat", own_launcher, own_args) if part
                 )
-                tasks.append(Task(label(entry, "Restart"), CONHOST_EXE, restart, _task_icon(entry), minimized=True))
+                tasks.append(Task(label(entry, "Restart"), CONHOST_EXE, restart, jump_list_icon(entry), minimized=True))
                 continue
             if entry == JUMP_LIST_UPDATES:
                 from pyapp.DONT_CHANGE.scripts.github.issues import update_repository
@@ -295,7 +297,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                             label(entry, "Check for updates"),
                             CONHOST_EXE,
                             f'"{Path(ENTRY_BATCHES_DIR) / "check_for_updates.bat"}"',
-                            _task_icon(entry),
+                            jump_list_icon(entry),
                         )
                     )
                 continue
@@ -306,7 +308,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 if new_issue_url(s, kind):  # left out when switched off or there is nowhere to report
                     # report.bat builds the address on every click, so the bug form gets the current versions.
                     report = f'"{Path(ENTRY_BATCHES_DIR) / "report.bat"}" app {kind}'
-                    tasks.append(Task(label(entry, title), CONHOST_EXE, report, _task_icon(entry), minimized=True))
+                    tasks.append(Task(label(entry, title), CONHOST_EXE, report, jump_list_icon(entry), minimized=True))
                 continue
             others = [k for k in START_KINDS if k != own_kind]
             for kind in others if entry in JUMP_LIST_START_MODES_SPELLINGS else [entry]:
@@ -321,12 +323,32 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                     arguments = " ".join(f'"{part}"' for part in (launcher, args) if part)
                     if kind in HEADLESS_KINDS:
                         arguments = f"{CONHOST_HEADLESS} {arguments}"
-                    tasks.append(Task(title, CONHOST_EXE, arguments, _task_icon(kind, icon)))
+                    tasks.append(Task(title, CONHOST_EXE, arguments, jump_list_icon(kind, icon)))
         while tasks and tasks[-1] == SEPARATOR:  # never last
             tasks.pop()
         set_tasks(own_app_id or "", tasks)
         shown = shown or [task.title or "---" for task in tasks]
     return shown
+
+
+def jump_list_icon(entry: str, fallback: str = ICON_PATH) -> str:
+    """Return the ICO of a jump list entry: the app's own, else the bundled one, else ``fallback``.
+
+    Parameters
+    ----------
+    entry
+        Name in taskbar_jump_list. The app's own picture is icons\\<entry>_symbol.png.
+    fallback
+        Icon without either of them. For a shortcut's own ICO (folder.ico) the app's picture is the
+        one its overlay uses (folder_symbol.png).
+    """
+    from pyapp.DONT_CHANGE.scripts.actions.gen_icons import own_symbol
+
+    bundled = Path(DEFAULT_ICON_DIR) / f"{entry}.ico"
+    default = str(bundled) if bundled.is_file() else fallback
+    has_shortcut_icon = fallback.lower().endswith(".ico") and fallback != ICON_PATH
+    symbol = own_symbol(fallback if has_shortcut_icon else str(Path(ICON_DIR) / f"{entry}.ico"))
+    return _symbol_icon(symbol, default) if symbol is not None else default
 
 
 def create_windows_startup_shortcut(s: Union[ModuleType, SimpleNamespace], app_id: str) -> Optional[str]:
@@ -535,22 +557,6 @@ def _short_name(name: str, program_name: str) -> str:
     if name.startswith(prefix) and name.endswith(")") and len(name) > len(prefix) + 1:
         return name[len(prefix) : -1]
     return name
-
-
-def _task_icon(entry: str, fallback: str = ICON_PATH) -> str:
-    """Return the bundled standalone jump list icon when available.
-
-    The app's own symbol for a shortcut icon (icons\\folder_symbol.png for folder.ico) is used
-    instead, made into an ICO of its own like the bundled ones.
-    """
-    if fallback != ICON_PATH:
-        from pyapp.DONT_CHANGE.scripts.actions.gen_icons import own_symbol
-
-        symbol = own_symbol(fallback)
-        if symbol is not None:
-            return _symbol_icon(symbol, fallback)
-    path = Path(DEFAULT_ICON_DIR) / f"{entry}.ico"
-    return str(path) if path.is_file() else fallback
 
 
 def _symbol_icon(symbol: Path, fallback: str) -> str:

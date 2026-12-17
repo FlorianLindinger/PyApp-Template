@@ -248,12 +248,12 @@ class ShortcutTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(shortcuts, "GENERATED_DIR", folder):
             ico = Path(folder, "folder.ico")
-            bundled = shortcuts._task_icon("folder", str(ico))
+            bundled = shortcuts.jump_list_icon("folder", str(ico))
             self.assertEqual(Path(bundled).parent, Path(shortcuts.DEFAULT_ICON_DIR))  # no own symbol yet
             symbol = Path(folder, "folder_symbol.png")
             starter = Path(shortcuts.DEFAULT_ICON_DIR).parent / "project_files/code/pyapp/icons/folder_symbol.png"
             symbol.write_bytes(starter.read_bytes())
-            self.assertEqual(shortcuts._task_icon("folder", str(ico)), bundled)
+            self.assertEqual(shortcuts.jump_list_icon("folder", str(ico)), bundled)
             symbol.write_bytes(b"camera")
 
             def build(output: str, base: str) -> str:
@@ -261,15 +261,39 @@ class ShortcutTests(unittest.TestCase):
                 return output
 
             with mock.patch.object(image_tools, "generate_ico_from_png", side_effect=build) as generate:
-                first = shortcuts._task_icon("folder", str(ico))
-                self.assertEqual(shortcuts._task_icon("folder", str(ico)), first)  # built once
+                first = shortcuts.jump_list_icon("folder", str(ico))
+                self.assertEqual(shortcuts.jump_list_icon("folder", str(ico)), first)  # built once
                 symbol.write_bytes(b"new camera")
-                second = shortcuts._task_icon("folder", str(ico))
+                second = shortcuts.jump_list_icon("folder", str(ico))
             self.assertEqual(generate.call_count, 2)
             # A new picture gets a new path (Windows caches icons by path); the old one is removed.
             self.assertNotEqual(first, second)
             self.assertFalse(Path(first).exists())
             self.assertEqual(Path(second).read_bytes(), b"new camera")
+
+    def test_every_entry_takes_its_own_symbol_png(self):
+        from pyapp.DONT_CHANGE.scripts.standalone import image_tools
+
+        explorer = "C:\\Windows\\explorer.exe"
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            shortcuts, "GENERATED_DIR", folder
+        ), mock.patch.object(shortcuts, "ICON_DIR", folder), mock.patch.object(shortcuts, "print_warn"):
+            self.assertEqual(shortcuts.jump_list_icon("project_folder", explorer), explorer)
+            self.assertEqual(shortcuts.jump_list_icon("no_terminal"), shortcuts.ICON_PATH)
+            bundled = shortcuts.jump_list_icon("restart")
+            for entry, fallback in (
+                ("project_folder", explorer),
+                ("no_terminal", shortcuts.ICON_PATH),
+                ("restart", shortcuts.ICON_PATH),
+            ):
+                with self.subTest(entry=entry):
+                    Path(folder, f"{entry}_symbol.png").write_bytes(b"picture")
+                    with mock.patch.object(image_tools, "generate_ico_from_png") as generate:
+                        icon = Path(shortcuts.jump_list_icon(entry, fallback))
+                    generate.assert_called_once_with(str(icon), str(Path(folder, f"{entry}_symbol.png")))
+                    self.assertEqual(icon.parent, Path(folder, "jump_list_icons"))
+            # A file that is not a picture keeps the bundled icon.
+            self.assertEqual(shortcuts.jump_list_icon("restart"), bundled)
 
     def test_jump_list_labels_replace_any_title(self):
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list

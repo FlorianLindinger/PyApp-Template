@@ -193,10 +193,10 @@ class TaskbarTests(unittest.TestCase):
         polls = iter([True, True, True, False])
         process_ids = mock.Mock(return_value={42})
         with mock.patch.object(windows_focus, "app_windows", found), mock.patch.object(
-            taskbar, "set_progress"
-        ) as progress, mock.patch.object(app_window_settings, "show_window") as show, mock.patch.object(
-            ctypes.windll.user32, "IsWindow", side_effect=[False, True]
-        ):
+            windows_focus, "mark_shown"
+        ) as mark, mock.patch.object(taskbar, "set_progress") as progress, mock.patch.object(
+            app_window_settings, "show_window"
+        ) as show, mock.patch.object(ctypes.windll.user32, "IsWindow", side_effect=[False, True]):
             app_window_settings.manage_app_windows(
                 SimpleNamespace(**{**values, **settings}),
                 launch_mode,
@@ -206,7 +206,7 @@ class TaskbarTests(unittest.TestCase):
                 app_id=app_id,
                 on_first_window=on_first_window,
             )
-        return {"found": found, "progress": progress, "show": show, "process_ids": process_ids}
+        return {"found": found, "progress": progress, "show": show, "mark": mark, "process_ids": process_ids}
 
     def test_without_a_terminal_each_app_window_gets_the_animation_once(self):
         mocks = self.run_app_windows(have_running_animation_in_taskbar=True)
@@ -237,11 +237,13 @@ class TaskbarTests(unittest.TestCase):
         mocks = self.run_app_windows(start_minimized=True, start_maximized=True)  # maximized wins
         mocks["show"].assert_called_once_with(5, app_window_settings.SW_MAXIMIZE)
 
-    def test_without_window_settings_no_window_is_looked_for(self):
-        self.run_app_windows()["found"].assert_not_called()
+    def test_without_window_settings_windows_are_only_marked_as_shown(self):
         # With a terminal, the start state and the animation belong to the terminal, not to the app's windows.
         mocks = self.run_app_windows("conhost", start_maximized=True, have_running_animation_in_taskbar=True)
-        mocks["found"].assert_not_called()
+        mocks["show"].assert_not_called()
+        mocks["progress"].assert_not_called()
+        # A later start recognizes the window by the mark even after something hid it.
+        self.assertEqual(mocks["mark"].call_args_list, [mock.call(5), mock.call(6)])
 
     def test_the_project_icon_replaces_only_a_default_icon(self):
         from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows

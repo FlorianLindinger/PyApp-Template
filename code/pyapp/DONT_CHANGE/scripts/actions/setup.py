@@ -129,6 +129,9 @@ def main() -> None:
                 "Change user_settings_path in developer_settings.py, or make sure the file exists at this path. "
                 'Set user_settings_path = "" to disable the Settings shortcut.'
             )
+    from pyapp.DONT_CHANGE.scripts.desktop.splash import warn_about_long_messages
+
+    warn_about_long_messages(s)
     # Unzipped from a browser download: Windows would warn before every script of the folder.
     unblocked = remove_download_marks(Path(SHORTCUT_OUTPUT_DIR))
     if unblocked:

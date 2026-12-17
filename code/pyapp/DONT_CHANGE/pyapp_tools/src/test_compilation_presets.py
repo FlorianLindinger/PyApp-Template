@@ -7,7 +7,8 @@
 Each build uses the preset's own options (not settings.json) with the app's Python and the preset's
 compiler (Nuitka or PyInstaller), the same way compile-app does. The probe writes a file and exits,
 so a build passes when its .exe starts and finishes on this PC. Nuitka needs a C compiler or
-downloads one and takes minutes per preset (repeated builds are faster through its cache).
+downloads one and takes minutes per preset (repeated builds are faster through its cache). After a
+compiler's first build, two run at the same time when the memory allows.
 """
 
 from __future__ import annotations
@@ -20,9 +21,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import _parallel
 import _ui
 from _paths import CODE_DIR, VENV_PYTHON
 
@@ -37,6 +40,7 @@ Path(os.environ["PYAPP_PRESET_PROBE"]).write_text("ok " + sys.version.split()[0]
 print("probe ok")
 """
 RUN_TIMEOUT_SECONDS = 120
+BUILD_MEMORY_GB = 1.5  # one build with its C compilers
 
 
 def prepare_gui(work: Path) -> Path:
@@ -109,20 +113,28 @@ def main(argv: Optional[List[str]] = None) -> int:
                 continue
             try:
                 with compilation.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
-                    for name in names:
+
+                    def build(name: str, env: Dict[str, str] = env) -> List[str]:
                         script = gui if name in gui_presets else probe
                         try:
-                            # Release each build before the next, including after a failed compilation.
+                            # Release each build as soon as it is tested, including after a failed compilation.
                             target = (
                                 contextlib.nullcontext(str(saved))
                                 if arguments.keep
                                 else tempfile.TemporaryDirectory(dir=work)
                             )
                             with target as directory:
-                                result = _test_preset(name, builds[name], script, Path(directory) / name, env)
+                                return _test_preset(name, builds[name], script, Path(directory) / name, env)
                         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-                            result = [name, "", f"failed: {error}"]
-                        results.append(result)
+                            return [name, "", f"failed: {error}"]
+
+                    # The first one alone: it downloads what the compiler needs and fills its cache.
+                    results.append(build(names[0]))
+                    # Then two at a time: more would only wait for the same processors.
+                    half = max(1, (os.cpu_count() or 1) // 2)
+                    results += _parallel.run_jobs(
+                        [_parallel.Job(name, partial(build, name), BUILD_MEMORY_GB, half) for name in names[1:]]
+                    )
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 results.extend([name, "", f"compiler unavailable: {error}"] for name in names)
     _ui.heading("Result")
@@ -156,7 +168,17 @@ def _test_preset(
         str(VENV_PYTHON), probe, build.mode, build.variant == "terminal", extra, output, build.backend
     )
     # The app's Python runs the compiler with the preset's fixed options.
-    built = subprocess.run(command, cwd=probe.parent, env=env, stdin=subprocess.DEVNULL, check=False)  # noqa: S603
+    # Its output is shown afterwards: another build may run at the same time.
+    built = subprocess.run(  # noqa: S603
+        command,
+        cwd=probe.parent,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+    )
+    _ui.info(f"Output of {name}:\n" + "\n".join(built.stdout.decode("utf-8", "replace").splitlines()))
     seconds = f"{time.monotonic() - started:.0f} s"
     if built.returncode:
         return [name, seconds, f"build failed (exit code {built.returncode})"]

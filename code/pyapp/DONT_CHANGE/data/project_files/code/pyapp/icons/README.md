@@ -27,7 +27,7 @@ the new icons. Commit the `.ico` files together with `../generated/auto_generate
 
 Every icon but `icon.ico` is your picture with a small symbol on top (sliders, a stop sign, a
 check mark, ...), so the shortcuts can be told apart. Settings, Stop, Logs, Crash-Logs, Edit-Code and Folder
-reuse the artwork from their jump list entries.
+show the same pictures as their jump list entries, here on a dark tile.
 
 To change one symbol, replace its `*_symbol.png` in this folder with a PNG with a transparent
 background. Keep the file name. For example, replace `folder_symbol.png` with a camera
@@ -40,6 +40,25 @@ and regenerate to restore that symbol. Overlay size and position are in `SUB_ICO
 `"settings": (0.5, "bottom right")`: the share of the icon's area the symbol covers (more than 0,
 at most 1) and its position (`"bottom right"`, `"top"`, `"center"`, `"center left"`, ...).
 `None` instead of the pair makes that icon without a symbol.
+
+## Jump list icons
+
+The other entries of the taskbar button's right-click menu have a starter of their own. Replace
+it the same way and run Setup; `regenerate icons.cmd` is not needed, no shortcut uses them.
+
+| File | Jump list entry |
+| --- | --- |
+| `minimize_to_tray_symbol.png` | Minimize to tray |
+| `always_on_top_symbol.png` | Always on top (on/off) |
+| `restart_symbol.png` | Restart |
+| `project_folder_symbol.png` | Open project folder (otherwise Explorer's icon) |
+| `report_problem_symbol.png` | Report a problem |
+| `request_feature_symbol.png` | Request a feature |
+| `check_for_updates_symbol.png` | Check for updates |
+
+The launch modes show `icon.ico`; add `terminal_symbol.png`, `no_terminal_symbol.png` or
+`browser_terminal_symbol.png` to give one its own picture. Delete a replacement and run Setup to
+get the bundled icon back. Compiled programs use your pictures too.
 
 ## Your own icon for one case
 

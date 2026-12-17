@@ -176,6 +176,10 @@ def main() -> None:
 
         print_heading("Icons")
         gen_icons.main()
+    from pyapp.DONT_CHANGE.scripts.config import settings
+    from pyapp.DONT_CHANGE.scripts.hidden_caches import apply_root_visibility
+
+    apply_root_visibility(settings().hide_root_items)
     if created or missing_icons:
         print_info('Next: run "Setup - run first and after moving folder.cmd" in the project folder.')
 

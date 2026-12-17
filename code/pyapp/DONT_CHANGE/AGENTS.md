@@ -36,6 +36,8 @@ again"; closed input ends them.
 - `.bat` and `.cmd` files use CRLF. Other files differ: check a file's line endings before editing
   it. Git Bash's `sed -i` and Python's `read_text()`/`write_text()` turn CRLF into LF without
   notice; edit with bytes (`read_bytes()`/`write_bytes()`) or an editor that keeps them.
+  The files `hide_root_items` hides (`AGENTS.md`, `pyproject.toml`, ...) refuse Python's "w" modes with
+  `PermissionError`; open them with `"r+b"` and truncate.
 - `scripts/config.py` is copied into snapshot tests with only the files of `copy_app_checker` in
   `pyapp_tools/tests/src/test_git_snapshots.py`. Import nothing else at its top.
 - Files outside `DONT_CHANGE` have a copy in `data/project_files`. After changing one, run
@@ -43,6 +45,7 @@ again"; closed input ends them.
 - `code/pyapp/developer_settings.py` and `data/developer_settings_default.py` must match in settings,
   values and comments; only the defaults file has type annotations.
 - Every launcher change needs an entry in `CHANGELOG.md`, under the newest dated heading.
+- Asked for release notes, follow [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 - The `PROTECTED_*` lists in `pyapp_settings.py` are what existing projects rely on: add entries
   freely, but removing or renaming one needs a MAJOR version.
 - Until 0.0.1 is released, a removed protected entry may also be deleted from

@@ -111,6 +111,7 @@ input as "cancel", so pass the arguments it needs.
 - **Platform:** the launcher is Windows only. Keep `.cmd` and `.bat` files with CRLF line endings.
 - **Git hooks:** `git_hooks` in `developer_settings.py` runs checks before commits and pushes (the
   leak check by default). Fix what they report; do not use `--no-verify` unless asked.
+- **Release notes:** follow `code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md` ("Release of an app").
 - **Git:** commit `code/pyapp/generated/uv.lock`, `.python-version` and
   `auto_generated_icons.json` together with the change that produced them. Never commit
   `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/`, `crash logs/` or `code/pyapp/compilation/output/`.

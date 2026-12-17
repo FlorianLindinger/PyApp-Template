@@ -388,6 +388,8 @@ STOP_REQUEST_FILE_NAME = "stop-requested"
 SHUTDOWN_CLEANUP_SECONDS = 30
 # Named event a watchdog waits on for the jump list's "Minimize to tray" (format with its PID).
 TRAY_REQUEST_EVENT_NAME = "Local\\PyAppTrayRequest-{pid}"
+# "start" when someone chose "Open another one" (instance_policy "ask"), so the watchdog does not ask again.
+INSTANCE_DECISION_ENV_VAR = "PYAPP_INSTANCE_DECISION"
 # Written into a run's folder by the watchdog when execution_timeout_seconds ended the run.
 TIMEOUT_FILE_NAME = "timed-out"
 # Written into a run's folder by the watchdog of a no-terminal start once the app's first window
@@ -488,20 +490,21 @@ CRASH_LOG_ICON_PATH = ICON_DIR + "\\crash_log.ico"
 OPEN_CODE_ICON_PATH = ICON_DIR + "\\open_code.ico"
 FOLDER_ICON_PATH = ICON_DIR + "\\folder.ico"
 DEFAULT_ICON_DIR = DATA_DIR + "\\icons"  # bundled placeholder PNGs, used when the project's own are missing or unchanged
-# Map each jump list ICO to its source PNG relative to the bundled icon directory.
+# Map each jump list ICO to its source PNG relative to the bundled icon directory. "_plain" is the art
+# without the dark tile that the shortcut overlays (gen_icons.py) need to stand out on the app's icon.
 JUMP_LIST_ICON_SOURCES = {
     "check_for_updates": "check_for_updates.png",
-    "crash_logs": "crash_logs.png",
-    "folder": "folder.png",
-    "logs": "logs.png",
+    "crash_logs": "crash_logs_plain.png",
+    "folder": "folder_plain.png",
+    "logs": "logs_plain.png",
     "minimize_to_tray": "minimize_to_tray.png",
-    "open_code": "open_code.png",
+    "open_code": "open_code_plain.png",
     "report_problem": "report_problem.png",
     "request_feature": "request_feature.png",
     "restart": "restart.png",
     "always_on_top": "always_on_top.png",
-    "settings": "settings.png",
-    "stop": "stop.png",
+    "settings": "settings_plain.png",
+    "stop": "stop_plain.png",
 }
 # Hashes of the icons the generator made; any other .ico was placed by hand and needs a question.
 GENERATED_ICONS_RECORD_PATH = GENERATED_DIR + "\\auto_generated_icons.json"

@@ -137,13 +137,21 @@ def exercise(project: Path, output: Path) -> None:
     for mode in ("prevent", "ask"):
         policy(mode)
         start()
-        dialog, button = _wait_for_dialog_button(mode)
+        dialog, buttons = _wait_for_dialog_buttons(mode)
         _capture(project, output, mode, dialog)
-        _click_dialog_button(button)
+        _click_dialog_button(buttons[-1])  # Close or Cancel
         if not fresh.wait_until(lambda dialog=dialog: not USER.IsWindow(dialog), 10):
             raise RuntimeError(f"The {mode} dialog did not close.")
         if len(tickets()) != 1 or not USER.IsWindow(hwnd):
             raise RuntimeError(f"{mode} did not keep the original instance.")
+        _request(code, "tray")
+        if not fresh.wait_until(lambda: not USER.IsWindowVisible(hwnd), 10):
+            raise RuntimeError("The tray did not hide the window.")
+        start()
+        _, buttons = _wait_for_dialog_buttons(mode)
+        _click_dialog_button(buttons[0])  # Show the running app
+        if not fresh.wait_until(lambda: bool(USER.IsWindowVisible(hwnd)), 10) or len(tickets()) != 1:
+            raise RuntimeError(f"{mode} did not bring the window back from the system tray.")
     policy("focus")
     USER.ShowWindow(hwnd, 6)
     start()
@@ -312,25 +320,37 @@ def _bounds(window: int) -> wintypes.RECT:
     return rect
 
 
-def _wait_for_dialog_button(mode: str) -> Tuple[int, int]:
-    # The guest's prevent dialog has only OK. Ask has Yes then No. Look for actual visible controls
-    # because the desktop can expose multiple native dialogs with the same title.
-    expected = 1 if mode == "prevent" else 2
+def _wait_for_dialog_buttons(mode: str) -> Tuple[int, List[int]]:
+    """The instance dialog and its buttons from top to bottom."""
+    # Prevent offers Show and Close; ask offers Show, Open another, Restart and Cancel. Look for actual
+    # visible controls because the desktop can expose multiple native dialogs with the same title.
+    expected = 2 if mode == "prevent" else 4
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         dialog = USER.FindWindowExW(None, None, "#32770", TITLE)
         while dialog:
-            buttons: List[int] = []
-            child = USER.FindWindowExW(dialog, None, "Button", None)
-            while child:
-                if USER.IsWindowVisible(child):
-                    buttons.append(child)
-                child = USER.FindWindowExW(dialog, child, "Button", None)
+            buttons = _visible_buttons(dialog)
             if USER.IsWindowVisible(dialog) and len(buttons) == expected:
-                return dialog, max(buttons, key=lambda hwnd: _bounds(hwnd).left)
+                return dialog, sorted(buttons, key=lambda hwnd: _bounds(hwnd).top)
             dialog = USER.FindWindowExW(None, dialog, "#32770", TITLE)
         time.sleep(0.1)
     raise RuntimeError(f"Missing visible buttons in the {mode} dialog.")
+
+
+def _visible_buttons(dialog: int) -> List[int]:
+    # A task dialog nests its buttons several windows deep.
+    found: List[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd: int, _param: int) -> bool:
+        name = ctypes.create_unicode_buffer(16)
+        USER.GetClassNameW(hwnd, name, len(name))
+        if name.value == "Button" and USER.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    USER.EnumChildWindows(wintypes.HWND(dialog), visit, 0)
+    return found
 
 
 def _click_dialog_button(button: int) -> None:

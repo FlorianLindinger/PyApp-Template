@@ -69,7 +69,7 @@ class GenIconsTests(unittest.TestCase):
             self.assertEqual(win_notifications.notification_image(), default)
 
         symbols = sorted(icons.glob("*_symbol.png"))
-        self.assertEqual(len(symbols), 8)
+        self.assertEqual(len(symbols), 15)
         for symbol in symbols:
             with self.subTest(symbol=symbol.name):
                 self.assertIsNone(gen_icons.own_symbol(str(symbol.with_name(symbol.stem[:-7] + ".ico"))))
@@ -106,7 +106,7 @@ class GenIconsTests(unittest.TestCase):
         bundled = str(DONT_CHANGE / "data" / "icons" / "failure.png")
         self.assertCountEqual(overlays, [bundled, str(own)])  # built in parallel: any order
 
-    def test_shortcut_overlays_reuse_the_jump_list_artwork(self):
+    def test_shortcut_overlays_match_the_jump_list_artwork(self):
         overlays = {Path(output).stem: overlay for output, _, _, _, overlay in gen_icons.ICON_GENERATION_SETTINGS}
         for shortcut, task in (
             ("settings", "settings"),
@@ -117,7 +117,9 @@ class GenIconsTests(unittest.TestCase):
             ("folder", "folder"),
         ):
             with self.subTest(shortcut=shortcut):
-                self.assertEqual(overlays[shortcut], JUMP_LIST_ICON_SOURCES[task])
+                # The same picture: on a dark tile over the app's icon, without it in the jump list.
+                self.assertEqual(overlays[shortcut], f"{task}.png")
+                self.assertEqual(JUMP_LIST_ICON_SOURCES[task], f"{task}_plain.png")
 
     def test_generated_icons_update_without_a_question(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -230,6 +232,16 @@ class IcoSizeTests(unittest.TestCase):
             entry = struct.unpack_from("<BBBBHHII", data, 6 + index * 16)
             self.assertEqual(entry[:2], (size % 256, size % 256))
             self.assertEqual(struct.unpack_from(">II", data, entry[-1] + 16), (size, size))
+
+    def test_an_unreadable_picture_makes_no_icon(self):
+        from pyapp.DONT_CHANGE.scripts.standalone.image_tools import generate_ico_from_png
+
+        with tempfile.TemporaryDirectory() as folder:
+            picture, output = Path(folder, "broken.png"), Path(folder, "icon.ico")
+            picture.write_bytes(b"not a picture")
+            with self.assertRaises(RuntimeError):
+                generate_ico_from_png(str(output), str(picture))
+            self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

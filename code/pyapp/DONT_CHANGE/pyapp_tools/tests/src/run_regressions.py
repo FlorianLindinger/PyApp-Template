@@ -36,7 +36,7 @@ args = parser.parse_args()
 sys.path.insert(0, str(TESTS))
 from groups import FOLDERS, GROUPS, all_test_files, group_files
 from project_location import PROJECT_ROOT
-from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
+from pyapp.DONT_CHANGE.pyapp_tools.src import _durations, _ui
 
 
 def selected_files() -> List[Path]:
@@ -105,6 +105,15 @@ files: List[Path] = [] if args.smoke else selected_files()
 print(
     _ui.styled(f"Testing the launcher of {PROJECT_ROOT} with Python {sys.version.split()[0]}", _ui.HEADING), flush=True
 )
+if not args.folder and (args.smoke or not args.names or args.names == ["slow"]):
+    note = _durations.announcement(sys.argv)
+    if note:
+        print(
+            _ui.styled(
+                note + (" With -j 0 it is faster." if not (args.names or args.smoke or args.jobs != 1) else ""), _ui.DIM
+            ),
+            flush=True,
+        )
 if args.jobs != 1 and len(files) > 1:
     raise SystemExit(not run_in_parallel(files, args.jobs or os.cpu_count() or 1))
 # One discovery per file: a selection may mix files of both folders. A new loader each time:

@@ -21,7 +21,6 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     ICON_DIR,
     ICON_PATH,
     ICON_PLACEHOLDER_IDS,
-    JUMP_LIST_ICON_SOURCES,
     LOG_ICON_PATH,
     OPEN_CODE_ICON_PATH,
     SETTINGS_ICON_PATH,
@@ -50,6 +49,13 @@ SYMBOL_PLACEHOLDER_HASHES = {
     "6abfef1fa78e2b572c38c215302476807c7f96c06556c6822c675f840595ab36",  # settings_symbol.png
     "601aa9a91f855845fbf977ea74d07260871456de7981a0cc078b59864cc517ff",  # stop_symbol.png
     "1c55a1342b35ecc11ecf2a13a6386f8612104eb15fb9f5a0c2189d328ccb2379",  # success_symbol.png
+    "93a53209dc903fc7c6675f7dadb3d503ebf1f1979c3ef80c579d03e4be21d5b4",  # always_on_top_symbol.png
+    "93c102633331ec737ce4fba3675144ad7236c051049ba3f84055e0ad8d782735",  # check_for_updates_symbol.png
+    "55e0d5d64353a0bb274df5b40e5251930d6fc12c0177d2b5e7bead1714cfed38",  # minimize_to_tray_symbol.png
+    "244095a184213ec8dcd983cc98cd7d5e1f6f6066c359afa2730cf31c48bd190c",  # project_folder_symbol.png
+    "3df263d412725658282117e37106952b29d6c5cd3d494693e15b561c85dfbc94",  # report_problem_symbol.png
+    "d66ef2382c9907fed0072b2a95d4213ad0a6a5a0f1f9d4bfa4ca670deaad98f2",  # request_feature_symbol.png
+    "94ef40274ff182f3a726f8dbaffe6b81642547e33566d8582570a00630bdc523",  # restart_symbol.png
     "d5db595faabbaf5083f1ee884555278d65c55d2c23c8b84c2692363cd75ea30d",  # Earlier shared starter
 }
 ICON_DELETE_TIMEOUT_SECONDS = 2.0
@@ -58,14 +64,14 @@ _base = ("icon.png", ICON_PLACEHOLDER_IDS, "default_icon.png")
 ICON_GENERATION_SETTINGS = [
     # output ICO, base PNG, base placeholder IDs, fallback base PNG, bundled overlay PNG
     (ICON_PATH, *_base, None),
-    (SETTINGS_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["settings"]),
-    (STOP_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["stop"]),
-    (LOG_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["logs"]),
+    (SETTINGS_ICON_PATH, *_base, "settings.png"),
+    (STOP_ICON_PATH, *_base, "stop.png"),
+    (LOG_ICON_PATH, *_base, "logs.png"),
     (SUCCESS_ICON_PATH, *_base, "success.png"),
     (FAILURE_ICON_PATH, *_base, "failure.png"),
-    (CRASH_LOG_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["crash_logs"]),
-    (OPEN_CODE_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["open_code"]),
-    (FOLDER_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["folder"]),
+    (CRASH_LOG_ICON_PATH, *_base, "crash_logs.png"),
+    (OPEN_CODE_ICON_PATH, *_base, "open_code.png"),
+    (FOLDER_ICON_PATH, *_base, "folder.png"),
 ]
 # fmt: on
 

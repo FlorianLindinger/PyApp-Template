@@ -93,8 +93,28 @@ when available.
 The Python check repairs missing interpreters in its private temporary cache and
 reports uv errors per version. It runs up to four test files at once per interpreter.
 Preset tests default to two simultaneous Nuitka compiler jobs and remove each build
-after testing it unless you use `--keep`. A failed version, build or compiler setup
+after testing it unless you use `--keep`. After a compiler's first build two run at once. A failed version, build or compiler setup
 still fails the check, but independent versions and builds continue.
+
+`check_all` and `check_slow` first run the quick checks one after the other. Then the long ones run side
+by side: as many as fit into the free memory (1.5 GB stay free) and the processors. Their output is
+in the logs; the window shows what starts and ends. Use `--one-at-a-time` to run them one after the
+other. With `PYAPP_STARTUP_BASELINE` set, the Windows guest runs without other checks beside it, so
+its startup time stays comparable.
+
+### How long it takes
+
+Every check shows its usual time when it starts, and so does the report. The numbers are in
+`src/_durations.py`; correct them there when they no longer fit.
+
+| Run | Usually |
+| --- | --- |
+| `check_static` | A few seconds |
+| `check_quick`, all launcher tests in parallel | 1-2 min |
+| `check_slow` | 3-10 min |
+| `check_compile` | 5-35 min (Nuitka's cache makes repeated runs faster) |
+| Windows guests | 10-30 min |
+| `check_all` | 20-60 min, mostly the Windows guests |
 
 ## Clean Windows 11
 

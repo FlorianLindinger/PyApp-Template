@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import os
 import re
@@ -10,6 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -18,6 +21,8 @@ from unittest import mock
 from project_location import DONT_CHANGE
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
+    import _durations
+    import _parallel
     import _paths
     import check_all as tool
     import check_changelog
@@ -419,7 +424,10 @@ class CheckAllTests(unittest.TestCase):
     def test_everything_passes(self):
         code, ran = self.run_main({}, [])
         self.assertEqual(code, 0)
-        self.assertEqual(ran, [step.label for step in tool.GROUPS["full"]])
+        steps = tool.GROUPS["full"]
+        short = [step.label for step in steps if not step.beside]
+        self.assertEqual(ran[: len(short)], short)  # these in order, then the long ones side by side
+        self.assertCountEqual(ran, [step.label for step in steps])
 
     def test_clean_windows_is_required_for_full_and_can_be_omitted_explicitly(self):
         failed = {tool.WINDOWS_STEP.label: 1}
@@ -557,6 +565,77 @@ class CheckAllTests(unittest.TestCase):
 
 @unittest.skipIf(shutil.which("git") is None, "needs Git")
 @mock.patch.dict(os.environ, {"NO_COLOR": "1"})
+class DurationTests(unittest.TestCase):
+    def test_every_check_has_a_usual_duration(self):
+        for step in {step.label: step for steps in tool.GROUPS.values() for step in steps}.values():
+            with self.subTest(step=step.label):
+                self.assertIsNotNone(_durations.usual(step.command))
+        for batch in (DONT_CHANGE / "pyapp_tools" / "checks" / "single").glob("*.bat"):
+            with self.subTest(batch=batch.name):
+                self.assertIsNotNone(_durations.usual([batch.with_suffix(".py")]))
+
+    def test_the_most_specific_entry_and_readable_ranges(self):
+        self.assertEqual(
+            _durations.usual(["python", "-B", "x/check_git_leaks.py", "--pushing"]),
+            _durations.USUAL["check_git_leaks.py --pushing"],
+        )
+        self.assertIsNone(_durations.usual(["unknown.py"]))
+        for seconds, text in (
+            (None, ""),
+            ((1, 5), "a few seconds"),
+            ((15, 30), "15-30 s"),
+            ((30, 120), "1-2 min"),
+            ((100, 110), "about 2 min"),
+        ):
+            self.assertEqual(_durations.describe(seconds), text)
+
+    def test_checks_that_did_not_run_show_their_usual_duration(self):
+        self.assertEqual(
+            tool._not_run([tool.WINDOWS_STEP]), [[tool.WINDOWS_STEP.label, "not run", "usually 10-30 min"]]
+        )
+
+
+class ParallelTests(unittest.TestCase):
+    def most_at_once(self, jobs: List[Tuple[float, int]], *, free: float, one_at_a_time: bool = False) -> int:
+        """How many of the (memory, processors) jobs ran at the same time."""
+        lock = threading.Lock()
+        counts = [0, 0]  # running now, most so far
+
+        def work(index: int) -> int:
+            with lock:
+                counts[0] += 1
+                counts[1] = max(counts)
+            time.sleep(0.05)
+            with lock:
+                counts[0] -= 1
+            return index
+
+        with mock.patch.object(_parallel, "free_memory_gb", return_value=free), mock.patch.object(
+            _parallel.os, "cpu_count", return_value=8
+        ):
+            results = _parallel.run_jobs(
+                [_parallel.Job(str(i), functools.partial(work, i), *needs) for i, needs in enumerate(jobs)],
+                one_at_a_time=one_at_a_time,
+            )
+        self.assertEqual(results, list(range(len(jobs))))
+        return counts[1]
+
+    def test_memory_and_processors_limit_what_runs_side_by_side(self):
+        reserved = _parallel.RESERVED_GB
+        self.assertEqual(self.most_at_once([(1, 1)] * 4, free=reserved + 10), 4)
+        self.assertEqual(self.most_at_once([(1, 1)] * 4, free=reserved + 2), 2)
+        self.assertEqual(self.most_at_once([(1, 4)] * 4, free=reserved + 10), 2)
+        self.assertEqual(self.most_at_once([(1, 1)] * 4, free=reserved + 10, one_at_a_time=True), 1)
+        self.assertEqual(self.most_at_once([(4, 99)] * 2, free=0), 1)  # always one, even if too large
+
+    def test_a_smaller_job_fills_the_gap(self):
+        self.assertEqual(self.most_at_once([(4, 1), (4, 1), (1, 1)], free=_parallel.RESERVED_GB + 5), 2)
+
+    def test_an_exception_reaches_the_caller(self):
+        with self.assertRaisesRegex(RuntimeError, "broken"):
+            _parallel.run_jobs([_parallel.Job("x", mock.Mock(side_effect=RuntimeError("broken")), 0, 1)])
+
+
 class ChangelogTests(unittest.TestCase):
     """pyapp_tools/check_changelog: a push to main that changes the launcher must touch its CHANGELOG.md."""
 

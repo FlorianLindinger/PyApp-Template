@@ -1,5 +1,5 @@
-"""A start-up splash: a dark card with the app's icon and name in a color gradient, one message,
-a loading bar and a turning neon glow with smooth, truly transparent edges.
+"""A start-up splash: a dark card with the app's icon and name in a color gradient, one message
+(wrapped to up to three lines), a loading bar and a turning neon glow with smooth, truly transparent edges.
 
 Standalone: copy this file anywhere. Standard library only (tkinter; ctypes for the glow on
 Windows, which falls back to the card alone elsewhere or if it fails). Run it as its own process,
@@ -17,7 +17,7 @@ import contextlib
 import os
 import sys
 import threading
-from typing import Any, List, Literal, Sequence, Tuple
+from typing import Any, Callable, List, Literal, Sequence, Tuple
 
 _Color = Tuple[float, float, float]
 
@@ -26,8 +26,62 @@ _TITLE_COLORS = ("#ff8fd8", "#a17dff", "#4fe3e0")  # blended across the app name
 _CARD_COLOR = "#06070a"
 _GLOW_REACH, _GLOW_PEAK = 40, 0.78  # px past the card edge; opacity at the edge
 _CARD_W, _CARD_H, _RADIUS = 560, 300, 26
+MESSAGE_FONT, MESSAGE_SIZE = "Segoe UI", 13  # px at 100 % scaling, like the room below
+MESSAGE_ROOM, MESSAGE_LINES, _MESSAGE_LINE_HEIGHT = 252, 3, 19
 _LUT = 1024  # glow colors precomputed around the frame; also the rotation resolution
 _TURN_SECONDS = 9.0
+
+
+def wrap_message(message: str, measure: Callable[[str], float], room: float) -> Tuple[List[str], bool]:
+    """Break a message into at most MESSAGE_LINES lines of similar length.
+
+    Parameters
+    ----------
+    message
+        The text; runs of spaces and line breaks count as one space.
+    measure
+        Returns the width of a text in the message font.
+    room
+        The widest a line may be, in the same unit.
+
+    Returns
+    -------
+    tuple of (list of str, bool)
+        The lines, and whether the whole message fits. If not, what is too long ends with an ellipsis.
+    """
+
+    def broken(width: float) -> List[str]:
+        lines: List[str] = []
+        for word in message.split():
+            if lines and measure(f"{lines[-1]} {word}") <= width:
+                lines[-1] += " " + word
+            else:
+                lines.append(word)
+        return lines
+
+    lines = broken(room)
+    fits = len(lines) <= MESSAGE_LINES and all(measure(line) <= room for line in lines)
+    if not fits:
+        kept = [*lines[: MESSAGE_LINES - 1], " ".join(lines[MESSAGE_LINES - 1 :])]
+        return [_shortened(line, measure, room) for line in kept if line], False
+    # The narrowest width with the same number of lines: no single word left over on the last one.
+    low, high = 0.0, room
+    while len(lines) > 1 and high - low > 1:
+        middle = (low + high) / 2
+        candidate = broken(middle)
+        if len(candidate) == len(lines) and all(measure(line) <= middle for line in candidate):
+            lines, high = candidate, middle
+        else:
+            low = middle
+    return lines, True
+
+
+def _shortened(value: str, measure: Callable[[str], float], room: float) -> str:
+    """Shorten ``value`` with an ellipsis until it fits ``room``."""
+    value = " ".join(value.split())
+    while value and measure(value) > room:
+        value = value[:-2].rstrip() + "\u2026" if len(value) > 2 else ""
+    return value
 
 
 def _rgb(color: str) -> _Color:
@@ -315,12 +369,10 @@ def show(
     except (tk.TclError, OSError):  # no icon, or a format Tk cannot read (PNG and GIF work)
         text(*icon_xy, "\u25c8", 64, "#e8ecf8", anchor="center")
 
-    def fit(value: str, measure_font: font.Font, room: float) -> str:
-        """Shorten ``value`` with an ellipsis until it fits ``room`` pixels."""
-        value = " ".join(value.split())
-        while value and measure_font.measure(value) > room:
-            value = value[:-2].rstrip() + "\u2026" if len(value) > 2 else ""
-        return value
+    message_font = font.Font(family=MESSAGE_FONT, size=-round(MESSAGE_SIZE * scale))
+    message_lines, _ = wrap_message(message, message_font.measure, MESSAGE_ROOM * scale)
+    # Extra message lines push the title up and the bar down, so the block stays centered.
+    shift = max(0, len(message_lines) - 1) * _MESSAGE_LINE_HEIGHT / 2
 
     # Title: one color per letter, blended across the name (a gradient without images). Long names
     # get a smaller font (down to 30 px), then two lines split at a space, then an ellipsis.
@@ -343,13 +395,13 @@ def show(
             words[0],
         )
         lines = [first, name[len(first) :].strip()]
-    lines = [fit(line, title_font, room) or "\u2026" for line in lines]
+    lines = [_shortened(line, title_font.measure, room) or "\u2026" for line in lines]
     total = max(1, sum(title_font.measure(line) for line in lines))
     line_height = title_font.metrics("linespace")
     done = 0.0
     for row, line in enumerate(lines):
         x = 266 * scale
-        y = 116 * scale + (row - (len(lines) - 1) / 2) * line_height - (10 * scale if len(lines) > 1 else 0)
+        y = (116 - shift) * scale + (row - (len(lines) - 1) / 2) * line_height - (10 * scale if len(lines) > 1 else 0)
         for letter in line:
             width = title_font.measure(letter)
             color = _gradient(_TITLE_COLORS, min(1.0, (done + width / 2) / total))
@@ -357,14 +409,15 @@ def show(
             x += width
             done += width
 
-    message_xy, bar = (268, 166), (268, 520, 202)
+    bar = (268, 520, 202 + shift)
     message_color = _mix(_gradient(_TITLE_COLORS, 0.5), (255, 255, 255), 0.45)
-    message_font = font.Font(family="Segoe UI", size=-round(13 * scale))
-    text(*message_xy, fit(message, message_font, 252 * scale), 13, _hex(message_color))
+    for row, line in enumerate(message_lines):
+        text(268, 166 - shift + row * _MESSAGE_LINE_HEIGHT, line, MESSAGE_SIZE, _hex(message_color))
     if version:  # small and dim, right-aligned below the loading bar
         label = "v" + version if version[:1].isdigit() else version
         dim = _hex(_mix(card_color, (255, 255, 255), 0.45))
-        text(520, 230, fit(label, message_font, 252 * scale), 11, dim, anchor="e")
+        label = _shortened(label, message_font.measure, MESSAGE_ROOM * scale)
+        text(520, 230 + shift, label, 11, dim, anchor="e")
 
     # Loading bar: a short gradient comet gliding along a dim track.
     bar_left, bar_right, bar_y = bar

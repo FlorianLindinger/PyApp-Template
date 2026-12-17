@@ -45,15 +45,19 @@ SEPARATOR = Task("", "", "", "")
 
 
 def set_tasks(app_id: str, tasks: List[Task]) -> None:
-    """Replace the jump list tasks of ``app_id``; ``[]`` removes them. Raises OSError on failure."""
+    """Replace the jump list tasks of ``app_id``; ``[]`` removes them. Raises OSError on failure.
+
+    "" means the calling program itself: its .exe file, or the AppUserModelID it set.
+    """
     should_uninitialize = com.co_initialize()
     try:
         destinations = _create(CLSID_DESTINATION_LIST, IID_CUSTOM_DESTINATION_LIST)
         try:
-            com.check_hresult(_call(destinations, 3, ctypes.c_wchar_p)(destinations, app_id), "SetAppID")
+            if app_id:
+                com.check_hresult(_call(destinations, 3, ctypes.c_wchar_p)(destinations, app_id), "SetAppID")
             if not tasks:
                 # DeleteList: nothing to show; a list never written is no error.
-                _call(destinations, 10, ctypes.c_wchar_p)(destinations, app_id)
+                _call(destinations, 10, ctypes.c_wchar_p)(destinations, app_id or None)
                 return
             slots = ctypes.c_uint()
             removed = ctypes.c_void_p()

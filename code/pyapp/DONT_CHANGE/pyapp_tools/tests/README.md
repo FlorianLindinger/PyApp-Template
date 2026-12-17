@@ -11,8 +11,8 @@ Run them after changing anything in `DONT_CHANGE`, or after updating the templat
 
 | How | What runs |
 | --- | --- |
-| double-click `run_all.bat` in this folder | all tests, with the launcher's Python |
-| `python pyapp_tools/tests/src/run_regressions.py -j 0` (from `DONT_CHANGE`) | all tests, one process per file in parallel (about a minute); the pre-push hook uses it |
+| double-click `run_all.bat` in this folder | all tests, with the launcher's Python (4-6 min; `run_all.bat -j 0`: 1-2 min) |
+| `python pyapp_tools/tests/src/run_regressions.py -j 0` (from `DONT_CHANGE`) | all tests, one process per file in parallel (1-2 min); the pre-push hook uses it |
 | `python pyapp_tools/tests/src/run_regressions.py browser` or `setup git` | one or more groups (below); each also has its own `run_<group>.bat` in this folder |
 | `python pyapp_tools/tests/src/run_regressions.py test_wrapper.py` | single files or file patterns |
 | `python pyapp_tools/tests/src/run_regressions.py --list` | the groups and their files |

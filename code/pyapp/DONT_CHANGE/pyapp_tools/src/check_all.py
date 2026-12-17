@@ -13,7 +13,8 @@
 
 The leak and changelog checks look at the commits this branch has that its remote does not.
 test_fresh_clone sees only committed files. A missing checker blocks a full run. Exit code 1 means failure,
-2 means the full run explicitly omitted Windows.
+2 means the full run explicitly omitted Windows. "full" and "slow" run the long checks side by side,
+as many as the free memory and the processors allow (--one-at-a-time: one after the other).
 """
 
 from __future__ import annotations
@@ -25,8 +26,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+import _durations
+import _parallel
 import _ui
 import check_report
 from _paths import DONT_CHANGE_DIR, PROJECT_ROOT, check_temp_dir
@@ -35,6 +38,7 @@ from check_repository import git
 SOURCE = Path(__file__).resolve().parent
 TEST_RUNNER = DONT_CHANGE_DIR / "pyapp_tools" / "tests" / "src" / "run_regressions.py"
 NO_COMMIT = "0" * 40
+FAILED_LINES = 15  # shown of a failed long step; its log has everything
 SKIPPED = 2  # verify_launcher's exit code when Ruff or Pyrefly is missing
 
 
@@ -49,6 +53,10 @@ class Step(NamedTuple):
     env: Tuple[Tuple[str, str], ...] = ()  # set for this step after the above
     isolated_console: bool = False  # keep an invoked dev tool from renaming the checks window
     log: Optional[Path] = None
+    quiet: bool = False  # output only into the log: other steps run at the same time
+    # A long step that can run beside the others: (GB of memory, processors) it roughly needs. The
+    # steps without it read the project folder or use every processor, so each runs alone.
+    beside: Optional[Tuple[float, int]] = None
 
 
 VERIFY_LAUNCHER = Step(
@@ -84,15 +92,20 @@ SLOW_STEPS = (
         "Slow tests (real uv, PyPI, a second Python)",
         [sys.executable, "-B", "-X", "utf8", str(TEST_RUNNER), "-q", "slow"],
         standalone=True,
+        beside=(0.8, 2),
         env=(("PYAPP_SLOW_TESTS", "1"),),
     ),
     Step(
         "Tests on Python 3.8, the configured Python and the newest Python",
         [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_all_pythons.py")],
         standalone=True,
+        beside=(1.8, 8),
     ),
     Step(
-        "Fresh clone test", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_fresh_clone.py")], standalone=True
+        "Fresh clone test",
+        [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_fresh_clone.py")],
+        standalone=True,
+        beside=(0.8, 2),
     ),
     # Every path, also .venv and the files that appear later (bytecode, logs, updates, builds); the
     # repository check sees only tracked files. Not in the hook: its snapshot has no environment.
@@ -105,7 +118,9 @@ SLOW_STEPS = (
     APP_TESTS,
 )
 LINUX_STEP = Step(
-    "Linux in WSL (fallback start, build)", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")]
+    "Linux in WSL (fallback start, build)",
+    [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")],
+    beside=(3.0, 4),
 )
 # A build per preset: several minutes each with Nuitka, seconds with PyInstaller. Not standalone: the temporary Nuitka
 # installation uses the uv this launcher chose.
@@ -113,12 +128,14 @@ COMPILE_STEPS = (
     Step(
         "Compilation presets (Nuitka, PyInstaller)",
         [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_compilation_presets.py")],
+        beside=(3.0, 6),
     ),
 )
 WINDOWS_STEP = Step(
     "Clean Windows 11 (VirtualBox)",
     [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_clean_windows.py")],
     standalone=True,
+    beside=(4.5, 4),
 )
 LATEST = Step("Latest Ruff and Pyrefly", [*VERIFY_LAUNCHER.command, "--latest"])
 # The quick leak check reads only the commits being pushed; a release publishes the whole history.
@@ -335,7 +352,8 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
                     for raw in child.stdout:
                         line = raw.decode("utf-8", "replace").rstrip("\r\n")
                         log.write(_ui.strip_ansi(line) + "\n")
-                        _ui.info(line)
+                        if not step.quiet:
+                            _ui.info(line)
                 return child.wait()
         captured = hook or step.isolated_console
         completed = subprocess.run(  # noqa: S603
@@ -385,6 +403,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--quick", action="store_true", help='the same as the group "quick"')
     parser.add_argument("--allow-warnings", action="store_true", help="let Pyrefly pass with only warnings")
     parser.add_argument("--skip-clean-windows", action="store_true", help="omit the VirtualBox check from full")
+    parser.add_argument("--one-at-a-time", action="store_true", help="never run long checks side by side (full, slow)")
     parser.add_argument("--report-dir", type=Path, help="empty folder for full check results")
     arguments = parser.parse_args(argv)
     group = "quick" if arguments.pushing or arguments.quick else arguments.group
@@ -393,7 +412,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     results: List[List[str]] = []
     failed = False
     full = group == "full"
-    report = (arguments.report_dir or check_report.new_report()) if full else None
+    report = (arguments.report_dir or check_report.new_report()) if group in ("full", "slow") else None
     if report:
         report = report.resolve()
         report.mkdir(parents=True, exist_ok=True)
@@ -401,6 +420,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             raise RuntimeError(f"Choose an empty report directory: {report}")
         _ui.info(f"Report: {report / 'index.html'}")
     revision = refs.strip()
+    chosen = [step for step in steps if not (step is WINDOWS_STEP and arguments.skip_clean_windows)]
+    if not arguments.pushing:
+        together = _durations.describe(_durations.total(_durations.usual(step.command) for step in chosen))
+        _ui.info(f"{len(chosen)} checks, usually {together} in total.")
+    if report:  # the page lists the checks and their usual time from the start
+        check_report.render(report, _not_run(steps), revision)
     # A push watched in a terminal shows each step as it finishes; editors (VS Code) get no extra
     # lines, so that a failure still starts with the "Push blocked: ..." line they display.
     live = arguments.pushing and _ui.interactive()
@@ -418,6 +443,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     if live:
         _ui.heading("Checks before the push")
+    long_steps: Dict[int, Step] = {}  # position in steps and results
     for step in steps:
         started = time.monotonic()
         if step is WINDOWS_STEP and arguments.skip_clean_windows:
@@ -437,20 +463,29 @@ def main(argv: Optional[List[str]] = None) -> int:
             selected = selected._replace(log=report / f"{len(results) + 1:02}.log")
             if step is WINDOWS_STEP:
                 selected = selected._replace(command=[*selected.command, "--evidence", str(report / "windows")])
+            if step.beside:
+                long_steps[len(results)] = selected
+                results += _not_run([step])
+                continue
             _ui.heading(step.label)
+            note = _durations.announcement(step.command)
+            if note:
+                _ui.info(note)
         code = run_step(selected, refs, hook=arguments.pushing)
-        status = "skipped" if step.can_skip and code == SKIPPED else "passed" if code == 0 else "FAILED"
+        status = _status(step, code)
         seconds = time.monotonic() - started
         results.append([step.label, status, f"{seconds:.1f} s"])
         if live:
             _ui.done(step.label, status != "FAILED", seconds, "skipped" if status == "skipped" else "")
         if report:
-            pending = [[item.label, "not run", ""] for item in steps[len(results) :]]
-            check_report.render(report, results + pending, revision)
+            check_report.render(report, results + _not_run(steps[len(results) :]), revision)
         if status == "FAILED" or (full and status == "skipped"):
             failed = True
             if arguments.pushing:
                 break  # the push stops anyway; no need to wait for the rest
+    if report and long_steps:
+        _run_long_steps(long_steps, results, refs, report, one_at_a_time=arguments.one_at_a_time)
+        failed = failed or any(results[position][1] == "FAILED" for position in long_steps)
     if not live:
         # A push stops at the first failure: the steps after it are listed as not run, so the
         # summary says what was and was not checked.
@@ -472,6 +507,61 @@ def main(argv: Optional[List[str]] = None) -> int:
         _ui.warn("verify_launcher was skipped: put Ruff and Pyrefly on PATH, or install uv for uvx.")
     _ui.success("Selected checks passed." if arguments.skip_clean_windows else "All checks passed.")
     return 0
+
+
+# --- Private helpers ---
+
+
+def _status(step: Step, code: int) -> str:
+    return "skipped" if step.can_skip and code == SKIPPED else "passed" if code == 0 else "FAILED"
+
+
+def _run_long_steps(
+    steps: Dict[int, Step], results: List[List[str]], refs: str, report: Path, *, one_at_a_time: bool
+) -> None:
+    """Run the long steps side by side and put each result at its position in ``results``.
+
+    Their output goes into their logs only; the window shows what starts and ends.
+    """
+
+    def needs(step: Step) -> Tuple[float, int]:
+        memory, processors = step.beside or (0.0, 1)
+        if step.label == WINDOWS_STEP.label and "PYAPP_STARTUP_BASELINE" in os.environ:
+            # A release compares the guest's startup time with the previous one: nothing may disturb it.
+            processors = os.cpu_count() or 1
+        return memory, processors
+
+    def running(step: Step) -> Callable[[], int]:
+        return lambda: run_step(step._replace(quiet=True), refs)
+
+    # The longest first, so the short ones fill the gaps.
+    order = sorted(steps, key=lambda position: _durations.usual(steps[position].command) or (0, 0), reverse=True)
+    chosen = [steps[position] for position in order]
+
+    def started(index: int) -> None:
+        usual = _durations.describe(_durations.usual(chosen[index].command))
+        _ui.step(f"{chosen[index].label} started (usually {usual}) ...")
+        results[order[index]][1] = "running"
+        check_report.render(report, results, refs.strip())
+
+    def finished(index: int, code: int, seconds: float) -> None:
+        step = chosen[index]
+        status = _status(step, code)
+        results[order[index]] = [step.label, status, f"{seconds:.1f} s"]
+        check_report.render(report, results, refs.strip())
+        _ui.done(step.label, code == 0, seconds)
+        if code and step.log and step.log.is_file():
+            lines = step.log.read_text(encoding="utf-8", errors="replace").splitlines()
+            _ui.info("\n".join(f"      {line}" for line in lines[-FAILED_LINES:]))
+
+    _ui.heading("Long checks" if one_at_a_time else "Long checks, side by side as far as memory allows")
+    jobs = [_parallel.Job(step.label, running(step), *needs(step)) for step in chosen]
+    _parallel.run_jobs(jobs, started=started, finished=finished, one_at_a_time=one_at_a_time)
+
+
+def _not_run(steps: Sequence[Step]) -> List[List[str]]:
+    """Report rows of the checks that did not run yet, with their usual time."""
+    return [[step.label, "not run", f"usually {_durations.describe(_durations.usual(step.command))}"] for step in steps]
 
 
 if __name__ == "__main__":

@@ -682,6 +682,9 @@ def register_with_policy(
     watchdog needs it to unregister); the check is then repeated under the lock.
     """
     policy = settings.instance_policy
+    # Removed here, so the app's own later starts (pyapp_api.restart) decide again.
+    if os.environ.pop(paths.INSTANCE_DECISION_ENV_VAR, "") == "start":
+        policy = "allow"
     for _ in range(5):
         with registry.lock():
             records, _ = registry.records()
@@ -693,7 +696,9 @@ def register_with_policy(
             if decision == "cancel":
                 acknowledge(run_dir, status="cancelled")
                 return False
-            policy = "replace"
+            policy = "replace" if decision == "replace" else "allow"
+        if policy == "allow":
+            continue
         _, _, errors = registry.stop(settings.stop_timeout_seconds, report=print)
         if errors:
             raise RuntimeError("Could not stop existing instances: " + "; ".join(errors))

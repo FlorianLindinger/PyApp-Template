@@ -76,10 +76,11 @@ restart_after_crash = 0
 
 # --- Started while already running ---
 #   "allow"    start another instance
-#   "focus"    bring the running instance's window to the front instead (asks to replace it if it has no window)
-#   "prevent"  show a message and do not start
+#   "focus"    bring the running instance's window to the front instead, also from the system tray
+#              (offers a restart if it has no window)
+#   "prevent"  do not start; a dialog offers to show the running instance
 #   "replace"  stop the running instance(s), then start
-#   "ask"      ask whether to replace the running instance(s)
+#   "ask"      a dialog offers to show the running instance, open another one or restart
 instance_policy = "allow"
 
 # --- Startup ---
@@ -90,7 +91,8 @@ instance_policy = "allow"
 # Begins after the bootstrap has found Python; unavailable Tk is silently skipped.
 show_splash_screen_for_no_terminal_start = True
 # A line under the app name; each start shows the next one (in this order, repeating; remembered per PC
-# in pyapp/generated). Too long lines are shortened with "...". Use [] for none.
+# in pyapp/generated). A long message wraps to up to three lines (roughly 110 characters). One that needs
+# more ends with "...", and Setup and show_splash_screen.bat warn about it. Use [] for none.
 splash_screen_messages = [
     "Built with PyApp-Template launcher",
 ]
@@ -311,8 +313,8 @@ jump_list_labels = {
 }
 
 # --- Hidden files in the project folder ---
-# Windows hidden attribute for files and folders directly in the project root. Setup applies
-# True to hide and False to unhide. The names must refer to direct children of the root.
+# Windows hidden attribute for files and folders directly in the project root: True hides, False
+# unhides. Applied by Setup and at every start. The names must refer to direct children of the root.
 hide_root_items = {
     ".github": True,
     ".vscode": True,

@@ -83,5 +83,7 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
   After Setup, `code/pyapp/Open Developer Tools Menu.cmd`, `code/pyapp/icons/regenerate icons.cmd`
   and `code/pyapp/fallback_start/Start without launcher.cmd` must open without a warning (Setup
   removed the download mark), and every shortcut must start.
+- [ ] Write the release text with [RELEASE_NOTES.md](RELEASE_NOTES.md): the update steps belong into every
+  release. Attach the launcher ZIP and the full template ZIP.
 - [ ] Record remaining limitations and every **not run** item before publishing the exact
   tested commit and artifact. Any subsequent code change creates a new candidate.

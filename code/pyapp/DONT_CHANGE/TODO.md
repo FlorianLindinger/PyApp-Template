@@ -1,7 +1,6 @@
 # TODO
 
 
-
 ## 0. Future
 
 find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the project
@@ -23,7 +22,7 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 
 ## 1. Release validation and publishing
 
-- Test update prompt for auto see new releease
+- Test update prompt for auto see new release
 - Check crash options
 - I guess check all option menus. Ask AI to give do a showcase of all common interfaces
 - Ask AI if it can improve presentation somewhere
@@ -32,7 +31,6 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 - Ask AI to remove backwards compatibility
 
 **Manual tests that no automated test covers:**
-- Test compilation
 - Test auto update
 - Click a Windows notification and its "Open log" / "Open crash log" buttons (only checked as XML
   that Windows accepted).

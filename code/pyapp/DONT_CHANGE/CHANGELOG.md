@@ -9,6 +9,24 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Starting an app that is already running offers what `instance_policy` allows as labeled buttons:
+  show the running app, open another one, or restart it. Showing also brings back a window that is in
+  the system tray, hidden by the launcher or by another program, and keeps it maximized.
+- Splash messages use up to three lines. Setup and the splash preview warn about longer ones.
+- `hide_root_items` is applied on every start and when missing project files are created, so
+  `pyproject.toml` is hidden without running Setup again.
+- The jump list icons have no dark tile behind them. Run Setup to refresh the menu.
+- Every jump list entry can have the app's own picture: new starters in `code/pyapp/icons` for Minimize to
+  tray, Always on top, Restart, Open project folder, Report a problem, Request a feature and Check for
+  updates. Launch modes take `<mode>_symbol.png`.
+- An unreadable PNG stops the icon generator with an error; it made empty icons before.
+- Compiled apps get a right-click menu in the taskbar (`"jump_list"` in `compilation/settings.json`, on
+  by default): the program's folder and the GitHub pages of an explicit `github_repository`.
+- Full and slow checks run the long checks side by side as far as memory and processors allow, also
+  the Python versions and the compilation presets. `--one-at-a-time` turns it off.
+- Checks show how long they usually take, in the window and in the report.
+- Add `docs/RELEASE_NOTES.md` with templates for the release texts of PyApp-Template and of apps.
+
 - Wait for the guest recovery and browser input prompts, use a disposable Edge profile,
   and test the verified portable copy even if a subsequent desktop check fails.
 - Run the app's own Ruff and Pyrefly checks alongside the launcher checks in full runs.

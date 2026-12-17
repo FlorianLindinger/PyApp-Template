@@ -21,8 +21,9 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
+import _parallel
 import _ui
 from _paths import CODE_DIR, DONT_CHANGE_DIR
 
@@ -35,6 +36,9 @@ OLDEST_SUPPORTED = "3.8"
 NEWEST = "newest"
 TIMEOUT_SECONDS = 600
 SHOWN_FAILURE_LINES = 60
+# Each Python runs the suite at the same time as the others when there is room.
+SUITE_PROCESSES = 4
+SUITE_MEMORY_GB = 0.6
 
 
 def find_uv() -> str:
@@ -150,7 +154,17 @@ def failure_details(output: str) -> List[str]:
 def run_tests(python: str, pattern: Optional[str]) -> Tuple[bool, str]:
     """Run the suite with one interpreter; (passed, combined output)."""
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYAPP_")}
-    command = [python, "-B", "-X", "utf8", str(RUNNER), "-q", "-j", "4", *([pattern] if pattern else [])]
+    command = [
+        python,
+        "-B",
+        "-X",
+        "utf8",
+        str(RUNNER),
+        "-q",
+        "-j",
+        str(SUITE_PROCESSES),
+        *([pattern] if pattern else []),
+    ]
     try:
         # The chosen interpreter runs this checkout's fixed test runner.
         completed = subprocess.run(  # noqa: S603
@@ -187,20 +201,31 @@ def main() -> int:
         failures.append((NEWEST, str(error)))
         requests = list(dict.fromkeys(version for version in versions if version != NEWEST))
     _ui.fields([("Pythons", ", ".join(requests)), ("Kept in", PYTHONS_DIR)])
-    for request in requests:
+    pythons: Dict[str, str] = {}
+    for request in requests:  # one after the other: they share uv's folder
         started = time.monotonic()
         try:
-            python = python_for(uv, request)
-            _ui.step(f"Testing on Python {request} ({python}) ...")
-            passed, output = run_tests(python, arguments.pattern)
+            pythons[request] = python_for(uv, request)
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             failures.append((request, str(error)))
             rows.append((request, "-", f"{time.monotonic() - started:.0f} s", "setup failed"))
-            continue
-        tests, result = summary_of(output)
-        rows.append((request, tests, f"{time.monotonic() - started:.0f} s", result))
+    ready = list(pythons)
+
+    def test_on(python: str) -> Callable[[], Tuple[bool, str]]:
+        return lambda: run_tests(python, arguments.pattern)
+
+    def finished(index: int, result: Tuple[bool, str], seconds: float) -> None:
+        passed, output = result
+        tests, summary = summary_of(output)
+        rows.append((ready[index], tests, f"{seconds:.0f} s", summary))
         if not passed:
-            failures.append((request, output))
+            failures.append((ready[index], output))
+
+    _parallel.run_jobs(
+        [_parallel.Job(request, test_on(pythons[request]), SUITE_MEMORY_GB, SUITE_PROCESSES) for request in ready],
+        started=lambda index: _ui.step(f"Testing on Python {ready[index]} ({pythons[ready[index]]}) ..."),
+        finished=finished,
+    )
 
     _ui.heading("Result")
     _ui.table(("Python", "tests", "time", "result"), rows)
