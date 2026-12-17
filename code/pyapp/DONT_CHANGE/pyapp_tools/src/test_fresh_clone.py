@@ -367,7 +367,7 @@ def main() -> int:
     WORK_DIR.mkdir(parents=True, exist_ok=True)
     # Spaces in both folder names: the launcher must quote every path it builds.
     clone = WORK_DIR / f"fresh clone {os.getpid()}"
-    moved = WORK_DIR / f"moved clone {os.getpid()}"
+    moved = WORK_DIR / f"moved clone {os.getpid()} & % ! ()"
     marker = WORK_DIR / f"marker_{os.getpid()}.txt"
     log = WORK_DIR / f"log_{os.getpid()}.txt"
     _ui.heading("Fresh clone test")

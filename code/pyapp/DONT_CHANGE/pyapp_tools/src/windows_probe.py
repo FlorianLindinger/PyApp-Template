@@ -62,7 +62,7 @@ def main() -> int:
         clear_bootstrap()
         launch(moved, marker, "PyApp-Template.lnk")
         interrupted_install(moved, marker)
-        package_recovery(moved, marker, log)
+        package_recovery(moved, marker, output)
         # The offline copy must work even when its temporary folder differs.
         (moved / "code/main.py").write_text(
             'from pathlib import Path\nimport idna\nif idna.__version__ != "3.10":\n'
@@ -140,30 +140,33 @@ def interrupted_install(project: Path, marker: Path) -> None:
     print("PASS Recovery after interrupted environment swap")
 
 
-def package_recovery(project: Path, marker: Path, log: Path) -> None:
-    """Choose the temporary installation in the real missing-module recovery menu."""
+def package_recovery(project: Path, marker: Path, output: Path) -> None:
+    """Choose temporary installation in the separate console opened by a real shortcut."""
+    from windows_desktop import answer_package_recovery
+
     script = project / "code/main.py"
-    original = script.read_bytes()
+    settings = project / "code/pyapp/developer_settings.py"
+    original_script = script.read_bytes()
+    original_settings = settings.read_bytes()
     marker.unlink(missing_ok=True)
-    script.write_bytes(b"import colorama\n" + original)
-    terminal = project / "code/pyapp/DONT_CHANGE/B/W.bat"
-    with log.open("ab") as stream:
-        # Fixed test app and numbered choice, no input from the host.
-        subprocess.run(  # noqa: S603
-            fresh.batch_command(terminal, "recovery"),
-            cwd=project,
-            env=fresh.clean_environment(),
-            input=b"2\r\n",
-            stdout=stream,
-            stderr=subprocess.STDOUT,
-            timeout=300,
-            check=False,
-        )
-    if not fresh.wait_until(marker.is_file, 120) or not fresh.wait_until(lambda: fresh.no_instance_left(project), 60):
-        raise RuntimeError("Installing the missing module did not restart the app.")
-    if b'Install "colorama"' not in log.read_bytes():
-        raise RuntimeError("The package recovery menu was not exercised.")
-    script.write_bytes(original)
+    script.write_bytes(b"import colorama\n" + original_script)
+    settings.write_bytes(
+        original_settings + b'\nuse_classic_terminal = True\ntitle_after_failure = "PyApp missing package probe"\n'
+    )
+    try:
+        # The first run fails on import and cannot write the existing probe's marker.
+        # Only a successfully restarted run with colorama can write it.
+        os.startfile(project / "PyApp-Template.lnk")  # noqa: S606
+        answer_package_recovery(project, output)
+        if not fresh.wait_until(marker.is_file, 120) or not fresh.wait_until(
+            lambda: fresh.no_instance_left(project), 60
+        ):
+            raise RuntimeError("Installing the missing module did not restart the app.")
+        if settings.read_bytes().count(b"colorama") != original_settings.count(b"colorama"):
+            raise RuntimeError("The temporary install changed the project's package list.")
+    finally:
+        script.write_bytes(original_script)
+        settings.write_bytes(original_settings)
     print("PASS Missing package installation and restart")
 
 

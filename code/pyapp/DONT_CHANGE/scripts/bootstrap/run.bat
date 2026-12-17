@@ -25,7 +25,8 @@ if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 rem Find uv and the Python that runs the launcher. ensure_runtime.bat leaves their paths in the
 rem variables PYAPP_UV and PYAPP_PYTHON. It is quick when nothing changed since the last start.
 if defined PYAPP_STARTUP_PROFILE set "PYAPP_LOOKUP_BEGIN=%TIME%"
-call "%~dp0ensure_runtime.bat"
+rem Delay path expansion to CALL's second pass so literal percent signs survive.
+call "%%~dp0ensure_runtime.bat"
 rem "if errorlevel 1" is true when the last exit code was 1 or higher, i.e. something failed.
 if errorlevel 1 goto bootstrap_failed
 if defined PYAPP_STARTUP_PROFILE set "PYAPP_LOOKUP_END=%TIME%"

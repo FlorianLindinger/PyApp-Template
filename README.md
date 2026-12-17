@@ -9,6 +9,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/FlorianLindinger/PyApp-Template/actions/workflows/pyapp-template-fresh-clone.yml?query=branch%3Amain">
+    <img alt="PyApp Template Fresh Windows setup" src="https://img.shields.io/github/actions/workflow/status/FlorianLindinger/PyApp-Template/pyapp-template-fresh-clone.yml?branch=main&amp;label=Fresh%20Windows%20setup">
+  </a>
+</p>
+
+<p align="center">
   <a href="#try-the-demo">Try the demo</a> &nbsp;·&nbsp;
   <a href="#bring-your-own-code">Bring your own code</a> &nbsp;·&nbsp;
   <a href="#share-your-app">Share your app</a> &nbsp;·&nbsp;

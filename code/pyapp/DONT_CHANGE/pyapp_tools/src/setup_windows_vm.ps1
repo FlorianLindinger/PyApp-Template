@@ -151,7 +151,7 @@ if ($Snapshot) {
         $mapping = $details | Where-Object { $_ -match '^SharedFolderPathMachineMapping\d+=' } | Select-Object -First 1
         if ($mapping -match '^SharedFolderPathMachineMapping\d+="(.+)"$') {
             $bundle = $Matches[1].Replace('\\', '\')
-            Invoke-VirtualBox sharedfolder add $VmName --name $share --hostpath $bundle --readonly
+            Invoke-VirtualBox sharedfolder add $VmName --name $share --hostpath $bundle --readonly --automount --auto-mount-point 'Z:'
         }
         throw
     }
@@ -195,7 +195,7 @@ Invoke-VirtualBox storagectl $VmName --name SATA --add sata --portcount 3 --boot
 Invoke-VirtualBox storageattach $VmName --storagectl SATA --port 0 --device 0 --type hdd --medium $disk
 Invoke-VirtualBox storageattach $VmName --storagectl SATA --port 1 --device 0 --type dvddrive --medium $iso
 Invoke-VirtualBox storageattach $VmName --storagectl SATA --port 2 --device 0 --type dvddrive --medium $additions
-Invoke-VirtualBox sharedfolder add $VmName --name $share --hostpath $bundle --readonly
+Invoke-VirtualBox sharedfolder add $VmName --name $share --hostpath $bundle --readonly --automount --auto-mount-point 'Z:'
 if (!$NoStart) { Invoke-VirtualBox startvm $VmName --type gui }
 Write-Host 'Install Windows with a throwaway local administrator account, then install Guest Additions and reboot.'
 Write-Host 'Copy the files from \\VBOXSVR\PyAppSetup to a local guest folder and run setup_windows_vm.bat -Guest there as administrator.'

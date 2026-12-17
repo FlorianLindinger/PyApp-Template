@@ -9,6 +9,11 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Auto-mount VirtualBox shares for the clean Windows guests and the VM setup helper.
+- Drive missing-package recovery and instance dialogs in the signed-in test guest.
+- Preserve literal percent signs in project paths and arguments across launcher batch calls.
+- Finish saving app window placement before the watchdog exits after Stop.
+- Retry short-lived Windows file locks when swapping or restoring the application environment.
 - Limit the README command check to command tables so it can also verify the published example.
 - Label each icon starter with its filename and where it appears, and highlight the main app icon.
 - Give Logs and Crash Logs the same yellow folder background with a blue file or red bug badge.
@@ -25,7 +30,7 @@ The first versioned release; it contains every change below.
   the link still works after an app replaces its README.
 - Include app changelog and TODO templates when creating missing project files.
 - Refresh the Windows shortcut and jump-list icons with dark tiles. Logs and Crash Logs
-  share a document symbol, and Report a Problem uses the enlarged bug on a transparent background.
+  share a document symbol, and Report a Problem is a red flag on a transparent background.
   Enlarge and center Minimize to Tray and center the Request a Feature light bulb.
 
 - Developer Tools adds `startup-profile` for one terminal launch. It reports environment

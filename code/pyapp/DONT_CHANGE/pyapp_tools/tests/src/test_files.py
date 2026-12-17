@@ -26,7 +26,7 @@ class LauncherFileTests(unittest.TestCase):
             self.assertEqual(raw.count(b"\n"), raw.count(b"\r\n"), f"{path.name} must use CRLF line endings")
 
     def test_referenced_scripts_exist(self):
-        pattern = re.compile(r'(?:PYAPP_ENTRY_SCRIPT=|call ")%~dp0([^"%]+?\.(?:py|bat|cmd))', re.IGNORECASE)
+        pattern = re.compile(r'(?:PYAPP_ENTRY_SCRIPT=|call ")%{1,2}~dp0([^"%]+?\.(?:py|bat|cmd))', re.IGNORECASE)
         checked = 0
         for path in batch_files():
             for relative in pattern.findall(path.read_text(encoding="utf-8", errors="replace")):

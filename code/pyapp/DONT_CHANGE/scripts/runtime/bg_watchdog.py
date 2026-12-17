@@ -918,7 +918,8 @@ def main() -> None:
                 if window_shown is not None:
                     window_shown()  # the app ended without a window: no splash in front of what follows
 
-        threading.Thread(target=follow_windows, daemon=True).start()
+        window_watcher = threading.Thread(target=follow_windows, daemon=True)
+        window_watcher.start()
         if log_path:
             output = child.stdout
             if not isinstance(output, io.BufferedReader):
@@ -994,6 +995,8 @@ def main() -> None:
                 power_requested = False
         if profiling:
             profile_stage("exit")
+        # Give the window watcher time to save its last placement before Stop or restart can exit.
+        window_watcher.join(timeout=2)
         if pump:
             pump.join(timeout=5)
         save_early_output(raw_path, bytes(early_output))

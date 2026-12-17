@@ -9,12 +9,6 @@ $action = $env:PROBE_ACTION
 if ($window -ne [IntPtr]::Zero) {
     $target = $element::FromHandle($window)
     if ($target.Current.Name -ne 'PyApp-Template') { throw 'Unexpected UI Automation window' }
-    if ($action -in 'prevent','ask') {
-        # IDOK or IDNO, independent of the guest's Windows display language.
-        $id = if ($action -eq 'prevent') { '1' } else { '7' }
-        $button = $target.FindFirst($scope::Descendants, [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty, $id))
-        if (!$button) { throw 'Missing instance policy button' }
-    }
     if ($action -eq 'example') {
         $shell = New-Object -ComObject Shell.Application
         $link = $shell.Namespace($env:PROBE_PROJECT).ParseName('PyApp-Template (No-Terminal).lnk')
@@ -27,8 +21,10 @@ if ($action -eq 'browser') {
     $browser = Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowTitle -like '*PyApp-Template*' } | Select-Object -First 1
     if (!$browser) { throw 'The browser terminal tab is missing' }
-    $target = $element::FromHandle($browser.MainWindowHandle)
-    $target.SetFocus()
+    $shell = New-Object -ComObject WScript.Shell
+    if (!$shell.AppActivate($browser.Id)) {
+        throw 'Could not activate the browser terminal window. Complete the default browser first-run setup as the VM test account.'
+    }
     Start-Sleep -Milliseconds 500
 }
 if ($action -eq 'jump-list') {
@@ -51,6 +47,18 @@ if ($action -eq 'notification') {
     $toast = $element::RootElement.FindFirst($scope::Descendants, [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, 'PyApp desktop probe'))
     Write-Output "Notification visible to UI Automation $([bool]$toast)"
 }
+if ($action -eq 'package-recovery') {
+    $label = 'PyApp missing package probe'
+    $condition = [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, $label)
+    $deadline = (Get-Date).AddSeconds(25)
+    do {
+        $recovery = $element::RootElement.FindFirst($scope::Children, $condition)
+        if (!$recovery) { Start-Sleep -Milliseconds 250 }
+    } until ($recovery -or (Get-Date) -ge $deadline)
+    if (!$recovery) { throw 'The missing-package console did not open' }
+    $recovery.SetFocus()
+}
+
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
@@ -61,10 +69,14 @@ try {
     $graphics.Dispose()
     $bitmap.Dispose()
 }
-if ($closeMenu) { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
-if ($button) {
-    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+if ($action -eq 'package-recovery') {
+    $focused = $element::FocusedElement
+    if (!$focused -or $focused.Current.ProcessId -ne $recovery.Current.ProcessId) {
+        throw 'Missing-package console lost keyboard focus'
+    }
+    [System.Windows.Forms.SendKeys]::SendWait('2{ENTER}')
 }
+if ($closeMenu) { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
 if ($action -eq 'browser') {
     if ($element::FocusedElement.Current.ProcessId -ne $browser.Id -and
         (Get-Process -Id $element::FocusedElement.Current.ProcessId).ProcessName -ne $browser.ProcessName) {

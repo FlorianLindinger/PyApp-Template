@@ -107,10 +107,9 @@ $vmSetup = '.\code\pyapp\DONT_CHANGE\pyapp_tools\maintain\setup_windows_vm.bat'
    Install Guest Additions from the second DVD and reboot. If the graphics driver
    freezes this guest, reboot and retry the amd64 installer with
    `VBoxWindowsAdditions-amd64.exe /S /no_videodrv`, then reboot again.
-2. In the guest, copy all three setup files from
-   `\\VBOXSVR\PyAppSetup` into the same local folder. If browsing the share fails,
-   map it from a normal Command Prompt with `net use Z: \\VBOXSVR\PyAppSetup` and
-   copy the files from `Z:\`. Open PowerShell as administrator in the local folder:
+2. In the guest, copy all three setup files from the auto-mounted `PyAppSetup`
+   drive (normally `Z:\`) into the same local folder. You can also open
+   `\\VBOXSVR\PyAppSetup`. Open PowerShell as administrator in the local folder:
 
    ```powershell
    .\setup_windows_vm.bat -Guest

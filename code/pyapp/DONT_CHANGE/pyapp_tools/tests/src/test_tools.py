@@ -157,13 +157,14 @@ class CleanWindowsTests(unittest.TestCase):
             if op == "modifyvm":
                 disabled.add(args[1])
             if op == "sharedfolder" and "PyAppOutput" in args:
+                self.assertEqual(args[-3:], ["--automount", "--auto-mount-point", "Z:"])
                 output = Path(args[args.index("--hostpath") + 1])
             calls.append((op, *args))
             if op == "clonevm" and case == "clone failed":
                 return mock.Mock(returncode=1, stderr="no snapshot")
             if op == "sharedfolder" and "PyAppInput" in args:
                 share = Path(args[args.index("--hostpath") + 1])
-                self.assertIn("--readonly", args)
+                self.assertEqual(args[-4:], ["--readonly", "--automount", "--auto-mount-point", "Y:"])
                 for script in ("windows_desktop.py", "windows_ui.ps1", "windows_probe.py"):
                     self.assertTrue((share / script).is_file())
                 offline = (share / "offline.txt").exists()

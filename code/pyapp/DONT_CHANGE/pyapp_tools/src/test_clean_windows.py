@@ -193,8 +193,32 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
                 actual = dict(re.findall(r'(?m)^nic(\d+)="([^"]+)"', run("showvminfo", clone, "--machinereadable")))
                 if set(actual) != {num for num, _ in adapters} or set(actual.values()) != {"none"}:
                     raise RuntimeError("An offline VM network adapter is still enabled.")
-            run("sharedfolder", "add", clone, "--name", "PyAppInput", "--hostpath", str(source), "--readonly")
-            run("sharedfolder", "add", clone, "--name", "PyAppOutput", "--hostpath", str(output))
+            # The Windows guest can resolve the UNC shares after Guest Additions mounts them.
+            run(
+                "sharedfolder",
+                "add",
+                clone,
+                "--name",
+                "PyAppInput",
+                "--hostpath",
+                str(source),
+                "--readonly",
+                "--automount",
+                "--auto-mount-point",
+                "Y:",
+            )
+            run(
+                "sharedfolder",
+                "add",
+                clone,
+                "--name",
+                "PyAppOutput",
+                "--hostpath",
+                str(output),
+                "--automount",
+                "--auto-mount-point",
+                "Z:",
+            )
             run("startvm", clone, "--type", "headless")
             try:
                 _ui.step("Waiting for guest sign-in, project setup and launch tests ...")

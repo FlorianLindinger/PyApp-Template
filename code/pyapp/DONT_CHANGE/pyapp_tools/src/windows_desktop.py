@@ -16,6 +16,11 @@ import test_fresh_clone as fresh
 
 TITLE = "PyApp-Template"
 USER = ctypes.windll.user32
+USER.FindWindowW.restype = wintypes.HWND
+USER.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+USER.FindWindowExW.restype = wintypes.HWND
+USER.WindowFromPoint.argtypes = [wintypes.POINT]
+USER.WindowFromPoint.restype = wintypes.HWND
 KERNEL = ctypes.WinDLL("kernel32", use_last_error=True)
 KERNEL.OpenProcess.restype = ctypes.c_void_p
 # Inject only the test controls. Leave the actual example buttons and launcher window hooks intact.
@@ -93,9 +98,11 @@ def exercise(project: Path, output: Path) -> None:
         window = _wait_for_window(pid)
         if run:
             samples.append(time.monotonic() - started)
-            rect = _bounds(window)
-            if abs(rect.left - 100) > 12 or abs(rect.top - 120) > 12:
-                raise RuntimeError(f"Window placement was not restored: {rect.left}, {rect.top}")
+            if not fresh.wait_until(lambda window=window: _at_position(window, 100, 120), 5):
+                rect = _bounds(window)
+                saved = project / "code/pyapp/generated/app_window_placement.json"
+                placement = saved.read_text(encoding="utf-8") if saved.is_file() else "(missing)"
+                raise RuntimeError(f"Window placement was not restored: {rect.left}, {rect.top}; saved {placement}")
         if not USER.SendMessageW(window, 0x7F, 1, 0) or not USER.GetWindowLongW(window, -20) & 8:
             raise RuntimeError("Expected a window icon and WS_EX_TOPMOST.")
         USER.MoveWindow(window, 100, 120, 420, 300, True)
@@ -130,9 +137,11 @@ def exercise(project: Path, output: Path) -> None:
     for mode in ("prevent", "ask"):
         policy(mode)
         start()
-        if not fresh.wait_until(lambda: bool(USER.FindWindowW("#32770", TITLE)), 30):
-            raise RuntimeError(f"Missing {mode} dialog.")
-        _capture(project, output, mode, USER.FindWindowW("#32770", TITLE))
+        dialog, button = _wait_for_dialog_button(mode)
+        _capture(project, output, mode, dialog)
+        _click_dialog_button(button)
+        if not fresh.wait_until(lambda dialog=dialog: not USER.IsWindow(dialog), 10):
+            raise RuntimeError(f"The {mode} dialog did not close.")
         if len(tickets()) != 1 or not USER.IsWindow(hwnd):
             raise RuntimeError(f"{mode} did not keep the original instance.")
     policy("focus")
@@ -165,6 +174,11 @@ def exercise(project: Path, output: Path) -> None:
     if not fresh.wait_until(lambda: fresh.no_instance_left(project), 30):
         raise RuntimeError("Browser launcher did not exit.")
     print("PASS Browser shortcut, keyboard input and shutdown")
+
+
+def answer_package_recovery(project: Path, output: Path) -> None:
+    """Answer the failure console in the disposable guest and capture the recovery menu."""
+    _capture(project, output, "package-recovery")
 
 
 # --- Private helpers ---
@@ -230,6 +244,41 @@ def _bounds(window: int) -> wintypes.RECT:
     if not USER.GetWindowRect(window, ctypes.byref(rect)):
         raise ctypes.WinError()
     return rect
+
+
+def _wait_for_dialog_button(mode: str) -> Tuple[int, int]:
+    # The guest's prevent dialog has only OK. Ask has Yes then No. Look for actual visible controls
+    # because the desktop can expose multiple native dialogs with the same title.
+    expected = 1 if mode == "prevent" else 2
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        dialog = USER.FindWindowExW(None, None, "#32770", TITLE)
+        while dialog:
+            buttons: List[int] = []
+            child = USER.FindWindowExW(dialog, None, "Button", None)
+            while child:
+                if USER.IsWindowVisible(child):
+                    buttons.append(child)
+                child = USER.FindWindowExW(dialog, child, "Button", None)
+            if USER.IsWindowVisible(dialog) and len(buttons) == expected:
+                return dialog, max(buttons, key=lambda hwnd: _bounds(hwnd).left)
+            dialog = USER.FindWindowExW(None, dialog, "#32770", TITLE)
+        time.sleep(0.1)
+    raise RuntimeError(f"Missing visible buttons in the {mode} dialog.")
+
+
+def _click_dialog_button(button: int) -> None:
+    rect = _bounds(button)
+    point = wintypes.POINT((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+    if not USER.SetCursorPos(point.x, point.y) or USER.WindowFromPoint(point) != button:
+        raise RuntimeError("The expected instance policy button is obscured.")
+    USER.mouse_event(0x0002, 0, 0, 0, 0)  # left button down
+    USER.mouse_event(0x0004, 0, 0, 0, 0)  # left button up
+
+
+def _at_position(window: int, left: int, top: int) -> bool:
+    rect = _bounds(window)
+    return abs(rect.left - left) <= 12 and abs(rect.top - top) <= 12
 
 
 def _wait_for_window(pid: int) -> int:
