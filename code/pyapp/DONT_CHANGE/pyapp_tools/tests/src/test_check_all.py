@@ -21,8 +21,25 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *
     import _paths  # noqa: F401 - imported by the tool; the tools folder is only on sys.path here
     import check_all as tool
     import check_changelog
+    import check_examples
     import check_protected
     import test_compilation_presets as preset_tool
+
+
+class ReadmeExampleChecks(unittest.TestCase):
+    def test_only_command_tables_contribute_documented_commands(self):
+        guide = (
+            "| Command | What it does |\n"
+            "| --- | --- |\n"
+            "| `package-files` | Reviews app settings. |\n\n"
+            "| Source | Destination |\n"
+            "| --- | --- |\n"
+            "| `requires-python` | `python_version` |\n\n"
+            "| Command | What it does |\n"
+            "| --- | --- |\n"
+            "| `run-tests [arguments]` | Runs the app's tests. |\n"
+        )
+        self.assertEqual(check_examples.documented_commands(guide), ["package-files", "run-tests"])
 
 
 class CompilationPresetChecks(unittest.TestCase):

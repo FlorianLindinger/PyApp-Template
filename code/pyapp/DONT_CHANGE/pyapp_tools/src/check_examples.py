@@ -34,6 +34,12 @@ with patch("tkinter.filedialog.askopenfilename", return_value="weekly.csv"), pat
 """
 
 
+def documented_commands(guide: str) -> list[str]:
+    """Collect first-column command names from the guide's command tables."""
+    tables = re.findall(r"^\| Command \|[^\n]*\n(?:^\|[^\n]*\n)+", guide, re.MULTILINE)
+    return re.findall(r"^\| `([a-z-]+)(?=[ `])", "\n".join(tables), re.MULTILINE)
+
+
 def main() -> int:
     text = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     config, example = re.findall(r"^```python\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
@@ -50,7 +56,7 @@ def main() -> int:
             raise RuntimeError(f"Unknown README setting at line {item.lineno} of the example.")
         values[item.targets[0].id] = ast.literal_eval(item.value)
     guide = (CODE_DIR / "pyapp/README.md").read_text(encoding="utf-8")
-    commands = re.findall(r"^\| `([a-z-]+)(?=[ `])", guide, re.MULTILINE)
+    commands = documented_commands(guide)
     if not commands or set(commands) - COMMANDS.keys():
         raise RuntimeError(f"Check the documented commands: {sorted(set(commands) - COMMANDS.keys())}")
     print(f"{len(commands)} documented commands, settings {sorted(values)}")

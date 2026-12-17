@@ -9,6 +9,7 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Limit the README command check to command tables so it can also verify the published example.
 - Label each icon starter with its filename and where it appears, and highlight the main app icon.
 - Give Logs and Crash Logs the same yellow folder background with a blue file or red bug badge.
 - Add a batch launcher and a PowerShell implementation in pyapp_tools/src for the
