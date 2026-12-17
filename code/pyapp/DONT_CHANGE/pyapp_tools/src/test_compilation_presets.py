@@ -13,6 +13,7 @@ downloads one and takes minutes per preset (repeated builds are faster through i
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import shutil
 import subprocess
@@ -85,11 +86,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     results: List[List[str]] = []
     with tempfile.TemporaryDirectory(prefix="pyapp_presets_") as folder:
         work = Path(folder)
-        output = work / "builds"
-        output.mkdir()
+        _ui.info(f"Temporary builds: {work} ({shutil.disk_usage(work).free / 1024**3:.1f} GiB free)")
+        saved = compilation.OUTPUT / "windows" / "preset-test"
         if arguments.keep:
-            output = compilation.OUTPUT / "windows" / "preset-test"
-            compilation.reserve_output(output)
+            compilation.reserve_output(saved)
         probe = work / "probe.py"
         probe.write_text(PROBE, encoding="utf-8")
         gui_presets = ("gui", "pyinstaller-gui")
@@ -105,12 +105,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         # One temporary installation per compiler, shared by its presets.
         for backend in compilation.BACKENDS:
             names = [name for name, build in builds.items() if build.backend == backend]
-            if names:
+            if not names:
+                continue
+            try:
                 with compilation.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
-                    results.extend(
-                        _test_preset(name, builds[name], gui if name in gui_presets else probe, output / name, env)
-                        for name in names
-                    )
+                    for name in names:
+                        script = gui if name in gui_presets else probe
+                        try:
+                            # Release each build before the next, including after a failed compilation.
+                            target = (
+                                contextlib.nullcontext(str(saved))
+                                if arguments.keep
+                                else tempfile.TemporaryDirectory(dir=work)
+                            )
+                            with target as directory:
+                                result = _test_preset(name, builds[name], script, Path(directory) / name, env)
+                        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                            result = [name, "", f"failed: {error}"]
+                        results.append(result)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                results.extend([name, "", f"compiler unavailable: {error}"] for name in names)
     _ui.heading("Result")
     _ui.table(("preset", "build", "result"), [(name, seconds, result) for name, seconds, result in results])
     _ui.blank_line()
@@ -133,6 +147,9 @@ def _test_preset(
     started = time.monotonic()
     # No questions while building, e.g. whether Nuitka may download a C compiler.
     extra = [*build.extra_args, "--assume-yes-for-downloads"] if build.backend == "nuitka" else build.extra_args
+    if build.backend == "nuitka" and not any(arg.startswith(("--jobs", "-j")) for arg in extra):
+        # Each concurrent C compiler can allocate hundreds of MB, especially for the GUI.
+        extra.append("--jobs=2")
     if name == "gui":
         extra = [*extra, "--enable-plugin=tk-inter"]
     command = compilation.build_command(

@@ -89,11 +89,55 @@ class CleanWindowsTests(unittest.TestCase):
             "timeout",
             "existing share",
             "clone failed",
+            "boot failed",
             "network enabled",
             "offline failed",
+            "desktop failed",
+            "wrong portable",
         ):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
                 self.check_clone(case, Path(folder))
+
+    @unittest.skipUnless(sys.platform == "win32", "Guest desktop needs Windows")
+    def test_browser_waits_for_a_new_runs_input_event(self):
+        with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools/src"), *sys.path]):
+            import windows_desktop
+
+        with tempfile.TemporaryDirectory() as folder:
+            runs = Path(folder)
+            old, new = runs / "old", runs / "new"
+            old.mkdir()
+            new.mkdir()
+            (old / "ui").write_bytes(b'{"input":true}\n')
+            stream = new / "ui"
+            stream.write_bytes(b'{"title":"probe"}\n{"input":')
+            self.assertFalse(windows_desktop.browser_waiting(runs, {old}, "ui"))
+            with stream.open("ab") as output:
+                output.write(b"true}\n")
+            self.assertTrue(windows_desktop.browser_waiting(runs, {old}, "ui"))
+
+    @unittest.skipUnless(sys.platform == "win32", "Guest desktop needs Windows")
+    def test_edge_profile_is_isolated_and_other_browser_choices_are_kept(self):
+        import shlex
+        import winreg
+
+        with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools/src"), *sys.path]):
+            import windows_desktop
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            winreg, "OpenKey", side_effect=FileNotFoundError
+        ), mock.patch.dict(windows_desktop.os.environ, {"TEMP": folder, "ProgramFiles(x86)": folder}):
+            edge = Path(folder) / "Microsoft/Edge/Application/msedge.exe"
+            edge.parent.mkdir(parents=True)
+            edge.touch()
+            windows_desktop.os.environ.pop("BROWSER", None)
+            command = shlex.split(windows_desktop.guest_browser())
+            self.assertEqual(Path(command[0]), edge)
+            self.assertIn("--no-first-run", command)
+            self.assertIn(f"--user-data-dir={Path(folder).as_posix()}/PyApp test/Edge", command)
+            self.assertEqual(command[-2:], ["--app=%s", "&"])
+            windows_desktop.os.environ["BROWSER"] = "firefox"
+            self.assertEqual(windows_desktop.guest_browser(), "")
 
     def test_virtualbox_is_found_outside_path_and_drive_c(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -169,6 +213,10 @@ class CleanWindowsTests(unittest.TestCase):
                     self.assertTrue((share / script).is_file())
                 offline = (share / "offline.txt").exists()
                 self.assertEqual((share / "launcher.zip").read_bytes(), b"offline" if offline else package.read_bytes())
+            if op == "startvm" and case == "boot failed":
+                return mock.Mock(returncode=1, stderr="host platform error")
+            if op == "showvminfo" and "--log" in args:
+                return mock.Mock(returncode=0, stdout="reason for failed boot")
             if op == "startvm" and case != "timeout":
                 if output.name == "online":
                     (output / "offline.zip").write_bytes(b"offline")
@@ -180,7 +228,12 @@ class CleanWindowsTests(unittest.TestCase):
                 if case == "wrong zip" or (case == "offline failed" and output.name == "offline"):
                     digest = "wrong"
                 (output / "passed.txt").write_text(digest, encoding="ascii")
-                (output / "done").write_text("0", encoding="ascii")
+                if output.name == "online" and case in ("desktop failed", "wrong portable"):
+                    portable = hashlib.sha256(b"offline").hexdigest() if case == "desktop failed" else "wrong"
+                    (output / "portable.txt").write_text(f"{digest} {portable}", encoding="ascii")
+                    (output / "done").write_text("1", encoding="ascii")
+                else:
+                    (output / "done").write_text("0", encoding="ascii")
             info = 'VMState="poweroff"\nnic1="nat"\nnic2="none"\nnic3="bridged"'
             if disabled and case != "network enabled":
                 info = info.replace("nat", "none").replace("bridged", "none")
@@ -203,7 +256,9 @@ class CleanWindowsTests(unittest.TestCase):
         self.assertEqual(calls[0][:4], ("clonevm", "Source VM", "--snapshot", "Automated-Testing"))
         clone = calls[0][calls[0].index("--uuid") + 1]
         clones = [call[call.index("--uuid") + 1] for call in calls if call[0] == "clonevm"]
-        if case in ("pass", "network enabled", "offline failed"):
+        if case == "wrong portable":
+            self.assertEqual(len(clones), 1)
+        if case in ("pass", "network enabled", "offline failed", "desktop failed"):
             self.assertEqual(len(set(clones)), 2)
             self.assertIn(("unregistervm", clone, "--delete"), calls)
             clone = clones[-1]
@@ -214,6 +269,10 @@ class CleanWindowsTests(unittest.TestCase):
             self.assertNotIn("Source VM", call)
         if case == "clone failed":
             self.assertEqual(len(calls), 1)
+        elif case == "boot failed":
+            self.assertIn("--basefolder", calls[0])
+            self.assertEqual((output / "VBox.log").read_text(encoding="utf-8"), "reason for failed boot")
+            self.assertEqual(calls[-1], ("unregistervm", clone, "--delete"))
         elif case == "network enabled":
             self.assertNotIn(("startvm", clone, "--type", "headless"), calls)
             self.assertEqual(calls[-1], ("unregistervm", clone, "--delete"))
@@ -408,6 +467,36 @@ class AllPythonsTests(unittest.TestCase):
                 self.assertEqual(python_tool.configured_python_request(), "3.13")
                 settings.write_text('python_version = ""\n', encoding="utf-8")
                 self.assertEqual(python_tool.configured_python_request(), "newest")
+
+    def test_broken_managed_python_is_repaired_only_in_the_test_cache(self):
+        with mock.patch.object(
+            python_tool, "uv_output", side_effect=[RuntimeError("missing python.exe"), "", "tool python.exe"]
+        ) as uv, mock.patch("builtins.print"):
+            self.assertEqual(python_tool.python_for("uv", "3.8"), "tool python.exe")
+        self.assertEqual(uv.call_args_list[1], mock.call("uv", ["python", "install", "--reinstall", "3.8"]))
+        env = python_tool.uv_environment()
+        self.assertEqual(env["UV_PYTHON_INSTALL_DIR"], str(python_tool.PYTHONS_DIR))
+        self.assertEqual((env["UV_PYTHON_INSTALL_BIN"], env["UV_PYTHON_INSTALL_REGISTRY"]), ("0", "0"))
+
+    def test_unavailable_python_does_not_prevent_testing_other_versions(self):
+        with mock.patch.object(sys, "argv", ["tool", "3.8", "3.14", "newest"]), mock.patch.object(
+            python_tool, "find_uv", return_value="uv"
+        ), mock.patch.object(
+            python_tool,
+            "uv_output",
+            side_effect=[
+                RuntimeError("listing failed"),
+                RuntimeError("missing"),
+                RuntimeError("download failed"),
+                "python314",
+            ],
+        ), mock.patch.object(python_tool, "run_tests", return_value=(True, "OK")) as run, mock.patch.object(
+            _ui, "info"
+        ) as info, mock.patch("builtins.print"):
+            self.assertEqual(python_tool.main(), 1)
+        run.assert_called_once_with("python314", None)
+        info.assert_any_call("listing failed")
+        info.assert_any_call("download failed")
 
     def test_duplicates_are_dropped(self):
         with mock.patch.object(python_tool, "uv_output", return_value="[]"):

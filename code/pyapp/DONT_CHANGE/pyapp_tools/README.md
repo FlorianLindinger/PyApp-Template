@@ -73,6 +73,7 @@ logs, screenshots and `results.json`. To choose another empty directory, pass
 | Latest tools | Fresh isolated Ruff and Pyrefly via uv. The monthly GitHub workflow runs `verify_launcher.py --latest` too. |
 | Candidate | Exact ZIP contents against tracked working files. The real updater extracts and swaps the launcher in a customized fixture, encounters a Windows sharing violation, retries and rolls back. Checks app code, settings, dependencies, lock file, icon and a read-only ZIP destination. |
 | Documentation | Checks the quick-start setting names and developer commands, then runs the CSV example with the documented Python and pandas in an isolated environment. Replaces the dialogs with the sample file and checks the result. |
+| App checks | Run `dev check-ruff-pyrefly` with the app's own lint, format and type rules. App Pyrefly warnings remain informational. |
 | Slow | Real downloads, supported Python checks, a fresh clone of HEAD, path lengths, Node.js browser tests, the app's tests and Linux in WSL (fallback start and build) |
 | Windows | Two disposable clones of the same powered-off Windows 11 snapshot, described below |
 | Compilation | Builds and launches each preset, including the example GUI and its buttons with both compilers |
@@ -81,6 +82,19 @@ Full runs require every step. Exit 0 means success, 1 means a failure, and 2 mea
 `--skip-clean-windows` omitted the VM and the other steps passed. Quick runs and Git hooks
 keep their existing behavior if the checkers are missing. Run the full suite from a clean
 commit for release evidence. Untracked files are absent from both the ZIP and fresh clone.
+
+If the system temporary drive has less than 8 GiB free and the launcher drive has at
+least 8 GiB, the default report, disposable Windows clones, and compilation work in
+`check_all` and `check_compile` use the launcher's ignored `tmp` folder. An explicit
+`--report-dir` still decides where evidence goes. Full checks start Windows before
+the WSL build to reduce memory pressure. A failed boot saves the guest's `VBox.log`
+when available.
+
+The Python check repairs missing interpreters in its private temporary cache and
+reports uv errors per version. It runs up to four test files at once per interpreter.
+Preset tests default to two simultaneous Nuitka compiler jobs and remove each build
+after testing it unless you use `--keep`. A failed version, build or compiler setup
+still fails the check, but independent versions and builds continue.
 
 ## Clean Windows 11
 
@@ -265,7 +279,7 @@ it ran with. To test another language, make a second VM:
 The host shares each input read-only and creates a separate evidence folder per guest.
 It checks each payload hash, takes a final screenshot and removes each linked clone.
 Allow up to 1,800 seconds per guest. The standalone command prints its own
-`%TEMP%\pyapp-windows-*` output directory. If `online\bootstrap.log` is missing, check
+`pyapp-windows-*` output directory in the same temporary location as the full report. If `online\bootstrap.log` is missing, check
 Guest Additions, automatic sign-in and the Startup copy.
 
 1. **Online** checks Windows 11, a standard user whose profile path has a space and a
@@ -277,13 +291,18 @@ Guest Additions, automatic sign-in and the Startup copy.
    minimize and restore, topmost state, tray registration and cleanup, concurrent starts,
    all five instance policies, Stop and a child process. It samples handles and working
    set across tray cycles, checks notification acceptance, records the shortcut taskbar
-   identity and sends input to the browser terminal. Review the screenshots for appearance,
+   identity and sends input after the browser terminal reports its input prompt. With
+   Edge as the default, the shortcut uses a disposable Edge app window to avoid first-run
+   prompts. Other default browsers and explicit `BROWSER` choices are left alone.
+   Review the screenshots for appearance,
    grouping, jump lists and notification visibility. Windows may hide these from UI Automation.
 3. **Offline** boots a second fresh clone. Before boot the host disables every virtual
    network adapter and checks the result. The guest runs Setup from the self-contained
    copy with uv offline, verifies local executables and launches via the recreated shortcut.
    The probe must import the pinned dependency. The host removes the temporary payload
-   after success.
+   after success. If a later desktop check fails, the offline check can still run when
+   both SHA-256 hashes in `online/portable.txt` match the source and portable ZIPs.
+   The desktop failure still fails the Windows stage.
 
 The median of three warm GUI starts must be at most 30 seconds. Save
 `windows\online\startup.json` with each release. For comparison set

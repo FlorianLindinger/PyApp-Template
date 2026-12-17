@@ -29,7 +29,7 @@ from typing import List, NamedTuple, Optional, Tuple
 
 import _ui
 import check_report
-from _paths import DONT_CHANGE_DIR, PROJECT_ROOT
+from _paths import DONT_CHANGE_DIR, PROJECT_ROOT, check_temp_dir
 from check_repository import git
 
 SOURCE = Path(__file__).resolve().parent
@@ -68,6 +68,16 @@ STEPS = (*STATIC_STEPS, Step("Tests", [sys.executable, "-B", "-X", "utf8", str(T
 # Skipped by the hook when a push changes only Markdown files (e.g. TODO.md): neither reads them.
 # The full check still runs them.
 NOT_FOR_TEXT_ONLY_PUSHES = (VERIFY_LAUNCHER.label, "Tests")
+APP_TESTS = Step(
+    "App tests",
+    [str(DONT_CHANGE_DIR / "B" / "run.bat"), "dev", "run-tests"],
+    standalone=True,
+    env=(("PYAPP_ENTRYPOINT_NO_PAUSE", "1"),),
+    isolated_console=True,
+)
+APP_CHECKS = APP_TESTS._replace(
+    label="App lint, format and types", command=[*APP_TESTS.command[:-1], "check-ruff-pyrefly"]
+)
 # Never in the hook: each takes minutes and needs internet, too slow for every push.
 SLOW_STEPS = (
     Step(
@@ -92,16 +102,10 @@ SLOW_STEPS = (
     ),
     # The regression tests skip it without Node.js; here a missing Node.js fails.
     Step("Browser page tests (Node.js)", [sys.executable, "-B", str(SOURCE / "test_browser_page.py")], standalone=True),
-    # The app's own tests in code/tests, the way the dev tool run-tests runs them.
-    Step(
-        "App tests",
-        [str(DONT_CHANGE_DIR / "B" / "run.bat"), "dev", "run-tests"],
-        standalone=True,
-        env=(("PYAPP_ENTRYPOINT_NO_PAUSE", "1"),),
-        isolated_console=True,
-    ),
-    # The Linux fallback start and a Linux build; a missing WSL fails, like a missing Node.js.
-    Step("Linux in WSL (fallback start, build)", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")]),
+    APP_TESTS,
+)
+LINUX_STEP = Step(
+    "Linux in WSL (fallback start, build)", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")]
 )
 # A build per preset: several minutes each with Nuitka, seconds with PyInstaller. Not standalone: the temporary Nuitka
 # installation uses the uv this launcher chose.
@@ -125,10 +129,22 @@ CANDIDATE = Step(
 EXAMPLES = Step("README examples and commands", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_examples.py")])
 # Each has a batch file in pyapp_tools/checks (check_<name>.bat; "full" is check_all.bat).
 GROUPS = {
-    "full": (*STEPS, HISTORY, LATEST, CANDIDATE, EXAMPLES, *SLOW_STEPS, WINDOWS_STEP, *COMPILE_STEPS),
+    # Boot the guest before WSL's build can leave a second VM holding host memory.
+    "full": (
+        *STEPS,
+        HISTORY,
+        LATEST,
+        CANDIDATE,
+        EXAMPLES,
+        APP_CHECKS,
+        *SLOW_STEPS,
+        WINDOWS_STEP,
+        LINUX_STEP,
+        *COMPILE_STEPS,
+    ),
     "quick": STEPS,
     "static": STATIC_STEPS,
-    "slow": SLOW_STEPS,
+    "slow": (*SLOW_STEPS, LINUX_STEP),
     "compile": COMPILE_STEPS,
 }
 
@@ -297,10 +313,14 @@ def run_step(step: Step, refs: str, *, hook: bool = False) -> int:
         if step.label == WINDOWS_STEP.label and "PYAPP_STARTUP_BASELINE" in os.environ:
             env["PYAPP_STARTUP_BASELINE"] = os.environ["PYAPP_STARTUP_BASELINE"]
         env.update(step.env)
+        if step.label == COMPILE_STEPS[0].label:
+            # Include compiler installs, compiler subprocesses and onefile extraction.
+            scratch = str(check_temp_dir())
+            env.update(TEMP=scratch, TMP=scratch, TMPDIR=scratch)
         if step.log is not None:
             env.update(PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
             # Only commands from the fixed groups above. Preserve live progress on long builds.
-            with step.log.open("w", encoding="utf-8") as log, subprocess.Popen(  # noqa: S603
+            with step.log.open("w", encoding="utf-8", buffering=1) as log, subprocess.Popen(  # noqa: S603
                 step.command,
                 stdin=subprocess.PIPE if step.reads_refs else subprocess.DEVNULL,
                 stdout=subprocess.PIPE,

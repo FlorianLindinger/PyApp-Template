@@ -18,7 +18,7 @@ from unittest import mock
 from project_location import DONT_CHANGE
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
-    import _paths  # noqa: F401 - imported by the tool; the tools folder is only on sys.path here
+    import _paths
     import check_all as tool
     import check_changelog
     import check_examples
@@ -43,6 +43,35 @@ class ReadmeExampleChecks(unittest.TestCase):
 
 
 class CompilationPresetChecks(unittest.TestCase):
+    def test_space_for_large_checks(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(_paths, "DONT_CHANGE_DIR", Path(folder)):
+            for system, project, local in [(1, 100, True), (1, 1, False), (20, 100, False)]:
+                with mock.patch.object(
+                    shutil, "disk_usage", side_effect=[mock.Mock(free=size * 1024**3) for size in (system, project)]
+                ):
+                    expected = Path(folder) / "tmp" if local else Path(tempfile.gettempdir())
+                    self.assertEqual(_paths.check_temp_dir(), expected)
+
+    def test_other_compiler_and_presets_run_after_failures(self):
+        outputs: List[Path] = []
+
+        def build(name: str, options: object, probe: Path, output: Path, env: object):
+            if outputs:
+                self.assertFalse(outputs[-1].exists())
+            outputs.append(output)
+            output.mkdir()
+            if name == "pyinstaller":
+                raise OSError("no space")
+            return [name, "", "passed"]
+
+        with mock.patch.object(preset_tool, "VENV_PYTHON", Path(sys.executable)), mock.patch.object(
+            preset_tool.compilation,
+            "temporary_compiler",
+            side_effect=[RuntimeError("Nuitka missing"), contextlib.nullcontext({})],
+        ), mock.patch.object(preset_tool, "_test_preset", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(preset_tool.main(["standalone", "pyinstaller", "pyinstaller-onefile-gui"]), 1)
+        self.assertEqual([path.name for path in outputs], ["pyinstaller", "pyinstaller-onefile-gui"])
+
     def test_disposable_builds_leave_an_unowned_compiled_folder_alone(self):
         with tempfile.TemporaryDirectory() as folder:
             compiled = Path(folder) / "compilation" / "output"
@@ -57,7 +86,8 @@ class CompilationPresetChecks(unittest.TestCase):
                 output: Path,
                 _env: Dict[str, str],
             ) -> List[str]:
-                self.assertEqual(output, probe.parent / "builds" / name)
+                self.assertEqual(output.parent.parent, probe.parent)
+                self.assertEqual(output.name, name)
                 self.assertTrue(output.parent.is_dir())
                 return [name, "", "passed"]
 
@@ -461,6 +491,14 @@ class CheckAllTests(unittest.TestCase):
         self.assertEqual((env.get("OTHER"), "PYAPP_PYTHON" in env), ("kept", False))
         self.assertEqual(env["PYAPP_SLOW_TESTS"], "1")  # the step's own variable is set afterwards
         self.assertIs(run.call_args.kwargs["stdin"], tool.subprocess.DEVNULL)
+
+    def test_full_runs_the_app_checker_and_continues_after_an_app_error(self):
+        checker = tool.APP_CHECKS
+        self.assertEqual(checker.command[-2:], ["dev", "check-ruff-pyrefly"])
+        code, ran = self.run_main({checker.label: 1}, ["full"])
+        self.assertEqual(code, 1)
+        self.assertIn("App tests", ran)
+        self.assertNotIn(checker, tool.GROUPS["quick"])
 
     def test_app_tests_keep_the_checks_console_and_report_their_output(self):
         step = next(step for step in tool.SLOW_STEPS if step.label == "App tests")

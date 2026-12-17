@@ -60,17 +60,21 @@ def uv_environment() -> Dict[str, str]:
     return env
 
 
-def uv_output(uv: str, arguments: List[str]) -> Optional[str]:
-    """Output of a uv command, or None if it failed. Outside the project: uv would prefer its environment."""
+def uv_output(uv: str, arguments: List[str]) -> str:
+    """Run uv outside the project so it cannot prefer the app's environment."""
     # The launcher's uv with fixed arguments and version numbers.
     completed = subprocess.run(  # noqa: S603
         [uv, *arguments],
         cwd=tempfile.gettempdir(),
         env=uv_environment(),
         capture_output=True,
+        timeout=TIMEOUT_SECONDS,
         check=False,
     )
-    return completed.stdout.decode("utf-8", "replace") if completed.returncode == 0 else None
+    if completed.returncode:
+        detail = (completed.stderr or completed.stdout).decode("utf-8", "replace").strip()
+        raise RuntimeError(f"uv {' '.join(arguments)} failed ({completed.returncode}): {detail}")
+    return completed.stdout.decode("utf-8", "replace").strip()
 
 
 def newest_stable(downloads: List[Dict[str, str]]) -> str:
@@ -117,25 +121,23 @@ def configured_python_request() -> str:
 def python_for(uv: str, request: str) -> str:
     """The interpreter for a version, downloaded the first time."""
 
-    def find() -> str:
-        lines = (uv_output(uv, ["python", "find", "--no-project", request]) or "").split()
-        return " ".join(lines)
-
-    found = find()
-    if not found:
-        _ui.step(f"Downloading Python {request} ...")
-        uv_output(uv, ["python", "install", request])
-        found = find()
-    if not found:
-        raise RuntimeError(f"uv could not provide Python {request}.")
-    return found
+    find = ["python", "find", "--no-project", request]
+    try:
+        return uv_output(uv, find)
+    except RuntimeError as error:
+        _ui.info(str(error))
+    # An interrupted install can leave the managed directory in place without python.exe.
+    # A normal install then considers the request satisfied. Only repair our private cache.
+    _ui.step(f"Installing or repairing Python {request} ...")
+    uv_output(uv, ["python", "install", "--reinstall", request])
+    return uv_output(uv, find)
 
 
 def summary_of(output: str) -> Tuple[str, str]:
     """(number of tests, unittest's result line) of the runner's output."""
-    ran = re.search(r"^Ran (\d+) tests? in", output, flags=re.MULTILINE)
+    ran = re.findall(r"^Ran (\d+) tests? in", output, flags=re.MULTILINE)
     results = re.findall(r"^(?:OK|FAILED)\b.*$", output, flags=re.MULTILINE)
-    return (ran.group(1) if ran else "?"), (results[-1].strip() if results else "no result")
+    return (ran[-1] if ran else "?"), (results[-1].strip() if results else "no result")
 
 
 def failure_details(output: str) -> List[str]:
@@ -148,7 +150,7 @@ def failure_details(output: str) -> List[str]:
 def run_tests(python: str, pattern: Optional[str]) -> Tuple[bool, str]:
     """Run the suite with one interpreter; (passed, combined output)."""
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYAPP_")}
-    command = [python, "-B", "-X", "utf8", str(RUNNER), "-q", *([pattern] if pattern else [])]
+    command = [python, "-B", "-X", "utf8", str(RUNNER), "-q", "-j", "4", *([pattern] if pattern else [])]
     try:
         # The chosen interpreter runs this checkout's fixed test runner.
         completed = subprocess.run(  # noqa: S603
@@ -176,15 +178,25 @@ def main() -> int:
 
     _ui.heading("Launcher tests on several Pythons")
     uv = find_uv()
-    requests = resolve_requests(uv, arguments.versions or [OLDEST_SUPPORTED, configured_python_request(), NEWEST])
-    _ui.fields([("Pythons", ", ".join(requests)), ("Kept in", PYTHONS_DIR)])
+    versions = arguments.versions or [OLDEST_SUPPORTED, configured_python_request(), NEWEST]
     rows = []
     failures: List[Tuple[str, str]] = []
+    try:
+        requests = resolve_requests(uv, versions)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
+        failures.append((NEWEST, str(error)))
+        requests = list(dict.fromkeys(version for version in versions if version != NEWEST))
+    _ui.fields([("Pythons", ", ".join(requests)), ("Kept in", PYTHONS_DIR)])
     for request in requests:
-        python = python_for(uv, request)
-        _ui.step(f"Testing on Python {request} ...")
         started = time.monotonic()
-        passed, output = run_tests(python, arguments.pattern)
+        try:
+            python = python_for(uv, request)
+            _ui.step(f"Testing on Python {request} ({python}) ...")
+            passed, output = run_tests(python, arguments.pattern)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            failures.append((request, str(error)))
+            rows.append((request, "-", f"{time.monotonic() - started:.0f} s", "setup failed"))
+            continue
         tests, result = summary_of(output)
         rows.append((request, tests, f"{time.monotonic() - started:.0f} s", result))
         if not passed:

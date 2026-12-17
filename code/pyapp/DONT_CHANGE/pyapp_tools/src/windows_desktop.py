@@ -10,7 +10,7 @@ import subprocess
 import time
 from ctypes import wintypes
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Set, Tuple
 
 import test_fresh_clone as fresh
 
@@ -164,16 +164,74 @@ def exercise(project: Path, output: Path) -> None:
         'Path(__file__).with_name("reply").write_text(answer, encoding="ascii")\n',
         encoding="utf-8",
     )
-    start("Browser")
-    if not fresh.wait_until(lambda: not fresh.no_instance_left(project), 30):
-        raise RuntimeError("Browser terminal did not start.")
-    time.sleep(5)
+    from pyapp.DONT_CHANGE import pyapp_settings as paths
+
+    runs = Path(paths.RUNS_DIR)
+    previous = set(runs.iterdir())
+    # Edge's first-run overlay accepts the keystrokes while the terminal behind it is already connected.
+    browser = guest_browser()
+    if browser:
+        print("Using a disposable Edge profile for the browser shortcut")
+        os.environ["BROWSER"] = browser
+    try:
+        start("Browser")
+    finally:
+        if browser:
+            del os.environ["BROWSER"]
+    # The watchdog can wait up to 120 s for the browser before registering the instance.
+    # Wait for the wrapper's input() event so keystrokes cannot precede the prompt.
+    if not fresh.wait_until(lambda: browser_waiting(runs, previous, paths.BROWSER_UI_FILE_NAME), 150):
+        raise RuntimeError("Browser terminal did not reach input(). Check the guest desktop and default browser.")
     _capture(project, output, "browser")
     if not fresh.wait_until(reply.exists, 30) or reply.read_text(encoding="ascii") != "4826":
-        raise RuntimeError("Browser input did not reach Python.")
+        raise RuntimeError("Browser input did not reach Python. Check browser.png for first-run or focus prompts.")
     if not fresh.wait_until(lambda: fresh.no_instance_left(project), 30):
         raise RuntimeError("Browser launcher did not exit.")
     print("PASS Browser shortcut, keyboard input and shutdown")
+
+
+def guest_browser() -> str:
+    """Select a fresh profile only for Edge in the disposable Windows guest."""
+    import winreg
+
+    if os.environ.get("BROWSER"):
+        return ""
+    choice = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, choice) as key:
+            if winreg.QueryValueEx(key, "ProgId")[0] != "MSEdgeHTM":
+                return ""
+    except FileNotFoundError:
+        pass  # A fresh Windows 11 account defaults to Edge.
+    for variable in ("ProgramFiles(x86)", "ProgramFiles"):
+        if variable not in os.environ:
+            continue
+        edge = Path(os.environ[variable]) / "Microsoft/Edge/Application/msedge.exe"
+        if edge.is_file():
+            profile = Path(os.environ["TEMP"]) / "PyApp test/Edge"
+            # webbrowser.get splits the command with shlex. A trailing & launches asynchronously.
+            return (
+                f'"{edge.as_posix()}" --no-first-run --no-default-browser-check '
+                f'--user-data-dir="{profile.as_posix()}" --app=%s &'
+            )
+    return ""
+
+
+def browser_waiting(runs: Path, previous: Set[Path], filename: str) -> bool:
+    """Check only the new browser run, ignoring incomplete writes to its UI stream."""
+    for folder in set(runs.iterdir()) - previous:
+        try:
+            lines = (folder / filename).read_bytes().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                request = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(request, dict) and request.get("input") is True:
+                return True
+    return False
 
 
 def answer_package_recovery(project: Path, output: Path) -> None:
@@ -206,19 +264,27 @@ def _capture(project: Path, output: Path, action: str, window: int = 0) -> None:
         PROBE_TASKBAR=str(USER.FindWindowW("Shell_TrayWnd", None)),
     )
     script = Path(__file__).with_name("windows_ui.ps1").read_text(encoding="utf-8")
-    # Trusted guest-side script and fixed actions. No project paths interpolated as commands.
-    subprocess.run(  # noqa: S603
-        [
-            str(Path(os.environ["SYSTEMROOT"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"),
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            script,
-        ],
-        env=env,
-        timeout=40,
-        check=True,
-    )
+    # The menu and browser can each take 90 s to appear, plus PowerShell startup and capture.
+    timeout = 150 if action in ("package-recovery", "browser") else 60
+    print(f"Waiting for {action} in the guest (up to {timeout} s)")
+    try:
+        # Trusted guest-side script and fixed actions. No project paths interpolated as commands.
+        subprocess.run(  # noqa: S603
+            [
+                str(Path(os.environ["SYSTEMROOT"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"),
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ],
+            env=env,
+            timeout=timeout,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"Guest UI check {action} timed out after {timeout} s.") from None
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"Guest UI check {action} failed (PowerShell exit {error.returncode}).") from None
 
 
 def _request(code: Path, action: str) -> None:

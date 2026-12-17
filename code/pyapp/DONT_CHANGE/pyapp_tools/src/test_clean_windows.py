@@ -17,10 +17,15 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import _ui
+from _paths import check_temp_dir
 
 DEFAULT_VM = "PyApp-Windows11"
 SNAPSHOT = "Automated-Testing"
 SCRIPT_REPORT_SECONDS = 300
+
+
+class GuestFailure(RuntimeError):
+    """The guest completed its script and reported a failure."""
 
 
 def vboxmanage() -> Path:
@@ -65,13 +70,14 @@ def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional
             bundle.getinfo("DONT_CHANGE/pyapp_tools/src/test_fresh_clone.py")
     except (KeyError, zipfile.BadZipFile) as exc:
         raise RuntimeError(f"Expected a PyApp launcher release ZIP: {archive}") from exc
-    folder = evidence or Path(tempfile.mkdtemp(prefix="pyapp-windows-"))
+    folder = evidence or Path(tempfile.mkdtemp(prefix="pyapp-windows-", dir=check_temp_dir()))
     folder.mkdir(parents=True, exist_ok=True)
     if evidence and any(folder.iterdir()):
         raise RuntimeError("The Windows evidence directory must be empty.")
     _ui.fields([("Source VM", vm), ("Snapshot", SNAPSHOT), ("Evidence", folder)])
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     (folder / "sha256.txt").write_text(digest, encoding="ascii")
+    desktop_failure = None
     for mode in ("online", "offline"):
         output = folder / mode
         output.mkdir()
@@ -79,12 +85,26 @@ def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional
         if not package.is_file() or not package.stat().st_size:
             raise RuntimeError(f"Missing guest input: {package}")
         started = time.monotonic()
-        _boot(binary, vm, package, output, timeout)
+        try:
+            _boot(binary, vm, package, output, timeout)
+        except GuestFailure as error:
+            portable = output / "offline.zip"
+            receipt = output / "portable.txt"
+            if mode != "online" or not receipt.is_file() or not portable.is_file():
+                raise
+            expected = f"{digest} {hashlib.sha256(portable.read_bytes()).hexdigest()}"
+            if receipt.read_text(encoding="ascii") != expected:
+                raise
+            desktop_failure = error
+            _ui.warn(f"{error} Continuing with the completed portable copy.")
+            continue
         _ui.info(f"{mode.capitalize()} Windows passed in {time.monotonic() - started:.1f} s")
         if mode == "offline":
             package.unlink()  # large temporary payload, created inside this run's new directory
     if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
         raise RuntimeError("The ZIP changed during the Windows test.")
+    if desktop_failure is not None:
+        raise desktop_failure
     compare_startup(folder / "online/startup.json", os.environ.get("PYAPP_STARTUP_BASELINE"))
     _ui.success(f"Clean Windows passed online and offline. SHA-256 {digest}")
 
@@ -156,7 +176,9 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
             raise RuntimeError(f"VBoxManage {args[0]} failed: {result.stderr.strip() or result.stdout.strip()}")
         return result.stdout
 
-    with tempfile.TemporaryDirectory(prefix="pyapp-input-") as folder:
+    base = check_temp_dir()
+    _ui.info(f"Clone storage: {base} ({shutil.disk_usage(base).free / 1024**3:.1f} GiB free)")
+    with tempfile.TemporaryDirectory(prefix="pyapp-input-", dir=base) as folder:
         source = Path(folder)
         package = source / "launcher.zip"
         shutil.copyfile(archive, package)
@@ -173,6 +195,8 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
             SNAPSHOT,
             "--options",
             "link",
+            "--basefolder",
+            str(base),
             "--name",
             f"PyApp-{clone}",
             "--uuid",
@@ -219,7 +243,16 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
                 "--auto-mount-point",
                 "Z:",
             )
-            run("startvm", clone, "--type", "headless")
+            try:
+                run("startvm", clone, "--type", "headless")
+            except RuntimeError:
+                # Unregistering the disposable VM also deletes the log with the host's actual error.
+                try:
+                    log = run("showvminfo", clone, "--log", "0")
+                    (output / "VBox.log").write_text(log, encoding="utf-8")
+                except (OSError, RuntimeError) as error:
+                    _ui.warn(f"Could not save VBox.log: {error}")
+                raise
             try:
                 _ui.step("Waiting for guest sign-in, project setup and launch tests ...")
 
@@ -266,12 +299,10 @@ def _wait_for_guest(output: Path, digest: str, timeout: int, signed_in: Callable
             raise RuntimeError(f"Guest timed out. See {output / 'bootstrap.log'}.")
         time.sleep(2)
     passed = output / "passed.txt"
-    if (
-        (output / "done").read_text(encoding="ascii").strip() != "0"
-        or not passed.is_file()
-        or passed.read_text(encoding="ascii").strip() != digest
-    ):
-        raise RuntimeError(f"Clean Windows failed or tested a different ZIP. See {output}.")
+    if (output / "done").read_text(encoding="ascii").strip() != "0":
+        raise GuestFailure(f"Clean Windows failed ({output.name}). See {output / 'bootstrap.log'}.")
+    if not passed.is_file() or passed.read_text(encoding="ascii").strip() != digest:
+        raise RuntimeError(f"Clean Windows did not confirm the expected ZIP. See {output}.")
 
 
 if __name__ == "__main__":

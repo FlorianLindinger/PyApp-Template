@@ -1,16 +1,5 @@
 # TODO
 
-can i add jumplist to compilation optionally default on?
-
-should i have in releas the full template and DONT_CHANGE and always an upgrade notice?
-
-how to tell AI/users how it should format the relaes note and how to update note of the template?
-
-mention somwhere how long the tests roughly take. maybe even in gui when beig laiunched
-
-when i open an app and it prompts me to start new or whatever. if it is minized to tray it should come foregorudn if i chose that button. what are options atm? i guess it should offer to shw old (working with system tray aswell)/open new/restart. right buttons for whta policy allows.
-
-does the system tray work with my windwos "minimize to system try" on right click - button. can i recreate that actaully somehow?
 
 
 ## 0. Future

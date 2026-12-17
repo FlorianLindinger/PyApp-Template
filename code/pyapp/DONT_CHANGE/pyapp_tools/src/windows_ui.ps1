@@ -18,8 +18,12 @@ if ($window -ne [IntPtr]::Zero) {
     }
 }
 if ($action -eq 'browser') {
-    $browser = Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue |
-        Where-Object { $_.MainWindowTitle -like '*PyApp-Template*' } | Select-Object -First 1
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        $browser = Get-Process msedge,chrome,firefox -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowTitle -like '*PyApp-Template*' } | Select-Object -First 1
+        if (!$browser) { Start-Sleep -Milliseconds 250 }
+    } until ($browser -or (Get-Date) -ge $deadline)
     if (!$browser) { throw 'The browser terminal tab is missing' }
     $shell = New-Object -ComObject WScript.Shell
     if (!$shell.AppActivate($browser.Id)) {
@@ -50,7 +54,7 @@ if ($action -eq 'notification') {
 if ($action -eq 'package-recovery') {
     $label = 'PyApp missing package probe'
     $condition = [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, $label)
-    $deadline = (Get-Date).AddSeconds(25)
+    $deadline = (Get-Date).AddSeconds(90)
     do {
         $recovery = $element::RootElement.FindFirst($scope::Children, $condition)
         if (!$recovery) { Start-Sleep -Milliseconds 250 }

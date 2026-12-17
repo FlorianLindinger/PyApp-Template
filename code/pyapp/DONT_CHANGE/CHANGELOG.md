@@ -9,6 +9,13 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Wait for the guest recovery and browser input prompts, use a disposable Edge profile,
+  and test the verified portable copy even if a subsequent desktop check fails.
+- Run the app's own Ruff and Pyrefly checks alongside the launcher checks in full runs.
+- Repair incomplete test Python installations and continue checking independent versions and compilers.
+- Keep full checks running on low-space hosts by moving temporary builds and Windows clones to
+  the launcher drive when it has more room, limiting compiler jobs and reclaiming each build.
+
 - Auto-mount VirtualBox shares for the clean Windows guests and the VM setup helper.
 - Drive missing-package recovery and instance dialogs in the signed-in test guest.
 - Preserve literal percent signs in project paths and arguments across launcher batch calls.

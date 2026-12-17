@@ -71,6 +71,10 @@ def main() -> int:
             encoding="utf-8",
         )
         make_portable(moved, output)
+        # Bind the finished portable copy to the input before the independent desktop checks.
+        source = hashlib.sha256(package.read_bytes()).hexdigest()
+        portable = hashlib.sha256((output / "offline.zip").read_bytes()).hexdigest()
+        (output / "portable.txt").write_text(f"{source} {portable}", encoding="ascii")
         sys.path.insert(0, str(Path(__file__).parent))
         sys.path.insert(0, str(moved / "code"))
         import windows_desktop

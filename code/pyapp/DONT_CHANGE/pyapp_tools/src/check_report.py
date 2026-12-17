@@ -12,10 +12,11 @@ from typing import List
 from urllib.parse import quote
 
 import _ui
+from _paths import check_temp_dir
 
 
 def new_report() -> Path:
-    return Path(tempfile.mkdtemp(prefix="pyapp-checks-"))
+    return Path(tempfile.mkdtemp(prefix="pyapp-checks-", dir=check_temp_dir()))
 
 
 def render(folder: Path, results: List[List[str]], revision: str) -> None:
