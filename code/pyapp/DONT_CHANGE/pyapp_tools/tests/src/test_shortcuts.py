@@ -251,6 +251,9 @@ class ShortcutTests(unittest.TestCase):
             bundled = shortcuts._task_icon("folder", str(ico))
             self.assertEqual(Path(bundled).parent, Path(shortcuts.DEFAULT_ICON_DIR))  # no own symbol yet
             symbol = Path(folder, "folder_symbol.png")
+            starter = Path(shortcuts.DEFAULT_ICON_DIR).parent / "project_files/code/pyapp/icons/folder_symbol.png"
+            symbol.write_bytes(starter.read_bytes())
+            self.assertEqual(shortcuts._task_icon("folder", str(ico)), bundled)
             symbol.write_bytes(b"camera")
 
             def build(output: str, base: str) -> str:

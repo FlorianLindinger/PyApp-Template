@@ -37,8 +37,9 @@ class GenIconsTests(unittest.TestCase):
             sub_icon_alignment: str,
         ):
             overlays.append(overlay)
-            # Built from the bundled default picture: the ICO as the template ships it.
-            Path(output).write_bytes(b"shipped" if Path(base).name == "default_icon.png" else content)
+            default_base = Path(base).name == "default_icon.png"
+            app_symbol = overlay is not None and Path(overlay).parent == Path(folder)
+            Path(output).write_bytes(b"shipped" if default_base and not app_symbol else content)
             return output
 
         table = [
@@ -55,14 +56,32 @@ class GenIconsTests(unittest.TestCase):
             gen_icons.main()
         return overlays, ask.call_count
 
-    def test_overlay_is_always_the_bundled_one(self):
+    def test_an_untouched_starter_uses_the_bundled_overlay_until_replaced(self):
+        starter = DONT_CHANGE / "data/project_files/code/pyapp/icons/failure_symbol.png"
+        bundled = str(DONT_CHANGE / "data/icons/failure.png")
+        default = str(DONT_CHANGE / "data/icons/default_icon.png")
         with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "failure.png").write_bytes(b"not used")
-            overlays, _ = self.regenerate(folder)
-        self.assertEqual(set(overlays), {str(DONT_CHANGE / "data" / "icons" / "failure.png")})
+            symbol = Path(folder, "failure_symbol.png")
+            symbol.write_bytes(starter.read_bytes())
+            overlays, questions = self.regenerate(folder, base=default)
+            self.assertEqual(set(overlays), {bundled})
+            self.assertEqual(questions, 0)
+            self.assertFalse(Path(folder, "record/icons.json").exists())
+
+            symbol.write_bytes(b"replacement symbol")
+            overlays, questions = self.regenerate(folder, base=default)
+            self.assertIn(str(symbol), overlays)
+            self.assertEqual(questions, 0, "the bundled ICO is replaced without asking")
+            self.assertEqual(Path(folder, "failure.ico").read_bytes(), b"generated")
+            record = json.loads(Path(folder, "record/icons.json").read_text(encoding="utf-8"))
+            self.assertEqual(list(record), ["failure.ico"])
+
+            symbol.unlink()
+            self.assertEqual(self.regenerate(folder, base=default)[1], 0)
+            self.assertEqual(Path(folder, "failure.ico").read_bytes(), b"shipped")
 
     def test_an_own_symbol_png_replaces_the_bundled_one_for_its_icon_only(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gen_icons, "ICON_PNG_DIR", folder):
+        with tempfile.TemporaryDirectory() as folder:
             own = Path(folder, "success_symbol.png")
             own.write_bytes(b"camera")
             overlays, _ = self.regenerate(folder)

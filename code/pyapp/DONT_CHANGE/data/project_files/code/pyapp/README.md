@@ -131,6 +131,10 @@ packages of its optional and dev dependency groups.
 
 #### Dependencies from pyproject.toml
 
+The template's root `pyproject.toml` holds only the settings of Ruff, Pyrefly and pytest. Keep it
+that way unless your app is also a pip package: otherwise its version and Python version are
+kept in two files.
+
 To use an existing `pyproject.toml` in the project root, edit these values in
 [`developer_settings.py`](developer_settings.py). The path is relative to that file.
 
@@ -385,6 +389,7 @@ None of these is needed to run your app (paths from the project folder):
 | --- | --- |
 | `.github/workflows/pyapp-template-*.yml` | The template's own test workflows; they do nothing in your app. Setup removes them if unchanged. |
 | `AGENTS.md` | Instructions for AI coding agents. Keep it if you use one. |
+| `pyproject.toml` | Ruff, Pyrefly and pytest settings. Without it, the checks use the tools' defaults. |
 | `code/pyapp_api.py` | Only needed if your code uses `import pyapp_api` and also runs without the launcher. |
 | `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
 | `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |

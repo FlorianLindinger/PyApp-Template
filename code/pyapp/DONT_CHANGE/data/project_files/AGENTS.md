@@ -21,6 +21,7 @@ pinned Python and the locked packages, runs the app and writes logs and crash re
 | `code/main.py` and other modules in `code/` | The app. `main_script_path` in `developer_settings.py` names the main file. |
 | `code/settings.py` | Optional settings for the people using the app, read with `import settings`. Not for the app's own configuration. |
 | `code/pyapp/developer_settings.py` | The app's name, Python version, packages and behavior. Each setting is documented in the file. |
+| `pyproject.toml` | Ruff, Pyrefly and pytest settings only; name, version and packages are in `developer_settings.py`. |
 | `code/tests/` | The app's tests (`test_*.py`, pytest or unittest). |
 | `code/pyapp/icons/icon.png` | The source image for every icon. |
 | `code/pyapp/compilation/` | Optional `.exe` builds: `settings.json` (data files, hidden imports, plugins) and `presets.json`. |
@@ -31,7 +32,7 @@ Do not edit these:
   lost. If the launcher seems to be the problem, report it instead of patching it
   (`code/pyapp/report/Report PyApp-Template problem.cmd`). Only in the PyApp-Template repository
   itself is the launcher edited: then follow `code/pyapp/DONT_CHANGE/AGENTS.md`.
-- `code/pyapp/generated/` is written by the launcher. `pyproject.toml` is regenerated from
+- `code/pyapp/generated/` is written by the launcher. Its `pyproject.toml` is regenerated from
   `developer_settings.py`, and `uv.lock` changes only through the package tools below.
 
 ### Commands
@@ -94,7 +95,7 @@ input as "cancel", so pass the arguments it needs.
   `ask_yes_no`), `keep_awake`, `minimize_to_tray` / `close_to_tray`, `confirm_close` / `on_close`,
   `reset_window_placement`, `instance_count` / `on_new_start`, `report_error`, `report_issue`,
   `open_log`, `restart`, `check_for_update`, `add_packages` / `remove_packages` and more. Every
-  function is safe without the launcher. See [the README's list](README.md#the-pyapp_api-helpers).
+  function is safe without the launcher. See [the README's list](code/pyapp/DONT_CHANGE/data/project_files/README.md#the-pyapp_api-helpers).
   `notify` and the package functions take a while; call them from a background thread in a GUI.
 - **Values from the launcher:** read them with a fallback, e.g.
   `os.environ.get("PROGRAM_NAME", "My App")` or `os.environ.get("ICON_PATH")`, so the app also

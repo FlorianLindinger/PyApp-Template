@@ -544,8 +544,10 @@ def _task_icon(entry: str, fallback: str = ICON_PATH) -> str:
     instead, made into an ICO of its own like the bundled ones.
     """
     if fallback != ICON_PATH:
-        symbol = Path(fallback).with_name(Path(fallback).stem + "_symbol.png")
-        if symbol.is_file():
+        from pyapp.DONT_CHANGE.scripts.actions.gen_icons import own_symbol
+
+        symbol = own_symbol(fallback)
+        if symbol is not None:
             return _symbol_icon(symbol, fallback)
     path = Path(DEFAULT_ICON_DIR) / f"{entry}.ico"
     return str(path) if path.is_file() else fallback

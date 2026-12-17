@@ -3,21 +3,17 @@
 
 
 
-
 find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the project
 
 
 
 
-
-
-check all icons if good. maybe larger sub icon?
-
 look at all dev setgins if prio is corret and order
-
 improve developer settings
 
 fix readme and suggested readme
+
+still think how i handle pyprject.toml and auto writing to it. effecitvely i will always have a toml in root for ruff so might as well commit and have max settings there?
 
 ## 0. Future
 
@@ -33,6 +29,7 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 
 ## 1. Release validation and publishing
 
+- Test update prompt for auto see new releease
 - Check crash options
 - I guess check all option menus. Ask AI to give do a showcase of all common interfaces
 - Ask AI if it can improve presentation somewhere

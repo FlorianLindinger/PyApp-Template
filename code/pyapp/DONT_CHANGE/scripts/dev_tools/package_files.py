@@ -12,6 +12,7 @@ offer what to do with the packages that "packages" and requirements_path do not 
     6  don't ask again for these files, until their packages change (kept in
        code/pyapp/package_files_seen.json, committed: other PCs are not asked either)
 
+Settings copied from pyproject.toml ask separately and remember their answers per file and setting.
 Read without running anything: setup.py is not read, as only running it would tell its packages.
 """
 
@@ -49,6 +50,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     print_warn,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools import pyproject_import as project
 from pyapp.DONT_CHANGE.scripts.env.project_dependencies import legacy_array
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
@@ -373,7 +375,7 @@ def replacement_plan(current: Sequence[str], offered: Sequence[str], in_file: Se
     return ReplacementPlan(wanted, added, changed, removed, kept, skipped)
 
 
-def fingerprint(found: Found) -> Dict[str, str]:
+def fingerprint(found: Found, prefix: str = "") -> Dict[str, str]:
     """{file: hash of its content}: an answer lasts until a file changes.
 
     Files are named relative to the project folder (others by their full path) and hashed
@@ -390,19 +392,19 @@ def fingerprint(found: Found) -> Dict[str, str]:
         except ValueError:
             name = path.as_posix()
         # lower case, not normcase: that would turn the slashes into backslashes on Windows
-        result[name.lower()] = hashlib.sha256(data).hexdigest()[:16]
+        result[prefix + name.lower()] = hashlib.sha256(data).hexdigest()[:16]
     return result
 
 
-def dismissed(found: Found, state_path: Optional[Path] = None) -> bool:
+def dismissed(found: Found, state_path: Optional[Path] = None, *, prefix: str = "") -> bool:
     try:
         seen = json.loads((state_path or STATE_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return isinstance(seen, dict) and all(seen.get(key) == value for key, value in fingerprint(found).items())
+    return isinstance(seen, dict) and all(seen.get(key) == value for key, value in fingerprint(found, prefix).items())
 
 
-def dismiss(found: Found, state_path: Optional[Path] = None) -> None:
+def dismiss(found: Found, state_path: Optional[Path] = None, *, prefix: str = "") -> None:
     state_path = state_path or STATE_PATH
     seen: Dict[str, str] = {}
     try:
@@ -410,7 +412,7 @@ def dismiss(found: Found, state_path: Optional[Path] = None) -> None:
         seen = loaded if isinstance(loaded, dict) else {}
     except (OSError, ValueError):
         pass
-    seen.update(fingerprint(found))
+    seen.update(fingerprint(found, prefix))
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(seen, indent=2), encoding="utf-8")
 
@@ -424,7 +426,6 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
     always: also when the files were dismissed before (the dev tool); Setup passes False.
     """
     from pyapp.DONT_CHANGE.scripts.config import package_index_problem
-    from pyapp.DONT_CHANGE.scripts.dev_tools import pyproject_import as project
 
     s = settings()
     if project_source(s):
@@ -436,16 +437,17 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
     indexes: List[str] = []
     notes: List[str] = []
     versions: Dict[str, str] = {}
-    details: List[project.ProjectDetails] = []
+    projects: List[Tuple[Path, project.ProjectDetails]] = []
     for path in find_package_files():
         if own and os.path.normcase(str(path)) == os.path.normcase(own):
             continue  # already read by the launcher
         packages = read_packages(path)
         text = _text(path)
         if path.name.lower() == "pyproject.toml":
-            details.append(project.read_details(text))
-            indexes += details[-1].indexes
-            packages, warnings = project.with_sources(packages, details[-1].sources)
+            details = project.read_details(text)
+            projects.append((path, details))
+            indexes += details.indexes
+            packages, warnings = project.with_sources(packages, details.sources)
             notes.extend(warnings)
         elif path.name.lower() == "pipfile":
             indexes += project.pipfile_indexes(text)
@@ -473,49 +475,67 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
     current_indexes = list(getattr(s, "package_indexes", []) or [])
     new_indexes = [i for i in dict.fromkeys(indexes) if i not in current_indexes and package_index_problem(i) is None]
     notes += [f"Package index not taken over: {package_index_problem(i)}" for i in indexes if package_index_problem(i)]
-    offers = [offer for item in details for offer in project.settings_offers(item, s, [*all_packages(s), *missing])]
-    if not missing and not new_indexes:
-        for note in notes:
-            print_warn(note)
-    if not missing and not new_indexes and not offers:
-        if always and not notes:
-            print_info("No package file with packages or settings that developer_settings.py lacks was found.")
-        return
-    if not always and dismissed(found):
-        return
     reply = answer or ask
-    settled = True  # every question answered: don't ask again until the files change
-    if missing or new_indexes:
+    has_package_offer = bool(missing or new_indexes)
+    if has_package_offer and (always or not dismissed(found)):
         choice = _ask_packages(found, missing, new_indexes, notes, versions, own, reply)
         if choice == "later":
-            print_info("Nothing was changed; Setup asks again next time (dev tool: package-files).")
-            return
-        if choice == "never":
+            print_info("Setup will show these package choices next time.")
+        elif choice == "never":
             dismiss(found)
-            print_info("Nothing was changed. The dev tool package-files shows them again.")
-            return
-
-        def write_indexes() -> None:
-            if new_indexes:
-                print("\n".join(edit_settings({"package_indexes": current_indexes + new_indexes})))
-
-        if missing:
-            pin = choice == "add_pinned"
-            entries = [pinned(e, versions) if pin else e for e in missing]
-            if not _apply("add" if pin else choice, found, entries, settings(), None, write_indexes):
-                settled = False  # cancelled: ask again next time
+            print_info("Package choices hidden until the source files change. Run package-files to see them again.")
         else:
-            write_indexes()
-    if offers:
-        print_heading("Settings from pyproject.toml")
-        for offer in offers:
-            response = _reply(reply, offer.question + " [y/n, Enter = ask again later]").lower()
-            if response in ("y", "yes", "j", "ja"):
-                offer.apply()
-            elif response not in ("n", "no", "nein"):
-                settled = False
-    if settled:
-        dismiss(found)
+
+            def write_indexes() -> None:
+                if new_indexes:
+                    print("\n".join(edit_settings({"package_indexes": current_indexes + new_indexes})))
+
+            if missing:
+                pin = choice == "add_pinned"
+                entries = [pinned(e, versions) if pin else e for e in missing]
+                if _apply("add" if pin else choice, found, entries, settings(), None, write_indexes):
+                    dismiss(found)
+            else:
+                write_indexes()
+                dismiss(found)
+    elif not has_package_offer:
+        for note in notes:
+            print_warn(note)
+
+    offered_settings = False
+    for path, details in projects:
+        if _review_project_settings(path, details, always, reply):
+            offered_settings = True
+    if always and not (has_package_offer or offered_settings or notes):
+        print_info("No packages or settings to import from the files found.")
+
+
+def _review_project_settings(
+    path: Path, details: project.ProjectDetails, always: bool, reply: Callable[[str], str]
+) -> bool:
+    """Review eligible settings from one file, with a separate dismissal for each setting."""
+    s = settings()
+    source: Found = [(path, [])]
+    offers = [
+        offer
+        for offer in project.settings_offers(details, s, all_packages(s))
+        if always or not dismissed(source, prefix=f"pyproject-setting:{offer.key}:")
+    ]
+    if not offers:
+        return False
+
+    print_heading(f"Migrate app settings from {_relative(path)}")
+    print_info("Approved values are copied to code/pyapp/developer_settings.py. Keep the TOML file for your tools.")
+    for offer in offers:
+        print_info(offer.question)
+        print_choices(("Copy this setting", "Ask again next time", "Don't ask again until this file changes"))
+        response = _reply(reply, "Choose 1-3 (Enter = ask again next time):").lower()
+        if response == "1":
+            offer.apply()
+        elif response == "3":
+            dismiss(source, prefix=f"pyproject-setting:{offer.key}:")
+            print_info("Run Developer Tools > package-files to review this setting again.")
+    return True
 
 
 def pinned(entry: str, versions: Dict[str, str]) -> str:
@@ -551,6 +571,9 @@ def _ask_packages(
     print_heading("Packages from other tools")
     for path, packages in found:
         print_info(f"{_relative(path)}: {len(packages)} package" + ("" if len(packages) == 1 else "s"))
+    if any(path.name.lower() == "pyproject.toml" for path, _packages in found):
+        print_info("A package import copies dependencies into packages in code/pyapp/developer_settings.py.")
+        print_info("Install only uses the environment for the packages. App settings have their own choices below.")
     if missing:
         # A warning badge: the app may lack these until the developer chooses below.
         print_warn('Not yet in "packages" of developer_settings.py; choose below what should happen:')

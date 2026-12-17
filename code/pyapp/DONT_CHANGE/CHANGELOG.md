@@ -9,6 +9,13 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Add replaceable `*_symbol.png` starters for shortcut and completion icon overlays.
+- New projects get a root `pyproject.toml` with defaults for Ruff and Pyrefly and a commented
+  pytest section. Name, version and packages stay in `developer_settings.py`. Existing apps
+  can copy the file from `data/project_files`.
+- The root `AGENTS.md` links to the launcher's copy of the README for the `pyapp_api` helpers, so
+  the link still works after an app replaces its README.
+- Include app changelog and TODO templates when creating missing project files.
 - Refresh the Windows shortcut and jump-list icons with dark tiles. Logs and Crash Logs
   share a document symbol, and Report a Problem uses the enlarged bug on a transparent background.
   Enlarge and center Minimize to Tray and center the Request a Feature light bulb.

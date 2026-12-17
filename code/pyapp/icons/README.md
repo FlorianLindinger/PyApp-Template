@@ -1,13 +1,13 @@
 # icons
 
 The images of your app: the window and taskbar icon, and the icons of the shortcuts Setup makes.
-Every `.ico` here is built from one picture, `icon.png`.
+The generator uses `icon.png` as the base for every `.ico` here.
 
 **Change the icons:** replace `icon.png` with your picture (keep the name; best square and at
 least 256 × 256 pixels; a picture that is not square keeps its proportions), double-click `regenerate icons.cmd`, then run Setup again
 (`Setup - run first and after moving folder.cmd` in the project folder) so the shortcuts show
 the new icons. Commit the `.ico` files together with `../generated/auto_generated_icons.json`
-(it exists only for icons made from your own `icon.png`).
+(it exists for icons made with your own base image or symbol).
 
 | File | Where it is shown |
 | --- | --- |
@@ -21,18 +21,22 @@ the new icons. Commit the `.ico` files together with `../generated/auto_generate
 | `crash_log.ico` | The Crash-Logs shortcut. |
 | `open_code.ico` | The Edit-Code shortcut. |
 | `folder.ico` | The Folder shortcut (`open_folder_path`). |
-| `regenerate icons.cmd` | Builds the `.ico` files from `icon.png` again. |
+| `regenerate icons.cmd` | Builds the `.ico` files from `icon.png` and the overlay symbols. |
 
 ## Overlays
 
 Every icon but `icon.ico` is your picture with a small symbol on top (sliders, a stop sign, a
 check mark, ...), so the shortcuts can be told apart. Settings, Stop, Logs, Crash-Logs, Edit-Code and Folder
-reuse the artwork from their jump list entries. The symbols are part of the launcher
-(`../DONT_CHANGE/data/icons`). To use your own symbol, put a PNG with a transparent background
-next to `icon.png`, named after the icon plus `_symbol`: `folder_symbol.png` for `folder.ico` (for
-example a camera for a captures folder), `settings_symbol.png`, `log_symbol.png`, ... Then
-regenerate the icons and run Setup; the jump list then shows your symbol alone, like its own symbols. Their size and position
-are in `SUB_ICONS` in `../DONT_CHANGE/pyapp_settings.py`, for example
+reuse the artwork from their jump list entries.
+
+To change one symbol, replace its `*_symbol.png` in this folder with a PNG with a transparent
+background. Keep the file name. For example, replace `folder_symbol.png` with a camera
+symbol for a captures folder. Run `regenerate icons.cmd`, then run Setup to refresh the
+shortcuts and jump list. The jump list shows the replacement symbol on its own.
+
+An untouched starter PNG or a missing file uses PyApp's bundled symbol. Delete your replacement
+and regenerate to restore that symbol. Overlay size and position are in `SUB_ICONS` in
+`../DONT_CHANGE/pyapp_settings.py`, for example
 `"settings": (0.5, "bottom right")`: the share of the icon's area the symbol covers (more than 0,
 at most 1) and its position (`"bottom right"`, `"top"`, `"center"`, `"center left"`, ...).
 `None` instead of the pair makes that icon without a symbol.

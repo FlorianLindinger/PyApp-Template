@@ -40,6 +40,8 @@ from pyapp.DONT_CHANGE.scripts.standalone.image_tools import (
 # fmt: off
 ICON_PNG_DIR = ICON_DIR  # the project's own icon.png (replace it to change the icons)
 ICON_FALLBACK_PNG_DIR = DEFAULT_ICON_DIR
+# All app-side *_symbol.png starters are identical. Treat an untouched starter as absent.
+SYMBOL_PLACEHOLDER_SHA256 = "d5db595faabbaf5083f1ee884555278d65c55d2c23c8b84c2692363cd75ea30d"
 ICON_DELETE_TIMEOUT_SECONDS = 2.0
 ICON_DELETE_RETRY_DELAY_SECONDS = 0.05
 _base = ("icon.png", ICON_PLACEHOLDER_ID, "default_icon.png")
@@ -59,9 +61,13 @@ ICON_GENERATION_SETTINGS = [
 # fmt: on
 
 
-def own_symbol(ico_path: str) -> Path:
-    """The app's own symbol for an icon, used instead of the bundled one when it exists: folder.ico -> folder_symbol.png."""
-    return Path(ICON_PNG_DIR) / (Path(ico_path).stem + "_symbol.png")
+def own_symbol(ico_path: str) -> Optional[Path]:
+    """Return a custom symbol beside its ICO, such as folder_symbol.png."""
+    ico = Path(ico_path)
+    symbol = ico.with_name(ico.stem + "_symbol.png")
+    if symbol.is_file() and _file_hash(str(symbol)) != SYMBOL_PLACEHOLDER_SHA256:
+        return symbol
+    return None
 
 
 def _delete_existing_icon(path: str) -> None:
@@ -161,22 +167,23 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         jobs: List[Tuple[str, str, str, Optional[str], float, str]] = []
         fallbacks: Dict[str, Optional[str]] = {}
+        bundled_overlays: Dict[str, Optional[str]] = {}
         for output_path, base_name, base_id, base_fallback, overlay_name in ICON_GENERATION_SETTINGS:
             base_path = _pick_png(base_name, base_id, base_fallback)
             # e.g. stop.ico -> SUB_ICONS["stop"]
             placement = SUB_ICONS.get(Path(output_path).stem)
-            overlay_path = None
+            overlay_path = bundled_overlay = None
             if overlay_name is not None and placement is not None:
-                # icons\<name>_symbol.png (e.g. folder_symbol.png) replaces the bundled symbol.
-                overlay_path = str(own_symbol(output_path))
+                bundled_overlay = str(Path(ICON_FALLBACK_PNG_DIR) / overlay_name)
+                custom_symbol = own_symbol(output_path)
+                overlay_path = str(custom_symbol) if custom_symbol is not None else bundled_overlay
                 if not Path(overlay_path).is_file():
-                    overlay_path = str(Path(ICON_FALLBACK_PNG_DIR) / overlay_name)
-                if not Path(overlay_path).is_file():
-                    raise FileNotFoundError(f'Bundled overlay PNG does not exist: "{overlay_path}"')
+                    raise FileNotFoundError(f'Overlay PNG does not exist: "{overlay_path}"')
             scale, alignment = placement or (0.5, "bottom right")
             built_path = str(Path(folder) / Path(output_path).name)
             jobs.append((output_path, built_path, base_path, overlay_path, scale, alignment))
             fallbacks[output_path] = base_fallback
+            bundled_overlays[output_path] = bundled_overlay
 
         def generate(job: Tuple[str, str, str, Optional[str], float, str]) -> str:
             """Build one ICO from the resolved base image, overlay and placement settings."""
@@ -194,7 +201,7 @@ def main() -> None:
 
         def shipped(job: Tuple[str, str, str, Optional[str], float, str]) -> str:
             """The hash of this ICO built from the bundled default picture, as the template ships it."""
-            output_path, built_path, _, overlay_path, scale, alignment = job
+            output_path, built_path, _, _, scale, alignment = job
             fallback = fallbacks[output_path]
             if fallback is None:
                 return ""
@@ -202,7 +209,7 @@ def main() -> None:
             generate_ico_from_png(
                 default_path,
                 str(Path(ICON_FALLBACK_PNG_DIR) / fallback),
-                overlay_path,
+                bundled_overlays[output_path],
                 sub_icon_area_scale_factor=scale,
                 sub_icon_alignment=alignment,
             )
@@ -214,11 +221,10 @@ def main() -> None:
                 # Built only for an ICO the generator did not make, before asking about it.
                 _install(job[0], job[1], record, partial(shipped, job))
         finally:
-            # Icons from the bundled default picture can always be built again, so only icons from
-            # the app's own icon.png are recorded.
+            # Keep ownership hashes only for icons using the app's own base image or symbol.
             defaults = {
                 Path(job[0]).name
                 for job in jobs
-                if Path(job[2]).parent == Path(ICON_FALLBACK_PNG_DIR) and not own_symbol(job[0]).is_file()
+                if Path(job[2]).parent == Path(ICON_FALLBACK_PNG_DIR) and job[3] == bundled_overlays[job[0]]
             }
             _write_record({name: value for name, value in record.items() if name not in defaults})

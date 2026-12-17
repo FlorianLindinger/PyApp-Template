@@ -101,6 +101,15 @@ class ProjectCopyTests(unittest.TestCase):
             self.assertEqual((copy / "README.md").read_bytes(), b"new")
             self.assertFalse((copy / "gone").exists())  # no empty folder is left behind
 
+    def test_the_tool_settings_leave_the_launcher_and_app_settings_alone(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import migration
+        from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import pytest_config
+
+        self.assertEqual(migration.config_gaps(tool.PROJECT_FILES), [])
+        self.assertIsNone(pytest_config(tool.PROJECT_FILES), "the example tests need no pytest download")
+        text = (tool.PROJECT_FILES / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(?m)^\[project\]", "name, version and packages are in developer_settings.py")
+
     def test_the_icons_are_left_out(self):
         self.assertTrue(project_copy._left_out("code/pyapp/icons/stop.ico"))
         self.assertFalse(project_copy._left_out("code/pyapp/icons/icon.png"))
