@@ -64,13 +64,20 @@ input as "cancel", so pass the arguments it needs.
 - Run all tests once, when the whole task is done, and only if it changed shared code,
   calculations or saved data. Skip them if a Git hook runs them anyway. After a failure, rerun
   only the failed tests.
+- For a quick check, run `code\pyapp\DONT_CHANGE\B\run.bat dev run-tests --suite smoke`.
+  Use `test_smoke_...` or `@pytest.mark.smoke` for fast, unattended checks.
+  `standard` includes smoke and unmarked tests. `all` adds slow tests. Use `--suite manual`
+  explicitly for interactive tests. Plain discovery with empty `test_runs` can run manual
+  tests too. Preview rules and working-file counts with `dev test-preview`.
+  App test hooks use staged files on commit and each submitted commit on push.
+  See [test selection](code/pyapp/README.md#test-selection) for triggers and naming.
 - Add or extend a test in `code/tests/` for a fixed bug.
 - A GUI app started directly keeps running until its window is closed, so do not start it from a
   command that must return. Test the logic in `code/tests/` instead.
 - When the app failed: read the newest file in `crash logs/` (the full traceback, with the
   app's last output) and in `logs/` (everything it printed, also without a console) before
   guessing. Beside a crash log, `<its name>_variables.txt` has the variable values of the failing
-  functions (written when at most 1 MB). Both folders are next to this file unless `log_path` /
+  functions when captured (auto-saved up to 1 MB, larger files on request). Both folders are next to this file unless `log_path` /
   `crash_log_path` say otherwise.
   Launcher-side problems that were ignored on purpose are in `code\pyapp\DONT_CHANGE\tmp\diagnostics.log`.
 

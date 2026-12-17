@@ -309,7 +309,15 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
 
         hide_cache_folders()  # e.g. code\__pycache__ from the previous run
+        if os.environ.get("PYAPP_STARTUP_PROFILE"):
+            from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+            mark("environment")
         app = ensure_environment(interactive=True, fast_only=hidden)
+        if os.environ.get("PYAPP_STARTUP_PROFILE"):
+            from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+            mark("prepared")
 
         # --- 4. A folder for this run (DONT_CHANGE\tmp\runs\<random name>): the processes of this run
         # exchange files there, such as the startup status and the crash report.

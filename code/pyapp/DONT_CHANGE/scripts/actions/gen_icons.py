@@ -173,7 +173,7 @@ def main() -> None:
                     overlay_path = str(Path(ICON_FALLBACK_PNG_DIR) / overlay_name)
                 if not Path(overlay_path).is_file():
                     raise FileNotFoundError(f'Bundled overlay PNG does not exist: "{overlay_path}"')
-            scale, alignment = placement or (0.35, "bottom right")
+            scale, alignment = placement or (0.5, "bottom right")
             built_path = str(Path(folder) / Path(output_path).name)
             jobs.append((output_path, built_path, base_path, overlay_path, scale, alignment))
             fallbacks[output_path] = base_fallback

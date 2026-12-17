@@ -20,6 +20,19 @@ including when an alias forwards to another batch.
 - [Optional app checks on main](#optional-app-checks-on-main)
 - [GitHub Actions](#github-actions)
 
+## Faster development pushes
+
+For a single branch update outside main, the template hook runs static checks and seven
+launcher smoke tests covering the entrypoint, settings, project files and wrapper.
+Run `tests\run_all.bat --smoke` to see the individual tests. Pushes to main, tags, mixed
+destinations and uncertain input keep the full regular suite. Markdown-only skips still apply.
+Set `$env:PYAPP_DEV_PUSH_TESTS = "full"` in PowerShell to run the full suite on development
+pushes too. Use `Remove-Item Env:PYAPP_DEV_PUSH_TESTS` to restore the default.
+This setting is independent of an app's `test_runs`.
+
+Use `tests\run_all.bat -j 4 --timings` to include process startup in each test file's elapsed
+time. Parallel files overlap, so the sum of those times can exceed the total.
+
 ## `checks`: tests and checks
 
 Groups first; `single` holds each check on its own. The launcher's regression tests themselves
@@ -30,7 +43,7 @@ groups and files you name, `tests/run_<group>.bat` one group (`app`, `setup`, `b
 | Batch | What it runs |
 | --- | --- |
 | `checks/check_all.bat` | [Full release checks](#full-release-checks) with an HTML report. Includes the [Windows 11 guests](#clean-windows-11) and all compilation presets. The `link - check_all.cmd` shortcut runs the same command. |
-| `checks/check_quick.bat` | What the pre-push hook runs: `check_static` and the launcher tests, in parallel (about a minute). |
+| `checks/check_quick.bat` | Always runs `check_static` and the launcher tests, in parallel (about a minute). |
 | `checks/check_static.bat` | No tests: the leak check, the changelog check, the repository check and `verify_launcher` (seconds). |
 | `checks/check_all_allow_warnings.bat` | Runs `check_all.bat --allow-warnings`. Pyrefly warnings are shown and allowed. Errors, tool failures and Ruff findings still fail the run. |
 | `checks/check_slow.bat` | The `slow` test group, `test_all_pythons`, `test_fresh_clone`, `check_path_lengths` (fails when the project folder path could grow by fewer than 40 characters), `test_browser_page`, the app's own tests in `code/tests` and `test_linux` (minutes, internet). |
@@ -266,7 +279,7 @@ through the `git_hooks` setting (`../data/git_hooks/`), which Setup turns on.
 | File | What it does |
 | --- | --- |
 | `src/git_hooks/pre-commit` | Stops a commit whose staged changes contain secrets or personal data, so nothing has to be taken out of a commit later, or whose staged launcher files fail Ruff's lint or format check (`src/check_staged_ruff.py`; checks what is staged, not the files on disk), or whose staged template settings differ from staged fallback defaults (`../scripts/settings_defaults.py --staged`), or that would break what existing projects rely on (`src/check_protected.py`: runs `test_template_contract.py` when `code/pyapp` changes; the `PROTECTED_*` lists of `pyapp_settings.py` must match the code and keep every entry until a MAJOR version). Runs all four checks from an isolated checkout of the index, including staged checker code, Ruff configuration, exclusions and compatibility tests. Leaves the original index and working files alone; when everything passes it is silent in editors and shows one `✓` line in a terminal. `git commit --no-verify` skips it once. |
-| `src/git_hooks/pre-push` | Stops a push whose commits contain secrets or personal data, including private commit emails: the last check before publishing, also for commits made with `--no-verify`. A push to `main` that changes launcher files without changing `CHANGELOG.md` is stopped too. Runs the complete pipeline, including repository checks, `verify_launcher` and regression tests, in an isolated checkout of each distinct submitted commit tip (including non-HEAD branches). All checker code, configuration and tested files come from that commit; original refs/history remain available for leak and changelog checks. In a terminal each step is listed as it finishes, with its time. Without Ruff or Pyrefly, verification is skipped with a note. Git runs it during a push, not you; `git push --dry-run` tests it and `git push --no-verify` skips it once. |
+| `src/git_hooks/pre-push` | Stops a push whose commits contain secrets or personal data, including private commit emails: the last check before publishing, also for commits made with `--no-verify`. A push to `main` that changes launcher files without changing `CHANGELOG.md` is stopped too. Runs repository checks, `verify_launcher` and [branch-specific tests](#faster-development-pushes), in an isolated checkout of each distinct submitted commit tip (including non-HEAD branches). All checker code, configuration and tested files come from that commit; original refs/history remain available for leak and changelog checks. In a terminal each step is listed as it finishes, with its time. Without Ruff or Pyrefly, verification is skipped with a note. Git runs it during a push, not you; `git push --dry-run` tests it and `git push --no-verify` skips it once. |
 
 The code these files run is in `src`.
 

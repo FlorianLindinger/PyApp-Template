@@ -23,6 +23,11 @@ if __name__ == "__main__":
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, NeedsVisibleConsole, SettingsError, SetupError
 
+if __name__ == "__main__" and os.environ.get("PYAPP_STARTUP_PROFILE"):
+    from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+    mark("python")
+
 
 def normalize_exit_code(value: object) -> int:
     """Convert a return or SystemExit value to a process code, printing nonnumeric errors."""

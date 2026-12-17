@@ -33,7 +33,7 @@ next to `icon.png`, named after the icon plus `_symbol`: `folder_symbol.png` for
 example a camera for a captures folder), `settings_symbol.png`, `log_symbol.png`, ... Then
 regenerate the icons and run Setup; the jump list then shows your symbol alone, like its own symbols. Their size and position
 are in `SUB_ICONS` in `../DONT_CHANGE/pyapp_settings.py`, for example
-`"settings": (0.35, "bottom right")`: the share of the icon's area the symbol covers (more than 0,
+`"settings": (0.5, "bottom right")`: the share of the icon's area the symbol covers (more than 0,
 at most 1) and its position (`"bottom right"`, `"top"`, `"center"`, `"center left"`, ...).
 `None` instead of the pair makes that icon without a symbol.
 

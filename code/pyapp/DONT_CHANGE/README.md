@@ -229,23 +229,33 @@ show a window.
   `bring_to_front_after_success = True`. Ctrl+C does not count as a failure here and never asks
   for focus. Recovery that keeps the window open can also ask for focus.
 
+The wrapper records the actual exception category separately from its class name.
+A clean explicit exit writes only the small result record. The watchdog uses that record
+for the log summary and checks for late worker failures before reporting success.
+
 ## Exporting traceback variables
 
 After a crash with a crash log, the local/global variable snapshot is saved beside it as
 `<crash log name>_variables.txt` when it is at most 1 MB (`VARIABLES_AUTO_SAVE_BYTES` in
-`scripts/runtime/process_exit.py`); a larger one is saved only when chosen. The crash window's
-numbered menu opens it or copies it to the clipboard; so does the missing-package recovery menu.
+`scripts/runtime/process_exit.py`); for larger snapshots the menu shows the size and offers to
+save the file. Choose Open on the next menu to view it. Both crash and missing-package menus
+also offer clipboard copying. A forced stop can leave no traceback or variables to export.
 Without a crash log, choosing it creates a separate `pyapp-variables-*.txt` file in the system
 temporary folder. Automatically closing windows do not acquire an extra prompt.
+
+The 1 MB limit counts the exact UTF-8 bytes saved with LF endings. The same two-step
+Save and Open choice applies when logging is disabled. Within one snapshot, frames from
+the same module refer to a single copy of its globals. Capture limits rendered names and
+values to eight million characters, with an omission marker where the budget runs out.
+This cannot limit how long an individual custom representation takes.
 
 Values are captured in the temporary traceback JSON while the Python frames are still available;
 ordinary terminal output and crash logs never include the variable section.
 The snapshot lists locals/globals per traceback frame, including visible exception chains,
 exception-group children, and captured worker-thread/shutdown errors. Values are **not redacted**.
-Python representations are bounded (40 container items, 4096 string/custom-representation
-characters, limited nesting), so large arrays/containers may be summarized; this is a readable
-diagnostic snapshot, not a restorable memory dump. Custom `__repr__` code runs while capturing
-and may be expensive; representation errors do not replace the original exception.
+Capture previews exact built-in scalars and containers (40 items, 4096 characters per value,
+limited nesting). Custom objects, including arrays, get type labels to avoid executing application
+`__repr__` code during failure handling. A shared 250 ms budget is checked between variables.
 Native crashes without a Python traceback, compilation failures without live app frames, and
 threads absent from the traceback cannot provide their variables.
 
@@ -483,6 +493,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 
 | File | Purpose |
 | --- | --- |
+| `startup_profile.py` | Measures one terminal launch from bootstrap to the first observed app window. |
 | `entrypoint.py` | Runs every tool with one error, exit-code and "Press Enter" policy (`fail_message`, `pause_on_success`). |
 | `config.py` | Loads `developer_settings.py` (filling in defaults for missing settings), validates every setting (all problems at once, with allowed values), checks the `[bootstrap]` rules and edits settings in place (keeps comments and CRLF). |
 | `errors.py` | `SettingsError`, `SetupError`, `LaunchCancelled`. |
@@ -561,7 +572,7 @@ wiring lives in the module that uses them.
 | `pyproject_import.py` | What else `package-files` takes over: `requires-python`, name, version, dependency groups, sources, package indexes, and the tested versions from lock files. |
 | `python_versions.py` | change-python, update-python. |
 | `self_contained.py` | make-self-contained. |
-| `app_checks.py`, `app_tests.py` | check-ruff, check-pyrefly, check-ruff-pyrefly; run-tests. |
+| `app_checks.py`, `app_tests.py` | check-ruff, check-pyrefly, check-ruff-pyrefly, run-tests and test-preview. |
 | `suite_runner.py` | Selects pytest markers or unittest methods in the app interpreter. |
 | `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |

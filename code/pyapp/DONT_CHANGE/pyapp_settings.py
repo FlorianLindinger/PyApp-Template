@@ -143,6 +143,7 @@ PROTECTED_DEV_TOOL_COMMANDS = [
     "menu",
     "list-packages",
     "run-tests",
+    "test-preview",
     "check-ruff",
     "check-pyrefly",
     "check-ruff-pyrefly",
@@ -161,6 +162,8 @@ PROTECTED_DEV_TOOL_COMMANDS = [
     "export",
     "clean",
     "remove-shortcuts",
+    "settings-diff",
+    "startup-profile",
     "status",
 ]
 # What main.py can use from "import pyapp_api" (DONT_CHANGE/app_api.py): apps call these by name.
@@ -504,14 +507,14 @@ GENERATED_ICONS_RECORD_PATH = GENERATED_DIR + "\\auto_generated_icons.json"
 # greater than 0 and at most 1; position such as "bottom right", "top" or "center left").
 # Use None instead of the pair to generate that icon without its overlay.
 SUB_ICONS = {
-    "settings": (0.35, "bottom right"),
-    "stop": (0.35, "bottom right"),
-    "log": (0.35, "bottom right"),
-    "success": (0.35, "bottom right"),
-    "failure": (0.35, "bottom right"),
-    "crash_log": (0.35, "bottom right"),
-    "open_code": (0.35, "bottom right"),
-    "folder": (0.35, "bottom right"),
+    "settings": (0.5, "bottom right"),
+    "stop": (0.5, "bottom right"),
+    "log": (0.5, "bottom right"),
+    "success": (0.5, "bottom right"),
+    "failure": (0.5, "bottom right"),
+    "crash_log": (0.5, "bottom right"),
+    "open_code": (0.5, "bottom right"),
+    "folder": (0.5, "bottom right"),
 }
 
 # ------------------------

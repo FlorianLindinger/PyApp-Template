@@ -25,7 +25,7 @@ again"; closed input ends them.
 | --- | --- |
 | Launcher tests: all, or groups and files | `tests\run_all.bat [test_shortcuts.py ...]` (all: about 75 s) |
 | Ruff lint and format, strict Pyrefly (Python 3.8 target) | `checks\single\verify_launcher.bat [--fix]` |
-| Static checks and the tests, as the pre-push hook | `checks\check_quick.bat` |
+| Static checks and all regular tests (development pushes default to smoke) | `checks\check_quick.bat` |
 | Sync `data/project_files` with the files outside `DONT_CHANGE` | `maintain\update_project_files.bat [--check]` |
 | Regenerate the icons | `..\B\run.bat icons` |
 

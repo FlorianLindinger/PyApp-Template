@@ -33,6 +33,15 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 
 ## developer_settings.py
 
+Start with the Quick start region for the app name, Python, packages and entry point.
+Fold regions in VS Code to browse the other topics. Choose **Project > settings-diff**
+in Developer Tools or run `code\pyapp\DONT_CHANGE\B\run.bat dev settings-diff` from the
+repository root. This compares effective values with the bundled defaults. An app rename
+counts once when shortcut names and titles follow it. Arguments, environment variables,
+package declarations, package indexes and URL values stay hidden. Each difference includes
+the relevant next action, such as running Setup to rebuild shortcuts or `dev sync` to
+reconcile packages. The comparison reads settings and performs none of those actions.
+
 The one file to configure the app, read by the launcher at every start; each setting is explained
 in a comment above it. Among them:
 
@@ -111,7 +120,11 @@ default `packages` block.
 6. ask again next time, or not until the files change.
 
 Package indexes in the files (`[[tool.uv.index]]`, `--extra-index-url`, Pipfile `[[source]]`) go
-into `package_indexes`, and git or URL sources become direct references. From a `pyproject.toml`
+into `package_indexes`. Supported uv git and URL sources become direct references.
+On Python 3.11+, simple Poetry and Pipfile HTTPS Git and archive sources preserve extras, revisions, subdirectories and markers.
+The preview skips unsupported local sources and optional Poetry entries with a warning.
+Resolve conflicting requirements for the same package and marker before importing.
+Keep all marker branches of one package together if it comes from `requirements_path`. From a `pyproject.toml`
 it also offers, one question each, `requires-python` as `python_version` (only when the current
 Python does not meet it), `name` as `program_name`, `version` as `app_version`, and the missing
 packages of its optional and dev dependency groups.
@@ -162,13 +175,25 @@ install that expires at the next exact sync, choose `scope="temporary"`.
 | `check-ruff [--ruff-level LEVEL]` | Checks the app's lint and formatting. |
 | `check-pyrefly [--pyrefly-preset PRESET] [--fail-on-warnings]` | Type-checks the app with its Python environment. Warnings are shown and the check passes if there are no errors. Use `--fail-on-warnings` to block on warnings too. |
 | `check-ruff-pyrefly [...]` | Runs both checks with the same Pyrefly warning policy. Ruff findings still fail the check. |
+| `test-preview` | Show app test triggers, runner and suite counts without running test bodies. |
 | `run-tests [arguments]` | Runs the app's tests (`code/tests`, or as the project's pytest configuration says); arguments go to pytest or unittest. |
 | `check-migration` | Lists what an app moved onto the launcher may still need to change (pip installs, `os._exit()`, tests run-tests misses, checker settings) and offers to add the launcher to Ruff/Pyrefly settings. Setup runs it once. |
+| `settings-diff` | Show which developer settings differ from their defaults. |
+| `startup-profile` | Starts the app once in terminal mode and reports stage and cumulative times through the first observed window. |
 | `status` | Settings, uv, Python, environment, lock file, shortcuts and errors the launcher ignored on purpose. Works without uv. |
 | `clean` | Deletes logs, crash logs or per-run diagnostics. |
 | `remove-shortcuts` | Removes every shortcut Setup created. Run Setup to create them again. |
 | `make-self-contained` | Copies uv and Python into `generated/` and switches the settings to them, so the folder runs on other PCs without internet. Shows what it changes and asks first. |
-| `update-launcher [--check] [--zip PATH] [--allow-major]` | Updates `DONT_CHANGE` to the newest PyApp-Template release (or a downloaded `.zip`). Shows the versions, the changelog, new and removed settings and the changed files, and asks first. Refuses a new major version without `--allow-major`. The swap happens in a new window after this one closes; the previous version stays in `generated/backups`. |
+| `update-launcher [--check] [--zip PATH] [--allow-major]` | Updates `DONT_CHANGE` to the newest PyApp-Template release (or a downloaded `.zip`). Shows the versions, the changelog, new and removed settings and the changed files, and asks first. Refuses a new major version without `--allow-major`. The swap happens in a new window after this one closes; the previous version stays in `generated/backups`. Changes to installed or prepared release files after preview cancel the swap. |
+
+### Startup timing
+
+Choose **Project > startup-profile** or run `code\pyapp\DONT_CHANGE\B\run.bat dev startup-profile`.
+This starts the real app. Close it before repeating for a warm launch. The report includes
+bootstrap (including approximate uv/Python lookup), environment cache status, watchdog,
+wrapper readiness and window detection. The last interval includes app imports, initialization
+and detection delay. It waits up to ten seconds after startup for a window. A timeout leaves
+the app running. No timing files are kept.
 
 ### GitHub
 
@@ -207,7 +232,9 @@ The app's own tests live next to its code, in `code/tests`: files named `test_*.
 `unittest.TestCase` classes (or pytest functions, once pytest is in `packages`).
 `code/tests/run_all_tests.cmd` (or `run-tests` in the developer tools) runs them with the app's
 environment. `test_example.py` explains how a test works with a few small examples to replace,
-and checks that every Python file of the app compiles. What only the tests import (pytest, ...) is not suggested by `find-imports`.
+and includes a smoke test that compiles the app's Python files without running them.
+Add a fast check of a real operation, such as parsing a small input, before relying on smoke
+tests to catch behavior changes. What only the tests import (pytest, ...) is not suggested by `find-imports`.
 
 Tests elsewhere, e.g. an existing app's `code/src/tests`: configure pytest in the project folder
 (`[tool.pytest.ini_options]` with `testpaths` and `pythonpath` in `pyproject.toml`, or a `pytest.ini`).
@@ -237,10 +264,22 @@ test_runs = {
 }
 ```
 
+- Use **Developer Tools > Project > test-preview** or
+  `code\pyapp\DONT_CHANGE\B\run.bat dev test-preview` to inspect the configured rules after
+  Setup, the runner and counts for each suite. Collection prepares the app environment,
+  imports test modules and calls discovery hooks. It skips test bodies. Counts use the
+  current working files and can differ from another revision. Suites overlap.
 - `commit_main` optionally overrides `commit` on main. `push_main` overrides `push` for
-  main and tags. Different suites in a single push run `all` once. The hook tests the
-  working files. Deletions and pushes containing only Markdown or reStructuredText
-  skip configured tests. An uncertain diff still runs tests.
+  main and tags. Local settings choose the checks. App tests use temporary Git checkouts
+  of the staged index on commit and each distinct submitted commit on push. If branches or
+  tags share one commit but request different suites, that commit runs `all` once.
+  Deletions and documentation-only changes (Markdown or reStructuredText) skip configured
+  push suites. An uncertain diff still runs tests.
+- Each checkout uses its submitted launcher, app code and test configuration. Its app environment
+  may need to be created, so the first run can require access to package sources. Commit needed
+  files and fixtures. Ignored and unstaged files are absent. A missing launcher, submodule or
+  symlink blocks the snapshot check. The Pyrefly commit hook checks staged sources with the
+  local app interpreter. Manual `run-tests` continues to use the working files.
 - `github_actions` selects tests in the checks workflow enabled by `checks-main` or
   `checks-all`. The separate `scheduled` workflow also supports manual dispatch.
   Use `None` to turn off tests for an event. Explicit push rules take precedence over
@@ -250,6 +289,9 @@ test_runs = {
 - Open **Developer Tools → run-tests** or use
   `code\pyapp\DONT_CHANGE\B\run.bat dev run-tests --suite smoke`. Append runner options
   such as `-v` or `-k name`. A named suite that selects zero tests fails.
+  Named unittest runs also filter nested suites returned by `load_tests` and reject
+  unsupported custom suite types. Discovery still imports test modules. Keep hardware
+  access and interactive prompts inside manual tests.
 
 | Suite | pytest | unittest method | Also included in |
 | --- | --- | --- | --- |

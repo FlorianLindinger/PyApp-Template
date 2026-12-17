@@ -14,10 +14,11 @@ from __future__ import annotations
 import subprocess
 import time
 from pathlib import Path
+from types import ModuleType
 from typing import Dict, List, Optional, Sequence
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import AUTO_SUITES, display_path, settings
+from pyapp.DONT_CHANGE.scripts.config import AUTO_SUITES, display_path, event_suite, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ask,
     print_choices,
@@ -66,12 +67,78 @@ def test_commands(
 
 def cmd_run_tests(arguments: List[str]) -> None:
     """Run smoke, all, manual, standard or slow tests with pytest or unittest."""
-    print_heading("App tests")
+    _run_tests(arguments, preview=False)
+
+
+def cmd_test_preview(_arguments: List[str]) -> None:
+    """Preview automatic test rules and count tests without running them."""
+    _run_tests([], preview=True)
+
+
+# pytest, and unittest from Python 3.12 on, end with this code when they found no test at all.
+NO_TESTS_RAN = 5
+NO_TESTS_HINT = (
+    "No tests ran: the tests folder has no test yet. Name test files test_*.py and put\n"
+    "unittest.TestCase classes (or pytest functions) in them; see code/tests/test_example.py."
+)
+
+
+def summary(codes: Sequence[int]) -> str:
+    """ "passed", "failed", or "none" when no runner found a single test (not counted as a failure)."""
+    if any(code not in (0, NO_TESTS_RAN) for code in codes):
+        return "failed"
+    return "none" if codes and all(code == NO_TESTS_RAN for code in codes) else "passed"
+
+
+# --- Private helpers ---
+
+
+def _show_rules(s: ModuleType) -> None:
+    from pyapp.DONT_CHANGE.scripts.github.template_workflows import is_template_repository
+
+    runs = dict(s.test_runs)
+    default = "all" if runs else "discovery"
+    if "tests" in s.git_hooks:
+        runs.setdefault("push", "all" if "push_main" in runs else default)
+    ci = "off (no checks workflow)"
+    for action in s.github_actions:
+        if action in ("checks", "checks-main", "checks-all"):
+            scope = "all branches" if action == "checks-all" else "main"
+            ci = f"{event_suite(s.test_runs, 'github_actions') or 'off'} (pushes and PRs to {scope}, merge queue)"
+            break
+    print_info("App rules after Setup. Counts below use working files, including local edits.")
+    if is_template_repository(str(PROJECT_FOLDER)) or s.program_name == "PyApp-Template":
+        print_info(
+            "This template uses separate launcher hooks and workflows. App rules are shown for derived projects."
+        )
+    print_fields(
+        [
+            ("Commit / other branches (index)", event_suite(runs, "commit") or "off"),
+            ("Commit / main (index)", event_suite(runs, "commit_main") or "off"),
+            ("Push / other branches (submitted commit)", event_suite(runs, "push") or "off"),
+            ("Push / main and tags (submitted commit)", event_suite(runs, "push_main") or "off"),
+            ("GitHub checks", ci),
+            ("Weekly / Monday 03:17 UTC", event_suite(runs, "scheduled") or "off"),
+            ("Plain run-tests", default),
+        ]
+    )
+    if default == "discovery":
+        print_info("Discovery includes manual tests. Named automatic suites exclude them.")
+    if "push" in s.test_runs or "push_main" in s.test_runs:
+        print_info("Documentation-only updates skip configured tests. Different suites on one tip select all.")
+    print_info("Collection imports test modules and runs discovery hooks. Test bodies are skipped.")
+
+
+def _run_tests(arguments: List[str], *, preview: bool) -> None:
+    print_heading("Test selection preview" if preview else "App tests")
     started = time.monotonic()
     s = settings()
     runs = getattr(s, "test_runs", {})
     suite = "all" if isinstance(runs, dict) and runs else None
-    if arguments[:1] == ["--choose"]:
+    if preview:
+        _show_rules(s)
+        suite = "preview"
+    elif arguments[:1] == ["--choose"]:
         suite = _choose_suite()
         if not suite:
             return
@@ -85,17 +152,20 @@ def cmd_run_tests(arguments: List[str]) -> None:
             raise SetupError("Choose --event github_actions or scheduled.")
         event, arguments = arguments[1], arguments[2:]
         if event in runs or event == "scheduled":
-            suite = runs.get(event)
+            suite = event_suite(runs, event)
             if suite is None:
                 print_info(f"No tests configured for {event}.")
                 return
             if suite not in AUTO_SUITES:
                 raise SetupError(f"Invalid automatic suite for {event}.")
-    if suite:
+    if suite and not preview:
         print_info(f"Test suite: {suite}")
     config = pytest_config(PROJECT_FOLDER)
     folders: List[Path] = [] if config else test_folders()
     if not config and not folders:
+        if preview:
+            print_info("No tests found in code/tests. All suites are empty.")
+            return
         if suite:
             raise SetupError(f"No tests found for suite {suite!r}. Check code/tests or pytest testpaths.")
         print_info(
@@ -120,7 +190,7 @@ def cmd_run_tests(arguments: List[str]) -> None:
         where = ", ".join(display_path(str(folder)) for folder in folders)
         how = "pytest" if installed else "unittest (add pytest with add_packages to use pytest)"
     print_fields([("Tests", where), ("Runner", how), ("Python", display_path(app_python.exe))])
-    print()
+    print(flush=True)
     if config:
         # Without testpaths, pytest would also collect the launcher's own tests below code/pyapp.
         arguments = ["--ignore=" + str(Path(paths.PYTHON_SCRIPTS_DIR) / "pyapp"), *arguments]
@@ -132,8 +202,12 @@ def cmd_run_tests(arguments: List[str]) -> None:
         for command in test_commands(runner, app_python.flags, folders, installed or bool(config), arguments, suite)
     ]
     print()
-    print_info(f"App tests completed in {time.monotonic() - started:.1f} s.")
     outcome = summary(codes)
+    if preview:
+        if outcome == "failed":
+            raise SetupError("Test collection failed (see above).")
+        return
+    print_info(f"App tests completed in {time.monotonic() - started:.1f} s.")
     if outcome == "failed":
         raise SetupError("Some app tests failed (see above).")
     if outcome == "none":
@@ -142,24 +216,6 @@ def cmd_run_tests(arguments: List[str]) -> None:
         print_info(NO_TESTS_HINT)
         return
     print_success("All app tests passed.")
-
-
-# pytest, and unittest from Python 3.12 on, end with this code when they found no test at all.
-NO_TESTS_RAN = 5
-NO_TESTS_HINT = (
-    "No tests ran: the tests folder has no test yet. Name test files test_*.py and put\n"
-    "unittest.TestCase classes (or pytest functions) in them; see code/tests/test_example.py."
-)
-
-
-def summary(codes: Sequence[int]) -> str:
-    """ "passed", "failed", or "none" when no runner found a single test (not counted as a failure)."""
-    if any(code not in (0, NO_TESTS_RAN) for code in codes):
-        return "failed"
-    return "none" if codes and all(code == NO_TESTS_RAN for code in codes) else "passed"
-
-
-# --- Private helpers ---
 
 
 def _choose_suite() -> Optional[str]:

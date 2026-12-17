@@ -485,6 +485,15 @@ def is_jump_list_separator(entry: str) -> bool:
     return entry in ("SEPARATOR", "separator") or re.fullmatch(r"SEPARATOR_[1-9][0-9]*", entry) is not None
 
 
+def event_suite(runs: Mapping[str, Optional[str]], event: str) -> Optional[str]:
+    """Resolve main-branch overrides and the default GitHub checks suite."""
+    if event in ("commit_main", "push_main"):
+        return runs.get(event, runs.get(event.partition("_")[0]))
+    if event == "github_actions" and event not in runs:
+        return "all" if runs else "discovery"
+    return runs.get(event)
+
+
 def valid_test_runs(value: object) -> bool:
     """Only non-manual suites can run automatically."""
     return isinstance(value, dict) and all(

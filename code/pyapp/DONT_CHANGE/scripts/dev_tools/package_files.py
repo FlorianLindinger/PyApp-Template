@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
@@ -48,6 +49,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     print_warn,
 )
+from pyapp.DONT_CHANGE.scripts.env.project_dependencies import legacy_array
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
 # Where to look, and for which names (exact names, then requirements*.txt).
@@ -105,35 +107,32 @@ def _section(text: str, header: str) -> str:
     return text[match.end() : match.end() + end.start()] if end else text[match.end() :]
 
 
-def _string_array(text: str, key: str) -> List[str]:
-    """The strings of `key = [...]` in a TOML section, also over several lines and with "[extras]"."""
-    match = re.search(rf"(?m)^{re.escape(key)}\s*=\s*\[", text)
-    if not match:
-        return []
-    values: List[str] = []
-    position = match.end()
-    while position < len(text):
-        char = text[position]
-        if char in "\"'":
-            end = text.find(char, position + 1)
-            if end < 0:
-                break
-            values.append(text[position + 1 : end])
-            position = end + 1
-        elif char == "#":  # a comment up to the line end
-            newline = text.find("\n", position)
-            position = len(text) if newline < 0 else newline
-        elif char == "]":
-            break
-        else:
-            position += 1
-    return [value.strip() for value in values if value.strip()]
+def _project_entries(text: str) -> Optional[List[str]]:
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        project = tomllib.loads(text).get("project", {})
+        if not isinstance(project, dict) or "dependencies" not in project:
+            return None
+        values = project["dependencies"]
+    else:
+        body = _section(text, "project")
+        field = re.search(r"(?m)^[ \t]*dependencies\s*=\s*", body)
+        if not field:
+            return None
+        values = legacy_array(body, field.end())
+    if not isinstance(values, list) or not all(isinstance(item, str) for item in values):
+        raise ValueError("Expected project.dependencies to be a list of strings")
+    return [item.strip() for item in values if isinstance(item, str) and item.strip()]
 
 
 def pyproject_packages(text: str) -> List[str]:
     """[project] dependencies, else Poetry's [tool.poetry.dependencies]."""
-    packages = _string_array(_section(text, "project"), "dependencies")
-    return packages or _poetry_table(_section(text, "tool.poetry.dependencies"))
+    try:
+        packages = _project_entries(text)
+    except ValueError:
+        return []
+    return packages if packages is not None else _poetry_table(_section(text, "tool.poetry.dependencies"))
 
 
 def pipfile_packages(text: str) -> List[str]:
@@ -144,7 +143,12 @@ def untranslated_constraints(path: Path) -> List[str]:
     """Warnings for Poetry or Pipfile constraints that the offered requirements leave out."""
     text = _text(path)
     name = path.name.lower()
-    if name == "pyproject.toml" and not _string_array(_section(text, "project"), "dependencies"):
+    if name == "pyproject.toml":
+        try:
+            if _project_entries(text) is not None:
+                return []
+        except ValueError as error:
+            return [f"{_relative(path)}: skipped unsupported project dependencies ({error})."]
         body = _section(text, "tool.poetry.dependencies")
     elif name == "pipfile":
         body = _section(text, "packages")
@@ -153,6 +157,62 @@ def untranslated_constraints(path: Path) -> List[str]:
     notes: List[str] = []
     _poetry_table(body, notes)
     return [f"{_relative(path)}: {note}" for note in notes]
+
+
+def _source_fields(value: str) -> Dict[str, object]:
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        try:
+            fields = tomllib.loads("item = " + value)["item"]
+        except ValueError:
+            return {}
+        if isinstance(fields, dict):
+            return fields
+    return {}
+
+
+def _direct_source(name: str, value: str) -> Optional[str]:
+    """Translate unambiguous Poetry/Pipfile HTTPS sources without losing constraints."""
+    from urllib.parse import urlsplit
+
+    table = _source_fields(value)
+    if not table:
+        return None
+    keys = set(table)
+    origins = keys & {"git", "url", "file"}
+    refs = keys & {"rev", "ref", "branch", "tag"}
+    if len(origins) != 1 or len(refs) > 1 or (refs and "git" not in origins):
+        return None
+    if keys - origins - refs - {"extras", "markers", "subdirectory", "optional", "editable", "version"}:
+        return None
+    if table.get("optional") or table.get("editable") or table.get("version", "*") != "*":
+        return None
+    url = table[origins.pop()]
+    if not isinstance(url, str) or not re.fullmatch(r"https://[^\s?#;@\\]+", url):
+        return None
+    try:
+        if not urlsplit(url).hostname:
+            return None
+    except ValueError:
+        return None
+    extras = table.get("extras", [])
+    if not isinstance(extras, list) or not all(isinstance(e, str) and re.fullmatch(r"[\w.-]+", e) for e in extras):
+        return None
+    if extras:
+        name += "[" + ",".join(extras) + "]"
+    if "git" in table:
+        url = "git+" + url
+    for field in (*refs, "subdirectory"):
+        if field in table:
+            part = table[field]
+            if not isinstance(part, str) or not re.fullmatch(r"[\w./+-]+", part) or ".." in part.split("/"):
+                return None
+            url += ("#subdirectory=" if field == "subdirectory" else "@") + part
+    markers = table.get("markers", "")
+    if not isinstance(markers, str) or "\n" in markers or "\r" in markers:
+        return None
+    return f"{name} @ {url}" + (f" ; {markers}" if markers else "")
 
 
 def _poetry_table(body: str, notes: Optional[List[str]] = None) -> List[str]:
@@ -166,6 +226,31 @@ def _poetry_table(body: str, notes: Optional[List[str]] = None) -> List[str]:
         if name.lower() == "python":
             continue
         table = value.startswith("{")
+        if table and re.search(r"\boptional\s*=\s*true\b", value):
+            if notes is not None:
+                notes.append(f"{name}: skipped optional dependency. Add explicitly if needed.")
+            continue
+        if table and re.search(r"\b(path|git|url|file|source|index|hg|svn|bzr)\s*=", value):
+            direct = _direct_source(name, value)
+            if direct:
+                packages.append(direct)
+            elif notes is not None:
+                notes.append(f"{name}: skipped custom source. Check the URL, version, path or index before adding it.")
+            continue
+        if table and re.search(r"\bextras\s*=", value):
+            field = re.search(r"\bextras\s*=\s*", value)
+            try:
+                extras = legacy_array(value, field.end()) if field else []
+                if not all(isinstance(extra, str) for extra in extras):
+                    raise ValueError
+            except ValueError:
+                if notes is not None:
+                    notes.append(f"{name}: skipped unsupported extras.")
+                continue
+            if extras:
+                name += "[" + ",".join(str(extra) for extra in extras) + "]"
+        if value[:1] in ("'", '"'):
+            value = value[: value.find(value[0], 1) + 1]
         version = re.search(r"""\bversion\s*=\s*["']([^"']*)["']""", value) if table else None
         # A marker holds quotes of the other kind: "sys_platform == 'win32'".
         markers = re.search(r"""\bmarkers\s*=\s*(["'])(.*?)\1""", value) if table else None
@@ -219,21 +304,35 @@ def environment_yml_packages(text: str) -> List[str]:
 # ------------------------------------------------------------ what is new, and what was dismissed
 
 
-def missing_packages(found: Found, known: Sequence[str]) -> List[str]:
-    """The files' packages that are not among `known`, in file order.
+class ImportPlan(NamedTuple):
+    """Unambiguous changes and the input files that require a decision."""
 
-    Once per package and environment marker: "x<2; python_version < '3.11'" and
-    "x>=2; python_version >= '3.11'" are both offered.
-    """
-    known_names = {requirement_key(entry) for entry in known}
-    seen = set()
-    missing: List[str] = []
-    for _path, packages in found:
+    additions: List[str]
+    conflicts: List[str]
+
+
+def import_plan(found: Found, known: Sequence[str]) -> ImportPlan:
+    """Compare by package and marker, preserving first-seen order and both sides of conflicts."""
+    known_keys = {_entry_key(entry) for entry in known}
+    entries: Dict[Tuple[str, str], Tuple[Path, str]] = {}
+    conflicts: List[str] = []
+    for path, packages in found:
         for entry in packages:
-            if requirement_key(entry) not in known_names and _entry_key(entry) not in seen:
-                seen.add(_entry_key(entry))
-                missing.append(entry)
-    return missing
+            key = _entry_key(entry)
+            previous = entries.get(key)
+            if previous is None:
+                entries[key] = (path, entry)
+            elif previous[1].split(";", 1)[0].strip() != entry.split(";", 1)[0].strip():
+                conflicts.append(f"{previous[0]} ({previous[1]}) and {path} ({entry})")
+    additions = [
+        entry for key, (_, entry) in entries.items() if key not in known_keys and (key[0], "") not in known_keys
+    ]
+    return ImportPlan(additions if not conflicts else [], conflicts)
+
+
+def missing_packages(found: Found, known: Sequence[str]) -> List[str]:
+    """Return additions only when the input files agree."""
+    return import_plan(found, known).additions
 
 
 class ReplacementPlan(NamedTuple):
@@ -250,10 +349,14 @@ def replacement_plan(current: Sequence[str], offered: Sequence[str], in_file: Se
     file_keys = {requirement_key(entry) for entry in in_file}
     wanted: List[str] = []
     skipped: List[str] = []
-    for entry in offered:
-        if requirement_key(entry) in file_keys:
+    plan = import_plan([(Path("replacement"), list(offered))], [])
+    if plan.conflicts:
+        raise SetupError("Conflicting requirements: " + ", ".join(plan.conflicts))
+    for entry in plan.additions:
+        key = _entry_key(entry)
+        if key[0] in file_keys:
             skipped.append(entry)
-        elif _entry_key(entry) not in {_entry_key(w) for w in wanted}:
+        else:
             wanted.append(entry)
     before = {_entry_key(entry): entry for entry in current}
     after = {_entry_key(entry) for entry in wanted}
@@ -331,7 +434,7 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
     own = requirements_file_path(s)
     found: Found = []
     indexes: List[str] = []
-    sources: Dict[str, Dict[str, str]] = {}
+    notes: List[str] = []
     versions: Dict[str, str] = {}
     details: List[project.ProjectDetails] = []
     for path in find_package_files():
@@ -342,22 +445,40 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
         if path.name.lower() == "pyproject.toml":
             details.append(project.read_details(text))
             indexes += details[-1].indexes
-            sources.update(details[-1].sources)
+            packages, warnings = project.with_sources(packages, details[-1].sources)
+            notes.extend(warnings)
         elif path.name.lower() == "pipfile":
             indexes += project.pipfile_indexes(text)
         elif path.suffix.lower() in (".txt", ".in"):
             indexes += project.requirements_indexes(text)
-        if packages or path.name.lower() == "pyproject.toml":
+        if packages or path.name.lower() in ("pyproject.toml", "pipfile"):
             found.append((path, packages))
             versions = {**project.lock_versions(path.parent), **versions}
-    missing, notes = project.with_sources(missing_packages(found, all_packages(s)), sources)
+    plan = import_plan(found, all_packages(s))
+    if plan.conflicts:
+        print_warn("Resolve conflicting requirements before importing:")
+        for conflict in plan.conflicts:
+            print_warn(conflict)
+        return
+    missing = plan.additions
+    # The settings validator requires every distribution to live in a single file.
+    owned = {requirement_key(entry) for entry in requirements_file_entries(s)}
+    notes.extend(
+        f"{entry}: add this marker branch in the requirements_path file."
+        for entry in missing
+        if requirement_key(entry) in owned
+    )
+    missing = [entry for entry in missing if requirement_key(entry) not in owned]
     notes += [note for path, _packages in found for note in untranslated_constraints(path)]
     current_indexes = list(getattr(s, "package_indexes", []) or [])
     new_indexes = [i for i in dict.fromkeys(indexes) if i not in current_indexes and package_index_problem(i) is None]
     notes += [f"Package index not taken over: {package_index_problem(i)}" for i in indexes if package_index_problem(i)]
     offers = [offer for item in details for offer in project.settings_offers(item, s, [*all_packages(s), *missing])]
+    if not missing and not new_indexes:
+        for note in notes:
+            print_warn(note)
     if not missing and not new_indexes and not offers:
-        if always:
+        if always and not notes:
             print_info("No package file with packages or settings that developer_settings.py lacks was found.")
         return
     if not always and dismissed(found):
@@ -381,7 +502,7 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
         if missing:
             pin = choice == "add_pinned"
             entries = [pinned(e, versions) if pin else e for e in missing]
-            if not _apply("add" if pin else choice, found, entries, settings(), sources, write_indexes):
+            if not _apply("add" if pin else choice, found, entries, settings(), None, write_indexes):
                 settled = False  # cancelled: ask again next time
         else:
             write_indexes()

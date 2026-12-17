@@ -9,14 +9,13 @@ How a test works:
   logic in functions and import them here.
 
 Import your own modules as main.py does, e.g. `from mypackage.calc import average`, but
-avoid importing a script that starts the app when imported. pytest, if added with
-add_packages, runs these tests too. They also run on GitHub with "checks" in
-github_actions, and before each push with "tests" in git_hooks (both in
-pyapp/developer_settings.py).
+avoid importing a script that starts the app when imported. pytest also runs
+these tests if installed. Use "checks-main" or "checks-all" in
+github_actions for CI. For a quick local check, run dev run-tests --suite smoke.
+Use test_smoke_ for fast checks of real app behavior. See pyapp/README.md for test_runs.
 """
 
 import os
-import py_compile
 import unittest
 from pathlib import Path
 
@@ -35,7 +34,7 @@ def average(numbers: list[float]) -> float:
 class AverageTests(unittest.TestCase):
     """Tests of average(): replace them with tests of your own code."""
 
-    def test_smoke_average_of_three_numbers(self) -> None:
+    def test_average_of_three_numbers(self) -> None:
         result = average([1, 2, 6])  # 1. call your code
         self.assertEqual(result, 3)  # 2. check the result
 
@@ -49,7 +48,7 @@ class AverageTests(unittest.TestCase):
 
 
 class LauncherTests(unittest.TestCase):
-    """pyapp_api works without the launcher too: its functions then do nothing."""
+    """Check notification behavior outside the launcher."""
 
     def test_notify_does_nothing_without_the_launcher(self) -> None:
         # Tests run without the launcher, so no notification appears and notify returns False.
@@ -59,7 +58,7 @@ class LauncherTests(unittest.TestCase):
 class SafetyNetTests(unittest.TestCase):
     """Checks that apply to every app; you don't need to understand how they work."""
 
-    def test_every_python_file_compiles(self) -> None:
+    def test_smoke_every_python_file_compiles(self) -> None:
         """Find syntax errors also in files that a quick start never imports.
 
         Compiling only reads each file; it runs nothing.
@@ -73,7 +72,7 @@ class SafetyNetTests(unittest.TestCase):
                 if name.endswith(".py"):
                     path = Path(folder) / name
                     with self.subTest(file=str(path.relative_to(CODE))):
-                        py_compile.compile(str(path), doraise=True)
+                        compile(path.read_bytes(), str(path), "exec", dont_inherit=True)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from project_location import DONT_CHANGE
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools/src"), *sys.path]):
     import _git
     import git_snapshot as snapshots
+    import run_app_hooks
 
 
 @unittest.skipUnless(shutil.which("git"), "Git required")
@@ -86,6 +87,26 @@ class GitSnapshotTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             _git.output(self.root, "check-ignore", "value.txt")
         self.assertIn('"git check-ignore value.txt" failed with exit code 1', str(raised.exception))
+
+    @unittest.skipUnless(os.name == "nt", "Windows app batch launcher")
+    def test_app_tests_see_staged_and_pushed_files_instead_of_local_edits(self):
+        self.prepare()
+        self.write(
+            "code/pyapp/DONT_CHANGE/B/run.bat", "@echo off\nfindstr /x %3 value.txt >nul\nexit /b %errorlevel%\n"
+        )
+        self.git("add", ".")
+        first = self.commit()
+        self.write("value.txt", "later\n")
+        self.git("add", ".")
+        self.commit()
+        self.write("value.txt", "staged\n")
+        self.git("add", ".")
+        self.write("value.txt", "local\n")
+        for revision, expected in ((None, "staged"), (first, "committed")):
+            command = [*run_app_hooks.TEST_COMMAND, expected]
+            self.assertEqual(run_app_hooks.run_submitted(self.root, revision, command, ""), 0)
+        self.assertEqual((self.root / "value.txt").read_text(encoding="utf-8").strip(), "local")
+        self.assertEqual(self.git("show", ":value.txt").strip(), b"staged")
 
     def test_index_snapshot_includes_staged_code_config_and_attributes_only(self):
         self.prepare()

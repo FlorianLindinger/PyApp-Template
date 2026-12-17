@@ -1,14 +1,14 @@
 """Run a group of checks with a summary: leaks, changelog, repository, Ruff, Pyrefly, tests and more.
 
     check_all.py [full]       everything (checks/check_all.bat): quick, slow, clean Windows VM, compile
-    check_all.py quick        what the pre-push hook runs: static and the tests (about a minute)
+    check_all.py quick        static checks and all regular tests (about a minute)
     check_all.py static       no tests: leaks, changelog, repository, project files copy, Ruff and
                               Pyrefly (seconds)
     check_all.py slow         the slow tests, test_all_pythons, test_fresh_clone, check_path_lengths,
                               the browser page tests (Node.js), the app's tests and Linux in WSL
                               (minutes)
     check_all.py compile      a build of every compilation preset (Nuitka: minutes each)
-    check_all.py --pushing    used by git_hooks/pre-push: quick, with the refs Git gives the hook on
+    check_all.py --pushing    development pushes use smoke tests by default, with the refs Git gives the hook on
                               stdin, stopping at the first failure
 
 The leak and changelog checks look at the commits this branch has that its remote does not.
@@ -140,6 +140,22 @@ def refs_of_current_branch() -> str:
     # Without a remote branch, the leak check compares with everything that is on any remote.
     remote = git("rev-parse", "@{upstream}").strip() or NO_COMMIT
     return f"refs/heads/{branch} {local} refs/heads/{branch} {remote}\n"
+
+
+def development_push(refs: str) -> bool:
+    """Only a single, well-formed development branch update qualifies for smoke tests."""
+    fields = refs.split()
+    if len(fields) != 4:
+        return False
+    _, local, target, remote = fields
+    return (
+        target.startswith("refs/heads/")
+        and target not in ("refs/heads/main", "refs/heads/")
+        and len(local) in (40, 64)
+        and len(remote) == len(local)
+        and local.strip("0") != ""
+        and re.fullmatch("[0-9a-f]+", local + remote) is not None
+    )
 
 
 def only_markdown_pushed(refs: str) -> bool:
@@ -369,6 +385,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     # lines, so that a failure still starts with the "Push blocked: ..." line they display.
     live = arguments.pushing and _ui.interactive()
     text_only = arguments.pushing and only_markdown_pushed(refs)
+    if (
+        arguments.pushing
+        and not text_only
+        and os.environ.get("PYAPP_DEV_PUSH_TESTS", "smoke") == "smoke"
+        and development_push(refs)
+    ):
+        steps = (*STATIC_STEPS, STEPS[-1]._replace(command=[*STEPS[-1].command, "--smoke"]))
+        print(
+            "Development push: launcher smoke tests only (entrypoint, settings, project files and wrapper).",
+            file=sys.stderr,
+        )
     if live:
         _ui.heading("Checks before the push")
     for step in steps:

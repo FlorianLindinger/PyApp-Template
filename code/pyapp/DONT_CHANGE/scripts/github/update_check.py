@@ -139,7 +139,7 @@ def available_update(
     now = time.time() if now is None else now
     latest = state.get("latest")
     checked = state.get("checked")
-    if not isinstance(checked, (int, float)) or now - checked >= CHECK_INTERVAL_SECONDS:
+    if not isinstance(checked, (int, float)) or not 0 <= now - checked < CHECK_INTERVAL_SECONDS:
         latest = fetch()
         # Stored even after a failed request: an offline PC does not wait for the timeout on every start.
         state.update(checked=now, latest=latest)

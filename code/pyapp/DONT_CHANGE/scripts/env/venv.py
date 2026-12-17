@@ -362,7 +362,13 @@ def ensure_environment(interactive: bool = True, fast_only: bool = False) -> App
         # Fast path: nothing relevant changed since the last successful check, so skip the uv
         # lock check, the sync and the venv check (each starts a process).
         fingerprint = environment_fingerprint(s)
-        if _read_stamp() == fingerprint:
+        saved = _read_stamp()
+        cached = saved == fingerprint
+        if os.environ.get("PYAPP_STARTUP_PROFILE"):
+            from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+            mark("cached" if cached else "changed" if saved else "missing")
+        if cached:
             return AppPython(VENV_PYTHON_EXE, APP_PYTHON_FLAGS)
         if fast_only:
             raise NeedsVisibleConsole("the environment needs to be checked or synced")

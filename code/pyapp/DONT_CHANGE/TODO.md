@@ -4,17 +4,7 @@
 
 
 
-
-
-
-"""find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the app
-
-From the PyApp Template repository root."""
-
-
-
-
-
+find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the project
 
 
 

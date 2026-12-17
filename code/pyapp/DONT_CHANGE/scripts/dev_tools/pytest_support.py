@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import List, Optional
@@ -13,7 +14,7 @@ from pyapp.DONT_CHANGE import pyapp_settings as paths
 PYTEST_CONFIG_FILES = (
     ("pytest.ini", ""),
     (".pytest.ini", ""),
-    ("pyproject.toml", "[tool.pytest"),
+    ("pyproject.toml", "[tool.pytest]"),
     ("tox.ini", "[pytest]"),
     ("setup.cfg", "[tool:pytest]"),
 )
@@ -27,7 +28,10 @@ def pytest_config(folder: Optional[Path] = None) -> Optional[Path]:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if not section or any(line.strip().startswith(section) for line in text.splitlines()):
+        if name == "pyproject.toml":
+            if re.search(r"(?m)^[ \t]*\[[ \t]*tool[ \t]*\.[ \t]*pytest[ \t]*(?:\.[^]\n]+)?\][ \t]*(?:#.*)?$", text):
+                return path
+        elif not section or any(line.strip().startswith(section) for line in text.splitlines()):
             return path
     return None
 

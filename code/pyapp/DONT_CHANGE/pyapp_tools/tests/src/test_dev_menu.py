@@ -47,6 +47,27 @@ class MenuTests(unittest.TestCase):
             dev_tools.cmd_menu([])
         pause.assert_not_called()
 
+    def test_settings_diff_uses_app_name_and_hides_sensitive_values(self):
+        from pyapp.DONT_CHANGE.scripts.config import fill_missing_settings, with_folder_name
+
+        app = types.SimpleNamespace(
+            program_name="Example", open_folder_path="photos", main_environment={"KEY": "secret"}
+        )
+        fill_missing_settings(app)
+        app.open_folder_shortcut_name = with_folder_name(app.open_folder_shortcut_name, app.open_folder_path)
+        output = io.StringIO()
+        with mock.patch(
+            "pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping.settings", return_value=app
+        ), contextlib.redirect_stdout(output):
+            dev_tools.COMMANDS["settings-diff"]([])
+        report = output.getvalue()
+        for value in ("program_name", "PyApp-Template", "Example", "open_folder_path", "main_environment", "3 of"):
+            self.assertIn(value, report)
+        self.assertIn("Run Setup", report)
+        self.assertIn("Next launch", report)
+        for value in ("secret", "terminal_title", "open_folder_shortcut_name"):
+            self.assertNotIn(value, report)
+
     def test_zero_opens_the_developer_settings_and_returns_to_the_menu(self):
         with mock.patch.object(dev_tools, "ask", side_effect=["0", ""]), mock.patch(
             "pyapp.DONT_CHANGE.scripts.console_tools.open_in_editor"
@@ -599,6 +620,8 @@ class AppTestsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
+            (root / "pyproject.toml").write_text("[tool.pytest_something]\n", encoding="utf-8")
+            self.assertIsNone(app_tests.pytest_config(root))
             (root / "setup.cfg").write_text("[metadata]\n", encoding="utf-8")
             self.assertIsNone(app_tests.pytest_config(root), "files without a pytest section do not count")
             (root / "setup.cfg").write_text("[tool:pytest]\ntestpaths = src\n", encoding="utf-8")
@@ -724,6 +747,64 @@ class AppTestsTests(unittest.TestCase):
         self.assertTrue(suite_runner.selected("all", "test_something", ["slow"]))
         self.assertFalse(suite_runner.selected("standard", "test_something", ["slow"]))
 
+    def test_preview_counts_manual_and_smoke_without_running_tests(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "test_preview_fixture.py").write_text(
+                "import unittest\nclass Sample(unittest.TestCase):\n"
+                "    def test_smoke_one(self): self.fail()\n"
+                "    def test_manual_hardware(self): self.fail()\n",
+                encoding="utf-8",
+            )
+            output = io.StringIO()
+            with mock.patch.object(sys, "path", sys.path.copy()), contextlib.redirect_stdout(output):
+                self.assertEqual(suite_runner.main("preview", "unittest", ["discover", "-s", folder]), 0)
+            self.assertIn("excluded from named automatic suites: 1", output.getvalue())
+            self.assertRegex(output.getvalue(), r"smoke\s+1")
+            self.assertRegex(output.getvalue(), r"slow\s+0 \(empty\)")
+            self.assertRegex(output.getvalue(), r"all\s+1")
+
+    def test_preview_includes_ci_and_overrides(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests
+
+        settings = mock.Mock(
+            program_name="Example",
+            github_actions=["checks-all"],
+            git_hooks=["tests"],
+            test_runs={"push_main": "standard", "scheduled": "slow", "github_actions": None},
+        )
+        with mock.patch.object(app_tests, "print_fields") as show, contextlib.redirect_stdout(io.StringIO()):
+            app_tests._show_rules(settings)
+        fields = dict(show.call_args.args[0])
+        self.assertEqual(fields["Push / other branches (submitted commit)"], "all")
+        self.assertEqual(fields["Push / main and tags (submitted commit)"], "standard")
+        self.assertTrue(fields["GitHub checks"].startswith("off"))
+        self.assertEqual(fields["Weekly / Monday 03:17 UTC"], "slow")
+
+    def test_startup_profile_reports_only_observed_stages(self):
+        from pyapp.DONT_CHANGE.scripts import startup_profile as profile
+
+        self.assertEqual(profile.lookup_ms("23:59:59,99", " 0:00:00.02"), 30)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "python").write_text("10000000", encoding="ascii")
+            (root / "ready").write_text("35000000", encoding="ascii")
+            rows = profile.timings(root, 0)
+            self.assertEqual(len(rows), 2)
+            self.assertIn("25.0 ms", rows[-1][1])
+            self.assertIn("35.0 ms total", rows[-1][1])
+
+    def test_settings_actions(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping import setting_action
+
+        self.assertIn("Setup", setting_action("desktop_shortcuts"))
+        self.assertIn("Setup", setting_action("test_runs"))
+        self.assertIn("migration", setting_action("python_version"))
+        self.assertIn("sync", setting_action("packages"))
+        self.assertEqual(setting_action("prevent_sleep"), "Next launch")
+
     def test_unittest_discovery_runs_only_the_selected_tests(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner
 
@@ -745,6 +826,23 @@ class AppTestsTests(unittest.TestCase):
                 self.assertEqual(code, 0 if expected else 5, errors.getvalue())
                 self.assertIn(f"Ran {expected} test", errors.getvalue())
                 self.assertEqual("test_manual_hardware" in errors.getvalue(), suite == "manual")
+
+    def test_custom_discovery_cannot_inject_manual_tests(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(sys, "path", sys.path.copy()), mock.patch.dict(
+            sys.modules
+        ):
+            path = Path(folder, "test_custom.py")
+            path.write_text(
+                "import unittest\nclass Case(unittest.TestCase):\n"
+                " def test_manual_example(self): self.fail('unexpected manual execution')\n"
+                "def load_tests(loader,tests,pattern):\n"
+                " return unittest.TestSuite([unittest.TestSuite([Case('test_manual_example')])])\n",
+                encoding="utf-8",
+            )
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(suite_runner.main("smoke", "unittest", ["discover", "-s", folder]), 5)
 
     def test_empty_configured_suite_fails_and_ci_can_be_disabled(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests

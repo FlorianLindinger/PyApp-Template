@@ -7,7 +7,42 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-17
+
+- Developer Tools adds `startup-profile` for one terminal launch. It reports environment
+  cache status and startup timings through the first observed app window.
+- Launcher updates recheck installed and prepared release file hashes before activation.
+- Crash variable previews skip custom representations and limit capture time.
+- Package imports preserve simple HTTPS Git and archive sources in Poetry and Pipfile
+  entries on Python 3.11+. Resolve uv sources per file before comparing dependencies.
+
+- App hooks test the staged index and each submitted push tip in temporary Git checkouts.
+  Pyrefly checks staged app sources with the local app interpreter.
+- Developer Tools adds `test-preview` for trigger rules and suite counts. `settings-diff`
+  shows when to run Setup, sync packages or relaunch.
+
+- Developer Tools adds `settings-diff` to compare effective app settings with defaults.
+  The settings file starts with common edits and groups the rest into foldable topics.
+- Template development pushes run static checks and launcher smoke tests by default.
+  Set `PYAPP_DEV_PUSH_TESTS=full` for the full regular suite on those branches.
+
 ### 2026-12-16
+
+- The wrapper records exit categories by exception type and skips crash inspection on clean
+  exits. Snapshots share module globals and respect the byte limit even without a crash log.
+- Package imports preserve extras and marker branches, flag incompatible entries and skip
+  unsupported sources. Replacement previews index requirements in one pass.
+- Each launcher update stages separately and rechecks both versions before activation.
+  Failed restores identify the backup. App notification checks serialize across instances.
+- Named unittest runs check custom discovery results. Hooks identify the tested working tree.
+  Template developers can opt into smoke tests on development pushes and time test files.
+
+- Edit-Code shows the mint code symbol in a white-rimmed navy circle. Crash-Logs shows a tilted
+  red bug with a white border on a plain tabbed folder in shortcuts and jump lists.
+- Windows sign-in launches default to a terminal when enabled. Shortcut and status symbols
+  use 50% of the icon area. The example smoke suite checks app syntax without writing bytecode.
+- Unexpected exits mention forced stops and missing variables. The crash menu shows the
+  size of skipped snapshots and lets users save them before choosing whether to open them.
 
 - Remove the system tray icon before destroying its window during launcher shutdown.
 

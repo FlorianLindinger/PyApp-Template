@@ -396,6 +396,40 @@ class CheckAllTests(unittest.TestCase):
         code, ran = self.run_main({}, ["static", "--allow-warnings"])
         self.assertEqual((code, ran), (0, [step.label for step in tool.STATIC_STEPS]))
 
+    def test_push_test_selection(self):
+        for branch, mode, smoke in (
+            ("dev", None, True),
+            ("dev", "full", False),
+            ("dev", "unknown", False),
+            ("main", "smoke", False),
+        ):
+            refs = f"HEAD {'a' * 40} refs/heads/{branch} {'0' * 40}"
+            with self.subTest(branch=branch, mode=mode), mock.patch.dict(os.environ), mock.patch.object(
+                tool.sys, "stdin", io.StringIO(refs)
+            ), mock.patch.object(tool, "only_markdown_pushed", return_value=False), mock.patch.object(
+                tool, "run_step", return_value=0
+            ) as run, mock.patch("builtins.print"):
+                os.environ.pop("PYAPP_DEV_PUSH_TESTS", None)
+                if mode:
+                    os.environ["PYAPP_DEV_PUSH_TESTS"] = mode
+                self.assertEqual(tool.main(["--pushing"]), 0)
+                steps = [call.args[0] for call in run.call_args_list]
+                self.assertEqual(tuple(steps[:-1]), tuple(tool.STATIC_STEPS))
+                self.assertEqual("--smoke" in steps[-1].command, smoke)
+
+    def test_smoke_push_requires_one_development_destination(self):
+        ref = f"HEAD {'a' * 40} refs/heads/dev {'0' * 40}"
+        self.assertTrue(tool.development_push(ref))
+        for other in (
+            "",
+            "bad",
+            ref + "\n" + ref,
+            ref.replace("heads/dev", "heads/main"),
+            ref.replace("heads/dev", "tags/v1"),
+            ref.replace("a" * 40, "0" * 40),
+        ):
+            self.assertFalse(tool.development_push(other))
+
     def test_quick_runs_and_the_hook_skip_the_slow_steps(self):
         for argv in (["--quick"], ["--pushing"]):
             with self.subTest(argv):

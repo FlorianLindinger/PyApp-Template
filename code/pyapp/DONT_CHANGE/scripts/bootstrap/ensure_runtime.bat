@@ -76,6 +76,7 @@ exit /b 0
 
 rem ---- Slow path: something changed or this is the first start.
 :resolve
+if defined PYAPP_STARTUP_PROFILE set "PYAPP_LOOKUP_RESOLVED=1"
 rem A hidden start (see run.bat) could not show this slower work or its errors: it fails here, and
 rem run.bat starts again in a visible window.
 if "%PYAPP_HIDDEN_START%"=="1" exit /b 1

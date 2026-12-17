@@ -188,9 +188,8 @@ def with_sources(entries: Sequence[str], sources: Dict[str, Dict[str, str]]) -> 
         elif source.get("url"):
             result.append(f"{name}{extras} @ {source['url']}" + (" " + marker if marker else ""))
         else:
-            result.append(entry)
             where = source.get("path") or "a workspace member"
-            notes.append(f"{name}: comes from {where} in the old project; it is installed from PyPI instead.")
+            notes.append(f"{name}: comes from {where} in the old project; skipped. Add its original source explicitly.")
     return result, notes
 
 
