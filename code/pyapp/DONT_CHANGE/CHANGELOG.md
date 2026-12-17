@@ -9,6 +9,10 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Label each icon starter with its filename and where it appears, and highlight the main app icon.
+- Give Logs and Crash Logs the same yellow folder background with a blue file or red bug badge.
+- Show where each app setting from a root or `code/pyproject.toml` would be copied and let
+  developers defer or dismiss each setting independently of package import.
 - Add replaceable `*_symbol.png` starters for shortcut and completion icon overlays.
 - New projects get a root `pyproject.toml` with defaults for Ruff and Pyrefly and a commented
   pytest section. Name, version and packages stay in `developer_settings.py`. Existing apps

@@ -104,7 +104,7 @@ default `packages` block.
 | `find-imports` | Scans the code folder offline for imports, maps them to packages and adds the ones you keep checked. Optional imports start unchecked. |
 | `reset-imports` | Replaces `packages` with what the code imports, after review. Keeps existing version limits. Static analysis misses plugins and dynamic imports: review removals. |
 | `install-requirements [path]` | `uv add -r`: adds the packages of a requirements file to `packages`. For a file that should stay the source of truth, use `requirements_path` instead. |
-| `package-files` | Looks for `requirements*.txt`, `requirements.in`, `pyproject.toml`, `Pipfile`, `setup.cfg` or `environment.yml` in the code and project folders and offers what to do with the packages `packages` lacks (see below). Setup asks the same at its end. |
+| `package-files` | Reviews packages and app settings from files in the project root and `code/`. Setup offers the same review. Run this tool to revisit dismissed offers. |
 | `terminal` | A command prompt with the environment active and uv on PATH. `uv add`/`uv remove` there are copied into `packages` on the next start; `uv pip install` is not recorded. |
 | `export` | Writes `pyapp/requirements.txt` (pinned) from `uv.lock` for tools that need that format. |
 
@@ -124,10 +124,21 @@ into `package_indexes`. Supported uv git and URL sources become direct reference
 On Python 3.11+, simple Poetry and Pipfile HTTPS Git and archive sources preserve extras, revisions, subdirectories and markers.
 The preview skips unsupported local sources and optional Poetry entries with a warning.
 Resolve conflicting requirements for the same package and marker before importing.
-Keep all marker branches of one package together if it comes from `requirements_path`. From a `pyproject.toml`
-it also offers, one question each, `requires-python` as `python_version` (only when the current
-Python does not meet it), `name` as `program_name`, `version` as `app_version`, and the missing
-packages of its optional and dev dependency groups.
+Keep all marker branches of one package together if it comes from `requirements_path`.
+
+**Migrate app settings from pyproject.toml.** Setup identifies the source file by path and shows each
+available change to `code/pyapp/developer_settings.py`:
+
+| Source in the TOML | Destination in developer settings |
+| --- | --- |
+| `requires-python` | `python_version` if no version is configured or the current Python does not meet the requirement |
+| `name` | `program_name` if it still uses the template name |
+| `version` | `app_version` if it is empty |
+| Missing runtime packages in an extra or dependency group | `packages`, reviewed by group |
+
+Each setting has **Copy this setting**, **Ask again next time** and **Don't ask again until this file
+changes**. Package import choices are independent. PyApp keeps the source TOML intact, including
+the Ruff, Pyrefly and pytest settings. Run `package-files` to review dismissed offers.
 
 #### Dependencies from pyproject.toml
 

@@ -43,7 +43,7 @@ class GenIconsTests(unittest.TestCase):
             return output
 
         table = [
-            (str(Path(folder) / name), "icon.png", None, "default_icon.png", "failure.png")
+            (str(Path(folder) / name), "icon.png", (), "default_icon.png", "failure.png")
             for name in ("failure.ico", "success.ico")
         ]
         with mock.patch.object(gen_icons, "ICON_GENERATION_SETTINGS", table), mock.patch.object(
@@ -55,6 +55,24 @@ class GenIconsTests(unittest.TestCase):
         ) as ask, mock.patch("builtins.print"):
             gen_icons.main()
         return overlays, ask.call_count
+
+    def test_all_shipped_starters_are_recognized(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import splash, win_notifications
+
+        icons = DONT_CHANGE / "data/project_files/code/pyapp/icons"
+        with mock.patch.object(gen_icons, "ICON_PNG_DIR", str(icons)), mock.patch(
+            "pyapp.DONT_CHANGE.pyapp_settings.ICON_PNG_PATH", str(icons / "icon.png")
+        ):
+            default = str(Path(gen_icons.ICON_FALLBACK_PNG_DIR) / "default_icon.png")
+            self.assertEqual(gen_icons._pick_png(*gen_icons.ICON_GENERATION_SETTINGS[0][1:4]), default)
+            self.assertEqual(splash._icon_path(), default)
+            self.assertEqual(win_notifications.notification_image(), default)
+
+        symbols = sorted(icons.glob("*_symbol.png"))
+        self.assertEqual(len(symbols), 8)
+        for symbol in symbols:
+            with self.subTest(symbol=symbol.name):
+                self.assertIsNone(gen_icons.own_symbol(str(symbol.with_name(symbol.stem[:-7] + ".ico"))))
 
     def test_an_untouched_starter_uses_the_bundled_overlay_until_replaced(self):
         starter = DONT_CHANGE / "data/project_files/code/pyapp/icons/failure_symbol.png"

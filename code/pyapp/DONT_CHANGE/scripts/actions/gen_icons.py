@@ -20,7 +20,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     GENERATED_ICONS_RECORD_PATH,
     ICON_DIR,
     ICON_PATH,
-    ICON_PLACEHOLDER_ID,
+    ICON_PLACEHOLDER_IDS,
     JUMP_LIST_ICON_SOURCES,
     LOG_ICON_PATH,
     OPEN_CODE_ICON_PATH,
@@ -40,14 +40,23 @@ from pyapp.DONT_CHANGE.scripts.standalone.image_tools import (
 # fmt: off
 ICON_PNG_DIR = ICON_DIR  # the project's own icon.png (replace it to change the icons)
 ICON_FALLBACK_PNG_DIR = DEFAULT_ICON_DIR
-# All app-side *_symbol.png starters are identical. Treat an untouched starter as absent.
-SYMBOL_PLACEHOLDER_SHA256 = "d5db595faabbaf5083f1ee884555278d65c55d2c23c8b84c2692363cd75ea30d"
+# Untouched symbol starters use the bundled overlay, including in older projects.
+SYMBOL_PLACEHOLDER_HASHES = {
+    "ed0b681acbe5a93f19473af1527fbf992c2f55666c49f996b620231da45a85f1",  # crash_log_symbol.png
+    "9cca1c3cf4a98a7f254c0fb2995bdc45276d5bfa8f21f8d195848d2c768ef836",  # failure_symbol.png
+    "435f9b8070fae4ebf287368d2b9ef52c89678e22e0e71ff4b6f0cb8b80524d1d",  # folder_symbol.png
+    "1cc119ec4e2ab38b0eaed44ae56688c216bc12562f600fae572e667f24a69be2",  # log_symbol.png
+    "4d1aa16381c93cc4d11a4a74223873f294965bba4624de95f65dc241e1dd3684",  # open_code_symbol.png
+    "6abfef1fa78e2b572c38c215302476807c7f96c06556c6822c675f840595ab36",  # settings_symbol.png
+    "601aa9a91f855845fbf977ea74d07260871456de7981a0cc078b59864cc517ff",  # stop_symbol.png
+    "1c55a1342b35ecc11ecf2a13a6386f8612104eb15fb9f5a0c2189d328ccb2379",  # success_symbol.png
+    "d5db595faabbaf5083f1ee884555278d65c55d2c23c8b84c2692363cd75ea30d",  # Earlier shared starter
+}
 ICON_DELETE_TIMEOUT_SECONDS = 2.0
 ICON_DELETE_RETRY_DELAY_SECONDS = 0.05
-_base = ("icon.png", ICON_PLACEHOLDER_ID, "default_icon.png")
-# ICON_PLACEHOLDER_ID identifies the shipped placeholder icon.png, not a developer's replacement art.
+_base = ("icon.png", ICON_PLACEHOLDER_IDS, "default_icon.png")
 ICON_GENERATION_SETTINGS = [
-    # output ICO, base PNG, base PNG ID, fallback base PNG, bundled overlay PNG
+    # output ICO, base PNG, base placeholder IDs, fallback base PNG, bundled overlay PNG
     (ICON_PATH, *_base, None),
     (SETTINGS_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["settings"]),
     (STOP_ICON_PATH, *_base, JUMP_LIST_ICON_SOURCES["stop"]),
@@ -65,7 +74,7 @@ def own_symbol(ico_path: str) -> Optional[Path]:
     """Return a custom symbol beside its ICO, such as folder_symbol.png."""
     ico = Path(ico_path)
     symbol = ico.with_name(ico.stem + "_symbol.png")
-    if symbol.is_file() and _file_hash(str(symbol)) != SYMBOL_PLACEHOLDER_SHA256:
+    if symbol.is_file() and _file_hash(str(symbol)) not in SYMBOL_PLACEHOLDER_HASHES:
         return symbol
     return None
 
@@ -90,10 +99,10 @@ def _cached_png_image_id(path: str) -> str:
     return get_png_image_id(path)
 
 
-def _pick_png(filename: str, expected_id: Optional[str], fallback_filename: Optional[str]) -> str:
+def _pick_png(filename: str, placeholder_ids: Tuple[str, ...], fallback_filename: Optional[str]) -> str:
     """Use a changed project PNG, otherwise use its bundled replacement image."""
     project_path = str(Path(ICON_PNG_DIR) / filename)
-    if Path(project_path).is_file() and (expected_id is None or _cached_png_image_id(project_path) != expected_id):
+    if Path(project_path).is_file() and _cached_png_image_id(project_path) not in placeholder_ids:
         return project_path
     if fallback_filename is None:
         raise FileNotFoundError(f'PNG does not exist: "{project_path}"')

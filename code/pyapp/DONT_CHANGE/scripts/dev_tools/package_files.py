@@ -572,8 +572,8 @@ def _ask_packages(
     for path, packages in found:
         print_info(f"{_relative(path)}: {len(packages)} package" + ("" if len(packages) == 1 else "s"))
     if any(path.name.lower() == "pyproject.toml" for path, _packages in found):
-        print_info("A package import copies dependencies into packages in code/pyapp/developer_settings.py.")
-        print_info("Install only uses the environment for the packages. App settings have their own choices below.")
+        print_info("Dependencies selected for import go to packages in code/pyapp/developer_settings.py.")
+        print_info("Install only adds packages to the environment. Other app settings are reviewed separately.")
     if missing:
         # A warning badge: the app may lack these until the developer chooses below.
         print_warn('Not yet in "packages" of developer_settings.py; choose below what should happen:')

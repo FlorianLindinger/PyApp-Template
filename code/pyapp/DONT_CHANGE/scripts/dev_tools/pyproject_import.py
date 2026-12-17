@@ -301,15 +301,16 @@ def settings_offers(details: ProjectDetails, s: object, known_packages: Sequence
         offers.append(
             Offer(
                 "python_version",
-                f'requires-python -> python_version to "{details.requires_python}"{now}.',
+                f'requires-python -> python_version: "{details.requires_python}"{now}.',
                 change_python,
             )
         )
-    if details.name and getattr(s, "program_name", "") == "PyApp-Template":
+    name = getattr(s, "program_name", "")
+    if details.name and name == "PyApp-Template":
         offers.append(
             Offer(
                 "program_name",
-                f'name -> program_name: "{s.program_name}" -> "{details.name}". Run Setup again for the shortcuts.',
+                f'name -> program_name: "{name}" -> "{details.name}". Run Setup again for the shortcuts.',
                 lambda: print("\n".join(edit_settings({"program_name": details.name}))),
             )
         )

@@ -71,7 +71,10 @@ def notification_image() -> Optional[str]:
     try:
         from pyapp.DONT_CHANGE.scripts.standalone.image_tools import get_png_image_id
 
-        if Path(paths.ICON_PNG_PATH).is_file() and get_png_image_id(paths.ICON_PNG_PATH) != paths.ICON_PLACEHOLDER_ID:
+        if (
+            Path(paths.ICON_PNG_PATH).is_file()
+            and get_png_image_id(paths.ICON_PNG_PATH) not in paths.ICON_PLACEHOLDER_IDS
+        ):
             return paths.ICON_PNG_PATH
     except Exception:
         note_ignored("read icon.png for the notification")

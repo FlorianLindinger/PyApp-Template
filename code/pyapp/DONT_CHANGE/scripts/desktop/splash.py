@@ -45,14 +45,14 @@ def _icon_path() -> str:
     where the two can differ.)"""
     import hashlib
 
-    from pyapp.DONT_CHANGE.pyapp_settings import DEFAULT_ICON_DIR, ICON_PLACEHOLDER_SHA256, ICON_PNG_PATH
+    from pyapp.DONT_CHANGE.pyapp_settings import DEFAULT_ICON_DIR, ICON_PLACEHOLDER_HASHES, ICON_PNG_PATH
 
     default = str(Path(DEFAULT_ICON_DIR) / "default_icon.png")
     try:
         data = Path(ICON_PNG_PATH).read_bytes()
     except OSError:
         return default
-    return default if hashlib.sha256(data).hexdigest() == ICON_PLACEHOLDER_SHA256 else ICON_PNG_PATH
+    return default if hashlib.sha256(data).hexdigest() in ICON_PLACEHOLDER_HASHES else ICON_PNG_PATH
 
 
 def helper_command(

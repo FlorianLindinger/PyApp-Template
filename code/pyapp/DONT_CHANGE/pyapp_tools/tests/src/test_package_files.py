@@ -265,6 +265,60 @@ class QuestionTests(unittest.TestCase):
         with mock.patch.object(tool, "all_packages", return_value=["numpy"]):
             self.assertEqual(self.run_choice("1"), [])
 
+    def test_settings_are_reviewed_by_source_even_when_package_choices_were_dismissed(self):
+        root_file = self.base / "pyproject.toml"
+        root_file.write_text('[project]\nname = "old-app"\n')
+        code = self.base / "code"
+        code.mkdir()
+        code_file = code / "pyproject.toml"
+        code_file.write_text('[project]\nversion = "1.4.0"\n')
+        self.settings.program_name = "PyApp-Template"
+        self.settings.app_version = None
+        tool.dismiss(
+            [
+                (root_file, []),
+                (code_file, []),
+                (self.base / "requirements.txt", ["requests>=2", "numpy"]),
+            ]
+        )
+
+        with mock.patch.object(tool, "SEARCH_FOLDERS", (str(code), str(self.base))), mock.patch.object(
+            tool.paths, "SHORTCUT_OUTPUT_DIR", str(self.base)
+        ), mock.patch.object(tool, "_ask_packages") as packages, mock.patch(
+            "pyapp.DONT_CHANGE.scripts.config.edit_settings", return_value=[]
+        ) as edit, mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            answers = mock.Mock(side_effect=["3", "2"])
+            tool.check_package_files(answer=answers)
+            self.assertEqual(answers.call_count, 2)
+            shown = output.getvalue()
+            self.assertIn(f"Migrate app settings from {Path('code/pyproject.toml')}", shown)
+            self.assertIn("Migrate app settings from pyproject.toml", shown)
+            self.assertIn('version -> app_version: "1.4.0"', shown)
+            self.assertIn('name -> program_name: "PyApp-Template" -> "old-app"', shown)
+            self.assertIn("code/pyapp/developer_settings.py", shown)
+            self.assertIn("Don't ask again until this file changes", shown)
+            edit.assert_not_called()
+
+            answers = mock.Mock(return_value="1")
+            tool.check_package_files(answer=answers)
+            answers.assert_called_once()  # only the root file was deferred
+            edit.assert_called_once_with({"program_name": "old-app"})
+            packages.assert_not_called()
+            self.assertEqual(root_file.read_text(), '[project]\nname = "old-app"\n')
+            self.assertEqual(code_file.read_text(), '[project]\nversion = "1.4.0"\n')
+
+            output.truncate(0)
+            output.seek(0)
+            packages.return_value = "later"
+            tool.check_package_files(always=True, answer=lambda _question: "")
+            self.assertIn('version -> app_version: "1.4.0"', output.getvalue())
+
+            code_file.write_text('[project]\nversion = "1.4.1"\n')
+            output.truncate(0)
+            output.seek(0)
+            tool.check_package_files(answer=lambda _question: "")
+            self.assertIn('version -> app_version: "1.4.1"', output.getvalue())
+
     def test_a_cancelled_replacement_asks_again(self):
         with mock.patch.object(tool, "_apply", return_value=False) as apply:
             tool.check_package_files(answer=lambda _question: "3")
@@ -389,7 +443,7 @@ class ProjectImportTests(unittest.TestCase):
         with mock.patch("pyapp.DONT_CHANGE.scripts.env.pythons.read_python_version_file", return_value="3.10.11"):
             questions = [offer.question for offer in project.settings_offers(details, old, ["matplotlib", "pytest"])]
         self.assertEqual(len(questions), 1)
-        self.assertIn('python_version to ">=3.11"', questions[0])
+        self.assertIn('requires-python -> python_version: ">=3.11"', questions[0])
 
     def test_groups_are_offered_without_their_developer_tools(self):
         groups = {
