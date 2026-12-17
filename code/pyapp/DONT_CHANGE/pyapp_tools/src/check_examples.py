@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import List
 
 import _ui
 from _paths import CODE_DIR, PROJECT_ROOT
@@ -34,7 +35,7 @@ with patch("tkinter.filedialog.askopenfilename", return_value="weekly.csv"), pat
 """
 
 
-def documented_commands(guide: str) -> list[str]:
+def documented_commands(guide: str) -> List[str]:
     """Collect first-column command names from the guide's command tables."""
     tables = re.findall(r"^\| Command \|[^\n]*\n(?:^\|[^\n]*\n)+", guide, re.MULTILINE)
     return re.findall(r"^\| `([a-z-]+)(?=[ `])", "\n".join(tables), re.MULTILINE)
