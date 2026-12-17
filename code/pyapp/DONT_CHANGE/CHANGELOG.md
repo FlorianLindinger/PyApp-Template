@@ -9,6 +9,10 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-17
 
+- Refresh the Windows shortcut and jump-list icons with dark tiles. Logs and Crash Logs
+  share a document symbol, and Report a Problem uses the enlarged bug on a transparent background.
+  Enlarge and center Minimize to Tray and center the Request a Feature light bulb.
+
 - Developer Tools adds `startup-profile` for one terminal launch. It reports environment
   cache status and startup timings through the first observed app window.
 - Launcher updates recheck installed and prepared release file hashes before activation.

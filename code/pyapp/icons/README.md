@@ -25,7 +25,7 @@ the new icons. Commit the `.ico` files together with `../generated/auto_generate
 
 ## Overlays
 
-Every icon but `icon.ico` is your picture with a small symbol on top (a gear, a stop sign, a
+Every icon but `icon.ico` is your picture with a small symbol on top (sliders, a stop sign, a
 check mark, ...), so the shortcuts can be told apart. Settings, Stop, Logs, Crash-Logs, Edit-Code and Folder
 reuse the artwork from their jump list entries. The symbols are part of the launcher
 (`../DONT_CHANGE/data/icons`). To use your own symbol, put a PNG with a transparent background
