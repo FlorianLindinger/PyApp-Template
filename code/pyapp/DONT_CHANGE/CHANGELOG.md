@@ -11,6 +11,9 @@ The first versioned release; it contains every change below.
 
 - Label each icon starter with its filename and where it appears, and highlight the main app icon.
 - Give Logs and Crash Logs the same yellow folder background with a blue file or red bug badge.
+- Add a batch launcher and a PowerShell implementation in pyapp_tools/src for the
+  Windows test VM, standard guest account, startup script and clean test snapshot.
+
 - Show where each app setting from a root or `code/pyproject.toml` would be copied and let
   developers defer or dismiss each setting independently of package import.
 - Add replaceable `*_symbol.png` starters for shortcut and completion icon overlays.

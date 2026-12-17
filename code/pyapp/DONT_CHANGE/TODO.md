@@ -2,18 +2,13 @@
 
 
 
-
 find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the project
-
-
-
 
 look at all dev setgins if prio is corret and order
 improve developer settings
 
 fix readme and suggested readme
 
-still think how i handle pyprject.toml and auto writing to it. effecitvely i will always have a toml in root for ruff so might as well commit and have max settings there?
 
 ## 0. Future
 

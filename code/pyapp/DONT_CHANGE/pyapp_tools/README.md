@@ -90,6 +90,52 @@ a VM, use `checks\check_all.bat --skip-clean-windows`. Quick checks and Git hook
 
 ### Prepare the guest once
 
+On a new Windows host, double-click [setup_windows_vm.bat](maintain/setup_windows_vm.bat)
+for the setup menu or pass arguments from a terminal.
+Install VirtualBox 7.2, enable hardware virtualization and download a Windows 11 x64 ISO
+first. The script creates the VM and its storage, attaches both DVDs, and prepares a
+read-only share containing the guest setup files. The batch launcher runs the PowerShell
+implementation in `src/`. The three files are copied together for guest setup. Run it
+from the repository root:
+
+```powershell
+$vmSetup = '.\code\pyapp\DONT_CHANGE\pyapp_tools\maintain\setup_windows_vm.bat'
+& $vmSetup -WindowsIso 'D:\ISO\Windows11.iso'
+```
+
+1. Complete Windows Setup in the VM with a throwaway local administrator account.
+   Install Guest Additions from the second DVD and reboot. If the graphics driver
+   freezes this guest, reboot and retry the amd64 installer with
+   `VBoxWindowsAdditions-amd64.exe /S /no_videodrv`, then reboot again.
+2. In the guest, copy all three setup files from
+   `\\VBOXSVR\PyAppSetup` into the same local folder. If browsing the share fails,
+   map it from a normal Command Prompt with `net use Z: \\VBOXSVR\PyAppSetup` and
+   copy the files from `Z:\`. Open PowerShell as administrator in the local folder:
+
+   ```powershell
+   .\setup_windows_vm.bat -Guest
+   ```
+
+   This creates the standard test account, configures automatic sign-in with a generated
+   guest-only password and installs the startup script. Restart, let the new user reach
+   the desktop, then finish the default browser's first-run prompts and confirm that the
+   desktop stays unlocked. The password is stored in the guest's Winlogon registry, so
+   use this VM only for disposable tests.
+3. Back on the host, with the test account signed in, run:
+
+   ```powershell
+   & $vmSetup -Snapshot
+   .\code\pyapp\DONT_CHANGE\pyapp_tools\checks\single\test_clean_windows.bat
+   ```
+
+   The script shuts down Windows, ejects both DVDs, removes the setup share and saves
+   `Automated-Testing`. If that snapshot already exists, rename it in VirtualBox first
+   to keep a backup. Pass the same `-VmName` in both host commands if you use another
+   VM name, and run the test with `--vm NAME`.
+
+#### Manual setup
+
+
 This takes about an hour, mostly for the Windows installation. The test needs the exact names
 `PyApp-Windows11` (the VM) and `Automated-Testing` (the snapshot); `--vm NAME` picks another VM.
 
@@ -263,6 +309,7 @@ Smart App Control and desktop checks in the [release checklist](../docs/RELEASE_
 
 | Batch | What it does |
 | --- | --- |
+| `maintain/setup_windows_vm.bat` | Opens the VM setup menu. Also accepts `-WindowsIso PATH`, `-Guest` or `-Snapshot` for [clean Windows testing](#prepare-the-guest-once). |
 | `maintain/release.bat [patch\|minor\|major\|X.Y.Z]` | Checks that a release is possible, runs `check_all` (including the [clean Windows test](#clean-windows-11) on the candidate ZIP for a full release. `--quick` runs only the quick checks), sets `LAUNCHER_VERSION`, saves the `PROTECTED_*` lists of `pyapp_settings.py` in `data/protected_baseline.json` (until the next MAJOR version the tests refuse to take an entry off), turns the `## unreleased` changelog section into `## <version> - <date>` and writes a zip of the tracked `DONT_CHANGE` files to `pyapp_tools/maintain/zip_releases` (ignored by Git except its `.gitkeep`). Without a version it only checks. It refuses uncommitted changes unless you pass `--allow-dirty`, and commits nothing. It does not offer to run again. Also available as `link - release.cmd` in `pyapp_tools`. |
 | `maintain/update_project_files.bat [--check]` | Makes `data/project_files` (what `Create missing project files.cmd` copies) match the files Git tracks outside `DONT_CHANGE`, without the `.ico` files: adds, replaces and removes files. Run it after changing a file outside `DONT_CHANGE` and commit both together. `--check` only lists the differences (exit code 1), as the `check_all` step "Project files copy" does. Does nothing in an app made from the template. |
 | `maintain/regenerate_jump_list_icons.bat` | Rebuilds the bundled jump list ICOs from the dedicated jump list PNGs and shared overlay PNGs using the standard icon renderer. |
