@@ -44,8 +44,8 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
 
 ## 3. Check the desktop
 
-Use a small probe that prints, waits, and can finish successfully, raise an exception or receive
-Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported options separately.
+About 45 minutes. The table lists what must be checked, the steps below it how. The
+[window lifecycle rules](WINDOW_LIFECYCLE.md) say what should happen; record unsupported options separately.
 
 | Host | Required manual check | Result/evidence |
 | --- | --- | --- |
@@ -56,11 +56,78 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
 | Browser terminal | Input, Ctrl+C, resize, logs, completion title/icon, close/prompt/hide policies and browser notification permission | |
 | No terminal / app GUI | Logs, failure report, Stop and configured completion notifications; native terminal controls do not alter the app GUI | |
 
+### Prepare a test app
+
+1. Copy the template to a new folder without its `.git` folder, e.g. `D:\Release Test`.
+2. Add this at the end of the copy's `code\pyapp\developer_settings.py`. The own name keeps the copy's
+   shortcuts and notifications apart from your other apps:
+
+   ```python
+   program_name = "Release Test"
+   close_after_success = False
+   highlight_on_success = highlight_on_failure = True
+   windows_notification_on_success = windows_notification_on_failure = True
+   use_classic_terminal = True  # False for the second round
+   ```
+
+3. Keep a copy of `code\main.py` (the example window), then replace it with:
+
+   ```python
+   import time
+
+   while True:
+       command = input("Enter: go on, e: end, x: crash, de / dx: the same after 10 seconds > ")
+       if command.startswith("d"):
+           time.sleep(10)  # time to hide the window
+       if command.endswith("x"):
+           raise RuntimeError("Test crash")
+       if command.endswith("e"):
+           break
+   ```
+
+4. Run Setup in the copy. Run it again after changing the settings.
+
+### Both terminals
+
+Do these steps with `use_classic_terminal = True`, then again with `False`. For the second round, first
+open another Windows Terminal window with two tabs: nothing below may change it.
+
+| Do | Expect |
+| --- | --- |
+| Start the app. Right-click its taskbar button, **Minimize to tray**. Click the tray icon. | One notification that explains the tray icon. The window returns to the same place and size, and the tray icon disappears. |
+| Maximize the window and repeat. | It returns maximized. |
+| Type `e`. Start again and type `x`. Start again and press Ctrl+C. | The window stays open. Title, icon and taskbar color show success (green) or failure (red), with a notification. Ctrl+C gives neither. |
+| Type `de`, then minimize to the tray within 10 seconds. | A notification; the window stays hidden and the tray icon brings it back. |
+| The same with `dx`. | The window comes back by itself (`bring_to_front_after_failure`). Windows may refuse the foreground, above all for Windows Terminal; then the tray icon or taskbar must still reach it. |
+| Minimize to the tray. In Task Manager, right-click **Windows Explorer**, **Restart**. | The window comes back by itself, without a leftover tray icon. |
+| Put `import not_installed_xyz` at the top of `main.py` and start. Remove it afterwards. | The launcher names the missing package and offers what to do. |
+| Set `start_minimized = True` and start. | The window starts minimized and opens normally from the taskbar. |
+| Set `terminal_opacity = 0.8` and `always_on_top = True` and start. | The window is slightly transparent and stays above other windows. |
+| Set `close_after_success = True`, start and type `e`. | The window closes by itself; the notification still appears. |
+
+Remove the settings of the last three rows before going on.
+
+### Browser terminal and example window
+
+| Do | Expect |
+| --- | --- |
+| Start the **(Browser)** shortcut. Type something, resize the browser window, then type `e`. | Text wraps to the new width; the tab's title and icon show the result. |
+| Start it again and press Ctrl+C. Start it again and close the tab. | Ctrl+C ends the app and the page says so. Closing the tab leaves no process of the app in Task Manager. |
+| Put the example `main.py` back. Start the **(No-Terminal)** shortcut and click every button, **Crash** last. | Each button does what it says. The crash shows a report, and **(Crash-Logs)** has the file. |
+| Start it again and use the **(STOP)** shortcut. | The window closes, and nothing is left in Task Manager. |
+
+Afterwards delete the folder and the "Release Test" entries in the Start Menu.
+
+### Notifications and monitors
+
 - [ ] Check notification text, tray recovery instructions and repeated minimize notices with
   Windows notifications enabled. With Do not disturb/notifications disabled, verify recovery
-  still works and diagnostics explain blocked completion notifications.
+  still works and diagnostics explain blocked completion notifications. How: turn on **Do not disturb**
+  in the notification center, repeat the first step of "Both terminals" and one `de`.
 - [ ] Check multi-monitor placement/DPI and keyboard restore/focus. A simulated `TaskbarCreated`
-  regression is useful evidence, but does not replace the real Explorer restart above.
+  regression is useful evidence, but does not replace the real Explorer restart above. How: move the
+  window to a second monitor, ideally with another scaling, and repeat the first two steps of "Both
+  terminals". It must return to that monitor, and typing must reach it without a click.
 
 ## 4. Build and verify the release artifact
 
@@ -82,8 +149,28 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
   `Setup - run first and after moving folder.cmd` (SmartScreen, a security warning, or blocked).
   After Setup, `code/pyapp/Open Developer Tools Menu.cmd`, `code/pyapp/icons/regenerate icons.cmd`
   and `code/pyapp/fallback_start/Start without launcher.cmd` must open without a warning (Setup
-  removed the download mark), and every shortcut must start.
+  removed the download mark), and every shortcut must start. See
+  [the steps](#smart-app-control-step-by-step).
 - [ ] Write the release text with [RELEASE_NOTES.md](RELEASE_NOTES.md): the update steps belong into every
   release. Attach the launcher ZIP and the full template ZIP.
 - [ ] Record remaining limitations and every **not run** item before publishing the exact
   tested commit and artifact. Any subsequent code change creates a new candidate.
+
+### Smart App Control step by step
+
+Smart App Control may block downloaded `.cmd` files completely, and Setup is one.
+
+1. Use a new Windows 11 installation, e.g. in a new VM; leave the VM of the automated test unchanged.
+   **Windows Security, App & browser control, Smart App Control** must say **On**, not **Evaluation**.
+2. Upload the ZIP as a GitHub pre-release such as `v1.0.0-rc1`. Everyone can see it, so call it a test.
+3. Download it with Edge and extract it with Explorer. Git, shared folders and other unpackers may lose
+   the download mark that Windows checks.
+4. Double-click `Setup - run first and after moving folder.cmd` and take a screenshot.
+5. If Setup runs, open the files named above and every shortcut.
+
+| What Windows does | What to do |
+| --- | --- |
+| No warning, or one with **Run anyway** | Passed. Describe the warning in the README. |
+| Blocks Setup | Right-click the ZIP, **Properties**, **Unblock**, extract it again and retry. |
+| Works after **Unblock** | Put that step at the top of the README and the release notes. |
+| Still blocked | Record it as a known limitation. Do not tell users to turn Smart App Control off. |
