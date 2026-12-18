@@ -5,11 +5,12 @@
 `show_splash_screen_for_no_terminal_start = True` displays a rounded dark card with a soft, turning neon glow,
 a large app icon, the name in a color gradient, fading status messages and an animated
 loading bar, only in `no_terminal` mode. Set it to `False` to disable it. It covers environment
-preparation and closes when the watchdog acknowledges that it has started `main.py`.
-This is a launcher handoff, not a guarantee that an application's GUI has finished loading.
-No-terminal starts keep the splash visible for at least 0.5 seconds, even if handoff
-finishes sooner. This timer runs in the splash process; the app and launcher handoff
-continue immediately in parallel. Terminal and browser-terminal starts never show a splash.
+preparation and the app's own startup: it closes when the app's first visible window appears
+(the watchdog writes `app-window-shown` into the run folder), when the app ends first, or
+`SPLASH_APP_WINDOW_WAIT_SECONDS` (30) after the app started, for apps without a window.
+The splash stays visible for at least 0.5 seconds; this timer runs in the splash process and
+never delays the app. It never takes the focus, so the app's window gets it.
+Terminal and browser-terminal starts never show a splash.
 
 The splash starts after bootstrap has found the launcher's Python, so it cannot cover
 the first installation of uv/Python. It uses that Python's Tkinter in a separate process,

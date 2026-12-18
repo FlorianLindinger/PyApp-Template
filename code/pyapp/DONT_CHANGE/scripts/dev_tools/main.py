@@ -19,23 +19,32 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_choices,
     print_error,
     print_heading,
+    print_info,
     styled,
     wait_for_enter,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cmd_check_ruff, cmd_check_ruff_pyrefly
-from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests
+from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests, cmd_test_preview
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
     cmd_clean_compilation,
     cmd_compilation_presets,
     cmd_compile_app,
     cmd_validate_syntax,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping import cmd_clean, cmd_remove_shortcuts, cmd_status, cmd_test
+from pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping import (
+    cmd_clean,
+    cmd_remove_shortcuts,
+    cmd_settings_diff,
+    cmd_status,
+    cmd_test,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.linux_build import (
     cmd_compile_linux,
     cmd_setup_linux,
     cmd_test_linux,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.migration import cmd_check_migration
+from pyapp.DONT_CHANGE.scripts.dev_tools.package_files import cmd_package_files
 from pyapp.DONT_CHANGE.scripts.dev_tools.package_list import cmd_list_packages
 from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
     cmd_add,
@@ -50,6 +59,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
     cmd_upgrade,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.python_versions import cmd_change_python, cmd_update_python
+from pyapp.DONT_CHANGE.scripts.dev_tools.release_app import cmd_release_app
 from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained
 from pyapp.DONT_CHANGE.scripts.dev_tools.update_launcher import cmd_update_launcher
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem
@@ -70,6 +80,13 @@ class _SettingsMenuEntry(NamedTuple):
     path: Path
 
 
+def cmd_startup_profile(arguments: List[str]) -> None:
+    """Launch the app once in terminal mode and measure startup."""
+    from pyapp.DONT_CHANGE.scripts.startup_profile import cmd_startup_profile as profile
+
+    profile(arguments)
+
+
 def cmd_compilation_menu(_arguments: List[str]) -> None:
     """Build a standalone .exe (or a Linux version) of the app: presets, build, clean up."""
     from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import FOLDER
@@ -80,6 +97,32 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
             "compilation/", "Open the folder with the build settings (settings.json, presets.json)", FOLDER
         ),
     )
+
+
+def cmd_report_problem(_arguments: List[str]) -> None:
+    """Open the app's problem report form."""
+    from pyapp.DONT_CHANGE.scripts.actions.report_issue import open_report
+
+    open_report("app", "bug")
+
+
+def cmd_request_feature(_arguments: List[str]) -> None:
+    """Open the app's feature request form."""
+    from pyapp.DONT_CHANGE.scripts.actions.report_issue import open_report
+
+    open_report("app", "feature")
+
+
+def cmd_check_for_updates(_arguments: List[str]) -> None:
+    """Check GitHub for a newer release of the app."""
+    from pyapp.DONT_CHANGE.scripts.actions.check_for_updates import update_message
+    from pyapp.DONT_CHANGE.scripts.config import settings
+
+    title, message, url = update_message(settings())
+    print_heading(title)
+    print_info(message)
+    if url:
+        print_info(url)
 
 
 COMMANDS = {
@@ -100,6 +143,7 @@ COMMANDS = {
     "find-imports": cmd_find_imports,
     "reset-imports": cmd_reset_imports,
     "install-requirements": cmd_install_requirements,
+    "package-files": cmd_package_files,
     "terminal": cmd_terminal,
     "change-python": cmd_change_python,
     "update-python": cmd_update_python,
@@ -108,16 +152,24 @@ COMMANDS = {
     "clean": cmd_clean,
     "remove-shortcuts": cmd_remove_shortcuts,
     "status": cmd_status,
+    "startup-profile": cmd_startup_profile,
+    "settings-diff": cmd_settings_diff,
     "check-ruff": cmd_check_ruff,
     "check-pyrefly": cmd_check_pyrefly,
     "check-ruff-pyrefly": cmd_check_ruff_pyrefly,
     "run-tests": cmd_run_tests,
+    "test-preview": cmd_test_preview,
+    "check-migration": cmd_check_migration,
     "test": cmd_test,
     "update-launcher": cmd_update_launcher,
+    "report-problem": cmd_report_problem,
+    "request-feature": cmd_request_feature,
+    "check-for-updates": cmd_check_for_updates,
+    "release-app": cmd_release_app,
 }
 
 
-# Every command, in the order and groups of the menu.
+# Every command except COMMAND_LINE_ONLY, in the order and groups of the menu.
 MENU_GROUPS = (
     (
         "Packages",
@@ -131,6 +183,7 @@ MENU_GROUPS = (
             "find-imports",
             "reset-imports",
             "install-requirements",
+            "package-files",
             "terminal",
             "export",
         ),
@@ -138,8 +191,25 @@ MENU_GROUPS = (
     ("Python", ("change-python", "update-python")),
     ("Compilation", ("compilation",)),
     ("App checks", ("check-ruff", "check-pyrefly", "check-ruff-pyrefly")),
-    ("Project", ("run-tests", "status", "clean", "remove-shortcuts", "make-self-contained", "test", "update-launcher")),
+    (
+        "Project",
+        (
+            "run-tests",
+            "test-preview",
+            "check-migration",
+            "status",
+            "startup-profile",
+            "settings-diff",
+            "clean",
+            "remove-shortcuts",
+            "make-self-contained",
+            "update-launcher",
+        ),
+    ),
+    ("GitHub", ("report-problem", "request-feature", "check-for-updates", "release-app")),
 )
+# Template development, not the app's: run by DONT_CHANGE/pyapp_tools/tests/run_all.bat.
+COMMAND_LINE_ONLY = ("test",)
 SUBMENU_GROUPS = {
     "compilation": (
         (
@@ -151,6 +221,7 @@ SUBMENU_GROUPS = {
 }
 # Arguments a command gets when it is chosen in the menu (on the command line it gets none).
 MENU_ARGUMENTS = {
+    "run-tests": ["--choose"],
     "compile-app": ["--choose"],
     "check-ruff": ["--choose"],
     "check-pyrefly": ["--choose"],
@@ -266,7 +337,7 @@ def _run_menu(
             number += len(group)
         print()
         try:
-            answer = ask("Number (Enter = quit):").strip()
+            answer = ask("Choose a number (Enter = quit):").strip()
         except EOFError:  # no more input: the same as pressing Enter
             return
         if not answer:
@@ -297,18 +368,23 @@ def _run_menu(
 
 
 def _set_window_title_and_icon(command: str) -> None:
-    """Give the window the app's icon and a title that says what it is, e.g. "My App - Developer Tools"."""
+    """Give the window the app's icon and its launching filename as the title when available."""
+    import os
+
     from pyapp.DONT_CHANGE import pyapp_settings as paths
     from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_icon, set_terminal_title
 
-    try:
-        from pyapp.DONT_CHANGE.scripts.config import settings
+    title = os.environ.get("PYAPP_TERMINAL_TITLE")
+    if not title:
+        try:
+            from pyapp.DONT_CHANGE.scripts.config import settings
 
-        name = settings().program_name
-    except Exception:
-        name = "PyApp"  # a broken settings file is reported by the tool itself, right after this
-    purpose = {"menu": "Developer Tools", "compilation": "Compilation Tools"}.get(command, command)
-    set_terminal_title(f"{name} - {purpose}")
+            name = settings().program_name
+        except Exception:
+            name = "PyApp"  # a broken settings file is reported by the tool itself, right after this
+        purpose = {"menu": "Developer Tools", "compilation": "Compilation Tools"}.get(command, command)
+        title = f"{name} - {purpose}"
+    set_terminal_title(title)
     set_terminal_icon(paths.ICON_PATH)
 
 

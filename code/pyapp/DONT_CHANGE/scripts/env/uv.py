@@ -58,7 +58,7 @@ def install_newer_uv() -> bool:
 
 # The launcher sets these itself, or they would change what uv does with the project (offline,
 # frozen, no sync, no Python downloads). scripts/bootstrap/resolve_runtime.py OWN_UV_VARIABLES must be the
-# same list (tests/src/test_resolve_runtime.py compares them). UV_CACHE_DIR is not in it: a user's own
+# same list (pyapp_tools/tests/src/test_resolve_runtime.py compares them). UV_CACHE_DIR is not in it: a user's own
 # cache folder wins over uv_cache = "global"; uv_cache = "local" replaces it.
 _OWN_UV_VARIABLES = (
     "UV_PYTHON",
@@ -115,6 +115,10 @@ def uv_environment(
     env["UV_PYTHON_DOWNLOADS"] = "never" if s.python_source == "system" else "automatic"
     # The uv cache is often on another drive than the project; copying avoids uv's hard-link warning.
     env.setdefault("UV_LINK_MODE", "copy")
+    indexes = [index for index in getattr(s, "package_indexes", None) or [] if isinstance(index, str)]
+    if indexes:
+        # UV_INDEX: space-separated, tried in order before PyPI; the user's own UV_INDEX comes after.
+        env["UV_INDEX"] = " ".join([*indexes, *([env["UV_INDEX"]] if env.get("UV_INDEX") else [])])
     if project_environment:
         env["UV_PROJECT_ENVIRONMENT"] = project_environment
     if not python_command and env.pop("UV_MANAGED_PYTHON", None):

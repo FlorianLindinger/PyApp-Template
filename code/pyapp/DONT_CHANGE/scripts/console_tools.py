@@ -6,7 +6,7 @@ import contextlib
 import os
 import sys
 from pathlib import Path
-from typing import Any, Iterable, List, Optional, TextIO, Tuple, Union
+from typing import Any, Callable, Iterable, List, Optional, TextIO, Tuple, Union
 
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 
@@ -26,6 +26,8 @@ ANSI_GOOD = "\x1b[32m"  # green
 ANSI_DIM = "\x1b[90m"  # grey
 ANSI_BOLD = "\x1b[1m"
 ANSI_RESET = "\033[0m"
+# Called by show_console() before the console comes up (scripts/desktop/splash.py closes its window).
+BEFORE_SHOW_CONSOLE: List[Callable[[], None]] = []
 
 
 def enable_ansi() -> None:
@@ -70,20 +72,33 @@ def set_terminal_wrap(enabled: bool) -> None:
 
 
 def show_console() -> None:
-    """Restore and focus this process's console window (shortcuts start it minimized)."""
+    """Restore and focus this process's console window (shortcuts start it minimized).
+
+    First runs the callbacks in BEFORE_SHOW_CONSOLE, e.g. closing the splash screen.
+    """
+    for callback in BEFORE_SHOW_CONSOLE:
+        try:
+            callback()
+        except Exception:
+            note_ignored("before show_console")
     unminimize_terminal()
     foreground_terminal()
 
 
-def styled(msg: Any, style: str) -> str:
-    """Color supported terminals/CI logs; respect explicit color opt-in and opt-out."""
+def use_color() -> bool:
+    """Whether to color the output: terminals and CI logs; explicit color opt-in and opt-out win."""
     try:
         interactive = sys.stdout is not None and sys.stdout.isatty()
     except Exception:
         interactive = False
     forced = os.environ.get("FORCE_COLOR", "")
     color = interactive or forced not in ("", "0") or os.environ.get("GITHUB_ACTIONS") == "true"
-    if "NO_COLOR" in os.environ or forced == "0" or not color:
+    return color and "NO_COLOR" not in os.environ and forced != "0"
+
+
+def styled(msg: Any, style: str) -> str:
+    """msg in this style, or unchanged where use_color() says no."""
+    if not use_color():
         return str(msg)
     enable_ansi()
     return f"{style}{msg}{ANSI_RESET}"
@@ -128,8 +143,8 @@ def print_error(msg: Any, file: Optional[TextIO] = None) -> None:
 
 
 def ask(question: str) -> str:
-    """Ask for an answer on the same line."""
-    return input(styled("?", ANSI_HEADING) + " " + styled(question.rstrip(), ANSI_BOLD) + " ")
+    """Ask for an answer on the same line, after the question in bold."""
+    return input(styled(question.rstrip(), ANSI_BOLD) + " ")
 
 
 def wait_for_enter(message: str = "Press Enter to close this window.") -> None:
@@ -387,7 +402,9 @@ def enable_unminimize_and_foreground_terminal_on_first_print() -> None:
 
         def isatty(self) -> bool:
             """Return whether the wrapped stream behaves like a terminal."""
-            return bool(getattr(self.stream, "isatty", lambda: False)())
+            # A replacement stdout or stderr may return a truthy value instead of a bool.
+            result: object = getattr(self.stream, "isatty", lambda: False)()
+            return bool(result)
 
         def writable(self) -> bool:
             """Return whether the wrapped stream accepts writes."""

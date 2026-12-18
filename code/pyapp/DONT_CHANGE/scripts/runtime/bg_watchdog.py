@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -18,12 +19,12 @@ import threading
 import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Union
 
 # Last, so app modules named like standard-library modules (code/random.py, ...) cannot shadow them.
 sys.path.append(str(Path(__file__).resolve().parents[4]))
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import main_script_path
+from pyapp.DONT_CHANGE.scripts.config import app_version_text, main_script_path
 from pyapp.DONT_CHANGE.scripts.config import settings as load_settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
@@ -124,6 +125,7 @@ def app_environment(
         script_directory = os.path.normcase(app_working_folder(settings, main_script)) == os.path.normcase(
             str(Path(main_script).parent)
         )
+    env["APP_VERSION"] = app_version_text(settings) or ""
     env.update(
         PROGRAM_NAME=settings.program_name,
         ICON_PATH=paths.ICON_PATH,
@@ -158,6 +160,13 @@ def app_environment(
         CLOSE_AFTER_FAILURE="1" if settings.close_after_failure else "0",
         CLOSE_AFTER_SUCCESS="1" if settings.close_after_success else "0",
     )
+    jump_list_icons = Path(paths.DEFAULT_ICON_DIR)
+    env.update(
+        {
+            f"JUMP_LIST_{entry.upper()}_ICON_PATH": str(jump_list_icons / f"{entry}.ico")
+            for entry in paths.JUMP_LIST_ICON_SOURCES
+        }
+    )
     # Without a real console, Qt (PySide6/PyQt) sends its messages, including the reason for a
     # qFatal() crash, to the debugger output instead of stderr, so they never reach the log.
     env.setdefault("QT_FORCE_STDERR_LOGGING", "1")
@@ -187,6 +196,22 @@ def log_note(log_path: str, text: str) -> None:
         note_ignored("write a run note into the log")
 
 
+LOG_NOTE = re.compile(r"---- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ")
+
+
+def remove_log_without_prints(log_path: str) -> bool:
+    """Delete the log if it holds nothing but the launcher's own notes (log_note); True if it did."""
+    try:
+        with Path(log_path).open(encoding="utf-8", errors="replace") as stream:
+            if not all(LOG_NOTE.match(line) for line in stream):
+                return False
+        Path(log_path).unlink()
+        return True
+    except OSError:
+        note_ignored("remove a log without prints")
+        return False
+
+
 def duration_text(seconds: float) -> str:
     """3.2 s, 2 min 10 s, 1 h 5 min."""
     if seconds < 60:
@@ -198,24 +223,52 @@ def duration_text(seconds: float) -> str:
     return f"{hours} h {minutes} min"
 
 
-def end_note(mode: int, run_dir: Path, native: Optional[int], seconds: float) -> str:
-    """How the run ended, in words, for the log: normal end, exit code, error, Ctrl+C, Stop, crash."""
+def exit_summary(run_dir: Path, mode: int) -> Dict[str, Any]:
+    """Read the small outcome first, falling back for late background errors and old wrappers."""
+    with contextlib.suppress(OSError, ValueError):
+        result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+        if (
+            isinstance(result, dict)
+            and result.get("kind")
+            and EXIT_MODE_FOR_WRAPPER_EXIT.get(result.get("wrapper_exit_code", -1)) == mode
+        ):
+            return result
+    if mode != ExitMode.SUCCESS:
+        with contextlib.suppress(OSError, ValueError):
+            report = json.loads((run_dir / "traceback.json").read_text(encoding="utf-8"))
+            if isinstance(report, dict):
+                return report
+    return {}
+
+
+def end_note(mode: int, run_dir: Path, native: Optional[int], seconds: float, hard_exit: bool = False) -> str:
+    """How the run ended, in words, for the log: normal end, exit code, error, Ctrl+C, Stop, crash.
+
+    ``hard_exit``: a success with exit code 0 but without the wrapper's report, e.g. os._exit(0).
+    """
     after = f"after {duration_text(seconds)}"
     if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists():
         return f"Stopped by the Stop shortcut (or a replacing start) {after}."
+    if (run_dir / paths.TIMEOUT_FILE_NAME).exists():
+        return f"Stopped by execution_timeout_seconds {after}."
     if mode == ExitMode.SUCCESS:
+        if hard_exit:
+            return f"Ended with exit code 0 {after} but without the launcher's report, e.g. os._exit(0): counted as a normal end."
+        outcome = exit_summary(run_dir, mode)
+        if outcome.get("kind") == "SystemExit":
+            return f"Ended with sys.exit({outcome.get('system_exit_code')!r}) {after}."
         return f"Ended normally {after} (exit code 0)."
     if mode == ExitMode.NO_REPORT:
         code = (native or 0) & 0xFFFFFFFF
-        return f"Python ended without finishing its report {after}: exit code {code} ({code:#010x}), e.g. a hard crash or a forced end."
-    report: Dict[str, Any] = {}
-    with contextlib.suppress(OSError, ValueError):  # no report: described as a launcher problem below
-        report = json.loads((run_dir / "traceback.json").read_text(encoding="utf-8"))
-    kind = report.get("exception_type", "")
+        return f"Python ended without finishing its report {after}: exit code {code} ({code:#010x}), e.g. a hard crash, a forced end or os._exit()."
+    report = exit_summary(run_dir, mode)
+    kind = report.get("kind", report.get("exception_type", ""))
     if kind == "KeyboardInterrupt":
         return f"Stopped with Ctrl+C {after}."
     if kind == "SystemExit":
         return f"Ended with sys.exit({report.get('system_exit_code')!r}) {after}."
+    if report.get("summary"):
+        return f"Ended with an error {after}: {report['summary']}"
     if kind:
         chain = report.get("chain") or [{}]
         lines = [line for line in (chain[-1].get("exception_only") or []) if line.strip()]
@@ -265,15 +318,32 @@ def end_started_app(child: Optional[BinaryProcess]) -> None:
         note_ignored("end the app after a watchdog error")
 
 
-def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float) -> None:
-    """Stop only this run, keeping the watchdog alive to remove its tray icon and registration."""
+def stop_this_run(child: Optional[BinaryProcess], run_dir: Path, timeout: float, marker: str) -> None:
+    """Stop only this run, keeping the watchdog alive to report and unregister it.
+
+    marker: the file written into the run folder first, which tells the rest of the watchdog why
+    the app ended (STOP_REQUEST_FILE_NAME: quietly; TIMEOUT_FILE_NAME: as a failure). The app is
+    asked to close like with the Stop shortcut and terminated after timeout seconds.
+    """
     if child is None or child.poll() is not None:
         return
     try:
-        (run_dir / paths.STOP_REQUEST_FILE_NAME).write_text("stop", encoding="utf-8")
+        if timeout <= 0 or marker != paths.STOP_REQUEST_FILE_NAME:
+            (run_dir / marker).write_text("stop", encoding="utf-8")
         if timeout > 0:
-            from pyapp.DONT_CHANGE.scripts.runtime_state import request_close
+            from pyapp.DONT_CHANGE.scripts.runtime_state import ShutdownWait, request_close
 
+            if marker == paths.STOP_REQUEST_FILE_NAME:
+                wait = ShutdownWait(
+                    {"pid": os.getpid(), "child": {"pid": child.pid}, "run_dir": str(run_dir)},
+                    timeout,
+                    print if sys.stdout is not None else None,
+                )
+                while child.poll() is None and wait.waiting():
+                    time.sleep(0.05)
+                if child.poll() is None:
+                    end_started_app(child)
+                return
             request_close({"pid": os.getpid(), "child": {"pid": child.pid}})
             try:
                 child.wait(timeout=timeout)
@@ -282,7 +352,100 @@ def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float
                 pass
         end_started_app(child)
     except Exception:
-        note_ignored("stop this app from the system tray")
+        note_ignored("stop this run")
+
+
+def stop_from_tray(child: Optional[BinaryProcess], run_dir: Path, timeout: float) -> None:
+    """The tray menu's Stop: like the Stop shortcut, for this run only."""
+    stop_this_run(child, run_dir, timeout, paths.STOP_REQUEST_FILE_NAME)
+
+
+def listen_for_tray_requests(
+    settings: Union[ModuleType, SimpleNamespace],
+    launch_mode: str,
+    child: Optional[BinaryProcess],
+    on_stop: Callable[[], None],
+) -> List[Any]:
+    """The jump list's "Minimize to tray": hide this run's window into the tray on request.
+
+    scripts/actions/tray_program.py sets a named event per watchdog; this thread waits on it (no
+    polling). All of the run's windows go behind one tray icon: the terminal and the app's own
+    windows, or without a terminal just the app's windows. The browser terminal is left alone,
+    since hiding the browser would hide every tab. Returns the list that collects the tray
+    controllers it creates; the caller closes them at the end of the run.
+    """
+    created: List[Any] = []
+    entries = settings.taskbar_jump_list
+    tray_enabled = (
+        entries.get("minimize_to_tray", "off") != "off" if isinstance(entries, dict) else "minimize_to_tray" in entries
+    )
+    if os.name != "nt" or launch_mode == "browser" or not tray_enabled:
+        return created
+    import ctypes
+    from ctypes import wintypes
+
+    from pyapp.DONT_CHANGE.scripts.standalone.system_tray import MinimizeToTray
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.CreateEventW.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    handle = kernel.CreateEventW(None, False, False, paths.TRAY_REQUEST_EVENT_NAME.format(pid=os.getpid()))
+    if not handle:
+        note_ignored("create the minimize-to-tray request event")
+        return created
+
+    def windows() -> List[int]:
+        """The run's visible windows; the first one carries the tray icon."""
+        from pyapp.DONT_CHANGE.scripts.desktop.windows_focus import app_windows
+
+        found = app_windows(process_tree([child.pid])) if child is not None else []
+        if launch_mode in ("conhost", "wt"):
+            from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
+
+            terminal = terminal_window() or 0
+            found = ([terminal] if terminal else []) + [hwnd for hwnd in found if hwnd != terminal]
+        return found
+
+    def run() -> None:
+        while kernel.WaitForSingleObject(handle, 0xFFFFFFFF) == 0:  # WAIT_OBJECT_0; the event resets itself
+            try:
+                found = windows()
+                if not found:
+                    continue
+                hwnd = found[0]
+                tray = next((t for t in created if t.target == hwnd and t.thread.is_alive()), None)
+                if tray is None:
+                    tray = MinimizeToTray(hwnd, settings.program_name, paths.ICON_PATH, on_stop, note_ignored)
+                    tray.minimize_on_iconic = False  # an ordinary minimize stays ordinary
+                    tray.notify = settings.notify_when_hidden_in_tray
+                    tray.start()
+                    created.append(tray)
+                tray.extra_windows = found[1:]
+                tray.request_minimize()
+            except Exception:
+                note_ignored("minimize to tray from the jump list")
+
+    threading.Thread(target=run, name="PyApp tray requests", daemon=True).start()
+    return created
+
+
+def start_execution_timer(
+    settings: Union[ModuleType, SimpleNamespace], child: Optional[BinaryProcess], run_dir: Path
+) -> Optional[threading.Timer]:
+    """execution_timeout_seconds: stop the run after that long; None when there is no limit."""
+    seconds = getattr(settings, "execution_timeout_seconds", None)
+    if seconds is None or child is None:
+        return None
+    timer = threading.Timer(
+        float(seconds),
+        stop_this_run,
+        args=(child, run_dir, float(settings.stop_timeout_seconds), paths.TIMEOUT_FILE_NAME),
+    )
+    timer.daemon = True
+    timer.start()
+    return timer
 
 
 def acknowledge(run_dir: Path, **payload: object) -> None:
@@ -337,16 +500,36 @@ def wait_for_browser_console(poll_seconds: float = 0.01, limit_seconds: float = 
         time.sleep(poll_seconds)
 
 
+def exit_mode_for(run_dir: Path, code: int) -> Tuple[int, Optional[int], bool]:
+    """How the app ended, from its exit code and the wrapper's result.json: (mode, native, hard_exit).
+
+    native is the exit code for NO_REPORT, else None. hard_exit: exit code 0 without a report.
+    """
+    try:
+        result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+        if result["wrapper_exit_code"] != code:
+            raise ValueError("Abrupt exit during shutdown")
+        return EXIT_MODE_FOR_WRAPPER_EXIT[code], None, False
+    except FileNotFoundError:
+        if code == 0:
+            # main.py ended Python itself with exit code 0, e.g. os._exit(0) past hanging threads:
+            # a normal end, only without the report (and without atexit handlers).
+            return ExitMode.SUCCESS, None, True
+        return ExitMode.NO_REPORT, code, False  # native crash, os._exit(1), killed, ...
+    except (OSError, ValueError, KeyError):
+        # No matching completion report: e.g. ended abruptly while shutting down.
+        return ExitMode.NO_REPORT, code, False
+
+
 def successful_application_exit(mode: int, run_dir: Path) -> bool:
     """Normal return, or SystemExit with None/integer zero."""
     if mode == ExitMode.SUCCESS:
         return True
     if mode == ExitMode.APP_EXIT:
-        try:
-            report = json.loads((run_dir / "traceback.json").read_text(encoding="utf-8"))
-            return report.get("exception_type") == "SystemExit" and exit_code_is_success(report.get("system_exit_code"))
-        except (OSError, ValueError):
-            pass
+        report = exit_summary(run_dir, mode)
+        return report.get("kind", report.get("exception_type")) == "SystemExit" and exit_code_is_success(
+            report.get("system_exit_code")
+        )
     return False
 
 
@@ -418,8 +601,8 @@ def launch_crash_cleanup(
         return ""
     if env.get("CRASH_RECOVERY") == "1":
         return ""  # A recovery script may invoke the launcher; never recover that child again.
-    if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists():
-        return ""
+    if (run_dir / paths.STOP_REQUEST_FILE_NAME).exists() or (run_dir / paths.TIMEOUT_FILE_NAME).exists():
+        return ""  # ended on purpose, not crashed
     script = Path(make_abs_path_relative_to_file(configured, paths.DEV_SETTINGS_PATH))
     output = Path(log_path).with_suffix(".recovery.log") if log_path else run_dir / "crash-recovery.log"
     try:
@@ -447,7 +630,7 @@ def launch_crash_cleanup(
         return f'Interpreter-crash cleanup started (PID {child.pid}). Output: "{output}"'
     except (OSError, ValueError):
         note_ignored("launch interpreter-crash cleanup")
-        return f'Interpreter-crash cleanup could not start: "{script}". See tmp/diagnostics.log.'
+        return f'Interpreter-crash cleanup could not start: "{script}". See code/pyapp/DONT_CHANGE/tmp/diagnostics.log.'
 
 
 def handle_exit(
@@ -465,6 +648,8 @@ def handle_exit(
     env["PYAPP_RUN_DIR"] = str(run_dir)
     if native_code is not None:
         env["PYAPP_UNEXPECTED_EXIT"] = str(native_code)
+    if (run_dir / paths.TIMEOUT_FILE_NAME).exists():
+        env["PYAPP_EXECUTION_TIMEOUT"] = str(getattr(settings, "execution_timeout_seconds", "") or "")
     args = [
         sys.executable,
         "-I",
@@ -478,7 +663,7 @@ def handle_exit(
         log_path,
         script,
     ]
-    success = successful_application_exit(mode, run_dir)
+    success = successful_application_exit(mode, run_dir) and "PYAPP_EXECUTION_TIMEOUT" not in env
     if not has_terminal and success and settings.close_after_success:
         # Successful hidden runs perform their completion actions without a console. Nobody can
         # type into that console, so stdin is NUL: a prompt (e.g. after an error in the handler)
@@ -514,6 +699,9 @@ def register_with_policy(
     watchdog needs it to unregister); the check is then repeated under the lock.
     """
     policy = settings.instance_policy
+    # Removed here, so the app's own later starts (pyapp_api.restart) decide again.
+    if os.environ.pop(paths.INSTANCE_DECISION_ENV_VAR, "") == "start":
+        policy = "allow"
     for _ in range(5):
         with registry.lock():
             records, _ = registry.records()
@@ -525,7 +713,9 @@ def register_with_policy(
             if decision == "cancel":
                 acknowledge(run_dir, status="cancelled")
                 return False
-            policy = "replace"
+            policy = "replace" if decision == "replace" else "allow"
+        if policy == "allow":
+            continue
         _, _, errors = registry.stop(settings.stop_timeout_seconds, report=print)
         if errors:
             raise RuntimeError("Could not stop existing instances: " + "; ".join(errors))
@@ -538,6 +728,15 @@ def main() -> None:
     # the run folder in DONT_CHANGE\tmp\runs where the processes of this run exchange small files.
     if not wait_for_launcher(Path(os.environ["PYAPP_RUN_DIR"])):
         return  # the launcher cancelled the start, failed or ended before releasing this watchdog
+    profiling = bool(os.environ.get("PYAPP_STARTUP_PROFILE"))
+
+    def profile_stage(stage: str) -> None:
+        from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+        mark(stage)
+
+    if profiling:
+        profile_stage("watchdog")
     wait_for_browser_console()
     app_id, launch_mode = sys.argv[1:3]
     os.environ.pop("CRASH_RECOVERY_NOTICE", None)
@@ -567,7 +766,7 @@ def main() -> None:
     registered = False
     exit_handled = False
     child: Optional[BinaryProcess] = None
-    tray: Optional[MinimizeToTray] = None
+    requested_trays: List[MinimizeToTray] = []
     power_requested = False
     from pyapp.DONT_CHANGE.scripts.standalone.power import set_awake
 
@@ -588,7 +787,7 @@ def main() -> None:
                 from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_wrap
 
                 set_terminal_wrap(settings.wrap_terminal_output)
-            set_terminal_title(settings.program_name)
+            set_terminal_title(settings.terminal_title)
             set_terminal_app_id(app_id)
             from pyapp.DONT_CHANGE.scripts.banner import print_banner
 
@@ -627,6 +826,7 @@ def main() -> None:
                 ui.request(
                     env_var=paths.BROWSER_UI_ENV_VAR,
                     info={"Working folder": cwd, "Current log file": log_path or "off"},
+                    log_file=log_path or None,
                 )
             except (OSError, KeyError):
                 note_ignored("browser terminal: report working folder and current log")
@@ -635,22 +835,32 @@ def main() -> None:
         # Kept in a variable for the whole run: a freed handler would crash the process.
         _close_handler = note_window_close(log_path, launch_mode, run_dir, started)
         # --- 4. Everything the wrapper needs, written as wrapper.json into the run folder.
+        from pyapp.DONT_CHANGE.scripts.github.issues import update_repository as find_update_repository
+
+        update_repository = find_update_repository(settings)
         config = {
             "script": script,
             "args": [*settings.main_args, *extra_args],
             # For pyapp_api.restart(): how this run was started (the shortcut's app ID and window kind).
             "launch_mode": launch_mode,
+            "instance_id": run_dir.name,
             "shortcut_app_id": app_id,
             "app_id": window_app_id,
             "close_to_tray": settings.close_app_window_to_tray,
             "tray_notification": settings.notify_when_hidden_in_tray,
             "confirm_on_close": settings.confirm_on_close,
             "issue_log_lines": settings.issue_log_lines,
+            # check_for_app_updates: the wrapper checks for a newer release of the app in the background.
+            "app_update": {"repository": update_repository, "version": settings.app_version or ""}
+            if update_repository
+            else {},
             "app_root": paths.PYTHON_SCRIPTS_DIR,
             "traceback_lines_before": paths.traceback_lines_before,
             "traceback_lines_after": paths.traceback_lines_after,
             "print_prefix": settings.print_prefix,
             "input_prefix": settings.input_prefix,
+            "print_postfix": settings.print_postfix,
+            "input_postfix": settings.input_postfix,
             # The browser terminal's UI request file: input() announces itself there.
             "browser_ui": os.environ.get(paths.BROWSER_UI_ENV_VAR, "") if launch_mode == "browser" else "",
             "bring_to_front_on_first_print": settings.bring_to_front_on_first_print and has_terminal,
@@ -659,6 +869,8 @@ def main() -> None:
             "stop_request": str(run_dir / paths.STOP_REQUEST_FILE_NAME),
             "log_print_prefix": settings.log_print_prefix,
             "log_input_prefix": settings.log_input_prefix,
+            "log_print_postfix": settings.log_print_postfix,
+            "log_input_postfix": settings.log_input_postfix,
             "log_path": log_path,
             # Output that bypasses Python's streams is captured here and merged into the log.
             "native_output": raw_path,
@@ -681,6 +893,8 @@ def main() -> None:
         # --- 5. Start the app: the app's Python runs script_wrapper.py, which runs main.py. With a
         # log, the app's output comes back here through a pipe and is copied to the window and the log.
         interpreter, venv_variables = venv_interpreter(app_python["exe"])
+        if profiling:
+            profile_stage("spawn")
         child = subprocess.Popen(  # noqa: S603
             [
                 interpreter,
@@ -703,18 +917,31 @@ def main() -> None:
         app_process = child
         job = own_job_name()
         watchdog_pid = os.getpid()
-        threading.Thread(
-            target=manage_app_windows,
-            args=(
-                settings,
-                launch_mode,
-                # Without venv_interpreter, the venv's python.exe only starts the real Python as a child.
-                lambda: (job_process_ids(job) or set(process_tree([app_process.pid]))) - {watchdog_pid},
-                lambda: app_process.poll() is None,
-            ),
-            kwargs={"app_id": app_id},
-            daemon=True,
-        ).start()
+
+        def signal_window_shown() -> None:
+            # Without a terminal the start's splash waits for this file: the first window, or the app's end.
+            with contextlib.suppress(OSError):
+                (run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME).touch()
+
+        window_shown = signal_window_shown if launch_mode == "no_terminal" else None
+
+        def follow_windows() -> None:
+            try:
+                manage_app_windows(
+                    settings,
+                    launch_mode,
+                    # Without venv_interpreter, the venv's python.exe only starts the real Python as a child.
+                    lambda: (job_process_ids(job) or set(process_tree([app_process.pid]))) - {watchdog_pid},
+                    lambda: app_process.poll() is None,
+                    app_id=app_id,
+                    on_first_window=(lambda: profile_stage("window")) if profiling else window_shown,
+                )
+            finally:
+                if window_shown is not None:
+                    window_shown()  # the app ended without a window: no splash in front of what follows
+
+        window_watcher = threading.Thread(target=follow_windows, daemon=True)
+        window_watcher.start()
         if log_path:
             output = child.stdout
             if not isinstance(output, io.BufferedReader):
@@ -751,6 +978,8 @@ def main() -> None:
                 child.wait(timeout=10)
                 raise TimeoutError("The application wrapper did not become ready")
             time.sleep(0.01)  # short: the launcher's start window closes only after the acknowledgement
+        if profiling and (run_dir / "ready").exists():
+            profile_stage("ready")
         acknowledge(
             run_dir,
             status="started" if (run_dir / "ready").exists() else "failed",
@@ -762,36 +991,23 @@ def main() -> None:
                 set_terminal_icon(paths.ICON_PATH)
             except Exception:
                 note_ignored("set_terminal_icon")
-        if settings.replace_minimize_with_minimize_to_system_tray and launch_mode in ("conhost", "wt"):
-            from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
-            from pyapp.DONT_CHANGE.scripts.standalone.system_tray import MinimizeToTray
+        stopping = threading.Event()
 
-            stopping = threading.Event()
+        def stop_run() -> None:
+            if not stopping.is_set():
+                stopping.set()
+                threading.Thread(
+                    target=stop_from_tray, args=(child, run_dir, settings.stop_timeout_seconds), daemon=True
+                ).start()
 
-            def stop_run() -> None:
-                if not stopping.is_set():
-                    stopping.set()
-                    threading.Thread(
-                        target=stop_from_tray, args=(child, run_dir, settings.stop_timeout_seconds), daemon=True
-                    ).start()
-
-            try:
-                hwnd = terminal_window()
-                if not hwnd:
-                    raise RuntimeError("No native terminal window was available for the system tray.")
-                tray = MinimizeToTray(hwnd, settings.program_name, paths.ICON_PATH, stop_run, note_ignored)
-                tray.notify = settings.notify_when_hidden_in_tray
-                tray.start()
-            except Exception:
-                # Minimize remains ordinary if the shell cannot provide a recovery icon.
-                note_ignored("start minimize-to-system-tray")
-                from pyapp.DONT_CHANGE.scripts.console_tools import print_warn
-
-                print_warn("Minimize to system tray is unavailable; the terminal stays accessible on the taskbar.")
+        requested_trays = listen_for_tray_requests(settings, launch_mode, child, stop_run)
         # --- 7. The app runs. child.wait() returns when it has ended, with its exit code.
+        execution_timer = start_execution_timer(settings, child, run_dir)
         try:
             code = child.wait()
         finally:
+            if execution_timer is not None:
+                execution_timer.cancel()
             signal.signal(signal.SIGINT, previous)
             if power_requested:
                 try:
@@ -799,20 +1015,16 @@ def main() -> None:
                 except OSError:
                     note_ignored("release power request after application completion")
                 power_requested = False
+        if profiling:
+            profile_stage("exit")
+        # Give the window watcher time to save its last placement before Stop or restart can exit.
+        window_watcher.join(timeout=2)
         if pump:
             pump.join(timeout=5)
         save_early_output(raw_path, bytes(early_output))
         # --- 8. How did it end? The wrapper writes result.json when main.py returned or raised an
         # error. Without it, Python itself crashed or was killed ("no report").
-        native = None
-        try:
-            result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
-            if result["wrapper_exit_code"] != code:
-                raise ValueError("Abrupt exit during shutdown")
-            mode = EXIT_MODE_FOR_WRAPPER_EXIT[code]
-        except (OSError, ValueError, KeyError):
-            # No (matching) completion report: native crash, os._exit, killed, ...
-            mode, native = ExitMode.NO_REPORT, code
+        mode, native, hard_exit = exit_mode_for(run_dir, code)
         # Worker threads can fail after main.py returned, while Python waits for them.
         background = run_dir / "traceback.json.background"
         if background.is_file() and successful_application_exit(mode, run_dir):
@@ -821,8 +1033,18 @@ def main() -> None:
                 json.loads(background.read_text(encoding="utf-8")),
             )
             mode = ExitMode.APP_EXIT
-        log_note(log_path, end_note(mode, run_dir, native, time.monotonic() - started))
+        log_note(log_path, end_note(mode, run_dir, native, time.monotonic() - started, hard_exit))
         keep_raw_output(raw_path, log_path, mode, run_dir)
+        if (
+            log_path
+            and not settings.keep_log_without_prints
+            and not settings.open_log_file_after_success
+            and not early_output  # also what bypassed Python's streams and may be missing in the log
+            and successful_application_exit(mode, run_dir)
+            and not (run_dir / paths.STOP_REQUEST_FILE_NAME).exists()
+            and remove_log_without_prints(log_path)
+        ):
+            log_path = ""  # nothing that follows may link to it
         from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
 
         hide_cache_folders()  # the run may just have created code\__pycache__
@@ -877,7 +1099,7 @@ def main() -> None:
                 set_awake(False, False)
             except OSError:
                 note_ignored("release power request after watchdog failure")
-        if tray is not None:
+        for tray in requested_trays:
             tray.close(activate=False)
         if registered:
             registry.remove()

@@ -27,6 +27,7 @@ WM_CLOSE = 0x0010
 WM_DESTROY = 0x0002
 WM_TIMER = 0x0113
 WM_TRAY = 0x8001
+WM_MINIMIZE_REQUEST = 0x8002  # request_minimize(), handled on the tray thread
 NIM_ADD = 0
 NIM_MODIFY = 1
 NIM_DELETE = 2
@@ -43,6 +44,7 @@ NIIF_LARGE_ICON = 0x20
 SW_HIDE = 0
 SW_RESTORE = 9
 SW_SHOWMINNOACTIVE = 7
+SW_SHOWNA = 8  # show without activating
 
 
 def _short_text(text: str, units: int) -> str:
@@ -103,6 +105,14 @@ class MinimizeToTray:
         self.icon_path = icon_path
         self.on_stop = on_stop
         self.notify = True  # False: hide into the tray without the explaining notification
+        # False: the window goes to the tray only on request_minimize(), not on every minimize.
+        self.minimize_on_iconic = True
+        # More windows that go to the tray and come back together with target (e.g. the app's windows
+        # beside its terminal). Set before request_minimize(); only visible ones are hidden.
+        self.extra_windows: List[int] = []
+        self.hidden_extras: List[int] = []
+        # Once the user has brought the window back from the tray, they know where it goes: no more notices.
+        self.restored_once = False
         self.hwnd = 0
         self.icon = 0
         self.owns_icon = False
@@ -214,14 +224,21 @@ class MinimizeToTray:
             raise OSError("Windows could not enable tray interaction version 4.")
 
     def minimize(self) -> None:
-        """Hide only after the icon is available, requesting an explanatory notification every time."""
+        """Hide only after the icon is available; explain it until the user has restored the window once."""
         if self.hidden or not self._valid():
             return
         if not self.added:
             self._add_icon()
         self.user.ShowWindow(self.target, SW_HIDE)
         self.hidden = True
-        if not self.notify:
+        self.hidden_extras = [
+            hwnd
+            for hwnd in self.extra_windows
+            if hwnd != self.target and self.user.IsWindow(hwnd) and self.user.IsWindowVisible(hwnd)
+        ]
+        for hwnd in self.hidden_extras:
+            self.user.ShowWindow(hwnd, SW_HIDE)
+        if not self.notify or self.restored_once:
             return
         # A queued notice would be misleading after restore; let Shell discard it if busy.
         data = self._data(NIF_INFO | NIF_REALTIME)
@@ -238,14 +255,28 @@ class MinimizeToTray:
             self.on_error("send minimize-to-tray notification")
 
     def restore(self) -> None:
-        """Show the terminal and remove its tray entry; the next minimize recreates it."""
+        """Show the windows and remove the tray entry; the next minimize recreates it."""
+        if self.hidden:
+            self.restored_once = True
         if self._valid():
             # Duplicate Shell callbacks must not unmaximize an already-restored window.
             if self.user.IsIconic(self.target) or not self.user.IsWindowVisible(self.target):
                 self.user.ShowWindow(self.target, SW_RESTORE)
             self.user.SetForegroundWindow(self.target)
+        # Shown last, so the app's own window ends up in front of its terminal.
+        extras = self._show_extras()
+        if extras:
+            self.user.SetForegroundWindow(extras[0])
         self.hidden = False
         self._remove_icon()
+
+    def _show_extras(self) -> List[int]:
+        """Show the extra windows hidden with target (not activated); returns those that still exist."""
+        shown = [hwnd for hwnd in self.hidden_extras if self.user.IsWindow(hwnd)]
+        for hwnd in shown:
+            self.user.ShowWindow(hwnd, SW_SHOWNA)
+        self.hidden_extras = []
+        return shown
 
     def _remove_icon(self) -> None:
         if self.added:
@@ -258,11 +289,17 @@ class MinimizeToTray:
     def _tick(self) -> None:
         if self.closing.is_set() or not self._valid():
             self.user.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
-        elif self.hidden and self.user.IsWindowVisible(self.target):
-            # Instance-policy focus and completion foreground requests can also restore it.
+        elif self.hidden and (
+            self.user.IsWindowVisible(self.target) or any(self.user.IsWindowVisible(h) for h in self.hidden_extras)
+        ):
+            # Instance-policy focus and completion foreground requests can also restore one of them:
+            # bring the others back too, without taking focus.
+            if not self.user.IsWindowVisible(self.target) and self._valid():
+                self.user.ShowWindow(self.target, SW_SHOWNA)
+            self._show_extras()
             self.hidden = False
             self._remove_icon()
-        elif not self.hidden and self.user.IsIconic(self.target):
+        elif not self.hidden and self.minimize_on_iconic and self.user.IsIconic(self.target):
             self.minimize()
         elif not self.hidden and self.added:
             self._remove_icon()
@@ -298,6 +335,9 @@ class MinimizeToTray:
             if message == WM_TIMER:
                 self._tick()
                 return 0
+            if message == WM_MINIMIZE_REQUEST:
+                self.minimize()
+                return 0
             if message == WM_TRAY:
                 event = lparam & 0xFFFF  # NOTIFYICON_VERSION_4 packs the icon ID into the high word.
                 if event in (0x400, 0x401, 0x405, 0x202, 0x203):
@@ -306,7 +346,8 @@ class MinimizeToTray:
                     self._menu()
                 return 0
             if message == WM_CLOSE:
-                self.user.DestroyWindow(hwnd)
+                # Let the message loop remove the tray icon before destroying its window.
+                self.user.PostQuitMessage(0)
                 return 0
             if message == WM_DESTROY:
                 self.user.PostQuitMessage(0)
@@ -370,6 +411,7 @@ class MinimizeToTray:
                     # A surviving console (e.g. a child still attached) remains recoverable.
                     if self._valid():
                         self.user.ShowWindow(self.target, SW_SHOWMINNOACTIVE)
+                    self._show_extras()
                     self.hidden = False
             self._remove_icon()
             if self.hwnd and self.user.IsWindow(self.hwnd):
@@ -389,6 +431,11 @@ class MinimizeToTray:
             raise TimeoutError("The system tray controller did not start; the terminal was not hidden.")
         if self.error:
             raise self.error
+
+    def request_minimize(self) -> None:
+        """Hide the window into the tray now, from any thread (e.g. a jump list request)."""
+        if self.hwnd:
+            self.user.PostMessageW(self.hwnd, WM_MINIMIZE_REQUEST, 0, 0)
 
     def close(self, *, activate: bool = True) -> None:
         """Remove the icon; normal watchdog shutdown returns hidden windows to the taskbar quietly."""

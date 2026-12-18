@@ -71,7 +71,10 @@ def notification_image() -> Optional[str]:
     try:
         from pyapp.DONT_CHANGE.scripts.standalone.image_tools import get_png_image_id
 
-        if Path(paths.ICON_PNG_PATH).is_file() and get_png_image_id(paths.ICON_PNG_PATH) != paths.ICON_PLACEHOLDER_ID:
+        if (
+            Path(paths.ICON_PNG_PATH).is_file()
+            and get_png_image_id(paths.ICON_PNG_PATH) not in paths.ICON_PLACEHOLDER_IDS
+        ):
             return paths.ICON_PNG_PATH
     except Exception:
         note_ignored("read icon.png for the notification")
@@ -151,9 +154,19 @@ def _file_link(path: Optional[str]) -> Optional[str]:
         return None
     try:
         file = Path(path).resolve()
-        return file.as_uri() if file.is_file() else None
+        return _clickable_uri(file) if file.is_file() else None
     except (OSError, ValueError):
         return None
+
+
+def _clickable_uri(path: Path) -> str:
+    """The file:/// link of an absolute path, with characters such as "ü" as they are.
+
+    Windows does not find the file of a clicked link that has them percent-encoded (file:///C:/%C3%BC.txt).
+    """
+    return re.sub(
+        r"(?:%[89A-F][0-9A-F])+", lambda part: os.fsdecode(bytes.fromhex(part[0].replace("%", ""))), path.as_uri()
+    )
 
 
 def toast_xml(
@@ -171,8 +184,11 @@ def toast_xml(
     PNG) is shown as the notification's large icon.
     """
     log_link, crash_link = _file_link(log_path), _file_link(crash_log_path)
-    # open_path (pyapp_api.notify): what a click opens; it can also be a folder.
-    open_link = Path(open_path).resolve().as_uri() if open_path and Path(open_path).exists() else None
+    # open_path (pyapp_api.notify): what a click opens; it can also be a folder or an https:// address.
+    if open_path and open_path.startswith("https://"):
+        open_link: Optional[str] = open_path
+    else:
+        open_link = _clickable_uri(Path(open_path).resolve()) if open_path and Path(open_path).exists() else None
     attributes: Dict[str, str] = {}
     if open_link or crash_link or log_link:
         attributes = {"activationType": "protocol", "launch": open_link or crash_link or log_link or ""}

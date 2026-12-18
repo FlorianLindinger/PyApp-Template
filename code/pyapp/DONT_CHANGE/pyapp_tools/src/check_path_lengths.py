@@ -54,7 +54,7 @@ class Entry(NamedTuple):
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("count", nargs="?", type=int, default=15, help="how many of the longest paths to show")
+    parser.add_argument("count", nargs="?", type=int, default=30, help="how many of the longest paths to show")
     parser.add_argument("folder", nargs="?", help="another folder to scan (default: this project)")
     parser.add_argument(
         "--headroom", type=int, default=DEFAULT_HEADROOM, help="characters the path must be able to grow"
@@ -204,7 +204,7 @@ def _run_folder() -> Iterator[Entry]:
 def _launcher_update(existing: List[Entry]) -> Iterator[Entry]:
     from pyapp.DONT_CHANGE.scripts.dev_tools.update_launcher import UPDATE_DIR, backup_folder
 
-    copies = ((UPDATE_DIR / "DONT_CHANGE", "update"), (backup_folder(paths.LAUNCHER_VERSION), "update backup"))
+    copies = ((UPDATE_DIR / "12345678" / "new", "update"), (backup_folder(), "update backup"))
     for relative in _below(existing, DONT_CHANGE_DIR):
         for target, source in copies:
             yield Entry(str(target / relative), False, source)

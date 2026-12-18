@@ -10,13 +10,17 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from _paths import CODE_DIR, PROJECT_ROOT
-from verify_launcher import tool_command
+from verify_launcher import run_pyrefly, tool_command
 
 sys.path.insert(0, str(CODE_DIR))
 from pyapp.DONT_CHANGE.scripts.config import APP_CHECK_EXCLUDES_HELP, app_check_excludes, settings
-from pyapp.DONT_CHANGE.scripts.errors import SettingsError
+from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import has_pytest, pytest_config, pytest_for_this_run
+from pyapp.DONT_CHANGE.scripts.env.uv import uv_environment, uv_exe
+from pyapp.DONT_CHANGE.scripts.errors import SettingsError, SetupError
 
-EXCLUDED = ("code/pyapp/DONT_CHANGE", "code/pyapp/generated", "code/pyapp/compiled")
+EXCLUDED = ("code/pyapp/DONT_CHANGE", "code/pyapp/generated", "code/pyapp/compiled", "code/pyapp/compilation/output")
+# In the project folder: Pyrefly errors accepted for now (pyrefly check --baseline=... --update-baseline).
+BASELINE_FILE_NAME = "pyrefly-baseline.json"
 
 
 def main(
@@ -26,9 +30,16 @@ def main(
     *,
     action: Optional[str] = "Commit",
     ruff_select: str = "",
+    allow_warnings: bool = True,
+    app_hook: bool = False,
 ) -> int:
-    """Check app sources with the enabled tools and use the app Python for imports."""
+    """Check app sources with the enabled tools and use the app Python for imports.
+
+    app_hook: run from the app's own Git hook (git_hooks "pyrefly"): quiet when clean,
+    and with the project's baseline file (BASELINE_FILE_NAME) when it has one.
+    """
     hint = 'Click "Show Command Output" for details.'
+    pyrefly_env = None
     commands: List[Tuple[str, List[str]]] = []
     try:
         folders = app_check_excludes(getattr(settings(), "app_check_exclude_folders", []))
@@ -48,8 +59,28 @@ def main(
                 )
             )
         if pyrefly_preset != "off":
-            commands.append(("Pyrefly", _pyrefly_command(interpreter, pyrefly_preset, folders)))
-    except (FileNotFoundError, SettingsError) as error:
+            pyrefly = _pyrefly_command(pyrefly_preset, folders)
+            if pytest_config(PROJECT_ROOT) and not has_pytest(interpreter):
+                # The overlay disappears when uv exits. Run the checker inside it so even
+                # a separately installed Pyrefly queries the temporary Python for imports.
+                pyrefly = [
+                    *pytest_for_this_run(uv_exe(), interpreter),
+                    "-I",
+                    "-c",
+                    (
+                        "import subprocess, sys; sys.exit(subprocess.call([*sys.argv[1:], "
+                        "'--python-interpreter-path', sys.executable]))"
+                    ),
+                    *pyrefly,
+                ]
+                pyrefly_env = uv_environment(python_command=False)
+            else:
+                pyrefly.extend(("--python-interpreter-path", interpreter))
+            baseline = PROJECT_ROOT / BASELINE_FILE_NAME
+            if app_hook and baseline.is_file():
+                pyrefly.append(f"--baseline={baseline}")  # errors listed there do not block
+            commands.append(("Pyrefly", pyrefly))
+    except (FileNotFoundError, SettingsError, SetupError) as error:
         print(f"{action} blocked: {error} {hint}" if action else str(error), file=sys.stderr)
         return 1
 
@@ -57,20 +88,35 @@ def main(
     output: List[str] = []
     for label, command in commands:
         # The tool and its arguments come from the tool resolver and the staged project.
-        result = subprocess.run(  # noqa: S603
-            command, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
-        )
+        if label == "Pyrefly":
+            result = run_pyrefly(
+                command,
+                PROJECT_ROOT,
+                capture=True,
+                allow_warnings=allow_warnings,
+                quiet_if_clean=action is not None or app_hook,
+                env=pyrefly_env,
+            )
+        else:
+            result = subprocess.run(  # noqa: S603
+                command, cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
+            )
         if result.returncode:
             problems.append(label)
+        if result.returncode or (label == "Pyrefly" and result.stdout):
             output.append(result.stdout.decode("utf-8", "replace").strip())
     if not problems:
+        for diagnostics in output:
+            if diagnostics:
+                print(diagnostics)
         return 0
     failed = ", ".join(problems)
-    headline = (
-        f"{action} blocked on main: app checks failed ({failed}). {hint}"
-        if action
-        else (f"App checks failed ({failed}).")
-    )
+    if app_hook:
+        headline = f"Commit blocked: {failed} found errors (see below)."
+    elif action:
+        headline = f"{action} blocked on main: app checks failed ({failed}). {hint}"
+    else:
+        headline = f"App checks failed ({failed})."
     print(headline, file=sys.stderr)
     print("\n".join(output), file=sys.stderr)
     return 1
@@ -79,11 +125,12 @@ def main(
 # --- Private helpers ---
 
 
-def _pyrefly_command(interpreter: str, preset: str, folders: List[str]) -> List[str]:
+def _pyrefly_command(preset: str, folders: List[str]) -> List[str]:
     config = _pyrefly_config()
-    # Only an existing project config needs the additive flag introduced in Pyrefly 1.5.
-    minimum = (1, 5, 0) if config is not None and folders else None
-    command = [*tool_command("pyrefly", minimum=minimum), "check", "--python-interpreter-path", interpreter]
+    # A project config needs the additive flag introduced in Pyrefly 1.5: it keeps the launcher's
+    # folders out even when the config's own project-excludes forgot them.
+    minimum = (1, 5, 0) if config is not None else None
+    command = [*tool_command("pyrefly", minimum=minimum), "check"]
     if config is None:
         command.append("code/**/*.py")
         for folder in (*EXCLUDED, *folders):
@@ -92,7 +139,7 @@ def _pyrefly_command(interpreter: str, preset: str, folders: List[str]) -> List[
             preset = "default"
     else:
         command.extend(("--config", str(config)))
-        for folder in folders:
+        for folder in (*EXCLUDED, *folders):
             pattern = (PROJECT_ROOT / folder).as_posix()
             command.extend(("--extend-project-excludes", f"{pattern}/**"))
     if preset != "project":
@@ -117,6 +164,12 @@ if __name__ == "__main__":
     parser.add_argument("ruff", choices=("True", "False"))
     parser.add_argument("pyrefly_preset")
     parser.add_argument("--ruff-select", default="")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--fail-on-warnings", action="store_true", help="fail on Pyrefly warnings too")
+    policy.add_argument("--allow-warnings", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--app-hook", action="store_true", help="from the app's Git hook: quiet when clean, with its baseline"
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ci", action="store_const", const=None, dest="action")
     mode.add_argument("--working", action="store_const", const=None, dest="action")
@@ -125,6 +178,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     raise SystemExit(
         main(
-            args.interpreter, args.ruff == "True", args.pyrefly_preset, action=args.action, ruff_select=args.ruff_select
+            args.interpreter,
+            args.ruff == "True",
+            args.pyrefly_preset,
+            action=args.action,
+            ruff_select=args.ruff_select,
+            allow_warnings=not args.fail_on_warnings,
+            app_hook=args.app_hook,
         )
     )

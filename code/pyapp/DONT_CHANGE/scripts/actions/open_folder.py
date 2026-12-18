@@ -1,7 +1,7 @@
-"""Open the log or crash-log folder: open_folder.py logs|crash_logs.
+"""Open the log, crash-log or app folder: open_folder.py logs|crash_logs|folder.
 
-Run by B\\L.bat and B\\C.bat (the Logs and Crash-Logs shortcuts) on every click, so the
-shortcuts always follow log_path and crash_log_path.
+Run by B\\L.bat, B\\C.bat and B\\F.bat (the Logs, Crash-Logs and open_folder shortcuts) on every
+click, so the shortcuts always follow log_path, crash_log_path and open_folder_path.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import DEV_SETTINGS_PATH
 from pyapp.DONT_CHANGE.scripts.config import settings
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 from pyapp.DONT_CHANGE.scripts.launcher_ui import get_log_folder_path
+from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file
 
 fail_message = "Failed to open the folder: {e}"
 
@@ -26,11 +27,19 @@ FOLDERS = {
 
 def main() -> None:
     """Resolve the configured folder, create it if needed and open it in Explorer."""
-    setting, description = FOLDERS[sys.argv[1] if len(sys.argv) > 1 else "logs"]
+    kind = sys.argv[1] if len(sys.argv) > 1 else "logs"
     s = settings()
-    folder = get_log_folder_path(getattr(s, setting), getattr(s, setting + "_is_relative_to_start_folder_if_relative"))
-    if folder is None:
-        raise SettingsError(f'There is no {description}: {setting} is None in "{DEV_SETTINGS_PATH}".')
+    if kind == "folder":
+        if not s.open_folder_path:
+            raise SettingsError(f'There is no folder to open: open_folder_path is "" in "{DEV_SETTINGS_PATH}".')
+        folder = make_abs_path_relative_to_file(s.open_folder_path, DEV_SETTINGS_PATH)
+    else:
+        setting, description = FOLDERS[kind]
+        folder = get_log_folder_path(
+            getattr(s, setting), getattr(s, setting + "_is_relative_to_start_folder_if_relative")
+        )
+        if folder is None:
+            raise SettingsError(f'There is no {description}: {setting} is None in "{DEV_SETTINGS_PATH}".')
     Path(folder).mkdir(parents=True, exist_ok=True)
     # Open the configured local folder in Explorer, without composing a shell command.
     os.startfile(folder)  # noqa: S606

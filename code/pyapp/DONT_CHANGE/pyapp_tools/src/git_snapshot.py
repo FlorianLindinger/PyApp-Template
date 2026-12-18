@@ -1,14 +1,15 @@
 """Run hook checks in disposable Git checkouts of the index or pushed commit tips.
 
 Only the temporary repository is written: no stash, checkout, staging, or commit in the source.
-A shared mirror retains the source refs/history for leak and release checks, while checkout-index
-applies the submitted .gitattributes and the caller's checkout line-ending policy.
+A temporary repository shares the source objects and retains its refs for leak and release checks.
+Checkout-index applies the submitted .gitattributes and the caller's checkout line-ending policy.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,12 +77,55 @@ def validate_entries(entries: bytes) -> None:
             )
 
 
+def _share_repository(root: Path, target: Path) -> None:
+    """Reference the local objects and copy the refs without launching an upload-pack shell."""
+    locations = git(
+        root,
+        "rev-parse",
+        "--show-object-format",
+        "--path-format=absolute",
+        "--git-path",
+        "objects",
+        "--git-path",
+        "shallow",
+    )
+    object_format, objects, shallow = locations.decode("utf-8").splitlines()
+    git_dir = target / ".git"
+    git(target, "init", "--quiet", "--template=", f"--object-format={object_format}")
+    git(target, "config", "core.hooksPath", str(git_dir / "disabled-hooks"))
+    (git_dir / "objects" / "info" / "alternates").write_bytes((Path(objects).as_posix() + "\n").encode("utf-8"))
+    if Path(shallow).is_file():
+        shutil.copyfile(shallow, git_dir / "shallow")
+
+    # Keep refs/remotes as they are. Treating every source branch as published to a new origin
+    # would weaken the first-push leak check.
+    updates = []
+    aliases = []
+    refs = git(root, "for-each-ref", "--format=%(objectname) %(refname) %(symref)")
+    for line in refs.splitlines():
+        object_id, name, *destination = line.split()
+        if destination:
+            aliases.append((name.decode("utf-8"), destination[0].decode("utf-8")))
+        else:
+            updates.append(b"create " + name + b" " + object_id + b"\n")
+    git(target, "update-ref", "--stdin", data=b"".join(updates))
+    for alias, destination_name in aliases:
+        git(target, "symbolic-ref", alias, destination_name)
+
+    head = git(root, "symbolic-ref", "--quiet", "HEAD", optional=True).decode("utf-8").strip()
+    if head:
+        git(target, "symbolic-ref", "HEAD", head)
+    else:
+        revision = git(root, "rev-parse", "HEAD").decode("ascii").strip()
+        git(target, "update-ref", "--no-deref", "HEAD", revision)
+
+
 @contextlib.contextmanager
 def checkout(root: Path, revision: Optional[str] = None) -> Generator[Path, None, None]:
     """A submitted checkout: None exports the index; a revision exports that immutable commit.
 
     The generated directory and its .git metadata are owned by TemporaryDirectory, which removes
-    only that directory on exit. Shared object access is read-only; writes stay in the mirror.
+    only that directory on exit. Shared object access is read-only; writes stay in the snapshot.
     """
     entries = git(root, "ls-files", "--stage", "-z", source_index=True) if revision is None else None
     if entries is not None:
@@ -106,11 +150,7 @@ def checkout(root: Path, revision: Optional[str] = None) -> Generator[Path, None
     with tempfile.TemporaryDirectory(prefix="pyapp-check-") as folder:
         target = Path(folder) / "repo"
         target.mkdir()
-        # --mirror preserves the real refs/remotes rather than treating all source commits as
-        # already published to an artificial origin (which would weaken first-push leak checks).
-        git(root, "clone", "--quiet", "--mirror", "--shared", str(root), str(target / ".git"))
-        git(target, "config", "core.bare", "false")
-        git(target, "config", "core.hooksPath", str(target / ".git" / "disabled-hooks"))
+        _share_repository(root, target)
         for key in ("core.autocrlf", "core.eol", "core.symlinks", "user.name", "user.email", "remote.origin.url"):
             value = git(root, "config", "--get", key, optional=True).decode("utf-8").strip()
             if value:

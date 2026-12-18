@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, Generator, List, NamedTuple, Optional
+from typing import Dict, Generator, List, NamedTuple, Optional, Sequence
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
@@ -26,6 +26,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     styled,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized, prepare
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
@@ -37,8 +38,8 @@ PRESETS = FOLDER / "presets.json"
 LINUX_CONFIG = FOLDER / "linux_settings.json"
 # The shipped presets, used when the project's presets.json is missing.
 DEFAULT_PRESETS = Path(paths.DATA_DIR) / "compilation_presets.json"
-# The builds: code/pyapp/compiled/windows/<preset> and .../linux/<preset> (ignored by Git).
-OUTPUT = Path(paths.BACKEND_DIR) / "compiled"
+# The builds: compilation/output/<platform>/<preset> (ignored by Git).
+OUTPUT = FOLDER / "output"
 MARKER = ".pyapp-compilation"
 BUILD_PACKAGES = ("nuitka", "ordered-set", "zstandard")
 # The compilers a preset can choose ("backend"): the packages each needs and its display name.
@@ -107,12 +108,14 @@ def installed_packages(python: str) -> Dict[str, str]:
 
 
 @contextlib.contextmanager
-def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[str, str], None, None]:
+def temporary_compiler(
+    python: str, backend: str = "nuitka", *, fallback_dir: Optional[Path] = None
+) -> Generator[Dict[str, str], None, None]:
     """Expose build tools for one invocation without installing/uninstalling in the app venv.
 
     Existing distributions constrain the temporary resolution, keeping overlapping app
-    dependencies at their installed versions. A failed install/build also removes the target.
-    The caller reserves the marked OUTPUT folder before entering this context.
+    dependencies at their installed versions. They go to the PC's temp folder (OUTPUT if that
+    fails unless the caller supplies another fallback). The caller creates the fallback folder.
     """
     packages, name = BACKENDS[backend]
     installed = installed_packages(python)
@@ -121,32 +124,15 @@ def temporary_compiler(python: str, backend: str = "nuitka") -> Generator[Dict[s
         print_info(f"Using the existing {name} build packages; no temporary installation needed.")
         yield env
         return
-    with tempfile.TemporaryDirectory(prefix=f".{backend}-build-", dir=OUTPUT) as folder:
-        temporary = Path(folder)
-        target = temporary / "packages"
-        constraints = temporary / "installed.txt"
-        constraints.write_text(
-            "".join(f"{name}=={version}\n" for name, version in sorted(installed.items())), encoding="utf-8"
-        )
-        print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
-        try:
-            run_uv(
-                [
-                    "pip",
-                    "install",
-                    "--python",
-                    python,
-                    "--target",
-                    str(target),
-                    "--constraint",
-                    str(constraints),
-                    *packages,
-                ]
-            )
-            env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-            yield env
-        finally:
-            print_info(f"Removing temporary {name} build packages.")
+    print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
+    temporary = _install_build_packages(backend, python, packages, installed, fallback_dir or OUTPUT)
+    target = temporary / "packages"
+    try:
+        env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        yield env
+    finally:
+        print_info(f"Removing temporary {name} build packages.")
+        shutil.rmtree(temporary, ignore_errors=True)
 
 
 class BuildOptions(NamedTuple):
@@ -157,6 +143,7 @@ class BuildOptions(NamedTuple):
     variant: str
     extra_args: List[str]
     backend: str = "nuitka"
+    jump_list: bool = False  # give the program a taskbar menu (Windows)
 
 
 def _object(path: Path) -> Dict[str, object]:
@@ -199,6 +186,7 @@ def load_options(
         "include_package_data",
         "include_data_files",
         "include_data_dirs",
+        "jump_list",
     }
     unknown = set(data) - known
     if unknown:
@@ -250,10 +238,15 @@ def load_options(
         raise SetupError(
             f"Extra arguments must be {name} options; mode, console, name, icon and output paths are reserved."
         )
+    jump_list = data.get("jump_list", True)
+    if not isinstance(jump_list, bool):
+        raise SetupError("Compilation jump_list must be true or false.")
     # Preset names also form an output-directory component.
     if not selected or any(character not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for character in selected):
         raise SetupError("Preset names must use lowercase letters, numbers, hyphens or underscores.")
-    return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend))
+    # Nuitka's single file runs from a temporary folder: Windows would keep a new, useless menu for each start.
+    jump_list = jump_list and not (backend == "nuitka" and chosen_mode == "onefile")
+    return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend), jump_list)
 
 
 def _presets() -> Dict[str, Dict[str, object]]:
@@ -346,7 +339,7 @@ def cmd_validate_syntax(_arguments: List[str]) -> None:
 
 
 def output_folder(build: BuildOptions, platform: str = "windows", keep: bool = False) -> Path:
-    """compiled/<platform>/<preset>; a changed mode or console is added to the name, so it never
+    """compilation/output/<platform>/<preset>; a changed mode or console is added to the name, so it never
     overwrites the preset's normal build. keep=True adds the date and time: a copy that stays."""
     definition = _presets().get(build.preset, {})
     name = build.preset
@@ -361,13 +354,14 @@ def output_folder(build: BuildOptions, platform: str = "windows", keep: bool = F
 
 def reserve_output(target: Path) -> None:
     """Mark OUTPUT as ours and empty the target folder, so no file of an older build remains."""
+    root = _resolved_output()
+    if root not in target.resolve().parents:
+        raise SetupError(f"Compilation build folder resolves outside {root}: {target}")
     if OUTPUT.exists() and not (OUTPUT / MARKER).is_file():
         raise SetupError(f"Refusing to reuse an unowned output folder: {OUTPUT}")
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / MARKER).write_text("PyApp compilation output\n", encoding="utf-8")
     if target.exists():
-        if OUTPUT.resolve() not in target.resolve().parents:
-            raise SetupError(f"Refusing to empty a folder outside the compilation output: {target}")
         shutil.rmtree(target)
     target.mkdir(parents=True)
 
@@ -390,7 +384,8 @@ def build_command(
             "-m",
             "PyInstaller",
             "--noconfirm",
-            "--clean",
+            # No --clean: PyInstaller's cache of analyzed DLLs makes a rebuild much faster. Its work
+            # files are in the build folder, which reserve_output empties before every build.
             "--onefile" if mode == "onefile" else "--onedir",
             "--console" if terminal else "--windowed",
             f"--icon={paths.ICON_PATH}",
@@ -411,6 +406,8 @@ def build_command(
         f"--windows-icon-from-ico={paths.ICON_PATH}",
         f"--output-dir={output}",
         f"--report={output / 'compilation-report.xml'}",
+        # In CI (the "compile" GitHub Action) nobody can answer Nuitka's download questions.
+        *(["--assume-yes-for-downloads"] if os.environ.get("CI") and "--assume-yes-for-downloads" not in extra else []),
         *extra,
         str(script),
     ]
@@ -423,7 +420,7 @@ def _ask_preset() -> Optional[str]:
     print_heading("Choose a build preset")
     _print_preset_table(presets, current, numbered=True)
     print()
-    answer = ask(f"Number (Enter = {current}, q = cancel):").strip().lower()
+    answer = ask(f"Choose a number (Enter = {current}, q = cancel):").strip().lower()
     if answer in ("q", "n", "no", "cancel"):
         return None
     names = list(presets)
@@ -455,15 +452,19 @@ def cmd_compile_app(arguments: List[str]) -> None:
     else:
         python = prepare(s).exe
     target = output_folder(build, keep=options.keep)
-    command = build_command(
-        python,
-        Path(main_script_path(s)),
-        build.mode,
-        build.variant == "terminal",
-        build.extra_args,
-        target,
-        build.backend,
-    )
+
+    def command_with(extra: List[str]) -> List[str]:
+        return build_command(
+            python,
+            Path(main_script_path(s)),
+            build.mode,
+            build.variant == "terminal",
+            [*build.extra_args, *extra],
+            target,
+            build.backend,
+        )
+
+    menu = build_jump_list.menu_entries(s) if build.jump_list else []
     compiler = BACKENDS[build.backend][1]
     print_heading("Compile app")
     print_fields(
@@ -472,20 +473,24 @@ def cmd_compile_app(arguments: List[str]) -> None:
             ("Compiler", compiler),
             ("Build", "one folder (copy all of it)" if build.mode == "standalone" else "a single .exe file"),
             ("Console", _console_text(build.variant)),
+            ("Taskbar menu", ", ".join(title for title, *_ in menu if title) or "none"),
             ("Main script", main_script_path(s)),
             ("Output", target),
             ("Replaces", "nothing (dated copy)" if options.keep else "the previous build of this preset"),
         ]
     )
-    print(styled("  " + subprocess.list2cmdline(command), ANSI_DIM))
+    print(styled("  " + subprocess.list2cmdline(command_with([])), ANSI_DIM))
     print()
     if options.dry_run:
         return
     validate_sources(python, app_sources(Path(paths.PYTHON_SCRIPTS_DIR)))
     reserve_output(target)
-    with temporary_compiler(python, build.backend) as env:
+    with temporary_compiler(python, build.backend) as env, tempfile.TemporaryDirectory(
+        prefix="pyapp_jump_list_"
+    ) as folder:
+        extra = build_jump_list.add_to_build(menu, Path(folder), build.backend, build.mode, env) if menu else []
         result = subprocess.run(  # noqa: S603 - configured compiler, no shell
-            command, cwd=paths.PYTHON_SCRIPTS_DIR, env=env, check=False
+            command_with(extra), cwd=paths.PYTHON_SCRIPTS_DIR, env=env, check=False
         )
         if result.returncode:
             raise SetupError(f"{compiler} compilation failed; see the compiler output above.")
@@ -506,11 +511,8 @@ def built_programs(target: Path) -> List[Path]:
 
 
 def cmd_clean_compilation(_arguments: List[str]) -> None:
-    """Delete every build (code/pyapp/compiled); compiler caches are kept."""
-    target = OUTPUT.resolve()
-    parent = Path(paths.BACKEND_DIR).resolve()
-    if target.parent != parent or target.name != "compiled" or OUTPUT.is_symlink():
-        raise SetupError("Compilation output resolves outside code/pyapp/compiled.")
+    """Delete every build in compilation/output and keep the compiler caches."""
+    target = _resolved_output()
     if not target.exists():
         print_info("No compilation output to remove.")
         return
@@ -522,6 +524,55 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
 
 
 # --- Private helpers ---
+
+
+def _resolved_output() -> Path:
+    """Resolve the output folder before creating or removing build files."""
+    target = OUTPUT.resolve()
+    expected = Path(paths.BACKEND_DIR).resolve() / "compilation" / "output"
+    if target != expected or OUTPUT.is_symlink():
+        raise SetupError(f"Compilation output resolves outside {expected}.")
+    return target
+
+
+def _install_build_packages(
+    backend: str, python: str, packages: Sequence[str], installed: Dict[str, str], fallback_dir: Path
+) -> Path:
+    """Install the build packages into a new temporary folder; return that folder (packages in "packages").
+
+    The PC's temp folder first: an interrupted build leaves nothing in the project, and it is usually
+    on the drive of uv's cache. Use the caller's fallback if that fails. A failed attempt is removed.
+    """
+    for base in (None, fallback_dir):
+        temporary: Optional[Path] = None
+        try:
+            temporary = Path(tempfile.mkdtemp(prefix=f".{backend}-build-", dir=base))
+            constraints = temporary / "installed.txt"
+            # Existing distributions keep overlapping app dependencies at their installed versions.
+            constraints.write_text(
+                "".join(f"{name}=={version}\n" for name, version in sorted(installed.items())), encoding="utf-8"
+            )
+            run_uv(
+                [
+                    "pip",
+                    "install",
+                    "--python",
+                    python,
+                    "--target",
+                    str(temporary / "packages"),
+                    "--constraint",
+                    str(constraints),
+                    *packages,
+                ]
+            )
+            return temporary
+        except BaseException as error:  # also Ctrl+C: never leave a half-filled folder behind
+            if temporary is not None:
+                shutil.rmtree(temporary, ignore_errors=True)
+            if base is not None or not isinstance(error, (OSError, SetupError)):
+                raise
+            print_info(f"Could not install them in the temp folder ({error}); trying {fallback_dir} instead.")
+    raise AssertionError("unreachable: the last attempt returns or raises")
 
 
 def _nuitka_option(key: str, item: str) -> str:

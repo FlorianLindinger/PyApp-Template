@@ -26,6 +26,7 @@ IID_SHELL_LINK = com.guid("000214F9-0000-0000-C000-000000000046")
 PKEY_TITLE = com.PROPERTYKEY(com.guid("F29F85E0-4FF9-1068-AB91-08002B27B3D9"), 2)
 PKEY_IS_SEPARATOR = com.PROPERTYKEY(com.guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 6)
 VT_BOOL = 11
+SW_SHOWMINNOACTIVE = 7
 
 
 class Task(NamedTuple):
@@ -36,6 +37,7 @@ class Task(NamedTuple):
     arguments: str
     icon: str
     icon_index: int = 0
+    minimized: bool = False  # start the program's window minimized, without activating it
 
 
 # A line between groups of tasks.
@@ -43,15 +45,19 @@ SEPARATOR = Task("", "", "", "")
 
 
 def set_tasks(app_id: str, tasks: List[Task]) -> None:
-    """Replace the jump list tasks of ``app_id``; ``[]`` removes them. Raises OSError on failure."""
+    """Replace the jump list tasks of ``app_id``; ``[]`` removes them. Raises OSError on failure.
+
+    "" means the calling program itself: its .exe file, or the AppUserModelID it set.
+    """
     should_uninitialize = com.co_initialize()
     try:
         destinations = _create(CLSID_DESTINATION_LIST, IID_CUSTOM_DESTINATION_LIST)
         try:
-            com.check_hresult(_call(destinations, 3, ctypes.c_wchar_p)(destinations, app_id), "SetAppID")
+            if app_id:
+                com.check_hresult(_call(destinations, 3, ctypes.c_wchar_p)(destinations, app_id), "SetAppID")
             if not tasks:
                 # DeleteList: nothing to show; a list never written is no error.
-                _call(destinations, 10, ctypes.c_wchar_p)(destinations, app_id)
+                _call(destinations, 10, ctypes.c_wchar_p)(destinations, app_id or None)
                 return
             slots = ctypes.c_uint()
             removed = ctypes.c_void_p()
@@ -137,6 +143,8 @@ def _shell_link(task: Task) -> ctypes.c_void_p:
                 _call(link, 17, ctypes.c_wchar_p, ctypes.c_int)(link, task.icon, task.icon_index), "SetIconLocation"
             )
             com.check_hresult(_call(link, 7, ctypes.c_wchar_p)(link, task.title), "SetDescription")
+            if task.minimized:
+                com.check_hresult(_call(link, 15, ctypes.c_int)(link, SW_SHOWMINNOACTIVE), "SetShowCmd")
         com.check_hresult(
             _call(link, 0, ctypes.c_void_p, ctypes.c_void_p)(
                 link, ctypes.byref(com.IID_PROPERTY_STORE), ctypes.byref(store)
@@ -146,7 +154,7 @@ def _shell_link(task: Task) -> ctypes.c_void_p:
         if task == SEPARATOR:
             _mark_separator(store)
         else:
-            com.set_strings(ctypes.cast(store, com.PropertyStorePointer), {"System.Title": (PKEY_TITLE, task.title)})
+            com.set_properties(ctypes.cast(store, com.PropertyStorePointer), {"System.Title": (PKEY_TITLE, task.title)})
     except BaseException:
         _release(link)
         raise

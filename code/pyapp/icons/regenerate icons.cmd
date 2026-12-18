@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=%~nx0"
 for /f %%e in ('echo prompt $E^| cmd /d') do set "esc=%%e"
 echo Regenerates this project's ICO files from icon.png. Asks before replacing an ICO you placed yourself.
 echo.

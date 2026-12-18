@@ -39,6 +39,7 @@ ICON_PATH = PYAPP_DIR / "icons" / "icon.ico"
 # Used when developer_settings.py lacks a setting or cannot be read at all.
 DEFAULTS: Dict[str, object] = {
     "program_name": "App",
+    "app_version": None,
     "python_version": "",
     "main_script_path": "..\\main.py",
     "working_directory": "",
@@ -181,7 +182,7 @@ def main() -> int:
     print()
     print(style(title, "1;36"))
     print(style(" " + "─" * (len(title) - 1), "33"))
-    warn("The launcher (pyapp\\DONT_CHANGE) is bypassed. This start has no setup, no package")
+    warn("The launcher (code\\pyapp\\DONT_CHANGE) is bypassed. This start has no setup, no package")
     print("    installation or sync, no log or crash log, no single-instance check and no STOP shortcut.")
     print(
         "    Use it to keep working or to find out what is broken; Setup repairs the launcher."
@@ -222,7 +223,9 @@ def main() -> int:
     heading("Packages (from developer_settings.py)")
     names = requirement_names(text_setting(settings, "packages"))
     requirements_file = text_setting(settings, "requirements_path")
-    if requirements_file:
+    if Path(requirements_file).name.lower() == "pyproject.toml":
+        warn(f"Fallback start skips dependency checks for {requirements_file}. Use the list-packages dev tool.")
+    elif requirements_file:
         try:
             names += requirement_names(configured_path(requirements_file).read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
@@ -267,6 +270,7 @@ def main() -> int:
         return 1
     env.update(
         PROGRAM_NAME=program,
+        APP_VERSION=str(settings.get("app_version") or ""),  # None: no version
         PROGRAM_HAS_TERMINAL="1",
         WDIR_IS_SCRIPT_DIR=str(int(working == main_script.parent)),
         LOG_PATH="",

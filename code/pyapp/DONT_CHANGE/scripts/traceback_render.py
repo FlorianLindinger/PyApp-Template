@@ -10,7 +10,8 @@ from __future__ import annotations
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import quote
 
 RESET = "\x1b[0m"
 BLACK_BACKGROUND = "\x1b[40m"
@@ -33,6 +34,30 @@ STYLES = {
     "error": "\x1b[97m",
     "detail": "\x1b[33m",
 }
+# traceback_link_editor: the address that opens a file at a line in each editor.
+EDITOR_LINKS = {
+    "vscode": "vscode://file/{path}:{line}",
+    "cursor": "cursor://file/{path}:{line}",
+    "pycharm": "pycharm://open?file={path}&line={line}",
+}
+Linker = Callable[[str, int], Optional[str]]
+
+
+def editor_linker(editor: str) -> Optional[Linker]:
+    """A function (path, line) -> the editor's address for it; None for "" or an unknown editor."""
+    template = EDITOR_LINKS.get(editor)
+    if not template:
+        return None
+
+    def link(path: str, line: int) -> str:
+        return template.format(path=quote(path.replace("\\", "/"), safe="/:"), line=line)
+
+    return link
+
+
+def hyperlink(text: str, target: Optional[str]) -> str:
+    """``text`` as an OSC 8 terminal hyperlink to ``target`` (unchanged without one)."""
+    return f"\x1b]8;;{target}\x1b\\{text}\x1b]8;;\x1b\\" if target else text
 
 
 def _style(text: str, style: str, colors: bool) -> str:
@@ -68,16 +93,22 @@ def metadata_lines(report: Dict[str, Any], date_format: str) -> List[str]:
     return lines
 
 
-def _frame_lines(frame: Dict[str, Any], colors: bool) -> List[str]:
+def _frame_lines(frame: Dict[str, Any], colors: bool, link: Optional[Linker] = None) -> List[str]:
     app = bool(frame.get("app"))
     path = _display_filename(frame.get("filename", ""))
     name_start = len(path) - len(Path(path).name)
-    location = (
-        "  "
-        + _style(path[:name_start], "folder", colors)
+    lineno = frame.get("lineno")
+    file_and_line = (
+        _style(path[:name_start], "folder", colors)
         + _style(path[name_start:], "file" if app else "library_file", colors)
         + _style(":", "gutter", colors)
-        + _style(str(frame.get("lineno") or "?"), "lineno", colors)
+        + _style(str(lineno or "?"), "lineno", colors)
+    )
+    if link and isinstance(lineno, int) and not path.startswith("<") and path != "?":
+        file_and_line = hyperlink(file_and_line, link(path, lineno))
+    location = (
+        "  "
+        + file_and_line
         + _style(" in ", "gutter", colors)
         + _style(str(frame.get("name") or "?"), "function", colors)
     )
@@ -101,8 +132,12 @@ def render(
     colors: bool = False,
     date_format: str = "%Y-%m-%d %H:%M:%S",
     width: int = 100,
+    link: Optional[Linker] = None,
 ) -> List[str]:
-    """Return the report as a list of lines (without newlines): frames, the error, then metadata."""
+    """Return the report as a list of lines (without newlines): frames, the error, then metadata.
+
+    link: makes each frame's "path:line" a terminal hyperlink to link(path, line) (editor_linker).
+    """
     if not report:
         return []
     lines = [""]  # the caller prints the headline right above
@@ -132,7 +167,7 @@ def render(
                     continue
                 if frame.get("context") and lines[-1]:
                     lines.append("")  # space around frames that show source lines
-                lines += _frame_lines(frame, colors)
+                lines += _frame_lines(frame, colors, link)
                 if frame.get("context"):
                     lines.append("")
             error_line_done = False

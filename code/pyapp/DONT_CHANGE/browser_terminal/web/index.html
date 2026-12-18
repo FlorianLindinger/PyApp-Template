@@ -93,6 +93,7 @@
   #run-status.success { color: #3fb950; }
   #run-status.failure { color: #f85149; }
   #run-status.keyboard_interrupt { color: #e3b341; }
+  #resources { display: inline-flex; align-items: center; font: 12px "Segoe UI", sans-serif; padding: 0 6px; color: #bbb; font-variant-numeric: tabular-nums; white-space: nowrap; }
   @keyframes busy-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #run-status.running::before { animation: none; } }
 </style>
@@ -102,6 +103,7 @@
 <div id="notice" role="status" hidden></div>
 
 <div id="tools">
+  <span id="resources" hidden></span>
   <span id="run-status" class="running" role="status" aria-live="polite">Running</span>
   <button id="search-button" type="button" title="Search (Ctrl+F)" aria-label="Search">&#128269;&#xFE0E;</button>
   <button id="save-button" type="button" title="Save the output as a text file (Ctrl+S)" aria-label="Save the output">&#10515;</button>
@@ -111,7 +113,7 @@
   </button>
   <button id="open-code" class="open" type="button" data-what="code" data-label="Open the code" hidden>&lt;/&gt;</button>
   <button id="open-settings" class="open" type="button" data-what="settings" data-label="Open the settings" hidden>&#128295;&#xFE0E;</button>
-  <button id="open-logs" class="open" type="button" data-what="logs" data-label="Open the logs" hidden>
+  <button id="open-logs" class="open" type="button" data-what="logs" data-label="Open the log folder" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z M14 2v6h6 M8 12h8 M8 16h8 M8 19h5"/></svg>
   </button>
   <button id="open-crash-logs" class="open" type="button" data-what="crash_logs" data-label="Open the crash logs" hidden>
@@ -138,6 +140,7 @@
   <label><input id="opt-highlight" type="checkbox" checked> Light up new output for a moment</label>
   <label><input id="opt-follow" type="checkbox" checked> Follow new output <span class="dim">(pauses while scrolled up)</span></label>
   <label><input id="opt-front" type="checkbox"> Bring the browser to the front when the program asks for input</label>
+  <label title="Adds up every process the program started. 100% CPU means all processor cores are busy."><input id="opt-resources" type="checkbox"> Show CPU, memory and I/O use of the program</label>
   <label id="print-prefix-control"><input id="opt-print-prefix" type="checkbox" checked> Show print prefixes / timestamps on future output</label>
   <label id="input-prefix-control"><input id="opt-input-prefix" type="checkbox" checked> Show input prefixes / timestamps on future prompts</label>
   </section>

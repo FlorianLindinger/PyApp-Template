@@ -101,6 +101,7 @@ def request(
     foreground: bool = False,
     title: Optional[str] = None,
     status: Optional[str] = None,
+    log_file: Optional[str] = None,
 ) -> None:
     """Request page appearance changes, notifications, input attention, or run-info updates.
 
@@ -112,6 +113,7 @@ def request(
     foreground: explicitly restore/focus the browser window and terminal tab.
     title: explicit page title, independent of pseudoconsole title sequences.
     status: running, success, failure, or keyboard_interrupt for the activity indicator.
+    log_file: this run's log file; the page's Logs button then opens its folder with it selected.
     """
     fields: Dict[str, object] = {}
     if status is not None:
@@ -131,5 +133,7 @@ def request(
         fields["info"] = info
     if foreground:
         fields["foreground"] = True
+    if log_file is not None:
+        fields["log_file"] = log_file
     with Path(os.environ[env_var]).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(fields) + "\n")

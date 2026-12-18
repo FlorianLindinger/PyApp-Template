@@ -78,13 +78,13 @@ SETTING_DEFAULTS: Dict[str, Any] = {
     "WRAP_OUTPUT": True,
     "BUTTONS": [
         "search",
+        "wrap",
         "save",
         "clear",
-        "wrap",
-        "code",
         "settings",
         "logs",
         "crash_logs",
+        "code",
         "info",
         "view",
         "bookmark",
@@ -93,6 +93,8 @@ SETTING_DEFAULTS: Dict[str, Any] = {
     "FOLLOW_NEW_OUTPUT": True,
     "FRONT_ON_INPUT": False,
     "NOTIFY_EVERY_MIN_SECONDS": 1.0,
+    "SHOW_RESOURCES": False,
+    "RESOURCES_EVERY_SECONDS": 2.0,
     "FOCUS_OPENED_WINDOWS": True,
     "FOCUS_WAIT_SECONDS": 10.0,
 }
@@ -242,10 +244,12 @@ def complete_config(config: Dict[str, Any], command: List[str]) -> Dict[str, Any
             "follow": chosen["FOLLOW_NEW_OUTPUT"],
             "frontOnInput": chosen["FRONT_ON_INPUT"],
             "notifyEveryMs": int(chosen["NOTIFY_EVERY_MIN_SECONDS"] * 1000),
+            "resources": chosen["SHOW_RESOURCES"],
         },
     )
     wait = float(chosen["FOCUS_WAIT_SECONDS"]) if chosen["FOCUS_OPENED_WINDOWS"] else 0.0
     terminal_session.FOCUS_WAIT_SECONDS = wait
+    terminal_session.RESOURCES_EVERY_SECONDS = max(0.5, float(chosen["RESOURCES_EVERY_SECONDS"]))
     config.setdefault("start_link", "")
     for key in OPENABLE.values():
         config[key] = str(config.get(key) or "")
@@ -317,6 +321,7 @@ def run(config: Dict[str, Any], command: List[str], listener: Optional[socket.so
     session.broadcast({"t": "started", "at": session.started_at})
     if early is None:
         threading.Thread(target=session.pump_output, args=(console,), daemon=True).start()
+    threading.Thread(target=session.report_resources, args=(console.pid,), daemon=True).start()
     code: Optional[int] = None
     while code is None:
         code = console.wait(0.25)

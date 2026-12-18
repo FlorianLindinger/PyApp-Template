@@ -21,8 +21,9 @@ venv.bak/
 .conda/
 .direnv/
 __pypackages__/
-# Linters, formatters and type checkers:
+# Linters, formatters, type checkers and test runners:
 .ruff_cache/
+.pytest_cache/
 .mypy_cache/
 .pyre/
 .pytype/
@@ -36,6 +37,8 @@ __pycache__/
 .Python
 # Keep generated files with local machine paths out of Git.
 nuitka-crash-report.xml
+# Private notes that stay on this PC, for example TODO.local.md:
+*.local.md
 # Profiling results
 *.lprof
 *.prof

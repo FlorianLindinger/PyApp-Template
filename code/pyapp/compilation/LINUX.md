@@ -17,7 +17,7 @@ To only see the app run on Linux (no build), use *test-linux* in the developer t
    with an independent configuration. Default: standalone folder, terminal variant. Windows-only
    options such as `--msvc`, `--mingw` and `--windows-*`, and the `gui`/no-terminal variant, are rejected.
    A Linux GUI app can still be built with its Qt/Tk plugins; desktop launch behavior is a separate concern.
-4. Run *compile-linux* in Compilation Tools. The result goes to `code/pyapp/compiled/linux/<preset>/`.
+4. Run *compile-linux* in Compilation Tools. The result goes to `code/pyapp/compilation/output/linux/<preset>/`.
 
 Examples, from a terminal in `code\pyapp`:
 

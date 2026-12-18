@@ -35,7 +35,7 @@ def main() -> None:
     enable_unminimize_and_foreground_terminal_on_first_print()
     stopped_count, stale_count, failed_messages = stop_running_instances(s.stop_timeout_seconds, report=print_info)
     if failed_messages:
-        raise RuntimeError("Failed to stop these instance(s):\n" + "\n".join(failed_messages))
+        raise RuntimeError("Failed to stop the following:\n" + "\n".join(failed_messages))
     delete_finished_run_folders()
     if stale_count:
         print_info(f"Removed {stale_count} record(s) of instances that had already ended.")
@@ -43,5 +43,6 @@ def main() -> None:
         print_info(f"{s.program_name} is not running.")
         print_close_countdown(close_countdown_when_nothing_runs_s)
         return
-    print_success(f"Stopped {stopped_count} instance(s) of {s.program_name}.")
+    count_text = "one instance" if stopped_count == 1 else f"{stopped_count} instances"
+    print_success(f"Stopped {count_text} of {s.program_name}.")
     print_close_countdown(close_countdown_on_success_s)

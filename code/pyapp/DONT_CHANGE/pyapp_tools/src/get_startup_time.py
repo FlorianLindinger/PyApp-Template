@@ -7,7 +7,7 @@ marker appears is measured for each target:
     conhost      classic console, explicitly selected through the launcher bootstrap
     wt           Windows Terminal, skipped if wt.exe is unavailable
     browser      B\\B.bat (opens the terminal in the default browser)
-    no_terminal  B\\N.bat (the "(No-Terminal)" shortcut)
+    no_terminal  B\\N.bat in a console without a window (the "(No-Terminal)" shortcut)
     direct       .venv\\Scripts\\python.exe main.py, the baseline
     terminal     B\\W.bat (uses the project's configured terminal, opt-in)
 
@@ -94,7 +94,7 @@ def commands(copy_root: Path, app_id: str, script: Path) -> Dict[str, Tuple[List
         "conhost": (bootstrap, {"PYAPP_ENTRY_SCRIPT": entry_script, "PYAPP_LAUNCH_MODE": "conhost"}),
         "wt": (bootstrap, {"PYAPP_ENTRY_SCRIPT": entry_script, "PYAPP_LAUNCH_MODE": "wt"}),
         "terminal": (["conhost.exe", str(entry_batches / "W.bat"), app_id], {}),
-        "no_terminal": (["conhost.exe", str(entry_batches / "N.bat"), app_id], {}),
+        "no_terminal": (["conhost.exe", "--headless", str(entry_batches / "N.bat"), app_id], {}),
         "browser": (["conhost.exe", str(entry_batches / "B.bat"), app_id], {}),
         "direct": ([str(code / "pyapp" / "generated" / ".venv" / "Scripts" / "python.exe"), str(script)], {}),
     }

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Optional
 
 PROJECT_SETTINGS = "code/pyapp/developer_settings.py"
-FALLBACK_SETTINGS = "code/pyapp/DONT_CHANGE/data/dev_settings_default.py"
+FALLBACK_SETTINGS = "code/pyapp/DONT_CHANGE/data/developer_settings_default.py"
 PUSH_REFS_ENV = "PYAPP_SETTINGS_PUSH_REFS"
 
 
@@ -68,7 +68,7 @@ def settings_difference(root: Path, revision: Optional[str] = None) -> Optional[
     )
     return (
         "Settings mismatch: developer_settings.py does not match the fallback developer settings "
-        "(dev_settings_default.py).\n"
+        "(developer_settings_default.py).\n"
         f"The shipped template must match in settings, values and comments in {snapshot}. "
         "Update both files for intentional template-default changes.\n" + difference
     )

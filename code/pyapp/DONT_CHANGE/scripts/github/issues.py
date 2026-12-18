@@ -1,12 +1,13 @@
 """Where the app's problem reports and feature requests go, and the address of a prefilled issue.
 
-issue_repository in developer_settings.py names it; "" finds the GitHub repository of the project
-folder's git remote "origin" by itself. GitHub gets the forms in .github/ISSUE_TEMPLATE (bug.yml,
+github_repository in developer_settings.py names it; "" finds the GitHub repository of the project
+folder's git remote "origin" by itself. problem_reports and feature_requests switch each kind off. GitHub gets the forms in .github/ISSUE_TEMPLATE (bug.yml,
 feature.yml), whose fields are prefilled by name; any other issue form gets a title and a body.
 """
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -27,6 +28,16 @@ DESCRIPTION_FIELDS = {"bug": "what-happened", "feature": "idea", "either": "what
 # How many of the recent lines go into the issue itself (the address has room for little more);
 # the full report goes to the clipboard or a file.
 ISSUE_OUTPUT_LINES = 40
+# The settings that allow each kind of report; "either" needs one of them.
+REPORT_SETTINGS = {
+    "bug": ("problem_reports",),
+    "feature": ("feature_requests",),
+    "either": ("problem_reports", "feature_requests"),
+}
+# The bug form's field for versions (bug.yml); the other forms have none.
+VERSION_FIELD = "version"
+# How the app was started, by PYAPP_LAUNCH_MODE.
+STARTED = {"no_terminal": "without a terminal", "browser": "in the browser", "terminal": "in a terminal"}
 
 
 def origin_urls(root: str) -> List[str]:
@@ -62,7 +73,7 @@ def detected_repository(root: str, program_name: str) -> str:
 
 def issue_target(s: Union[ModuleType, SimpleNamespace]) -> Tuple[str, str]:
     """("github", "owner/name"), ("url", an issue form's address), or ("", "") when there is nowhere to report."""
-    value = (s.issue_repository or "").strip()
+    value = (s.github_repository or "").strip()
     if value.lower().startswith(("https://", "http://")):
         return "url", value
     if REPOSITORY.fullmatch(value):
@@ -73,15 +84,28 @@ def issue_target(s: Union[ModuleType, SimpleNamespace]) -> Tuple[str, str]:
     return ("github", detected) if detected else ("", "")
 
 
+def reports_allowed(s: Union[ModuleType, SimpleNamespace], kind: str) -> bool:
+    """Whether problem_reports / feature_requests allow this kind ("bug", "feature" or "either")."""
+    return any(getattr(s, name, True) for name in REPORT_SETTINGS[kind])
+
+
+def update_repository(s: Union[ModuleType, SimpleNamespace]) -> str:
+    """ "owner/name" whose releases check_for_app_updates compares with app_version; "" when off."""
+    if not getattr(s, "check_for_app_updates", False) or not getattr(s, "app_version", None):
+        return ""
+    target, where = issue_target(s)
+    return where if target == "github" else ""
+
+
 def new_issue_url(
     s: Union[ModuleType, SimpleNamespace], kind: str, title: str = "", fields: Union[Dict[str, str], None] = None
 ) -> str:
-    """The address of a new, prefilled issue; "" when there is nowhere to report.
+    """The address of a new, prefilled issue; "" when there is nowhere to report or the kind is off.
 
     Parameters
     ----------
     s
-        The developer settings (issue_repository, program_name).
+        The developer settings (github_repository, problem_reports, feature_requests, program_name).
     kind
         "bug" or "feature": which GitHub form opens.
     title
@@ -91,7 +115,7 @@ def new_issue_url(
         long. Any other issue form gets them, one after the other, as its body.
     """
     target, where = issue_target(s)
-    if not target:
+    if not target or not reports_allowed(s, kind):
         return ""
     values = dict(fields or {})
     if target == "github":
@@ -108,6 +132,69 @@ def new_issue_url(
     while last and len(address()) > URL_LIMIT and len(values[last]) > 200:
         values[last] = values[last][: int(len(values[last]) * 0.8)].rstrip() + "\n... (shortened)"
     return address()
+
+
+def system_lines(
+    s: Union[ModuleType, SimpleNamespace], launch_mode: str = "", python_version: str = ""
+) -> Dict[str, str]:
+    """The app's and launcher's versions, Python, Windows and how the app was started, for a report.
+
+    Parameters
+    ----------
+    s
+        The developer settings (program_name, app_version).
+    launch_mode
+        PYAPP_LAUNCH_MODE of the run ("terminal", "no_terminal", "browser"); "" leaves the line out.
+    python_version
+        The app's Python, e.g. "3.14.0"; "" means the Python running this code.
+    """
+    import platform
+
+    from pyapp.DONT_CHANGE.scripts.config import app_version_text
+
+    lines = {
+        "App": f"{s.program_name} {app_version_text(s)}".strip(),
+        "Launcher": f"PyApp-Template {paths.LAUNCHER_VERSION}",
+        "Python": python_version or platform.python_version(),
+        "Windows": platform.platform(),
+    }
+    if launch_mode:
+        lines["Started"] = STARTED.get(launch_mode, launch_mode)
+    return lines
+
+
+def version_line(system: Dict[str, str]) -> str:
+    """The system lines in one line, for the bug form's version field."""
+    return ", ".join(f"{label}: {value}" for label, value in system.items())
+
+
+def app_python_version() -> str:
+    """The Python version of the app's environment from its pyvenv.cfg ("" when unknown)."""
+    try:
+        text = (Path(paths.VENV_DIR) / "pyvenv.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    match = re.search(r"(?m)^\s*version(?:_info)?\s*=\s*([0-9][0-9.]*)", text)
+    return match.group(1) if match else ""
+
+
+def template_issue_url(kind: str, title: str = "", fields: Union[Dict[str, str], None] = None) -> str:
+    """The address of a new, prefilled issue of PyApp-Template itself (TEMPLATE_REPOSITORY)."""
+    s = SimpleNamespace(github_repository=paths.TEMPLATE_REPOSITORY, program_name="PyApp-Template")
+    return new_issue_url(s, kind, title, fields)
+
+
+def is_launcher_error(report: Dict[str, object]) -> bool:
+    """True when the error was raised in the launcher's own code (DONT_CHANGE), not in the app's."""
+    chain = report.get("chain")
+    frames = chain[-1].get("frames") if isinstance(chain, list) and chain and isinstance(chain[-1], dict) else None
+    if not frames or not isinstance(frames[-1], dict):
+        return False
+    filename = str(frames[-1].get("filename", ""))
+    if not filename or filename.startswith("<"):
+        return False
+    root = os.path.normcase(os.path.normpath(paths.DONT_CHANGE_DIR)) + os.sep
+    return os.path.normcase(os.path.normpath(str(Path(filename).absolute()))).startswith(root)
 
 
 def problem_report(

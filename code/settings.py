@@ -1,4 +1,4 @@
-"""Define optional end-user settings; access them in main.py with ``import settings``."""
+"""Define optional end-user settings; read them in main.py with ``import settings``."""
 
 # ========================================
 
@@ -14,6 +14,7 @@ if __name__ == "__main__":
     import shutil
     import subprocess
 
-    # VS Code if it is on PATH, otherwise Notepad. "code" is a .cmd file, so the command is one quoted string.
+    # VS Code if it is on PATH, otherwise Notepad. "code" is a .cmd file, so the
+    # command is one quoted string.
     editor = shutil.which("code") or "notepad.exe"
     subprocess.Popen(f'"{editor}" "{os.path.abspath(__file__)}"')  # noqa: S603 PTH100 RUF100

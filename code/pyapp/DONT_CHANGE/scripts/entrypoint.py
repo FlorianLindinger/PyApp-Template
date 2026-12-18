@@ -21,7 +21,12 @@ if __name__ == "__main__":
     sys.path.append(os.path.normpath(str((Path(__file__).parent / ".." / ".." / "..").absolute())))
 
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
-from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, SettingsError, SetupError
+from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled, NeedsVisibleConsole, SettingsError, SetupError
+
+if __name__ == "__main__" and os.environ.get("PYAPP_STARTUP_PROFILE"):
+    from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+    mark("python")
 
 
 def normalize_exit_code(value: object) -> int:
@@ -87,6 +92,9 @@ def run_file(path: Union[str, Path], arguments: Sequence[str] = ()) -> int:
         if isinstance(error, LaunchCancelled):
             print("Launch cancelled.")
             return 0
+        if isinstance(error, NeedsVisibleConsole):
+            # Nobody sees this console; run.bat starts again in a visible one on any failure code.
+            return 1
         problem = expected_problem(error)
         if problem is not None:
             _show_console()
@@ -101,6 +109,7 @@ def run_file(path: Union[str, Path], arguments: Sequence[str] = ()) -> int:
         import traceback
 
         traceback.print_exc()
+        _print_template_report_link(error)
         acknowledge_failure()
         return 1
 
@@ -121,7 +130,9 @@ def settings_file_problem(error: BaseException) -> Optional[str]:
     Catches syntax errors and mistakes such as `Ture` (NameError) or `"a" + 1` (TypeError).
     """
     if isinstance(error, SyntaxError):
-        filename = str(getattr(error, "filename", "") or "")
+        # A manually raised SyntaxError can carry a Path or another non-string filename.
+        raw_filename: object = getattr(error, "filename", None)
+        filename = str(raw_filename or "")
         if not filename.endswith(SETTINGS_FILE_NAME):
             return None
         return f'{SETTINGS_FILE_NAME} has a syntax error in line {error.lineno}: {error.msg}\n  "{filename}"'
@@ -149,6 +160,30 @@ def _print_error(message: str) -> None:
         print_error(message, file=sys.stderr)
     except Exception:
         print("ERROR  " + message, file=sys.stderr)
+
+
+def _print_template_report_link(error: BaseException) -> None:
+    """Point to a prefilled PyApp-Template issue: an unexpected error in a launcher tool is a launcher bug.
+
+    Only the title and the versions go into the address; the traceback above is too long for it,
+    so the user pastes it into the form.
+    """
+    try:
+        from pyapp.DONT_CHANGE.scripts.config import settings
+        from pyapp.DONT_CHANGE.scripts.github import issues
+
+        fields = {}
+        with contextlib.suppress(Exception):  # broken settings must not cost the link
+            system = issues.system_lines(settings(), python_version=issues.app_python_version())
+            fields[issues.VERSION_FIELD] = issues.version_line(system)
+        url = issues.template_issue_url("bug", f"{type(error).__name__}: {error}"[:120], fields)
+        print(
+            "\nThis is an error of the launcher (PyApp-Template), not of the app. To report it, open\n"
+            f"{url}\nand paste the error text above into the form (check it for private data first).",
+            file=sys.stderr,
+        )
+    except Exception:
+        note_ignored("template issue link")
 
 
 def _show_console() -> None:

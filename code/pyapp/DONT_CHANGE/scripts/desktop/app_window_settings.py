@@ -11,6 +11,9 @@ The watchdog follows the app's processes and handles each new top-level window o
   * remember_app_window_placement: the first window opens where and as large as it was last
     closed (any launch mode).
   * app_window_title_bar: dark or light title bars, or as Windows' app mode says ("windows").
+  * app_window_always_on_top: every window stays above other windows. The jump list's
+    "always_on_top" switches it on and off while the app runs; its last choice is remembered
+    per PC and wins over the setting at the next start.
   * without a terminal: start_maximized / start_minimized act on the first window, and
     have_running_animation_in_taskbar on every window (there is no launcher window for them).
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -40,11 +44,116 @@ SW_SHOWNORMAL, SW_SHOWMINIMIZED, SW_SHOWMAXIMIZED = 1, 2, 3
 WPF_RESTORETOMAXIMIZED = 0x0002
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 SWP_FRAME_ONLY = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020  # NOSIZE, NOMOVE, NOZORDER, NOACTIVATE, FRAMECHANGED
+HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+SWP_ORDER_ONLY = 0x0001 | 0x0002 | 0x0010  # NOSIZE, NOMOVE, NOACTIVATE
+WS_EX_TOPMOST = 0x00000008
 
 # The shortcut kind (shortcuts.shortcut_definitions) that starts each launch mode.
 SHORTCUT_KINDS = {"no_terminal": "no_terminal", "browser": "browser_terminal", "conhost": "terminal", "wt": "terminal"}
 
 WindowAction = Callable[[int, bool], None]
+
+
+EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW = 0x8000, 0x8002
+WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS = 0x0000, 0x0002
+GWL_STYLE, GWL_EXSTYLE = -16, -20
+WS_CAPTION, WS_CHILD, WS_EX_TOOLWINDOW = 0x00C00000, 0x40000000, 0x00000080
+SWP_MOVE_ONLY = 0x0004 | 0x0010  # NOZORDER, NOACTIVATE: move and size, but do not show
+PM_REMOVE = 0x0001
+
+
+def _move_new_windows(
+    rect: Tuple[int, int, int, int], process_ids: Callable[[], Set[int]], running: Callable[[], bool], timeout: float
+) -> None:
+    """RememberedPlacement.place_early: the hook and its message loop, on their own thread."""
+    try:
+        user = ctypes.WinDLL("user32", use_last_error=True)  # own instance: own argtypes
+        callback_type = ctypes.WINFUNCTYPE(
+            None,
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.HWND,
+            wintypes.LONG,
+            wintypes.LONG,
+            wintypes.DWORD,
+            wintypes.DWORD,
+        )
+        user.SetWinEventHook.restype = wintypes.HANDLE
+        user.SetWinEventHook.argtypes = [
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HMODULE,
+            callback_type,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.DWORD,
+        ]
+        user.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+        user.GetWindowLongW.restype = ctypes.c_long
+        user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+        user.PeekMessageW.argtypes = [
+            ctypes.POINTER(wintypes.MSG),
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.UINT,
+            wintypes.UINT,
+        ]
+        done = threading.Event()
+        known_ids: List[Set[int]] = [set()]
+        refreshed = [0.0]
+
+        def app_ids() -> Set[int]:
+            # The job query costs more than an event: refreshed at most every 50 ms.
+            if time.monotonic() - refreshed[0] > 0.05:
+                known_ids[0], refreshed[0] = process_ids(), time.monotonic()
+            return known_ids[0]
+
+        def on_event(_hook: int, event: int, hwnd: int, object_id: int, child: int, _thread: int, _time: int) -> None:
+            if done.is_set() or object_id != 0 or child != 0 or not hwnd:
+                return  # only windows themselves, not their parts
+            style = user.GetWindowLongW(hwnd, GWL_STYLE)
+            if (
+                style & WS_CHILD
+                or (style & WS_CAPTION) != WS_CAPTION
+                or user.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW
+            ):
+                return
+            owner = wintypes.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value not in app_ids():
+                return
+            if event == EVENT_OBJECT_SHOW:
+                done.set()  # the first window is on screen: restore() takes over
+                return
+            left, top, right, bottom = rect
+            user.SetWindowPos(hwnd, None, left, top, right - left, bottom - top, SWP_MOVE_ONLY)
+
+        callback = callback_type(on_event)  # kept referenced while the hook exists
+        hook = user.SetWinEventHook(
+            EVENT_OBJECT_CREATE,
+            EVENT_OBJECT_SHOW,
+            None,
+            callback,
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+        if not hook:
+            return
+        try:
+            message = wintypes.MSG()
+            deadline = time.monotonic() + timeout
+            while not done.is_set() and time.monotonic() < deadline and running():
+                while user.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):
+                    user.TranslateMessage(ctypes.byref(message))
+                    user.DispatchMessageW(ctypes.byref(message))
+                time.sleep(0.005)
+        finally:
+            user.UnhookWinEvent(hook)
+    except Exception:
+        note_ignored("move the app window to its remembered place early")
 
 
 def manage_app_windows(
@@ -54,6 +163,7 @@ def manage_app_windows(
     running: Callable[[], bool],
     poll_seconds: float = 0.5,
     app_id: str = "",
+    on_first_window: Optional[Callable[[], None]] = None,
 ) -> None:
     """Apply the window settings to the app's windows as they appear, until the app ends; never raises.
 
@@ -71,10 +181,13 @@ def manage_app_windows(
         How often new windows are looked for.
     app_id
         The taskbar identity the starting shortcut passed; "" for none (then no identity is set).
+    on_first_window
+        Called once the app's first window shows, after the settings were applied to it; None: not called.
     """
-    from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status
+    from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status, windows_focus
 
-    actions: List[WindowAction] = []
+    # So a later start can find the window again after it was hidden, e.g. into the system tray.
+    actions: List[WindowAction] = [lambda hwnd, _first: windows_focus.mark_shown(hwnd)]
     pollers: List[Callable[[], None]] = []
     if app_id:
         actions.append(TaskbarIdentity(s, launch_mode, app_id).apply)
@@ -85,8 +198,15 @@ def manage_app_windows(
     if s.app_window_title_bar:
         dark = windows_uses_dark_mode() if s.app_window_title_bar == "windows" else s.app_window_title_bar == "dark"
         actions.append(lambda hwnd, _first: set_title_bar_theme(hwnd, dark))
+    if on_top_at_start(s.app_window_always_on_top):
+
+        def keep_on_top(hwnd: int, _first: bool) -> None:
+            set_topmost(hwnd, True)
+
+        actions.append(keep_on_top)
     placement = RememberedPlacement() if s.remember_app_window_placement else None
     if placement:
+        placement.place_early(process_ids, running)  # moves the window as it is created, before it shows
         actions.append(placement.restore)  # before the start state, which may then minimize or maximize
         pollers.append(placement.record)
     no_terminal = launch_mode == "no_terminal"
@@ -96,8 +216,9 @@ def manage_app_windows(
     animate = no_terminal and s.have_running_animation_in_taskbar
     if animate:
         actions.append(taskbar_status.animate_app_window)
-    if not actions:
-        return
+    if on_first_window is not None:
+        notify = on_first_window
+        actions.append(lambda _hwnd, first: notify() if first else None)
     try:
         seen = follow_app_windows(process_ids, running, actions, poll_seconds, pollers)
         if animate:
@@ -169,6 +290,71 @@ def set_title_bar_theme(hwnd: int, dark: bool) -> None:
     _user32().SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAME_ONLY)
 
 
+def set_topmost(hwnd: int, on: bool) -> bool:
+    """Keep a window above other windows, or end that, without activating it; False if Windows refused.
+
+    Works for any window, also another process's (Tk, Qt, wx, pygame, a console), at the same or a
+    lower privilege level.
+    """
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    after = wintypes.HWND(HWND_TOPMOST if on else HWND_NOTOPMOST)
+    return bool(user.SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_ORDER_ONLY))
+
+
+ON_TOP_PARTS = ("windows", "terminal")
+
+
+def on_top_at_start(setting: bool, part: str = "windows") -> bool:
+    """Whether the app's windows or its terminal start on top.
+
+    The jump list's last choice for that part on this PC counts; without one, the setting.
+
+    Parameters
+    ----------
+    setting
+        app_window_always_on_top for "windows", always_on_top for "terminal".
+    part
+        "windows" (the app's own windows) or "terminal".
+    """
+    remembered = remembered_on_top(part)
+    return setting if remembered is None else remembered
+
+
+def remembered_on_top(part: str = "windows") -> Optional[bool]:
+    """The jump list's last "Always on top (on/off)" choice for part on this PC; None if none."""
+    value = _on_top_state().get(part)
+    return value if isinstance(value, bool) else None
+
+
+def remember_on_top(on: bool, parts: Sequence[str] = ON_TOP_PARTS) -> None:
+    """Keep the jump list's choice for these parts for the next start (generated/, not committed)."""
+    from pyapp.DONT_CHANGE.pyapp_settings import ALWAYS_ON_TOP_STATE_PATH
+
+    state = {key: value for key, value in _on_top_state().items() if key in ON_TOP_PARTS}
+    state.update(dict.fromkeys(parts, on))
+    try:
+        Path(ALWAYS_ON_TOP_STATE_PATH).parent.mkdir(parents=True, exist_ok=True)
+        Path(ALWAYS_ON_TOP_STATE_PATH).write_text(json.dumps(state) + "\n", encoding="utf-8")
+    except OSError:
+        note_ignored("remember always on top")
+
+
+def is_topmost(hwnd: int) -> bool:
+    """Whether the window stays above other windows."""
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    return bool(user.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
+
+
 def reset_requested(path: Path) -> bool:
     """Whether the placement file holds the marker pyapp_api.reset_window_placement() writes."""
     try:
@@ -192,20 +378,48 @@ class RememberedPlacement:
         self.window = 0
         self.recorded: Optional[Dict[str, object]] = None
 
-    def restore(self, hwnd: int, first: bool) -> None:
-        if not first:
-            return
-        self.window = hwnd
+    def saved(self) -> Optional[Tuple[Tuple[int, int, int, int], bool]]:
+        """(rect, maximized) from the last run; None when nothing usable is saved."""
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             left, top, right, bottom = (int(value) for value in saved["rect"])
             maximized = saved.get("maximized") is True
         except (OSError, ValueError, KeyError, TypeError):
-            return  # nothing saved yet, or an unreadable file
+            return None  # nothing saved yet, or an unreadable file
         rect = (left, top, right, bottom)
         if right - left < 50 or bottom - top < 50 or not _on_screen(rect):
-            return  # too small, or off every screen
-        _set_placement(hwnd, rect, SW_SHOWMAXIMIZED if maximized else SW_SHOWNORMAL)
+            return None  # too small, or off every screen
+        return rect, maximized
+
+    def restore(self, hwnd: int, first: bool) -> None:
+        """For the first visible window: the saved place, size and maximized state."""
+        if not first:
+            return
+        self.window = hwnd
+        saved = self.saved()
+        if saved:
+            _set_placement(hwnd, saved[0], SW_SHOWMAXIMIZED if saved[1] else SW_SHOWNORMAL)
+
+    def place_early(
+        self, process_ids: Callable[[], Set[int]], running: Callable[[], bool], timeout: float = 60.0
+    ) -> None:
+        """Move the app's first window to the saved place while Windows creates it, before it is shown.
+
+        restore() acts only once a window is visible, so the window would first appear where the
+        GUI framework put it and then jump. A WinEvent hook hears of each new window of the app as
+        it is created; until the first one is shown, every captioned top-level window is moved
+        (frameworks make hidden helper windows first, e.g. Tk's taskbar handler). restore() then
+        still sets the maximized state. Gives up after ``timeout`` seconds or when the app ends.
+        """
+        saved = self.saved()
+        if saved is None or not hasattr(ctypes, "WINFUNCTYPE"):
+            return
+        threading.Thread(
+            target=_move_new_windows,
+            args=(saved[0], process_ids, running, timeout),
+            name="PyApp window placement",
+            daemon=True,
+        ).start()
 
     def record(self) -> None:
         current = _get_placement(self.window) if self.window else None
@@ -284,7 +498,7 @@ class TaskbarIdentity:
         import os
 
         from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_APP_ID_SUFFIX, CONHOST_EXE, NO_TERMINAL_APP_ID_SUFFIX
-        from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import shortcut_definitions
+        from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import CONHOST_HEADLESS, HEADLESS_KINDS, shortcut_definitions
         from pyapp.DONT_CHANGE.scripts.standalone import com_tools as com
 
         kind = SHORTCUT_KINDS.get(launch_mode, "terminal")
@@ -294,7 +508,9 @@ class TaskbarIdentity:
         self.values = {"System.AppUserModel.ID": (com.PKEY_APP_USER_MODEL_ID, app_id + suffix)}
         if row:  # what pinning a window stores
             _kind, name, icon, launcher, args, _window_id, _description = row
-            command = " ".join(f'"{os.fspath(part)}"' for part in (CONHOST_EXE, launcher, args) if part)
+            parts = [f'"{CONHOST_EXE}"', *([CONHOST_HEADLESS] if kind in HEADLESS_KINDS else [])]
+            parts += [f'"{os.fspath(part)}"' for part in (launcher, args) if part]
+            command = " ".join(parts)
             self.values.update(
                 {
                     "System.AppUserModel.RelaunchCommand": (com.PKEY_RELAUNCH_COMMAND, command),
@@ -331,6 +547,16 @@ class ProgramNameTitle:
 
 
 # --- Private helpers ---
+
+
+def _on_top_state() -> Dict[str, object]:
+    from pyapp.DONT_CHANGE.pyapp_settings import ALWAYS_ON_TOP_STATE_PATH
+
+    try:
+        state = json.loads(Path(ALWAYS_ON_TOP_STATE_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
 
 
 def _window_title(hwnd: int) -> str:

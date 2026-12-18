@@ -32,6 +32,7 @@ rem   exit /b N         Ends this file (not the window) with exit code N; 0 mean
 rem   %ERRORLEVEL%      The exit code of the last program or batch file that ran.
 rem ==============================================================================================
 setlocal EnableExtensions DisableDelayedExpansion
+if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Start app"
 rem Remember the folder the user started from, unless a calling file already did.
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 rem "terminal": show the app in a console window (Windows Terminal or the classic console).
@@ -39,6 +40,6 @@ set "PYAPP_LAUNCH_MODE=terminal"
 rem The launcher's Python file that does the start; scripts\bootstrap\run.bat runs it.
 set "PYAPP_ENTRY_SCRIPT=%~dp0..\scripts\actions\start_program.py"
 rem Hand over to the shared bootstrap and pass on the arguments (Setup puts the app's ID there).
-call "%~dp0..\scripts\bootstrap\run.bat" %*
+call "%%~dp0..\scripts\bootstrap\run.bat" %%*
 rem Pass the result on, so whoever started this file can see success or failure.
 exit /b %ERRORLEVEL%

@@ -53,6 +53,9 @@ def _run_checks(name: str, arguments: List[str], *, ruff: bool, pyrefly: bool) -
         parser.add_argument("--ruff-level", choices=tuple(RUFF_LEVELS), default="project")
     if pyrefly:
         parser.add_argument("--pyrefly-preset", choices=tuple(PYREFLY_LEVELS), default="project")
+        policy = parser.add_mutually_exclusive_group()
+        policy.add_argument("--fail-on-warnings", action="store_true", help="fail on Pyrefly warnings too")
+        policy.add_argument("--allow-warnings", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
 
     checker = Path(paths.DONT_CHANGE_DIR) / "pyapp_tools/src/check_app.py"
@@ -72,6 +75,8 @@ def _run_checks(name: str, arguments: List[str], *, ruff: bool, pyrefly: bool) -
 
     interpreter = prepare().exe if pyrefly else sys.executable
     command = [sys.executable, "-B", str(checker), interpreter, str(ruff), pyrefly_preset, "--working"]
+    if pyrefly and options.fail_on_warnings:
+        command.append("--fail-on-warnings")
     if ruff_level != "project":
         command.extend(("--ruff-select", RUFF_RULES[ruff_level]))
     # Launch the template's shared checker with the selected local rules.
@@ -86,7 +91,7 @@ def _choose_level(title: str, levels: Dict[str, str]) -> Optional[str]:
     names = tuple(levels)
     while True:
         try:
-            answer = ask("Number (Enter = project, q = cancel):").strip().lower()
+            answer = ask("Choose a number (Enter = project, q = cancel):").strip().lower()
         except EOFError:
             return None
         if not answer:

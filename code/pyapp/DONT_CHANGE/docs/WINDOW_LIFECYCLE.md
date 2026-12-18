@@ -32,6 +32,7 @@ override those restrictions or turn browser hide into native minimize-to-tray.
 | Icon creation or notification request fails | Keep/restore access to the terminal; record diagnostics. Never leave it hidden without a recovery route. Windows may accept a notification but suppress its banner. |
 | Hidden; tray icon/notification click or Restore menu | Restore and request foreground; remove the tray icon. A second restore callback must not unmaximize an already visible maximized window. |
 | Hidden; another launcher foreground request restores it | The timer notices visibility and removes the icon. No second minimize/restore cycle is required. |
+| Hidden; a later start chooses **Show the running app** (or `instance_policy = "focus"`) | The window returns from the tray with its maximized state and gets the foreground. Also works when another program hid it. |
 | Hidden; Explorer broadcasts `TaskbarCreated` | Treat the old icon as lost, restore the window immediately, and leave no icon for the now-visible window. Recreate one on its next minimize. |
 | Visible; Explorer restarts | Keep placement/state; no idle tray icon is created. |
 | Hidden; controller fails | Restore access and remove any surviving icon. |
@@ -63,7 +64,7 @@ the browser UI, and a no-terminal run has no native terminal to restore.
 
 ## Evidence and remaining manual checks
 
-`tests/src/test_system_tray.py` covers repeated cycles, external/duplicate restore, icon and
+`pyapp_tools/tests/src/test_system_tray.py` covers repeated cycles, external/duplicate restore, icon and
 notification failures, owner safety, Explorer's restart message and native conhost cleanup.
 Its live conhost probe checks normal geometry, maximized restoration, duplicate callbacks,
 and drives caption-system commands through `SendMessageTimeoutW` to acknowledge the conhost
@@ -82,7 +83,7 @@ Windows behavior and made the check unreliable. No native assertions are skipped
 validation quieter. Background checker/WPF workers do not open extra consoles, and their
 captured diagnostics are preserved.
 
-`tests/src/test_completion.py` checks close/keep-open/foreground combinations for all
+`pyapp_tools/tests/src/test_completion.py` checks close/keep-open/foreground combinations for all
 three outcomes, hidden-window taskbar completion, activity/highlight/flash and notifications.
 `test_terminal_window.py` covers host capabilities and window styles. These regressions cannot
 prove WT/Shell rendering, notification banner delivery or multi-monitor/DPI behavior; use the

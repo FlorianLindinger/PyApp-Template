@@ -7,6 +7,7 @@ so the same code runs both ways. The dialogs need no launcher and always work on
 Function overview (see each function's docstring for details)
 
     App lifecycle and settings
+        runtime_info(include_packages=False)  Get a JSON-ready snapshot of this run.
         launched()                          Check whether the app started through the launcher.
         instance_count()                    Count running instances of this app.
         on_new_start(callback)              Handle the arguments and folder of later starts.
@@ -14,6 +15,11 @@ Function overview (see each function's docstring for details)
         on_settings_changed(callback)       React when the user saves code/settings.py.
         restart()                           End this run and relaunch the app.
         keep_awake(display=False)           Prevent sleep within a with block.
+        install_packages(*names, scope="project")  Choose project, local or temporary.
+        add_packages(*names, permanent=True)
+                                            Install packages while the app runs.
+        remove_packages(*names, permanent=True)
+                                            Uninstall packages while the app runs.
 
     Windows and the taskbar
         bring_to_front()                    Bring the app window forward or flash its button.
@@ -74,12 +80,17 @@ import contextlib
 import json
 import os
 import sys
+import threading
 import traceback
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 from pyapp.DONT_CHANGE.scripts import app_api_support as support
 
 __all__ = [
+    "RuntimeInfo",
+    "add_packages",
     "ask_yes_no",
     "bring_to_front",
     "check_for_update",
@@ -88,6 +99,7 @@ __all__ = [
     "confirm_close",
     "flash",
     "highlight",
+    "install_packages",
     "instance_count",
     "keep_awake",
     "launched",
@@ -97,17 +109,92 @@ __all__ = [
     "on_close",
     "on_new_start",
     "on_settings_changed",
+    "on_shutdown_requested",
     "on_stop",
     "open_crash_logs",
     "open_log",
+    "remove_packages",
     "report_error",
     "report_issue",
     "reset_window_placement",
     "restart",
+    "runtime_info",
     "set_overlay",
     "set_progress",
+    "set_shutdown_status",
     "set_title",
+    "shutdown_complete",
 ]
+
+
+@dataclass(frozen=True)
+class RuntimeInfo:
+    """Snapshot of one app run. Unavailable values are None and paths are strings."""
+
+    app_name: str
+    app_version: Optional[str]
+    launcher_version: Optional[str]
+    python_version: str
+    python_executable: str
+    launch_mode: str
+    log_path: Optional[str]
+    project_dir: str
+    app_dir: str
+    environment_dir: str
+    crash_log_dir: Optional[str]
+    start_directory: Optional[str]
+    instance_id: Optional[str]
+    started_at: Optional[str]
+    launched: bool
+    packages: Optional[Dict[str, str]]
+
+    def as_dict(self) -> Dict[str, object]:
+        """Return an independent JSON-serializable copy, including the package map."""
+        return asdict(self)
+
+
+def runtime_info(*, include_packages: bool = False) -> RuntimeInfo:
+    """Describe this app run for diagnostics or measurement metadata.
+
+    Parameters
+    ----------
+    include_packages
+        Collect installed distribution names and versions. By default packages is None.
+
+    Notes
+    -----
+    app_dir is the code folder. environment_dir is sys.prefix. started_at is the
+    wrapper's UTC start time in ISO 8601. Direct runs use developer settings and
+    launch_mode="direct", with None for unavailable launcher details.
+    """
+    import platform
+
+    from pyapp.DONT_CHANGE import pyapp_settings
+
+    launch = _launch if _launched else {}
+    if _launched:
+        name, version = launch.get("app_name"), launch.get("app_version")
+    else:
+        name, version = support.direct_app_identity()
+    app_dir = Path(launch.get("app_root") or pyapp_settings.PYTHON_SCRIPTS_DIR)
+    return RuntimeInfo(
+        app_name=name or app_dir.name,
+        app_version=version or None,
+        launcher_version=pyapp_settings.LAUNCHER_VERSION if _launched else None,
+        python_version=platform.python_version(),
+        python_executable=sys.executable,
+        launch_mode=launch.get("launch_mode") or "direct",
+        log_path=launch.get("log_path") or None,
+        project_dir=launch.get("project_dir") or str(app_dir.parent),
+        app_dir=str(app_dir),
+        environment_dir=sys.prefix,
+        crash_log_dir=launch.get("crash_log_dir") or None,
+        start_directory=launch.get("start_directory") or None,
+        instance_id=launch.get("instance_id") or None,
+        started_at=launch.get("started_at"),
+        launched=_launched,
+        packages=support.installed_packages() if include_packages else None,
+    )
 
 
 def launched() -> bool:
@@ -123,7 +210,8 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
     title, message
         The notification's text.
     open_path
-        A file or folder that a click opens with its default program; None: a click does nothing.
+        A file, folder or https:// address that a click opens with its default program; None: a
+        click does nothing.
     via
         "toast" (default) or "tray", see below.
 
@@ -177,6 +265,41 @@ def on_stop(callback: Callable[[], None]) -> None:
     or the end of the session. A normal end runs nothing.
     """
     _stop_callbacks.append(callback)
+
+
+def on_shutdown_requested(callback: Callable[[], None]) -> None:
+    """Prepare for Stop, tray Stop or replacement before the normal close request.
+
+    Parameters
+    ----------
+    callback
+        One callback per run, called once on a background thread. Dispatch GUI
+        work to the UI thread and call shutdown_complete() when finished.
+
+    Notes
+    -----
+    The listener must respond within stop_timeout_seconds to get up to 30 seconds
+    for cleanup. Zero skips cleanup. Windows session end and Ctrl+C use on_stop.
+    Without the launcher registration does nothing.
+    """
+    if _launched and _launch.get("stop_request"):
+        support.listen_for_shutdown(_launch["stop_request"], callback)
+
+
+def set_shutdown_status(message: str) -> None:
+    """Report cleanup progress without extending the deadline.
+
+    Parameters
+    ----------
+    message
+        A short description for the Stop command.
+    """
+    support.shutdown_status(message)
+
+
+def shutdown_complete() -> None:
+    """Allow the launcher to send its normal close request after cleanup."""
+    support.finish_shutdown()
 
 
 def set_progress(fraction: Optional[float], state: str = "normal") -> bool:
@@ -260,7 +383,7 @@ def bring_to_front() -> bool:
     try:
         from pyapp.DONT_CHANGE.scripts.desktop.windows_focus import focus_window
 
-        return bool(focus_window(hwnd))
+        return focus_window(hwnd)
     except Exception:
         return False
 
@@ -385,7 +508,7 @@ def report_issue(
 ) -> bool:
     """Open a prefilled problem report or feature request for the app in the browser.
 
-    E.g. behind a "Report a problem" or "Request a feature" menu entry. Goes to issue_repository
+    E.g. behind a "Report a problem" or "Request a feature" menu entry. Goes to github_repository
     (by default the GitHub repository of the project's git remote); the user sees and can edit
     everything there before submitting. Nothing is sent by itself.
 
@@ -507,7 +630,7 @@ def set_title(text: str) -> bool:
         return False
     from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_title
 
-    set_terminal_title(str(text))
+    set_terminal_title(text)
     return True
 
 
@@ -525,7 +648,7 @@ def message_box(text: str, title: Optional[str] = None, *, kind: str = "info") -
         return
     import ctypes
 
-    ctypes.windll.user32.MessageBoxW(None, str(text), title or support.program_name(), icons[kind] | 0x10000)
+    ctypes.windll.user32.MessageBoxW(None, text, title or support.program_name(), icons[kind] | 0x10000)
 
 
 def ask_yes_no(question: str, title: Optional[str] = None) -> bool:
@@ -537,28 +660,40 @@ def ask_yes_no(question: str, title: Optional[str] = None) -> bool:
         return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
     import ctypes
 
-    answer = ctypes.windll.user32.MessageBoxW(
-        None, str(question), title or support.program_name(), 0x04 | 0x20 | 0x10000
-    )
+    answer = ctypes.windll.user32.MessageBoxW(None, question, title or support.program_name(), 0x04 | 0x20 | 0x10000)
     return answer == 6  # IDYES
 
 
 @contextlib.contextmanager
-def keep_awake(display: bool = False) -> Iterator[None]:
-    """While the ``with`` block runs, the PC does not go to sleep (``display=True``: nor the screen).
+def keep_awake(display: bool = False) -> Generator[None, None, None]:
+    """Prevent automatic sleep during a block in a launched Windows app.
 
-    Windows ends the request when the block ends or the app ends. Without the launcher: no effect.
+    Parameters
+    ----------
+    display
+        Also keep the display on. By default only the system stays awake.
+
+    Notes
+    -----
+    Enter and exit each block on the same thread. Overlapping blocks keep their
+    combined requests until each ends. Without the launcher this has no effect.
     """
     if not _launched or os.name != "nt":
         yield
         return
     from pyapp.DONT_CHANGE.scripts.standalone.power import set_awake
 
-    set_awake(True, display)
+    # Windows replaces the calling thread's flags. Count only successful requests.
+    display_count = 1 if display else 0
+    set_awake(True, _awake.display + display_count > 0)
+    _awake.system += 1
+    _awake.display += display_count
     try:
         yield
     finally:
-        set_awake(False, False)
+        _awake.system -= 1
+        _awake.display -= display_count
+        set_awake(_awake.system > 0, _awake.display > 0)
 
 
 def on_settings_changed(callback: Callable[[], None]) -> bool:
@@ -638,6 +773,69 @@ def restart() -> None:
     raise SystemExit(0)
 
 
+def install_packages(*names: str, scope: str = "project") -> bool:
+    """Install requirements while the app runs. Return False without the launcher.
+
+    Parameters
+    ----------
+    *names
+        Requirements like "requests>=2". Local installs also accept wheel paths.
+    scope
+        "project" (default) changes developer_settings.py and uv.lock. "local"
+        remembers requirements here only. "temporary" lasts until exact sync.
+
+    Notes
+    -----
+    Run on a worker thread in a GUI. Local installs respect the project lock.
+    With a read-only pyproject.toml source, project changes return False.
+    Keep vendor wheels at their original paths for future environment rebuilds.
+    """
+    return _change_packages(names, add=True, scope=scope)
+
+
+def add_packages(*names: str, permanent: bool = True, scope: Optional[str] = None) -> bool:
+    """Install packages into the app's environment while it runs; True when they can be imported now.
+
+    E.g. an optional feature that needs a large package: ``add_packages("torch")`` on first use.
+    ``names`` are requirements like for the add dev tool: "requests", "numpy>=2".
+
+    Alternatively, pass scope as for install_packages().
+
+    permanent=True (default): recorded like the add dev tool does it, in developer_settings.py
+    ("packages") and uv.lock, so every later start and sync keeps them. This changes the project's
+    files, also on the PCs of the people using the app. If installing fails while recording worked
+    (e.g. a dependency in use would need an upgrade), the next start installs them.
+
+    permanent=False: installed into the environment only (uv pip install), not recorded. The next
+    exact sync (the "sync" dev tool, a Python change, a rebuilt environment) removes them again.
+
+    Runs uv, which can take a while and downloads from the package index: call it from a
+    background thread in a GUI. uv's messages go to the log. Without the launcher: False.
+    """
+    return _change_packages(names, add=True, scope=_package_scope(permanent, scope))
+
+
+def remove_packages(*names: str, permanent: bool = True, scope: Optional[str] = None) -> bool:
+    """Uninstall packages from the app's environment while it runs; True when it worked.
+
+    Project removal returns False with a read-only pyproject.toml source.
+    scope="local" forgets the requirement. The next exact sync removes unused
+    packages safely, including dependencies. "project" and "temporary" correspond
+    to permanent=True and False.
+
+    permanent=True (default): also removed from developer_settings.py and uv.lock, like the remove
+    dev tool. A package this run has imported stays installed (Windows keeps its files open) until
+    the "sync" dev tool runs; the removal is still recorded and True is returned.
+
+    permanent=False: only uninstalled (uv pip uninstall). A package recorded in uv.lock comes back
+    with the next start. Refused (False) for a package this run has imported.
+
+    Dependencies of a removed package stay installed until the next exact sync. Call it from a
+    background thread in a GUI. Without the launcher: False.
+    """
+    return _change_packages(names, add=False, scope=_package_scope(permanent, scope))
+
+
 def on_new_start(callback: Callable[[List[str], str], None]) -> bool:
     """Receive later starts of the app while it runs: ``callback(arguments, start_folder)``.
 
@@ -660,10 +858,50 @@ _launch: Dict[str, Any] = {}
 _stop_callbacks: List[Callable[[], None]] = []
 
 
+# --- Private helpers ---
+
+
+class _AwakeRequests(threading.local):
+    system: int = 0
+    display: int = 0
+
+
+_awake = _AwakeRequests()
+
+
 def _context_lines() -> Tuple[int, int]:
     """Source lines shown before and after the failing line in a crash report (from the launcher)."""
     before, after = [*list(_launch.get("context_lines") or []), 3, 3][:2]
     return int(before), int(after)
+
+
+def _package_scope(permanent: bool, scope: Optional[str]) -> str:
+    if scope is None:
+        return "project" if permanent else "temporary"
+    if not permanent and scope != "temporary":
+        raise ValueError("permanent=False conflicts with the requested package scope")
+    return scope
+
+
+def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
+    """add_packages / remove_packages: check the names, then let the support module run uv."""
+    if scope not in ("project", "local", "temporary"):
+        raise ValueError("scope must be 'project', 'local' or 'temporary'")
+    if not names or not all(isinstance(name, str) and name.strip() for name in names):
+        raise ValueError("pass one or more package names, e.g. add_packages('requests')")
+    if any(name.strip().startswith("-") for name in names):
+        raise ValueError("package names cannot start with '-' (uv options are not accepted)")
+    if not _launched:
+        return False
+    try:
+        done = support.change_packages([name.strip() for name in names], add, scope)
+    except Exception as error:
+        print(f"pyapp_api: changing packages failed: {error}", file=sys.stderr)
+        return False
+    import importlib
+
+    importlib.invalidate_caches()  # new packages can be imported right away
+    return done
 
 
 def _run_stop_callbacks() -> None:

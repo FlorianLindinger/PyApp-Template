@@ -15,13 +15,103 @@ import time
 import traceback
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 DONT_CHANGE = Path(__file__).resolve().parents[1]
 # Forwarded starts: a listener file per running app, and one small JSON file per forwarded start.
 FORWARD_DIR = DONT_CHANGE / "tmp" / "forwarded"
 # Taskbar progress states of ITaskbarList3 (TBPF_*).
 PROGRESS_STATES = {"none": 0, "indeterminate": 1, "normal": 2, "error": 4, "paused": 8}
+
+
+_shutdown_thread: Optional[threading.Thread] = None
+_shutdown_folder: Optional[Path] = None
+_shutdown_done = threading.Event()
+
+
+def listen_for_shutdown(stop_request: str, callback: Callable[[], None]) -> None:
+    """Watch this run for a stop request without blocking the main thread."""
+    global _shutdown_thread
+    if _shutdown_thread is not None:
+        raise RuntimeError("Only one shutdown callback can be registered.")
+    request = Path(stop_request)
+    ready = request.with_name("shutdown-ready")
+
+    def listen() -> None:
+        global _shutdown_folder
+        # A forced stop also writes this marker. Only a cooperative request starts work.
+        while True:
+            if request.is_file():
+                with contextlib.suppress(OSError):
+                    reason = request.read_text(encoding="utf-8")
+                    if reason == "cleanup":
+                        break
+                    if reason == "stop":
+                        _shutdown_done.set()
+                        return
+            time.sleep(0.05)
+        try:
+            _shutdown_folder = request.parent
+            (_shutdown_folder / "shutdown-active").touch()
+            callback()
+        except BaseException:
+            traceback.print_exc()
+            finish_shutdown()
+
+    ready.touch()
+    _shutdown_thread = threading.Thread(target=listen, name="PyApp shutdown", daemon=True)
+    _shutdown_thread.start()
+
+
+def shutdown_status(message: str) -> None:
+    """Progress is advisory; losing an update must not interrupt cleanup."""
+    if _shutdown_folder is not None and not _shutdown_done.is_set():
+        with contextlib.suppress(OSError):
+            (_shutdown_folder / "shutdown-status").write_text(message[:500], encoding="utf-8")
+
+
+def finish_shutdown() -> None:
+    """Signal completion even when the callback delegated work to another thread."""
+    if _shutdown_folder is not None and not _shutdown_done.is_set():
+        with contextlib.suppress(OSError):
+            (_shutdown_folder / "shutdown-done").touch()
+        _shutdown_done.set()
+
+
+def wait_for_shutdown() -> None:
+    """Keep the interpreter alive if main returns while cleanup is running."""
+    if _shutdown_thread is not None:
+        from pyapp.DONT_CHANGE.pyapp_settings import SHUTDOWN_CLEANUP_SECONDS
+
+        _shutdown_done.wait(SHUTDOWN_CLEANUP_SECONDS)
+
+
+def direct_app_identity() -> Tuple[str, str]:
+    """Use the project's identity even when it has no installed distribution."""
+    try:
+        from pyapp import developer_settings
+        from pyapp.DONT_CHANGE.scripts.config import app_version_text
+
+        return developer_settings.program_name, app_version_text(developer_settings)
+    except Exception:
+        # A broken settings file must not prevent diagnostics during development.
+        return Path(sys.argv[0] if sys.argv else "").stem or "Python", ""
+
+
+def installed_packages() -> Dict[str, str]:
+    """List distributions visible to this interpreter without importing their modules."""
+    from importlib import metadata
+
+    versions: Dict[str, str] = {}
+    for distribution in metadata.distributions():
+        try:
+            name = distribution.metadata["Name"]
+            version = distribution.version
+            if name and version:
+                versions.setdefault(name, version)
+        except (OSError, ValueError, KeyError):
+            continue
+    return dict(sorted(versions.items()))
 
 
 def program_name() -> str:
@@ -178,7 +268,7 @@ def load_icon(icon_path: str) -> int:
         ctypes.c_int,
         ctypes.c_uint,
     ]
-    icon = user.LoadImageW(None, str(icon_path), 1, 16, 16, 0x10) or 0  # IMAGE_ICON, LR_LOADFROMFILE
+    icon = user.LoadImageW(None, icon_path, 1, 16, 16, 0x10) or 0  # IMAGE_ICON, LR_LOADFROMFILE
     if not icon:
         raise OSError(f"Cannot load icon: {icon_path}")
     return icon
@@ -328,13 +418,13 @@ SHORTCUT_TARGETS = {"wt": "W.bat", "conhost": "W.bat", "browser": "B.bat", "no_t
 # a moment to unregister the run, then starts the same shortcut target again.
 RESTART_HELPER = r"""
 import ctypes, subprocess, sys, time
-pid, batch, app_id, folder = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+pid, command, folder = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 handle = ctypes.windll.kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
 if handle:
     ctypes.windll.kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
     ctypes.windll.kernel32.CloseHandle(handle)
 time.sleep(1.5)
-subprocess.Popen(["cmd.exe", "/d", "/c", batch, app_id], cwd=folder, creationflags=0x08000000)
+subprocess.Popen(command, cwd=folder, creationflags=0x08000000)
 """
 
 
@@ -346,8 +436,11 @@ def start_after_exit(launch_mode: str, app_id: str) -> None:
     # A fixed helper with the paths as arguments; the restart runs the launcher's own shortcut target.
     import subprocess
 
+    from pyapp.DONT_CHANGE.scripts.standalone.processes import batch_command
+
+    command = batch_command(str(batch), [app_id])
     subprocess.Popen(  # noqa: S603
-        [sys.executable, "-I", "-c", RESTART_HELPER, str(os.getpid()), str(batch), app_id, folder],
+        [sys.executable, "-I", "-c", RESTART_HELPER, str(os.getpid()), command, folder],
         creationflags=flags,
         close_fds=True,
     )
@@ -456,27 +549,27 @@ def report_issue(
     launch_mode: str,
 ) -> bool:
     """pyapp_api.report_issue: open the prefilled issue, and copy or save the full cleaned report."""
-    import platform
     import webbrowser
 
     from pyapp.DONT_CHANGE.scripts.config import settings
     from pyapp.DONT_CHANGE.scripts.github import issues
 
     s = settings()
-    system = {"App": s.program_name, **extra, "Python": platform.python_version(), "Windows": platform.platform()}
-    system["Started"] = {"no_terminal": "without a terminal", "browser": "in the browser"}.get(
-        launch_mode, "in a terminal"
-    )
+    standard = issues.system_lines(s, launch_mode or "terminal")
+    system = {"App": standard["App"], **extra, **{k: v for k, v in standard.items() if k != "App"}}
     output = recent_output() if include_log else []
     short = issues.problem_report(kind, system=system, output=output, lines=issues.ISSUE_OUTPUT_LINES)
     fields = {issues.DESCRIPTION_FIELDS[kind]: description} if description else {}
+    if kind == "bug":
+        fields[issues.VERSION_FIELD] = issues.version_line(standard)
     if kind != "feature":
-        fields["log"] = short
+        fields["log"] = short  # last: shortened first when the address gets too long
     url = issues.new_issue_url(s, kind, title, fields)
     if not url:
         return False
     if attach and kind != "feature" and output:
-        full = issues.problem_report(kind, system=system, output=output)
+        # Only the full report has room for the package versions.
+        full = issues.problem_report(kind, system={**system, "Packages": _package_versions(s)}, output=output)
         if attach == "clipboard":
             from pyapp.DONT_CHANGE.scripts.standalone.clipboard import copy_to_clipboard
 
@@ -487,7 +580,7 @@ def report_issue(
             path = folder / time.strftime("report_%Y-%m-%d_%H-%M-%S.txt")
             path.write_text(full, encoding="utf-8")
             show_in_explorer(str(folder), str(path))
-    return bool(webbrowser.open(url))
+    return webbrowser.open(url)
 
 
 def recent_output() -> List[str]:
@@ -495,7 +588,129 @@ def recent_output() -> List[str]:
     return [*list(_output), *([_partial_line[0]] if _partial_line[0] else [])]
 
 
+# ------------------------------------------------------------------ packages
+
+
+def change_packages(names: List[str], add: bool, scope: str) -> bool:
+    """pyapp_api.add_packages / remove_packages: change the app's environment while the app runs.
+
+    Holds the launcher's environment lock, so a start or dev tool does not change the environment
+    at the same time. uv's output is printed (into the log). Packages the app has imported are not
+    uninstalled: Windows keeps their files open, and a half-removed package would stay broken.
+    """
+    from pyapp.DONT_CHANGE import pyapp_settings as paths
+    from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock
+
+    python = paths.VENV_PYTHON_EXE
+    if not Path(python).is_file():
+        print(f"pyapp_api: there is no app environment to change ({python}).", file=sys.stderr)
+        return False
+    from pyapp.DONT_CHANGE.scripts.env import local_packages
+
+    in_use: List[str] = [] if add or scope == "local" else imported_distributions(names)
+    if in_use and scope == "temporary":
+        print(f"pyapp_api: not removed, this run has imported {', '.join(in_use)}.", file=sys.stderr)
+        return False
+    with FileLock(paths.ENVIRONMENT_LOCK_PATH, timeout=600):
+        if scope == "local":
+            local_packages.change(names, add)
+            return True
+        if scope == "temporary":
+            return _uv(["pip", "install" if add else "uninstall", "--python", python, *names])
+        from pyapp.DONT_CHANGE.scripts.config import require_editable_packages, settings
+        from pyapp.DONT_CHANGE.scripts.env.pyproject import reconcile_pyproject
+
+        require_editable_packages(settings())
+
+        # Like the add and remove dev tools: uv records the change in pyproject.toml and uv.lock,
+        # reconcile_pyproject copies it into developer_settings.py. Installing is a separate step,
+        # so a failed install still leaves the change recorded for the next start.
+        reconcile_pyproject()
+        if not _uv(["add" if add else "remove", "--no-sync", *names]):
+            return False
+        reconcile_pyproject()
+        if add:
+            if _uv(["sync", "--locked", "--inexact", "--python", python]):
+                local_packages.restore(python)
+                return True
+            print("pyapp_api: recorded; the next start installs it.", file=sys.stderr)
+            return False
+        removable = [name for name in names if name not in in_use]
+        if in_use:
+            print(
+                f"pyapp_api: recorded; still installed because this run imported {', '.join(in_use)}."
+                ' The "sync" dev tool uninstalls it.',
+                file=sys.stderr,
+            )
+        done = _uv(["pip", "uninstall", "--python", python, *removable]) if removable else True
+        local_packages.restore(python)
+        return done
+
+
+def imported_distributions(names: List[str]) -> List[str]:
+    """Those of the installed packages ``names`` that have a module in sys.modules."""
+    import re
+    from importlib import metadata
+    from pathlib import PurePosixPath
+
+    loaded = {module.partition(".")[0] for module in list(sys.modules)}
+    found: List[str] = []
+    for name in names:
+        match = re.match(r"[A-Za-z0-9._-]+", name)
+        try:
+            distribution = metadata.distribution(match.group(0) if match else name)
+        except metadata.PackageNotFoundError:
+            continue
+        modules = set((distribution.read_text("top_level.txt") or "").split())
+        for file in distribution.files or []:
+            parts = PurePosixPath(str(file)).parts
+            if len(parts) and parts[0] != ".." and not parts[0].endswith((".dist-info", ".data")):
+                modules.add(parts[0].split(".")[0])  # six.py, _cffi_backend.cp312-win_amd64.pyd, requests/
+        if modules & loaded:
+            found.append(name)
+    return found
+
+
+def _uv(arguments: List[str]) -> bool:
+    """Run uv for the app's environment, print its output and return whether it succeeded."""
+    from pyapp.DONT_CHANGE.scripts.env.uv import run_uv_captured
+
+    # Captured and printed, so uv's messages reach the log also when the app has no console.
+    code, out, err = run_uv_captured(arguments, check=False)
+    for text in (out, err):
+        if text.strip():
+            print(text.rstrip(), file=sys.stderr if code else sys.stdout)
+    return code == 0
+
+
 # --- Private helpers ---
+
+
+def _package_versions(s: Any) -> str:
+    """The app's own packages (packages, requirements_path) with their installed versions."""
+    from importlib import metadata
+
+    from pyapp.DONT_CHANGE.scripts.config import all_packages, requirement_key
+    from pyapp.DONT_CHANGE.scripts.env import local_packages
+    from pyapp.DONT_CHANGE.scripts.errors import SetupError
+
+    found = []
+    try:
+        keys = dict.fromkeys(requirement_key(entry) for entry in all_packages(s))
+    except Exception:
+        return "unknown"  # an unreadable requirements file must not cost the report
+    try:
+        local: Dict[str, str] = local_packages.read()
+    except SetupError:
+        local = {}
+        found.append("local packages unreadable")
+    for key in dict.fromkeys([*keys, *local]):
+        label = f"{key} (local)" if key in local else key
+        try:
+            found.append(f"{label} {metadata.version(key)}")
+        except metadata.PackageNotFoundError:
+            found.append(f"{label} (not installed)")
+    return ", ".join(found) or "none"
 
 
 def _install_close_hook(hwnd: int, stop_request: str) -> None:

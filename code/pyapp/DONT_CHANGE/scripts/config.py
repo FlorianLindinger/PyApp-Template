@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import codecs
 import contextlib
 import importlib
 import math
@@ -38,6 +39,7 @@ CHOICES = {
     "keyboard_interrupt_action": ("interrupt", "ignore", "confirm"),
     "windows_startup_launch_mode": ("no_terminal", "terminal", "browser"),
     "confirm_on_close": ("prompt", "block", "close", "hide"),
+    "traceback_link_editor": ("vscode", "cursor", "pycharm", ""),
     "python_source": ("local", "uv_user", "system"),
     "uv_prefer": ("global", "local"),
     "uv_install_if_missing": ("global", "local", "never"),
@@ -54,17 +56,41 @@ SHORTCUT_KINDS = (
     "logs",
     "crash_logs",
     "open_code",
+    "folder",
+    "help",
 )
-# taskbar_jump_list entries besides the shortcut kinds (scripts/desktop/shortcuts.py JUMP_LIST_ENTRIES).
-JUMP_LIST_EXTRAS = ("start_modes", "separator", "project_folder", "report_problem", "request_feature")
-# GitHub Actions an app can choose in github_actions; one data/workflows/<name>.yml each.
-APP_WORKFLOWS = ("leaks", "checks")
+JUMP_LIST_EXTRAS = (
+    "project_folder",
+    "minimize_to_tray",
+    "report_problem",
+    "request_feature",
+    "check_for_updates",
+    "restart",
+    "always_on_top",
+)
+# GitHub Actions an app can choose in github_actions; each kind has one workflow template.
+APP_WORKFLOWS = (
+    "leaks-main",
+    "leaks-all",
+    "checks-main",
+    "checks-all",
+    "compile-main",
+    "compile-all",
+    "leaks",
+    "checks",
+    "compile",
+)
+# Checks an app can choose in git_hooks (scripts/github/app_hooks.py).
+GIT_HOOKS = ("leaks", "ruff", "pyrefly", "tests")
+TEST_EVENTS = ("commit", "commit_main", "push", "push_main", "github_actions", "scheduled")
+AUTO_SUITES = ("smoke", "standard", "slow", "all")
 APP_CHECK_EXCLUDES_HELP = "use a list of repository-relative folder paths without wildcards, commas or '..'"
 BOOLEANS = (
     "show_splash_screen_for_no_terminal_start",
     "show_program_name_banner",
     "set_app_window_icon",
     "set_app_window_title",
+    "app_window_always_on_top",
     "remember_app_window_placement",
     "close_app_window_to_tray",
     "notify_when_hidden_in_tray",
@@ -74,7 +100,6 @@ BOOLEANS = (
     "generate_batch_shortcuts_for_args_launch",
     "start_with_windows",
     "wrap_terminal_output",
-    "replace_minimize_with_minimize_to_system_tray",
     "allow_minimize",
     "allow_maximize",
     "highlight_on_success",
@@ -95,11 +120,15 @@ BOOLEANS = (
     "bring_to_front_on_first_print",
     "use_classic_terminal",
     "enable_log_for_terminal_start",
+    "keep_log_without_prints",
     "enable_log_for_no_terminal_start",
     "enable_crash_log",
     "open_crash_log_after_failure",
     "crash_report_copy_button",
     "check_for_launcher_updates",
+    "check_for_app_updates",
+    "problem_reports",
+    "feature_requests",
     "play_sound_after_success",
     "play_sound_after_failure",
     "log_path_is_relative_to_start_folder_if_relative",
@@ -108,6 +137,7 @@ BOOLEANS = (
 
 
 OUTCOMES = ("success", "failure", "keyboard_interrupt")
+PRINT_POSTFIX_SETTINGS = ("print_postfix", "input_postfix", "log_print_postfix", "log_input_postfix")
 SHORTCUT_NAME_SETTINGS = (
     "terminal_shortcut_name",
     "no_terminal_shortcut_name",
@@ -117,6 +147,8 @@ SHORTCUT_NAME_SETTINGS = (
     "open_log_folder_shortcut_name",
     "open_crash_log_folder_shortcut_name",
     "open_code_shortcut_name",
+    "open_folder_shortcut_name",
+    "open_help_shortcut_name",
 )
 
 
@@ -142,6 +174,21 @@ REQUIREMENT_START = re.compile(r"\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*($|[\[(<>=!~;@ 
 def main_script_path(s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> str:
     """Absolute path of the file the launcher runs (main_script_path in developer_settings.py)."""
     return _resolve_main_script((s or settings()).main_script_path)
+
+
+def help_target(s: Union[ModuleType, SimpleNamespace]) -> str:
+    """What the Help shortcut and the jump list's help entry open: help_url_or_path as given for a web address, else its file's path.
+
+    Returns "" without help_url_or_path or when its file does not exist. Relative paths start at developer_settings.py.
+    """
+    value = getattr(s, "help_url_or_path", "")
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    if re.match(r"[A-Za-z][A-Za-z0-9+.-]+:", value):  # a scheme such as https: (a drive letter has one letter)
+        return value
+    # Keep os.path.isabs: rooted Windows paths have different pathlib semantics on Python 3.8-3.12.
+    path = value if os.path.isabs(value) else os.path.normpath(str(Path(DEV_SETTINGS_PATH).parent / value))  # noqa: PTH117
+    return path if Path(path).is_file() else ""
 
 
 def _resolve_main_script(value: str) -> str:
@@ -192,6 +239,21 @@ def requirements_file_path(s: Union[ModuleType, SimpleNamespace]) -> Optional[st
     return value if os.path.isabs(value) else os.path.normpath(str(Path(DEV_SETTINGS_PATH).parent / value))  # noqa: PTH117
 
 
+def project_source(s: Union[ModuleType, SimpleNamespace]) -> Optional[Path]:
+    """The read-only external pyproject.toml, when selected through requirements_path."""
+    path = requirements_file_path(s)
+    return Path(path) if path and Path(path).name.lower() == "pyproject.toml" else None
+
+
+def require_editable_packages(s: Union[ModuleType, SimpleNamespace]) -> None:
+    """Reject project package edits before uv can change the environment or lock."""
+    source = project_source(s)
+    if source:
+        from pyapp.DONT_CHANGE.scripts.errors import SetupError
+
+        raise SetupError(f"Read-only package source: edit {source} directly, then run the sync dev tool.")
+
+
 def requirements_file_entries(s: Union[ModuleType, SimpleNamespace]) -> List[str]:
     """The packages of requirements_path ([] without one)."""
     path = requirements_file_path(s)
@@ -199,12 +261,24 @@ def requirements_file_entries(s: Union[ModuleType, SimpleNamespace]) -> List[str
         return []
     try:
         text = Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeError as error:
+        raise SettingsError(f"requirements_path: {path} must be UTF-8 ({error}).") from None
     except OSError as error:
         raise SettingsError(
             f'requirements_path: "{path}" cannot be read ({error.strerror or error}).\n'
             "    Change requirements_path in developer_settings.py, or make sure the file exists and is readable "
             'at this path. Set requirements_path = "" if no requirements file is needed.'
         ) from None
+    if project_source(s):
+        from pyapp.DONT_CHANGE.pyapp_settings import PYPROJECT_PATH
+        from pyapp.DONT_CHANGE.scripts.env.project_dependencies import dependencies
+
+        if Path(path).resolve() == Path(PYPROJECT_PATH).resolve():
+            raise SettingsError("requirements_path cannot point at the launcher's generated pyproject.toml.")
+        try:
+            return dependencies(text, getattr(s, "dependency_groups", []))
+        except (ValueError, TypeError) as error:
+            raise SettingsError(f"requirements_path: {path}: {error}") from None
     return parse_requirements(text)
 
 
@@ -218,7 +292,10 @@ def package_entries(s: Union[ModuleType, SimpleNamespace]) -> List[str]:
 
 def all_packages(s: Union[ModuleType, SimpleNamespace]) -> List[str]:
     """What the environment gets: "packages", then the packages of requirements_path."""
-    return package_entries(s) + requirements_file_entries(s)
+    entries = package_entries(s)
+    if entries and project_source(s):
+        raise SettingsError("Leave packages empty when requirements_path selects pyproject.toml.")
+    return entries + requirements_file_entries(s)
 
 
 def requirement_key(requirement: str) -> str:
@@ -254,7 +331,24 @@ def settings() -> ModuleType:
             raise
         raise SettingsError(problem) from None
     fill_missing_settings(module)
+    for name in SHORTCUT_NAME_SETTINGS:
+        value = getattr(module, name, "")
+        if isinstance(value, str) and FOLDER_PLACEHOLDER in value:
+            setattr(module, name, with_folder_name(value, getattr(module, "open_folder_path", "")))
     return module
+
+
+# In a shortcut name: the last folder of open_folder_path. Windows forbids < and > in file names,
+# so the token never clashes with a real name.
+FOLDER_PLACEHOLDER = "<folder>"
+
+
+def with_folder_name(name: str, open_folder_path: object) -> str:
+    """name with FOLDER_PLACEHOLDER replaced by the capitalized last folder of open_folder_path ("Folder" if none)."""
+    from pathlib import PureWindowsPath
+
+    folder = PureWindowsPath(open_folder_path).name if isinstance(open_folder_path, str) else ""
+    return name.replace(FOLDER_PLACEHOLDER, folder[:1].upper() + folder[1:] if folder else "Folder")
 
 
 def default_setting_expressions(path: Optional[str] = None) -> Dict[str, ast.expr]:
@@ -315,7 +409,7 @@ def _bootstrap_literal_problems() -> List[str]:
     defined twice, indented (e.g. inside an "if") or not a one-line literal could differ between the two.
     """
     problems = []
-    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8") as stream:
+    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8-sig") as stream:
         tree = ast.parse(stream.read(), DEV_SETTINGS_PATH)
     top_level = {id(node) for node in tree.body}
     definitions: Dict[str, List[Union[ast.Assign, ast.AnnAssign]]] = {}
@@ -383,7 +477,7 @@ def _note_defaults_once(module: Union[ModuleType, SimpleNamespace]) -> None:
     values = ", ".join(f"{name} = {getattr(module, name)!r}" for name in names)
     print_info(
         f"Not in developer_settings.py, using the defaults: {values}. To change them, copy the lines"
-        " from pyapp/DONT_CHANGE/data/dev_settings_default.py."
+        " from code/pyapp/DONT_CHANGE/data/developer_settings_default.py."
     )
 
 
@@ -401,6 +495,27 @@ def terminal_color_code(bg: object, text: object) -> str:
     if not bg and not text:
         return ""
     return (bg if isinstance(bg, str) and bg else "0") + (text if isinstance(text, str) and text else "7")
+
+
+def is_jump_list_separator(entry: str) -> bool:
+    """Recognize separator keys: SEPARATOR_1, SEPARATOR_2, ..."""
+    return re.fullmatch(r"SEPARATOR_[1-9][0-9]*", entry) is not None
+
+
+def event_suite(runs: Mapping[str, Optional[str]], event: str) -> Optional[str]:
+    """Resolve main-branch overrides and the default GitHub checks suite."""
+    if event in ("commit_main", "push_main"):
+        return runs.get(event, runs.get(event.partition("_")[0]))
+    if event == "github_actions" and event not in runs:
+        return "all" if runs else "discovery"
+    return runs.get(event)
+
+
+def valid_test_runs(value: object) -> bool:
+    """Only non-manual suites can run automatically."""
+    return isinstance(value, dict) and all(
+        key in TEST_EVENTS and (suite is None or suite in AUTO_SUITES) for key, suite in value.items()
+    )
 
 
 def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> None:
@@ -427,7 +542,17 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: v is None or (_number(v) and math.isfinite(v) and 0 < v <= 1),
         "use None for the host default or a finite number greater than 0 and at most 1 (opaque)",
     )
+    need(
+        "icon_symbol_size",
+        lambda v: _number(v) and math.isfinite(v) and 0 < v <= 1,
+        "use the share of the icon's area the symbol covers, greater than 0 and at most 1, e.g. 0.4",
+    )
     need("program_name", lambda v: isinstance(v, str) and v.strip(), "use a non-empty text")
+    need(
+        "terminal_title",
+        lambda v: isinstance(v, str) and v.strip(),
+        "use a non-empty text; evaluate program_name with an f-string in developer_settings.py",
+    )
     need("python_version", lambda v: isinstance(v, str), 'use text such as "3.14" or "" for the newest')
     python_version = get("python_version")
     version_problem = python_version_problem(python_version if isinstance(python_version, str) else "")
@@ -448,14 +573,72 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "use a list of " + ", ".join(repr(k) for k in SHORTCUT_KINDS),
     )
     need(
+        "hide_root_items",
+        lambda v: (
+            isinstance(v, dict)
+            and all(
+                isinstance(name, str)
+                and name == name.rstrip(" .")
+                and re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]+', name)
+                and isinstance(hidden, bool)
+                for name, hidden in v.items()
+            )
+        ),
+        'use root file and folder names with True or False, e.g. {".github": True, "AGENTS.md": False}',
+    )
+    jump_list_entries = (*SHORTCUT_KINDS, *JUMP_LIST_EXTRAS)
+    need(
         "taskbar_jump_list",
-        lambda v: isinstance(v, (list, tuple)) and all(k in (*SHORTCUT_KINDS, *JUMP_LIST_EXTRAS) for k in v),
-        "use a list of " + ", ".join(repr(k) for k in (*JUMP_LIST_EXTRAS, *SHORTCUT_KINDS)),
+        lambda v: (
+            isinstance(v, dict)
+            and all(
+                isinstance(k, str)
+                and (k in jump_list_entries or is_jump_list_separator(k))
+                and (mode in ("on", "off") or (mode == "auto" and k not in JUMP_LIST_EXTRAS))
+                for k, mode in v.items()
+            )
+        ),
+        'use "on" or "off" for menu entries; "auto" is also available for shortcut entries and separators',
+    )
+    need(
+        "jump_list_labels",
+        lambda v: (
+            isinstance(v, dict)
+            and all(k in jump_list_entries and isinstance(t, str) and (t == "" or t.strip()) for k, t in v.items())
+        ),
+        'use {entry: "title"} with entries such as "terminal", "settings" or "restart"; "" uses the default',
     )
     need(
         "github_actions",
         lambda v: isinstance(v, (list, tuple)) and all(name in APP_WORKFLOWS for name in v),
         "use a list of " + ", ".join(repr(name) for name in APP_WORKFLOWS),
+    )
+    workflows = get("github_actions")
+    if (
+        isinstance(workflows, (list, tuple))
+        and all(name in APP_WORKFLOWS for name in workflows)
+        and len(set(workflows)) != len({name.partition("-")[0] for name in workflows})
+    ):
+        problems.append("github_actions: choose one variant per workflow (leaks, checks, compile).")
+    need(
+        "git_hooks",
+        lambda v: isinstance(v, (list, tuple)) and all(name in GIT_HOOKS for name in v),
+        "use a list of " + ", ".join(repr(name) for name in GIT_HOOKS),
+    )
+    need(
+        "test_runs",
+        valid_test_runs,
+        f"use a dictionary with keys {', '.join(TEST_EVENTS)} and values {', '.join(AUTO_SUITES)} or None",
+    )
+    need(
+        "app_test_workers",
+        lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+        "use a whole number from 1 (one test after another), such as 4",
+    )
+    need(
+        "package_indexes",
+        lambda v: isinstance(v, (list, tuple)) and all(package_index_problem(i) is None for i in v),
+        _first_index_problem(getattr(s, "package_indexes", None)),
     )
     need("app_check_exclude_folders", lambda v: app_check_excludes(v) is not None, APP_CHECK_EXCLUDES_HELP)
     need(
@@ -500,6 +683,8 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "user_settings_path",
         "working_directory",
         "after_interpreter_crash_script",
+        "open_folder_path",
+        "help_url_or_path",
     ):
         need(name, lambda v: isinstance(v, str), 'use a path text or "" to disable')
     for name in ("terminal_bg_color", "terminal_text_color"):
@@ -530,6 +715,11 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "use 0 (stop immediately) or a finite number of seconds",
     )
     need(
+        "execution_timeout_seconds",
+        lambda v: v is None or (_number(v) and math.isfinite(v) and v > 0),
+        "use None (no limit) or a number of seconds greater than 0",
+    )
+    need(
         "restart_after_crash",
         lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
         "use 0 (never) or how many restarts in a row, e.g. 2",
@@ -550,12 +740,17 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             notification = "windows_notification_message_on_" + outcome
             need(notification, lambda v: isinstance(v, str), "use text with optional runtime notification fields")
     need(
-        "issue_repository",
+        "github_repository",
         lambda v: (
             isinstance(v, str)
             and (v == "" or v.startswith("https://") or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v) is not None)
         ),
         'use "" (the git remote), a GitHub repository like "you/your-app", or an https:// issue form',
+    )
+    need(
+        "app_version",
+        lambda v: v is None or (isinstance(v, str) and (v == "" or re.match(r"^v?\d+(\.\d+)*", v.strip()) is not None)),
+        'use None (no version) or a version number like "1.2.0"',
     )
     need(
         "issue_log_lines",
@@ -576,7 +771,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "input_prefix",
         "log_print_prefix",
         "log_input_prefix",
-        "crash_report_date_format",
+        *PRINT_POSTFIX_SETTINGS,
         "log_path",
         "crash_log_path",
     ):
@@ -585,9 +780,8 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             problem = _strftime_problem(value)
             if problem:
                 problems.append(f"{name} = {value!r}: {problem}")
-    for name in ("print_prefix", "input_prefix", "log_print_prefix", "log_input_prefix"):
+    for name in ("print_prefix", "input_prefix", "log_print_prefix", "log_input_prefix", *PRINT_POSTFIX_SETTINGS):
         need(name, lambda v: isinstance(v, str), 'use a text such as "%H:%M:%S | " or "" to disable')
-    need("crash_report_date_format", lambda v: isinstance(v, str), 'use a date format such as "%Y-%m-%d %H:%M:%S"')
 
     if problems:
         raise SettingsError(
@@ -693,7 +887,7 @@ def _replace_setting_value(
     make_value(newline, node) returns the new value's source text (node: the current assignment or
     None). The file's line endings are kept.
     """
-    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8", newline="") as stream:
+    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8-sig", newline="") as stream:
         source = stream.read()
     newline = "\r\n" if "\r\n" in source else "\n"
     # Split exactly where ast counts lines (str.splitlines also splits at e.g. U+2028).
@@ -772,7 +966,9 @@ def _write_settings_source(source: str) -> None:
         raise SettingsError(
             f"The edit would make developer_settings.py invalid ({error.msg}); nothing was changed."
         ) from error
-    with Path(DEV_SETTINGS_PATH).open("w", encoding="utf-8", newline="") as stream:
+    # Some editors mark UTF-8 files with a byte order mark, which ast does not accept: keep it out of source.
+    marked = Path(DEV_SETTINGS_PATH).read_bytes().startswith(codecs.BOM_UTF8)
+    with Path(DEV_SETTINGS_PATH).open("w", encoding="utf-8-sig" if marked else "utf-8", newline="") as stream:
         stream.write(source)
     _forget_settings_bytecode()
 
@@ -793,6 +989,13 @@ def _forget_settings_bytecode() -> None:
 
 def _requirements_file_problems(module: Union[ModuleType, SimpleNamespace], packages: Iterable[object]) -> List[str]:
     value = getattr(module, "requirements_path", "")
+    groups = getattr(module, "dependency_groups", [])
+    if not isinstance(groups, list) or not all(isinstance(g, str) and g.strip() for g in groups):
+        return ["dependency_groups: use a list of non-empty group names."]
+    if groups and not project_source(module):
+        return ["dependency_groups requires requirements_path to point to a pyproject.toml."]
+    if project_source(module) and packages:
+        return ["Leave packages empty when requirements_path selects pyproject.toml."]
     if value == "":
         return []
     if not isinstance(value, str) or not value.strip():
@@ -816,6 +1019,33 @@ def _requirements_file_problems(module: Union[ModuleType, SimpleNamespace], pack
         if requirement_key(entry) in in_packages
     )
     return problems
+
+
+def package_index_problem(value: object) -> Optional[str]:
+    """Why a package_indexes entry is not "name=url" or a url (None when it is fine)."""
+    if not isinstance(value, str):
+        return 'use texts such as "mycorp=https://pkgs.example.com/simple"'
+    name, _, url = value.partition("=") if re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*=", value) else ("", "", value)
+    if not re.match(r"^(https?|file)://\S+$", url):
+        return f'{value!r}: use a url starting with https://, http:// or file://, optionally after "name="'
+    if re.match(r"^https?://[^/@]*:[^/@]*@", url):
+        return (
+            f"{name or 'the index'}: a password or token in the url would be shared with this file; set "
+            f"UV_INDEX_{(name or 'NAME').upper().replace('-', '_')}_PASSWORD in your user environment instead"
+        )
+    return None
+
+
+def _first_index_problem(value: object) -> str:
+    entries = value if isinstance(value, (list, tuple)) else []
+    problems = [package_index_problem(entry) for entry in entries]
+    return next((p for p in problems if p), 'use a list such as ["mycorp=https://pkgs.example.com/simple"]')
+
+
+def app_version_text(s: Union[ModuleType, SimpleNamespace]) -> str:
+    """app_version for display, e.g. "1.2.0" ("" when it is None or empty)."""
+    value = getattr(s, "app_version", None)
+    return value.strip() if isinstance(value, str) else ""
 
 
 def describe_python_request(value: str) -> str:

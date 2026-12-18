@@ -213,7 +213,7 @@ def browser_command(s: Union[ModuleType, SimpleNamespace], run_dir: Path, comman
         "confirm_on_close": s.confirm_on_close,
         "wrap_output": s.wrap_terminal_output,
         "prefix_controls": True,
-        "title": s.program_name,
+        "title": s.terminal_title,
         "info": info,
         "code_file": targets["open_code"] if s.open_code_shortcut_name else "",
         "settings_file": targets["settings"] if s.open_settings_shortcut_name else "",
@@ -258,6 +258,11 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
     # environment variables; PYAPP_LAUNCH_MODE was set by the B\*.bat file (terminal, no_terminal, ...).
     app_id = sys.argv[1] if len(sys.argv) > 1 else ""
     requested = os.environ.pop("PYAPP_LAUNCH_MODE", "") or (sys.argv[2] if len(sys.argv) > 2 else "terminal")
+    # Set by scripts\bootstrap\run.bat for a no-terminal start that may have no console window: it
+    # only takes the fast path, and run.bat starts again in a visible window for anything else.
+    # Removed here, so the app's own starts (pyapp_api.restart) decide again.
+    hidden = os.environ.pop("PYAPP_HIDDEN_START", "") == "1"
+    os.environ.pop("PYAPP_VISIBLE_RESTART", None)
     # Load developer_settings.py (s.program_name, s.instance_policy, ...) and check every value.
     s = settings()
     validate(s)
@@ -276,7 +281,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
     set_terminal_appearance_once(app_id)
 
     # --- 2. Is the app running already? Each running copy has a small record file in
-    # DONT_CHANGE\tmp\running. instance_policy decides: start another, focus the old one, refuse,
+    # DONT_CHANGE\tmp\running. instance_policy decides: start another, show the old one, refuse,
     # replace it, or ask.
     # Quick check before any environment work; the watchdog repeats it under the registry lock.
     registry = ProcessRegistry(paths.PROCESS_REGISTRY_DIR)
@@ -297,14 +302,23 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         if errors:
             raise RuntimeError("Could not stop the running instance(s): " + "; ".join(errors))
 
-    with startup_splash(s, mode):
+    with startup_splash(s, mode) as splash_shown:
         # --- 3. Housekeeping, then the environment: ensure_environment() creates code/pyapp/generated/.venv
         # and installs the packages from uv.lock when something changed; usually it only checks and returns.
         delete_finished_run_folders()
-        from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
+        from pyapp.DONT_CHANGE.scripts.hidden_caches import apply_root_visibility, hide_cache_folders
 
         hide_cache_folders()  # e.g. code\__pycache__ from the previous run
-        app = ensure_environment(interactive=True)
+        apply_root_visibility(s.hide_root_items)  # files created or replaced since Setup, e.g. by Git
+        if os.environ.get("PYAPP_STARTUP_PROFILE"):
+            from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+            mark("environment")
+        app = ensure_environment(interactive=True, fast_only=hidden)
+        if os.environ.get("PYAPP_STARTUP_PROFILE"):
+            from pyapp.DONT_CHANGE.scripts.startup_profile import mark
+
+            mark("prepared")
 
         # --- 4. A folder for this run (DONT_CHANGE\tmp\runs\<random name>): the processes of this run
         # exchange files there, such as the startup status and the crash report.
@@ -316,6 +330,9 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         env = os.environ.copy()
         env["PYAPP_RUN_DIR"] = str(run_dir)
         env["PYAPP_START_DIR"] = env.get("PYAPP_START_DIR", str(Path.cwd()))
+        env.pop(paths.INSTANCE_DECISION_ENV_VAR, None)
+        if records and decision == "start":
+            env[paths.INSTANCE_DECISION_ENV_VAR] = "start"
         env["PYAPP_APP_PYTHON"] = json.dumps({"exe": app.exe, "flags": list(app.flags)})
         # Shortcut argument 1 is the app ID. Batch launchers use the same protocol and append
         # application arguments; JSON preserves empty strings and quoted spaces across hosts.
@@ -324,7 +341,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         if prestarted is not None:
             # Already running hidden; it continues with the environment it would have been started with.
             prestarted.release(env)
-            return wait_for_watchdog(prestarted.process, run_dir, mode)
+            return wait_for_watchdog(prestarted.process, run_dir, mode, until_window=splash_shown)
         # --- 5. The command that starts the watchdog.
         args = watchdog_command(app_id, mode)
         # Window options for the new process; 7 means "minimized, without taking the focus".
@@ -335,7 +352,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         # Wrap the command for the chosen window: Windows Terminal (wt), the classic console (conhost),
         # or the browser terminal's host. Without a terminal the command runs as it is, hidden.
         if mode == "wt":
-            args = wt_command(s.program_name, s.windows_terminal_tab_color, args, dedicated_window=needs_window(s))
+            args = wt_command(s.terminal_title, s.windows_terminal_tab_color, args, dedicated_window=needs_window(s))
         elif mode == "conhost":
             args = [paths.CONHOST_EXE, *args]
         elif mode == "browser":
@@ -362,11 +379,15 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
                 stdout=diagnostics if hidden else None,
                 stderr=diagnostics if hidden else None,
             )
-        return wait_for_watchdog(child, run_dir, mode)
+        return wait_for_watchdog(child, run_dir, mode, until_window=splash_shown)
 
 
-def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
-    """Wait until the watchdog writes startup.json: 0 for "started" or "cancelled", else raise."""
+def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str, until_window: bool = False) -> int:
+    """Wait until the watchdog writes startup.json: 0 for "started" or "cancelled", else raise.
+
+    With until_window, a start also waits for the app's first window (or its end, or a time limit),
+    so the splash stays until the app shows something.
+    """
     deadline = time.monotonic() + paths.STARTUP_ACKNOWLEDGEMENT_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         # Before reading the status: a watchdog that cancels the launch writes "cancelled" and
@@ -378,6 +399,8 @@ def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
         except (OSError, ValueError):  # not written yet, or being replaced right now
             status = None
         if status:
+            if status["status"] == "started" and until_window:
+                _wait_for_app_window(child, run_dir)
             if status["status"] in {"started", "cancelled"}:
                 return 0
             raise RuntimeError(status.get("message", "Watchdog startup failed"))
@@ -388,6 +411,14 @@ def wait_for_watchdog(child: BinaryProcess, run_dir: Path, mode: str) -> int:
 
 
 # --- Private helpers ---
+
+
+def _wait_for_app_window(watchdog: BinaryProcess, run_dir: Path) -> None:
+    # The watchdog writes the file at the first window or the app's end; it may also end itself.
+    deadline = time.monotonic() + paths.SPLASH_APP_WINDOW_WAIT_SECONDS
+    marker = run_dir / paths.APP_WINDOW_SHOWN_FILE_NAME
+    while not marker.exists() and watchdog.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.02)
 
 
 def _wt_installed() -> bool:

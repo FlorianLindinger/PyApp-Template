@@ -17,7 +17,7 @@ import runpy
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from types import FrameType
 from typing import Any, Callable, Dict, List, Optional, TextIO, Tuple, TypeVar, Union
@@ -82,7 +82,11 @@ class _BinarySplitter:
 
 
 class PipeSplitter:
-    """Mirror text to the console stream and an optional log, with per-line time prefixes."""
+    """Mirror text to the console stream and an optional log, with per-line prefixes and postfixes.
+
+    The *_postfix texts go at the end of each line (before its line break) and after input prompts;
+    like the prefixes, they accept strftime codes.
+    """
 
     def __init__(
         self,
@@ -93,6 +97,10 @@ class PipeSplitter:
         input_timestamp_format: Optional[str] = "",
         log_input_timestamp_format: Optional[str] = "",
         print_red: bool = False,
+        print_postfix: Optional[str] = "",
+        log_print_postfix: Optional[str] = "",
+        input_postfix: Optional[str] = "",
+        log_input_postfix: Optional[str] = "",
     ) -> None:
         self.print_stream = print_stream
         self.log_stream = log_stream
@@ -101,8 +109,14 @@ class PipeSplitter:
         self.input_timestamp_format = input_timestamp_format
         self.log_input_timestamp_format = log_input_timestamp_format
         self.print_red = print_red
+        self.print_postfix = print_postfix
+        self.log_print_postfix = log_print_postfix
+        self.input_postfix = input_postfix
+        self.log_input_postfix = log_input_postfix
         self.buffer = _BinarySplitter(self)
         self._at_line_start = True
+        # The console can be mid-line when the log is not: native output reaches it before its line ends.
+        self._console_at_line_start = True
         self._lock = threading.RLock()
         self.on_output: Optional[Callable[[], None]] = None
         self.browser_preferences: Optional[Path] = None
@@ -111,7 +125,10 @@ class PipeSplitter:
         self._input_prefix = True
 
     def _console_prepend(self, fmt: Optional[str], *, for_input: bool = False) -> str:
-        """Refresh browser preferences only when changed; preserve configured log prefixes."""
+        """Console prefix/postfix text for fmt, unless the browser terminal switched it off.
+
+        Browser preferences are reread only when changed; the log keeps its configured texts.
+        """
         if self.browser_preferences is not None:
             try:
                 stamp = self.browser_preferences.stat().st_mtime_ns
@@ -150,24 +167,29 @@ class PipeSplitter:
         _take_native_output()
         with self._lock:
             for part in data.splitlines(True) or [data]:
-                if self._at_line_start:
+                if self._console_at_line_start:
                     prefix = self._console_prepend(self.print_timestamp_format)
                     if prefix:
                         self._write_console(prefix)
+                    if self.print_red and self._supports_color():
+                        self._write_console("\x1b[31m")
+                if self._at_line_start:
                     log_prefix = _format_prepend(self.log_timestamp_format)
                     if self.log_stream is not None and log_prefix:
                         self.log_stream.write(log_prefix)
-                    if self.print_red and self._supports_color():
-                        self._write_console("\x1b[31m")
-                self._write_console(part)
+                ended = part.endswith("\n")
+                text = part[:-1] if ended else part
+                self._write_console(text)
                 if self.log_stream is not None:
-                    self.log_stream.write(_ANSI_ESCAPE.sub("", part))
-                if part.endswith("\n"):
+                    self.log_stream.write(_ANSI_ESCAPE.sub("", text))
+                if ended:
+                    self._write_console(self._console_prepend(self.print_postfix))
                     if self.print_red and self._supports_color():
                         self._write_console("\x1b[0m")
-                    self._at_line_start = True
-                else:
-                    self._at_line_start = False
+                    self._write_console("\n")
+                    if self.log_stream is not None:
+                        self.log_stream.write(_format_prepend(self.log_print_postfix) + "\n")
+                self._at_line_start = self._console_at_line_start = ended
             self.flush()
         return len(data)
 
@@ -177,17 +199,30 @@ class PipeSplitter:
             self.on_output()
         _take_native_output()
         with self._lock:
-            self._write_console(self._console_prepend(self.input_timestamp_format, for_input=True) + prompt)
+            self._write_console(
+                self._console_prepend(self.input_timestamp_format, for_input=True)
+                + prompt
+                + self._console_prepend(self.input_postfix, for_input=True)
+            )
             if self.log_stream is not None:
-                self.log_stream.write(_format_prepend(self.log_input_timestamp_format) + _ANSI_ESCAPE.sub("", prompt))
-            self._at_line_start = prompt.endswith("\n")
+                self.log_stream.write(
+                    _format_prepend(self.log_input_timestamp_format)
+                    + _ANSI_ESCAPE.sub("", prompt)
+                    + _format_prepend(self.log_input_postfix)
+                )
+            self._at_line_start = self._console_at_line_start = prompt.endswith("\n")
             self.flush()
 
     def write_native(self, data: bytes, log_text: str) -> None:
-        """Output written below Python (see NativeOutput): unchanged to the console, as text to the log."""
+        """Output written below Python (see NativeOutput): as bytes to the console, as text to the log.
+
+        Both get the line prefixes and postfixes. The console gets data as it comes, the log only
+        complete lines (log_text).
+        """
         if data and self.on_output is not None:
             self.on_output()
         with self._lock:
+            data = self._decorate_native(data)
             target = getattr(self.print_stream, "buffer", None)
             if target is not None:
                 target.write(data)
@@ -196,15 +231,46 @@ class PipeSplitter:
             if self.log_stream is not None:
                 for part in log_text.splitlines(True):
                     log_prefix = _format_prepend(self.log_timestamp_format) if self._at_line_start else ""
-                    self.log_stream.write(log_prefix + _ANSI_ESCAPE.sub("", part))
-                    self._at_line_start = part.endswith("\n")
+                    ended = part.endswith("\n")
+                    text = _ANSI_ESCAPE.sub("", part[:-1] if ended else part)
+                    line_end = _format_prepend(self.log_print_postfix) + "\n" if ended else ""
+                    self.log_stream.write(log_prefix + text + line_end)
+                    self._at_line_start = ended
             self.flush()
+
+    def _decorate_native(self, data: bytes) -> bytes:
+        """data with the console prefix at each line start and the postfix before each line end.
+
+        Splitting the bytes at b"\n" is safe in UTF-8 and the Windows code pages, where that byte
+        is never part of another character.
+        """
+        prefix = self._console_prepend(self.print_timestamp_format)
+        postfix = self._console_prepend(self.print_postfix)
+        if not (prefix or postfix) or not data:
+            return data
+        encoding = self.encoding or "utf-8"
+        prefix_bytes, postfix_bytes = prefix.encode(encoding, "replace"), postfix.encode(encoding, "replace")
+        lines = data.split(b"\n")
+        out = b""
+        for index, line in enumerate(lines):
+            ended = index < len(lines) - 1
+            if not ended and not line:  # data ended with a line break
+                break
+            if self._console_at_line_start:
+                out += prefix_bytes
+            if ended:
+                body = line[:-1] if line.endswith(b"\r") else line
+                out += body + postfix_bytes + line[len(body) :] + b"\n"
+            else:
+                out += line
+            self._console_at_line_start = ended
+        return out
 
     def complete_input_line(self, text: str) -> None:
         with self._lock:
             if self.log_stream is not None:
                 self.log_stream.write(text + "\n")
-            self._at_line_start = True
+            self._at_line_start = self._console_at_line_start = True
             self.flush()
 
     def flush(self) -> None:
@@ -326,6 +392,10 @@ def setup_log_prints(
     input_prefix: Optional[str],
     log_input_prefix: Optional[str],
     native_output_path: Optional[str] = None,
+    print_postfix: str = "",
+    log_print_postfix: str = "",
+    input_postfix: str = "",
+    log_input_postfix: str = "",
 ) -> None:
     """Install stdout/stderr splitters and point faulthandler at the log.
 
@@ -350,6 +420,10 @@ def setup_log_prints(
         "log_timestamp_format": log_print_prefix,
         "input_timestamp_format": input_prefix,
         "log_input_timestamp_format": log_input_prefix,
+        "print_postfix": print_postfix,
+        "log_print_postfix": log_print_postfix,
+        "input_postfix": input_postfix,
+        "log_input_postfix": log_input_postfix,
     }
     console_out: Optional[TextIO] = sys.__stdout__
     console_err: Optional[TextIO] = sys.__stderr__
@@ -382,7 +456,7 @@ def _finish_logging() -> None:
             log_file.close()
 
 
-def install_input_prefix(input_prefix: Optional[str], browser_ui: str = "") -> None:
+def install_input_prefix(input_prefix: Optional[str], browser_ui: str = "", input_postfix: str = "") -> None:
     """input() bypasses sys.stdout's prefixing, so wrap it.
 
     browser_ui: in the browser terminal, the file of its UI requests: each input() announces
@@ -403,7 +477,7 @@ def install_input_prefix(input_prefix: Optional[str], browser_ui: str = "") -> N
             sys.stdout.write_input_prompt(prompt)
             text = original_input("")
         else:
-            text = original_input(_format_prepend(input_prefix) + str(prompt))
+            text = original_input(_format_prepend(input_prefix) + str(prompt) + _format_prepend(input_postfix))
         if hasattr(sys.stdout, "complete_input_line"):
             sys.stdout.complete_input_line(text)
         return text
@@ -460,13 +534,13 @@ def capture_legacy_atexit_errors(record: Callable[[BaseException], None]) -> Non
     vars(atexit)["register"] = register
 
 
-def save_result(code: int) -> None:
+def save_result(code: int, report: Optional[Dict[str, Any]] = None) -> None:
     """Atomic completion marker; its absence tells the watchdog the interpreter died abruptly."""
     if result_path:
         import json
 
         with Path(result_path + ".tmp").open("w", encoding="utf-8") as stream:
-            json.dump({"wrapper_exit_code": code}, stream)
+            json.dump(protocol.process_outcome(code, report), stream)
         Path(result_path + ".tmp").replace(result_path)
 
 
@@ -634,6 +708,14 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
     app_api._launched = True
     app_api._launch.update(
         launch_mode=config.get("launch_mode", ""),
+        app_name=config.get("program_name") or os.environ.get("PROGRAM_NAME"),
+        app_version=os.environ.get("APP_VERSION"),
+        project_dir=os.environ.get("PROJECT_DIR"),
+        start_directory=os.environ.get("START_DIR"),
+        log_path=os.environ.get("LOG_PATH"),
+        crash_log_dir=os.environ.get("CRASH_LOG_DIR"),
+        instance_id=config.get("instance_id"),
+        started_at=datetime.now(timezone.utc).isoformat(),
         app_id=config.get("shortcut_app_id", ""),
         script=script_path,
         app_root=app_root,
@@ -789,6 +871,15 @@ def record_recent_output(lines: int) -> None:
             setattr(sys, name, RecordingStream(stream, app_api_support.record_output))
 
 
+def finish_requested_stop(config: Dict[str, Any]) -> None:
+    """Let cleanup finish before normal return or a GUI's successful sys.exit()."""
+    if config.get("stop_request") and Path(config["stop_request"]).is_file():
+        api = sys.modules.get("pyapp_api")
+        if api is not None and hasattr(api, "support"):
+            api.support.wait_for_shutdown()
+        run_stop_callbacks()
+
+
 def run_stop_callbacks() -> None:
     """Run the callbacks main.py registered with pyapp_api.on_stop (after a requested stop)."""
     app_api = sys.modules.get("pyapp_api")
@@ -816,6 +907,10 @@ def main() -> None:
     input_prefix = config.get("input_prefix") or ""
     log_print_prefix = config.get("log_print_prefix") or ""
     log_input_prefix = config.get("log_input_prefix") or ""
+    postfixes = {
+        name: str(config.get(name) or "")
+        for name in ("print_postfix", "log_print_postfix", "input_postfix", "log_input_postfix")
+    }
     log_path = config.get("log_path") or ""
     for key in list(os.environ):  # launcher protocol is not an application API
         if key.startswith("PYAPP_"):
@@ -839,6 +934,7 @@ def main() -> None:
         or log_print_prefix
         or input_prefix
         or log_input_prefix
+        or any(postfixes.values())
         or bring_to_front_on_first_print
     ):
         setup_log_prints(
@@ -848,6 +944,7 @@ def main() -> None:
             input_prefix,
             log_input_prefix,
             config.get("native_output") or None,
+            **postfixes,
         )
     if config.get("close_to_tray") and os.name == "nt":
         close_first_window_to_tray(
@@ -875,7 +972,7 @@ def main() -> None:
             if isinstance(stream, PipeSplitter):
                 stream.browser_preferences = Path(browser_ui).with_suffix(".preferences.json")
     if input_prefix or log_input_prefix or browser_ui or hasattr(sys.stdout, "complete_input_line"):
-        install_input_prefix(input_prefix, browser_ui)
+        install_input_prefix(input_prefix, browser_ui, postfixes["input_postfix"])
 
     # --- 3. Import paths: main.py's own folder first, then the code folder (for "import settings").
     # Keep script-local imports first; code-root modules remain importable from nested entry scripts.
@@ -886,6 +983,16 @@ def main() -> None:
     record_recent_output(int(config.get("issue_log_lines") or 0))  # needs the code folder for its import
 
     register_app_api(config, script_path, app_root, context_lines)
+    app_update = config.get("app_update") or {}
+    if app_update.get("repository") and os.name == "nt":
+        try:
+            from pyapp.DONT_CHANGE.scripts.github.app_update import announce_in_background
+
+            announce_in_background(
+                str(app_update["repository"]), str(app_update.get("version", "")), str(config.get("program_name", ""))
+            )
+        except Exception as error:
+            print(f"Warning: could not check for a newer version of the app: {error}")
     pending_background_error = capture_background_errors(
         script_path, report_path + ".background", app_root, context_lines
     )
@@ -906,8 +1013,7 @@ def main() -> None:
         # --- 4. Run main.py. runpy runs a file as the main program, so its
         # 'if __name__ == "__main__":' block runs too. This line returns when main.py has finished.
         runpy.run_path(script_path, run_name="__main__")
-        if config.get("stop_request") and Path(config["stop_request"]).is_file():
-            run_stop_callbacks()  # a GUI closed its window because Stop asked it to
+        finish_requested_stop(config)
         background_error = pending_background_error()
         if background_error is not None:
             raise background_error
@@ -915,13 +1021,16 @@ def main() -> None:
     # --- 5. main.py raised an error (or called sys.exit): save the crash report for process_exit.py.
     except BaseException as error:  # includes SystemExit (also successful ones) and KeyboardInterrupt
         if isinstance(error, SystemExit) and protocol.exit_code_is_success(error.code):
+            finish_requested_stop(config)
             background_error = pending_background_error()
-            if background_error is not None:
-                error = background_error
+            if background_error is None:
+                save_result(protocol.WrapperExit.SUCCESS, {"kind": "SystemExit", "system_exit_code": error.code})
+                return
+            error = background_error
         if isinstance(error, KeyboardInterrupt):
             run_stop_callbacks()  # pyapp_api.on_stop: Ctrl+C or the Stop shortcut ended the app
-        protocol.save_report(error, script_path, report_path, app_root, context_lines)
-        save_result(protocol.WrapperExit.APP_FAILED)
+        report = protocol.save_report(error, script_path, report_path, app_root, context_lines)
+        save_result(protocol.WrapperExit.APP_FAILED, report)
         sys.exit(protocol.WrapperExit.APP_FAILED)
 
 
