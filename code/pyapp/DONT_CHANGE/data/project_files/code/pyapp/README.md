@@ -305,8 +305,9 @@ test_runs = {
   the workflow by hand after changing it: a manual run always checks everything.
 - A GitHub run's summary page lists the failed tests with their reasons, so you rarely need the log.
 - With pytest, `app_test_workers = 4` runs four tests at a time, also on GitHub. Try it first with
-  `run-tests --workers 4`, several times. More workers are not always faster, and an overloaded
-  PC makes tests with time limits fail.
+  `run-tests --workers 4`, several times. Tests with time limits, often GUI tests, can fail on a busy
+  PC. GitHub's PCs are slower, so tests that pass in parallel on yours can still fail there. Use
+  `run-tests --workers 4` on your PC and keep the setting at 1 in that case.
 - `run-tests --changed` (pytest and a local PC only) runs the tests affected by changed Python code. The first
   run takes all tests to learn what each one uses. It can miss changes to data files and to
   code run in other processes, so run all tests before a release.

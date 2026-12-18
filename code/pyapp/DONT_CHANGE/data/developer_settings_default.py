@@ -228,9 +228,9 @@ git_hooks: List[str] = ["leaks"]
 # .manual, or name unittest methods test_smoke_..., test_slow_... or test_manual_....
 test_runs: Dict[str, Optional[str]] = {}
 
-# How many app tests run at the same time, with pytest only; 1 runs them one after another. 4 suits
-# GitHub Actions. Tests that share files, hardware or exact timing can fail when run in parallel, so
-# try it first: dev run-tests --workers 4
+# How many app tests run at the same time, with pytest only; 1 runs them one after another. This also
+# applies to GitHub Actions, whose slower PCs gain less. Tests that share files, hardware or exact
+# timing (often GUI tests) can fail in parallel, so try it first: dev run-tests --workers 4
 app_test_workers: int = 1
 
 # --- App checks ---
