@@ -153,15 +153,18 @@ def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) ->
 
 
 def start_menu_name(kind: str, name: str, program_name: str) -> str:
-    """name for the Start Menu folder, which Windows sorts by name: in START_MENU_ORDER, looking the same.
+    """name for the Start Menu folder: "App (Logs)" as "Logs (App)", sorted in START_MENU_ORDER.
 
-    Zero-width spaces before "(" are invisible, and Windows sorts names with more of them first. Names
-    without the "App (...)" pattern, e.g. the app's own, stay as they are.
+    The Start Menu cuts long names off, so what tells them apart comes first. It sorts by name: zero-width
+    spaces in front are invisible, search ignores them, and names with more of them come first. Other
+    names than "App" and "App (...)" stay as they are.
     """
-    prefix = program_name + " "
-    if not name.startswith(prefix + "("):
+    prefix = program_name + " ("
+    if name.startswith(prefix) and name.endswith(")") and len(name) > len(prefix) + 1:
+        name = f"{name[len(prefix) : -1]} ({program_name})"
+    elif name != program_name:
         return name
-    return prefix + ZERO_WIDTH_SPACE * (len(START_MENU_ORDER) - START_MENU_ORDER.index(kind)) + name[len(prefix) :]
+    return ZERO_WIDTH_SPACE * (len(START_MENU_ORDER) - START_MENU_ORDER.index(kind)) + name
 
 
 def shortcut_filename(name: str) -> str:

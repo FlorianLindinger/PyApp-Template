@@ -3,6 +3,10 @@
 is start menu order working
 is presentaion in setup nice. also titel and icon
 
+make proper viedo of comparins of the tempate opening wiht splash scrwnn tasnd taskbbar and so on
+
+Before the final check: please don't run Setup yet; I'll tell you when the rename is pushed. Then look at the Start Menu folder and type "PyApp" in Start to confirm the search still finds everything.
+
 ## 1. Before the 1.0.0 release
 
 **README**

@@ -268,7 +268,9 @@ def main() -> None:
         print_success(f"Created {len(batches)} batch entry points in batch_shortcuts.")
     if removed:
         stems = [Path(path).stem.replace(ZERO_WIDTH_SPACE, "") for path in removed]
-        names = list(dict.fromkeys(_short_name(stem, s.program_name) for stem in stems))
+        names = list(
+            dict.fromkeys(_short_name(stem, s.program_name).replace(f" ({s.program_name})", "") for stem in stems)
+        )
         print(f"  {styled(f'- {len(removed)} old removed  ' + ', '.join(names), ANSI_DIM)}")
     if s.browser_terminal_shortcut_name:
         from pyapp.DONT_CHANGE.scripts.browser_links import page_url

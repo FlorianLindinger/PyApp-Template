@@ -110,9 +110,9 @@ class ConsoleFontTests(unittest.TestCase):
         settings = mock.Mock(program_name="App")
         with mock.patch.object(banner, "_shown", False), mock.patch.object(
             banner, "settings", return_value=settings
-        ), mock.patch.object(banner, "console_can_show", return_value=False), mock.patch.dict(
-            os.environ, {"GITHUB_ACTIONS": ""}
-        ), mock.patch("builtins.print") as printed:
+        ), mock.patch.object(banner, "console_can_show", return_value=False), mock.patch.object(
+            banner, "use_color", return_value=False
+        ), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch("builtins.print") as printed:
             banner.print_banner()
         self.assertEqual(printed.call_args[0][0], "App\n===\n")
 

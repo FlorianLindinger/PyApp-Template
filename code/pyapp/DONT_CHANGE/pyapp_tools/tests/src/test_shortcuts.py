@@ -707,12 +707,13 @@ class ShortcutTests(unittest.TestCase):
 
 
 class StartMenuOrderTests(unittest.TestCase):
-    def test_names_look_the_same_and_the_start_menu_order_covers_every_kind(self):
+    def test_what_tells_the_names_apart_comes_first_and_the_order_covers_every_kind(self):
         self.assertEqual(set(shortcuts.START_MENU_ORDER), set(config.SHORTCUT_KINDS))
-        name = shortcuts.start_menu_name("logs", "App (Logs)", "App")
-        self.assertNotEqual(name, "App (Logs)")
-        self.assertEqual(name.replace(shortcuts.ZERO_WIDTH_SPACE, ""), "App (Logs)")
-        for unchanged in ("App", "My logs"):
+        for kind, name, shown in (("terminal", "App", "App"), ("logs", "App (Logs)", "Logs (App)")):
+            result = shortcuts.start_menu_name(kind, name, "App")
+            self.assertTrue(result.startswith(shortcuts.ZERO_WIDTH_SPACE))
+            self.assertEqual(result.replace(shortcuts.ZERO_WIDTH_SPACE, ""), shown)
+        for unchanged in ("My logs", "App ()", "Application (Logs)"):
             self.assertEqual(shortcuts.start_menu_name("logs", unchanged, "App"), unchanged)
 
     @unittest.skipUnless(os.name == "nt", "Windows' own sorting")

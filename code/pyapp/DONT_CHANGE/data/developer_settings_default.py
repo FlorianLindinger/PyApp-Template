@@ -277,7 +277,8 @@ open_folder_path = ""
 help_url_or_path = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
-# Start Menu: a folder named after program_name with all enabled shortcuts, the ones that start the app first:
+# Start Menu: a folder named after program_name with all enabled shortcuts, the ones that start the app first.
+# "App (Logs)" is named "Logs (App)" there, as Windows cuts off long names:
 start_menu_shortcuts = True
 # Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder", "help". Example: ["no_terminal"]
 desktop_shortcuts: List[str] = []
