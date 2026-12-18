@@ -493,7 +493,7 @@ def handle_version_change(current: str, s: Union[ModuleType, SimpleNamespace], i
     show_setup_window()
     print()
     print_warn(
-        f"python_version in developer_settings.py is {describe_python_request(wanted)}, but this project uses Python {current} (pyapp\\generated\\.python-version)."
+        f"python_version in developer_settings.py is {describe_python_request(wanted)}, but this project uses Python {current} (code\\pyapp\\generated\\.python-version)."
     )
     choices = [
         f"Switch to Python {wanted}; re-lock, keeping package versions where possible",

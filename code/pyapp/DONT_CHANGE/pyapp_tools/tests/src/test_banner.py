@@ -47,15 +47,6 @@ class BannerTests(unittest.TestCase):
         self.assertEqual(banner.render(text), banner.render(unicodedata.normalize("NFD", text)))
 
 
-class _Output(io.StringIO):
-    def __init__(self, terminal: bool) -> None:
-        super().__init__()
-        self.terminal = terminal
-
-    def isatty(self) -> bool:
-        return self.terminal
-
-
 class ColorTests(unittest.TestCase):
     COLORS = ("#ff0000", "#0000ff")
 
@@ -77,14 +68,16 @@ class ColorTests(unittest.TestCase):
     def test_color_and_animation_need_a_terminal(self):
         settings = mock.Mock(program_name="App", banner_colors=self.COLORS)
         for color, terminal, revealed in ((True, True, True), (True, False, False), (False, True, False)):
-            output = _Output(terminal)
+            output = io.StringIO()
             with self.subTest(color=color, terminal=terminal), mock.patch.object(
-                banner, "_shown", False
-            ), mock.patch.object(banner, "_console_window", return_value=""), mock.patch.object(
-                banner, "settings", return_value=settings
-            ), mock.patch.object(banner, "use_color", return_value=color), mock.patch.object(
-                banner, "reveal"
-            ) as reveal, mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), contextlib.redirect_stdout(output):
+                output, "isatty", return_value=terminal
+            ), mock.patch.object(banner, "_shown", False), mock.patch.object(
+                banner, "_console_window", return_value=""
+            ), mock.patch.object(banner, "settings", return_value=settings), mock.patch.object(
+                banner, "use_color", return_value=color
+            ), mock.patch.object(banner, "reveal") as reveal, mock.patch.dict(
+                os.environ, {"GITHUB_ACTIONS": ""}
+            ), contextlib.redirect_stdout(output):
                 banner.print_banner(show_version=False, animate=True)
             self.assertEqual(reveal.called, revealed)
             self.assertEqual("\x1b[38;2;" in output.getvalue(), color and not revealed)
