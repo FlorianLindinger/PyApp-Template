@@ -13,6 +13,7 @@
     "B\\C.bat",
     "B\\M.bat",
     "B\\F.bat",
+    "B\\H.bat",
     "B\\batch_shortcut.bat",
     "B\\report.bat",
     "B\\minimize_to_tray.bat",
@@ -40,7 +41,8 @@
     "icons\\failure.ico",
     "icons\\crash_log.ico",
     "icons\\open_code.ico",
-    "icons\\folder.ico"
+    "icons\\folder.ico",
+    "icons\\help.ico"
   ],
   "PROTECTED_RUN_COMMANDS": [
     "setup",
@@ -120,11 +122,13 @@
     "hide_root_items",
     "open_folder_path",
     "open_folder_shortcut_name",
+    "open_help_shortcut_name",
     "help_url_or_path",
     "icon_symbol_size",
     "enable_crash_log",
     "enable_log_for_no_terminal_start",
     "enable_log_for_terminal_start",
+    "keep_log_without_prints",
     "main_environment",
     "github_actions",
     "test_runs",
