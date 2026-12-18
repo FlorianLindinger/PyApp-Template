@@ -9,6 +9,7 @@ like the page does; no browser is opened. Run them from anywhere:
 from __future__ import annotations
 
 import base64
+import http.server
 import json
 import os
 import re
@@ -739,6 +740,17 @@ class HostTest(unittest.TestCase):
         started = next(m["at"] for m in page.messages if m["t"] == "started")
         self.assertLessEqual(abs(started / 1000 - time.time()), 60)
         self.assertGreaterEqual(exit_message["at"], started)
+
+    def test_a_busy_server_refuses_none_of_a_pages_connections(self):
+        # A page opens about ten connections at once; one refused script leaves it blank.
+        early = opener.listen(0)
+        self.addCleanup(early.close)
+        server = browser_terminal.start_server(0, http.server.BaseHTTPRequestHandler)
+        self.addCleanup(server.server_close)
+        for listener in (early, server.socket):  # nothing accepts on either of them
+            for _ in range(30):
+                client = socket.create_connection(listener.getsockname(), timeout=5)
+                self.addCleanup(client.close)
 
     def test_a_page_opened_before_the_host_runs_is_served_on_its_socket(self):
         taken = self._busy_port_with_free_neighbor()
