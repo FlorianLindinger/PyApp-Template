@@ -35,6 +35,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     CSIDL_DESKTOPDIRECTORY,
     CSIDL_PROGRAMS,
     HEADLESS_KINDS,
+    START_KINDS,
     ZERO_WIDTH_SPACE,
     create_windows_startup_shortcut,
     generate_shortcut,
@@ -208,6 +209,7 @@ def main() -> None:
     print_heading("Shortcuts")
     created: List[str] = []
     previous = read_created_shortcuts()
+    main_kind = next((d[0] for d in definitions if d[0] in START_KINDS), "")
     names_by_places: Dict[str, List[str]] = {}  # one line per set of places, not per shortcut
     try:
         for kind, name, icon, launcher, args, shortcut_app_id, description in definitions:
@@ -226,6 +228,8 @@ def main() -> None:
                         start_minimized=kind != "stop",  # Stop shows a short countdown
                         output_dir=folder,
                         headless=kind in HEADLESS_KINDS,
+                        # The Start menu recommends one new shortcut; not e.g. STOP.
+                        promote=kind == main_kind,
                     )
                 )
             names_by_places.setdefault(", ".join(label for label, _ in places), []).append(

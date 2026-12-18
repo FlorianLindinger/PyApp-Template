@@ -154,7 +154,7 @@ def _shell_link(task: Task) -> ctypes.c_void_p:
         if task == SEPARATOR:
             _mark_separator(store)
         else:
-            com.set_strings(ctypes.cast(store, com.PropertyStorePointer), {"System.Title": (PKEY_TITLE, task.title)})
+            com.set_properties(ctypes.cast(store, com.PropertyStorePointer), {"System.Title": (PKEY_TITLE, task.title)})
     except BaseException:
         _release(link)
         raise

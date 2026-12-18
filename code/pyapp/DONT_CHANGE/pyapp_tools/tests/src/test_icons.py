@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import struct
 import tempfile
 import unittest
@@ -78,6 +79,18 @@ class GenIconsTests(unittest.TestCase):
         for symbol in symbols:
             with self.subTest(symbol=symbol.name):
                 self.assertIsNone(gen_icons.own_symbol(str(symbol.with_name(symbol.stem[:-7] + ".ico"))))
+
+    @unittest.skipUnless(os.name == "nt", "GDI+ is part of Windows")
+    def test_the_splash_scales_its_icon_smoothly(self):
+        from pyapp.DONT_CHANGE.scripts.standalone.splash import smooth_icon
+
+        icon = str(DONT_CHANGE / "data/icons/default_icon.png")
+        data = smooth_icon(icon, 50, "#010203")
+        header, pixels = data[:13], data[13:]
+        self.assertEqual((header, len(pixels)), (b"P6 50 50 255\n", 50 * 50 * 3))
+        self.assertEqual(pixels[:3], b"\x01\x02\x03", "the transparent corner shows the background")
+        with self.assertRaises(OSError):
+            smooth_icon(icon + ".missing", 50, "#010203")
 
     def test_an_untouched_starter_uses_the_bundled_overlay_until_replaced(self):
         starter = DONT_CHANGE / "data/project_files/code/pyapp/icons/failure_symbol.png"

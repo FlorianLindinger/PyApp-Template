@@ -6,6 +6,7 @@ import contextlib
 import ctypes
 import io
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -609,6 +610,27 @@ class ShortcutTests(unittest.TestCase):
             )
             self.assertIn(f'--headless "{target}" "app.1"'.encode("utf-16le"), Path(shortcut).read_bytes())
             self.assertTrue(shortcuts.is_generated_shortcut(shortcut))
+
+    @unittest.skipUnless(os.name == "nt", "Windows shell links")
+    def test_windows_reads_the_mark_that_keeps_a_shortcut_out_of_the_recommendations(self):
+        command = (
+            "$f = (New-Object -ComObject Shell.Application).NameSpace($env:PYAPP_TEST_FOLDER); $f.Items() |"
+            " ForEach-Object { $_.ExtendedProperty('System.AppUserModel.ExcludeFromShowInNewInstall') -eq $true }"
+        )
+        for promote, excluded in ((True, "False"), (False, "True")):
+            with self.subTest(promote=promote), tempfile.TemporaryDirectory() as folder:
+                shortcuts.generate_shortcut(
+                    "Probe", None, str(Path(folder, "x.cmd")), app_id="app.1", output_dir=folder, promote=promote
+                )
+                # A fixed command of Windows PowerShell; the folder is passed as an environment variable.
+                shown = subprocess.run(  # noqa: S603
+                    [pyapp_settings.POWERSHELL_EXE, "-NoProfile", "-NonInteractive", "-Command", command],
+                    env={**os.environ, "PYAPP_TEST_FOLDER": os.path.realpath(folder)},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(shown.stdout.strip(), excluded, shown.stderr)
 
     @unittest.skipUnless(os.name == "nt", "Windows shell links")
     def test_explicit_shortcut_start_folder_is_preserved(self):

@@ -26,6 +26,7 @@ _TITLE_COLORS = ("#ff8fd8", "#a17dff", "#4fe3e0")  # blended across the app name
 _CARD_COLOR = "#06070a"
 _GLOW_REACH, _GLOW_PEAK = 40, 0.78  # px past the card edge; opacity at the edge
 _CARD_W, _CARD_H, _RADIUS = 560, 300, 26
+ICON_SIZE = 152  # px at 100 % scaling
 MESSAGE_FONT, MESSAGE_SIZE = "Segoe UI", 13  # px at 100 % scaling, like the room below
 MESSAGE_ROOM, MESSAGE_LINES, _MESSAGE_LINE_HEIGHT = 252, 3, 19
 _LUT = 1024  # glow colors precomputed around the frame; also the rotation resolution
@@ -291,6 +292,74 @@ class _Glow:
         )
 
 
+def smooth_icon(path: str, size: int, background: str) -> bytes:
+    """The picture scaled to fit size x size on a "#rrggbb" background, as PPM data for tk.PhotoImage.
+
+    Tk itself only drops pixels, which leaves jagged edges. Uses GDI+; raises OSError when that fails.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class StartupInput(ctypes.Structure):
+        _fields_ = (
+            ("version", ctypes.c_uint32),
+            ("callback", ctypes.c_void_p),
+            ("no_thread", wintypes.BOOL),
+            ("no_codecs", wintypes.BOOL),
+        )
+
+    class BitmapData(ctypes.Structure):
+        _fields_ = (
+            ("width", ctypes.c_uint),
+            ("height", ctypes.c_uint),
+            ("stride", ctypes.c_int),
+            ("format", ctypes.c_int),
+            ("scan0", ctypes.c_void_p),
+            ("reserved", ctypes.c_void_p),
+        )
+
+    gdiplus = ctypes.WinDLL("gdiplus")
+    pointer, integer = ctypes.c_void_p, ctypes.c_int
+
+    def call(name: str, *arguments: object) -> None:
+        status = getattr(gdiplus, name)(*arguments)
+        if status:
+            raise OSError(f"{name}: GDI+ status {status}")
+
+    token, image, bitmap, graphics = pointer(), pointer(), pointer(), pointer()
+    call("GdiplusStartup", ctypes.byref(token), ctypes.byref(StartupInput(1)), None)
+    try:
+        call("GdipLoadImageFromFile", ctypes.c_wchar_p(path), ctypes.byref(image))
+        width, height = ctypes.c_uint(), ctypes.c_uint()
+        call("GdipGetImageWidth", image, ctypes.byref(width))
+        call("GdipGetImageHeight", image, ctypes.byref(height))
+        factor = min(1.0, size / max(width.value, height.value))  # a small picture is not enlarged
+        w, h = max(1, round(width.value * factor)), max(1, round(height.value * factor))
+        rgb24 = 0x21808  # PixelFormat24bppRGB
+        call("GdipCreateBitmapFromScan0", w, h, 0, rgb24, None, ctypes.byref(bitmap))
+        call("GdipGetImageGraphicsContext", bitmap, ctypes.byref(graphics))
+        call("GdipGraphicsClear", graphics, ctypes.c_uint32(0xFF000000 | int(background[1:], 16)))
+        call("GdipSetInterpolationMode", graphics, 7)  # HighQualityBicubic
+        call("GdipSetPixelOffsetMode", graphics, 2)  # HighQuality
+        call("GdipDrawImageRectI", graphics, image, 0, 0, w, h)
+        data = BitmapData()
+        call("GdipBitmapLockBits", bitmap, (integer * 4)(0, 0, w, h), 1, rgb24, ctypes.byref(data))  # 1: read
+        try:
+            rows = [bytearray(ctypes.string_at(data.scan0 + y * data.stride, w * 3)) for y in range(h)]
+        finally:
+            call("GdipBitmapUnlockBits", bitmap, ctypes.byref(data))
+        for row in rows:
+            row[0::3], row[2::3] = row[2::3], row[0::3]  # BGR to RGB
+        return b"P6 %d %d 255\n" % (w, h) + b"".join(rows)
+    finally:
+        if graphics:
+            gdiplus.GdipDeleteGraphics(graphics)
+        for handle in (bitmap, image):
+            if handle:
+                gdiplus.GdipDisposeImage(handle)
+        gdiplus.GdiplusShutdown(token)
+
+
 def show(
     title: str, icon: str, minimum_seconds: float = 0.0, preview: bool = False, message: str = "", version: str = ""
 ) -> None:
@@ -363,8 +432,11 @@ def show(
     icon_xy = (140, _CARD_H / 2)
     image = None  # Tk drops an image without a Python reference
     try:
-        image = tk.PhotoImage(file=icon)
-        image = image.subsample(max(1, math.ceil(max(image.width(), image.height()) / (168 * scale))))
+        try:
+            image = tk.PhotoImage(data=smooth_icon(icon, round(ICON_SIZE * scale), _CARD_COLOR))
+        except (OSError, AttributeError, tk.TclError):  # AttributeError: not Windows
+            image = tk.PhotoImage(file=icon)
+            image = image.subsample(max(1, math.ceil(max(image.width(), image.height()) / (ICON_SIZE * scale))))
         canvas.create_image(*xy(*icon_xy), image=image)
     except (tk.TclError, OSError):  # no icon, or a format Tk cannot read (PNG and GIF work)
         text(*icon_xy, "\u25c8", 64, "#e8ecf8", anchor="center")

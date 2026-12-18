@@ -72,11 +72,13 @@ def generate_shortcut(
     wdir: Union[str, TextPathLike] = "",
     output_dir: str = SHORTCUT_OUTPUT_DIR,
     headless: bool = False,
+    promote: bool = True,
 ) -> str:
     """Create one of the launcher's shortcuts: conhost.exe runs ``launcher_path`` (a batch file).
 
     conhost opens the classic console for the batch file, which can then start minimized;
-    with ``headless`` it opens no window at all (CONHOST_HEADLESS).
+    with ``headless`` it opens no window at all (CONHOST_HEADLESS). ``promote=False`` keeps the
+    Start menu from showing the shortcut as newly added.
     Without an explicit wdir, "Start in" is empty and Windows chooses the starting folder.
     The .lnk itself is written by standalone/shortcut_files.py.
     """
@@ -103,6 +105,7 @@ def generate_shortcut(
         description="" if description is None else os.fspath(description),
         show_minimized=start_minimized,
         app_id=app_id,
+        promote=promote,
     )
 
 
