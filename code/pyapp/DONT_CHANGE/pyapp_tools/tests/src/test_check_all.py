@@ -490,6 +490,14 @@ class CheckAllTests(unittest.TestCase):
             with self.subTest(argv):
                 self.assertEqual(self.run_main({}, argv), (0, [step.label for step in tool.STEPS]))
 
+    def test_wsl_failure_blocks_full_and_slow_checks_only(self):
+        for group in ("full", "slow"):
+            with self.subTest(group=group):
+                code, ran = self.run_main({tool.LINUX_STEP.label: 1}, [group])
+                self.assertEqual(ran.count(tool.LINUX_STEP.label), 1)
+                self.assertEqual(code, 1)
+        self.assertNotIn(tool.LINUX_STEP, tool.GROUPS["quick"])
+
     def test_slow_steps_get_no_launcher_variables_and_no_input(self):
         with mock.patch.object(tool.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, mock.patch.dict(
             tool.os.environ, {"PYAPP_PYTHON": "x", "OTHER": "kept"}
@@ -542,7 +550,7 @@ class CheckAllTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(ran, [step.label for step in tool.STATIC_STEPS if step is not VERIFY])
 
-    def test_missing_ruff_or_pyrefly_skips_verification(self):
+    def test_missing_ruff_skips_verification(self):
         code, _ = self.run_main({VERIFY.label: tool.SKIPPED}, [])
         self.assertEqual(code, 1)
         code, _ = self.run_main({VERIFY.label: tool.SKIPPED}, ["quick"])

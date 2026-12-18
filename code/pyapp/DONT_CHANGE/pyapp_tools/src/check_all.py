@@ -39,7 +39,7 @@ SOURCE = Path(__file__).resolve().parent
 TEST_RUNNER = DONT_CHANGE_DIR / "pyapp_tools" / "tests" / "src" / "run_regressions.py"
 NO_COMMIT = "0" * 40
 FAILED_LINES = 15  # shown of a failed long step; its log has everything
-SKIPPED = 2  # verify_launcher's exit code when Ruff or Pyrefly is missing
+SKIPPED = 2  # verify_launcher's exit code when Ruff is missing
 
 
 class Step(NamedTuple):
@@ -118,7 +118,7 @@ SLOW_STEPS = (
     APP_TESTS,
 )
 LINUX_STEP = Step(
-    "Linux in WSL (fallback start, build)",
+    "Linux in WSL (shell tests, fallback start, build)",
     [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")],
     beside=(3.0, 4),
 )
@@ -504,7 +504,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         _ui.error(f"A check failed. {how}")
         return 1
     if any(status == "skipped" for _, status, _ in results):
-        _ui.warn("verify_launcher was skipped: put Ruff and Pyrefly on PATH, or install uv for uvx.")
+        _ui.warn("verify_launcher was skipped: put Ruff on PATH, or install uv for uvx.")
     _ui.success("Selected checks passed." if arguments.skip_clean_windows else "All checks passed.")
     return 0
 

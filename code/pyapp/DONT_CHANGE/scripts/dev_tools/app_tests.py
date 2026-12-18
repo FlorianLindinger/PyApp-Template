@@ -1,7 +1,7 @@
 """Dev tool run-tests: the app's own tests, with the app's environment.
 
 A project with its own pytest configuration (pytest.ini, [tool.pytest...] in pyproject.toml,
-[pytest] in tox.ini, [tool:pytest] in setup.cfg) runs pytest from the project folder, so its
+[pytest] in tox.ini, [tool:pytest] in setup.cfg) in the project or code folder runs pytest from there, so its
 testpaths, pythonpath and options apply; pytest comes from the app's packages or, if it is not
 among them, uv adds it for this run only. Otherwise the tests in code/tests run (where the
 template keeps an example): with pytest if the app has it, else with Python's own unittest, from
@@ -171,7 +171,7 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
         print_info(
             "No tests found. Put files named test_*.py into code/tests: plain\n"
             "unittest.TestCase classes work as they are, or add pytest with add_packages for its style.\n"
-            "Tests elsewhere: configure pytest in pyproject.toml ([tool.pytest.ini_options] testpaths)."
+            "Tests elsewhere: configure pytest in code/pyproject.toml ([tool.pytest.ini_options] testpaths)."
         )
         return
     app_python = prepare(s)
@@ -197,7 +197,7 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
     codes = [
         # The app's interpreter runs its test runner on the app's own tests.
         subprocess.run(  # noqa: S603
-            command, cwd=str(PROJECT_FOLDER) if config else paths.PYTHON_SCRIPTS_DIR, env=env, check=False
+            command, cwd=str(config.parent) if config else paths.PYTHON_SCRIPTS_DIR, env=env, check=False
         ).returncode
         for command in test_commands(runner, app_python.flags, folders, installed or bool(config), arguments, suite)
     ]

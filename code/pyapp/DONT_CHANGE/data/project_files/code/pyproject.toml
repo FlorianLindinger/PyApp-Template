@@ -1,12 +1,12 @@
-# Settings of the development tools only: Ruff, Pyrefly and pytest.
+# Settings of the development tools only: Ruff, Pyrefly and pytest. The app runs without this file.
+# Paths are relative to this folder.
 # The app's name, version, Python version, packages and launcher behavior are in
 # code/pyapp/developer_settings.py. Leave [project] out, so nothing is listed twice,
 # unless the app is also published as a pip package (see code/pyapp/README.md).
 
 [tool.ruff]
-src = ["code"]  # where the app's own modules are, for sorting imports
 # The launcher has its own checks.
-extend-exclude = ["code/pyapp", "code/pyapp_api.py"]
+extend-exclude = ["pyapp", "pyapp_api.py"]
 force-exclude = true  # also when an editor or a hook passes those files by name
 # The oldest Python the app supports; without it, Ruff assumes its own default:
 # target-version = "py314"
@@ -21,22 +21,22 @@ extend-select = [
 [tool.pyrefly]
 # "off", "basic", "default", "strict" or "all":
 preset = "default"
-search-path = ["code"]  # as at run time: the code folder is on the import path
+search-path = ["."]  # as at run time: the code folder is on the import path
 # Replaces Pyrefly's default excludes, so they are repeated first.
 project-excludes = [
     "**/node_modules",
     "**/__pycache__",
     "**/venv/**",
     "**/.[!/.]*/**",
-    "code/pyapp/**",
-    "code/pyapp_api.py",
+    "pyapp/**",
+    "pyapp_api.py",
 ]
 
 # For pytest, remove the "# " below. run-tests then uses pytest instead of unittest and downloads it
 # for the run if it is not in packages.
 # [tool.pytest.ini_options]
-# testpaths = ["code/tests"]
-# pythonpath = ["code"]
+# testpaths = ["tests"]
+# pythonpath = ["."]
 # markers = [
 #     "smoke: quick checks",
 #     "slow: left out of the standard suite",

@@ -142,7 +142,7 @@ the Ruff, Pyrefly and pytest settings. Run `package-files` to review dismissed o
 
 #### Dependencies from pyproject.toml
 
-The template's root `pyproject.toml` holds only the settings of Ruff, Pyrefly and pytest. Keep it
+The template's `code/pyproject.toml` holds only the settings of Ruff, Pyrefly and pytest. Keep it
 that way unless your app is also a pip package: otherwise its version and Python version are
 kept in two files.
 
@@ -251,9 +251,10 @@ and includes a smoke test that compiles the app's Python files without running t
 Add a fast check of a real operation, such as parsing a small input, before relying on smoke
 tests to catch behavior changes. What only the tests import (pytest, ...) is not suggested by `find-imports`.
 
-Tests elsewhere, e.g. an existing app's `code/src/tests`: configure pytest in the project folder
+Tests elsewhere, e.g. an existing app's `code/src/tests`: configure pytest in the `code` folder
 (`[tool.pytest.ini_options]` with `testpaths` and `pythonpath` in `pyproject.toml`, or a `pytest.ini`).
-`run-tests` then runs pytest from the project folder with that configuration instead of `code/tests`.
+A pytest configuration in the project folder works too and takes precedence.
+`run-tests` then runs pytest from that file's folder with that configuration instead of `code/tests`.
 If the app lacks pytest, uv supplies it temporarily for `run-tests` and for Pyrefly in the developer
 tools, Git hooks and GitHub Actions. The app's environment stays unchanged. Without a project
 pytest configuration, Pyrefly uses the app's Python directly.
@@ -399,8 +400,9 @@ None of these is needed to run your app (paths from the project folder):
 | Delete | What it is |
 | --- | --- |
 | `.github/workflows/pyapp-template-*.yml` | The template's own test workflows; they do nothing in your app. Setup removes them if unchanged. |
+| `.github/CONTRIBUTING.md` | How to work on the template itself. Setup removes it if unchanged. |
 | `AGENTS.md` | Instructions for AI coding agents. Keep it if you use one. |
-| `pyproject.toml` | Ruff, Pyrefly and pytest settings. Without it, the checks use the tools' defaults. |
+| `code/pyproject.toml` | Ruff, Pyrefly and pytest settings. Without it, the checks use the tools' defaults. |
 | `code/pyapp_api.py` | Only needed if your code uses `import pyapp_api` and also runs without the launcher. |
 | `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
 | `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |

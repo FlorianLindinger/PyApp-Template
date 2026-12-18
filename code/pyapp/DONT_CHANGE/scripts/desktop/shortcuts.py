@@ -25,6 +25,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     ENTRY_BATCHES_DIR,
     FOLDER_ICON_PATH,
     GENERATED_DIR,
+    HELP_ICON_PATH,
     ICON_DIR,
     ICON_PATH,
     LAUNCHER_BROWSER_TERMINAL,
@@ -32,6 +33,7 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     LAUNCHER_OPEN_CODE,
     LAUNCHER_OPEN_CRASH_LOG_DIR,
     LAUNCHER_OPEN_FOLDER,
+    LAUNCHER_OPEN_HELP,
     LAUNCHER_OPEN_LOG_DIR,
     LAUNCHER_OPEN_SETTINGS,
     LAUNCHER_STOP,
@@ -111,7 +113,7 @@ START_KINDS = ("terminal", "no_terminal", "browser_terminal")
 # on it). scripts\bootstrap\run.bat starts again in a visible window when such a start needs one
 # (first start, changed packages, any failure). Stop stays visible: it shows a countdown.
 CONHOST_HEADLESS = "--headless"
-HEADLESS_KINDS = ("no_terminal", "settings", "logs", "crash_logs", "open_code", "folder")
+HEADLESS_KINDS = ("no_terminal", "settings", "logs", "crash_logs", "open_code", "folder", "help")
 # In taskbar_jump_list besides shortcut kinds and numbered separators: the project folder in Explorer.
 JUMP_LIST_PROJECT_FOLDER = "project_folder"
 # Hides the running app's window into the system tray (B\minimize_to_tray.bat; a notification when nothing runs).
@@ -244,7 +246,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 from pyapp.DONT_CHANGE.scripts.config import help_target
 
                 target = help_target(s)
-                if target:
+                if target and entry in rows:  # "auto" follows the Help shortcut
                     explorer = WINDOWS_DIR + "\\explorer.exe"
                     tasks.append(Task(label(entry, "Help"), explorer, f'"{target}"', jump_list_icon(entry)))
                 continue
@@ -451,11 +453,15 @@ def shortcut_definitions(
 
     Include the requested unnamed shortcuts for jump-list use when their targets are configured.
     """
+    from pyapp.DONT_CHANGE.scripts.config import help_target
+
     name = s.program_name
     # Without a settings file (user_settings_path empty) there is no settings shortcut.
     settings_name = s.open_settings_shortcut_name if s.user_settings_path else ""
     # Likewise without open_folder_path, which is off by default.
     folder_name = s.open_folder_shortcut_name if s.open_folder_path else ""
+    # A missing help file leaves the shortcut out too.
+    help_name = s.open_help_shortcut_name if help_target(s) else ""
     definitions = [
         ("terminal", s.terminal_shortcut_name, ICON_PATH, LAUNCHER_TERMINAL, app_id, app_id, f"Start {name}"),
         (
@@ -530,10 +536,20 @@ def shortcut_definitions(
             None,
             f"Open the {name} folder",
         ),
+        (
+            "help",
+            help_name,
+            HELP_ICON_PATH,
+            LAUNCHER_OPEN_HELP,
+            "",
+            None,
+            f"Open the {name} help",
+        ),
     ]
     available = {
         "settings": bool(s.user_settings_path),
         "folder": bool(s.open_folder_path),
+        "help": bool(help_target(s)),
         "logs": bool(getattr(s, "log_path", "")),
         "crash_logs": bool(getattr(s, "crash_log_path", "")),
     }

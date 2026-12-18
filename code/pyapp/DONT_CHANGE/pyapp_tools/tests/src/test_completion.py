@@ -614,6 +614,16 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(plain.attrib, {})
         self.assertIsNone(plain.find("actions"))
 
+    def test_links_keep_letters_that_windows_does_not_decode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder).resolve() / "J\u00fcrgen \u4e2d #1 100%25.txt"
+            log.write_text("x", encoding="utf-8")
+            for argument in ("log_path", "open_path"):
+                xml = ET.fromstring(notifications.toast_xml("t", "m", **{argument: str(log)}))  # noqa: S314
+                self.assertTrue(
+                    xml.attrib["launch"].endswith("/J\u00fcrgen%20\u4e2d%20%231%20100%2525.txt"), xml.attrib["launch"]
+                )
+
     def test_every_notification_replaces_the_previous_one(self):
         self.assertIn("$toast.Tag = 'completion'", notifications.TOAST_SCRIPT)
 

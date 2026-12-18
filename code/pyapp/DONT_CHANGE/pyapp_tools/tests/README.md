@@ -70,7 +70,7 @@ To watch the normally hidden taskbar and API probe, set `PYAPP_TEST_VISIBLE_WIND
 | `test_example_app.py` | the example app in `code/main.py`, which every new project starts with: its window builds (never shown) and each button calls its `pyapp_api` function; Crash raises its deliberate error after the window closed. Skipped without a usable Tk |
 | `test_update_check.py` | The launcher update check: off means no request, GitHub asked at most once a day (also when offline), only newer versions shown, "skip this version" and "don't check again" remembered in `tmp` |
 | `test_hidden_caches.py` | Hiding cache folders (only the listed places, already hidden, missing folders, never raising) and the Git failure messages of the template tools (command, Git's text, hints, missing Git) |
-| `test_fallback.py` | `scripts/actions/start_without_launcher.py` from a copy that has nothing else of the launcher: settings, arguments, environment, exit code, missing packages, unreadable settings; Linux shell LF, system/configured/versioned Python, relative paths, ignored generated environments and missing-Python/helper messages (shell execution on POSIX only) |
+| `test_fallback.py` | `scripts/actions/start_without_launcher.py` from a copy that has nothing else of the launcher: settings, arguments, environment, exit code, missing packages, unreadable settings; Linux shell LF, system/configured/versioned Python, relative paths, ignored generated environments and missing-Python/helper messages. Windows skips shell execution here. The full and slow checks run the shell tests in WSL. |
 | `test_windows.py` | Windows only: registry records with job names, Stop ends the whole job (incl. grandchildren), graceful Stop via Ctrl+C, file lock |
 
 Runtime-setting regressions also cover absolute/relative working folders and missing-directory
@@ -90,7 +90,7 @@ folders. They do not register an actual Windows sign-in entry or display a Ctrl+
 | `test_uv_fallback.py` | installing a Python retries once with a newer uv, and reports the error when none is available |
 | `test_imports.py` | stdlib/local/launcher exclusions, nested `pyapp` folders, optional-import guards, unparsable files, installed metadata, the mapping file |
 | `test_app_workflows.py` | `github_actions`: Setup creates, updates and removes only its own workflow files |
-| `test_template_workflows.py` | Setup deletes the template's own workflows only in an app, only unchanged and alone; every template workflow job is skipped outside PyApp-Template |
+| `test_template_workflows.py` | Setup deletes the template's own workflows and contributing guide only in an app and only unchanged; every template workflow job is skipped outside PyApp-Template |
 
 ### `browser`: the browser terminal
 

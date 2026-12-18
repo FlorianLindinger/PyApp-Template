@@ -264,6 +264,16 @@ class CommitTests(unittest.TestCase):
         self.assertEqual(self.check(""), 0)
 
 
+class TurnOffHintTests(unittest.TestCase):
+    def test_an_app_learns_which_setting_turns_the_check_off(self):
+        target = "pyapp.DONT_CHANGE.scripts.github.template_workflows.is_template_repository"
+        with mock.patch(target, return_value=False):
+            self.assertIn('remove "leaks" from git_hooks', tool.turn_off_hint("git_hooks"))
+            self.assertIn('remove "leaks-main" from github_actions', tool.turn_off_hint("github_actions"))
+        with mock.patch(target, return_value=True):
+            self.assertEqual(tool.turn_off_hint("git_hooks"), "", "the template has its own hooks")
+
+
 @mock.patch.dict(os.environ, {"NO_COLOR": "1"})
 class HistoryTests(unittest.TestCase):
     LOG = f"""commit abc1234

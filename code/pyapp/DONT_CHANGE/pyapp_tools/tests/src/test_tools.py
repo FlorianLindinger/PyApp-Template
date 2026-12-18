@@ -98,6 +98,20 @@ class CleanWindowsTests(unittest.TestCase):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
                 self.check_clone(case, Path(folder))
 
+    def test_the_windows_guest_downloads_the_full_template_with_the_tested_launcher(self):
+        with tempfile.TemporaryDirectory() as folder:
+            launcher, template = Path(folder, "launcher.zip"), Path(folder, "template.zip")
+            with zipfile.ZipFile(launcher, "w") as archive:
+                archive.writestr("DONT_CHANGE/B/run.bat", "tested")
+                archive.writestr("DONT_CHANGE/data/project_files/code/main.py", "print()")
+            windows_tool._write_template_zip(launcher, template)
+            with zipfile.ZipFile(template) as archive:
+                names = set(archive.namelist())
+                tested = archive.read("PyApp-Template-main/code/pyapp/DONT_CHANGE/B/run.bat")
+        self.assertEqual(tested, b"tested")
+        self.assertIn("PyApp-Template-main/code/main.py", names)
+        self.assertIn("PyApp-Template-main/code/pyapp/icons/icon.ico", names)
+
     @unittest.skipUnless(sys.platform == "win32", "Guest desktop needs Windows")
     def test_browser_waits_for_a_new_runs_input_event(self):
         with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools/src"), *sys.path]):
@@ -242,6 +256,7 @@ class CleanWindowsTests(unittest.TestCase):
                 for script in ("windows_desktop.py", "windows_ui.ps1", "windows_probe.py"):
                     self.assertTrue((share / script).is_file())
                 offline = (share / "offline.txt").exists()
+                self.assertEqual((share / "template.zip").exists(), not offline)
                 self.assertEqual((share / "launcher.zip").read_bytes(), b"offline" if offline else package.read_bytes())
             if op == "startvm" and case == "boot failed":
                 return mock.Mock(returncode=1, stderr="host platform error")
@@ -321,6 +336,16 @@ class LinuxTests(unittest.TestCase):
         ) as error, mock.patch("builtins.print"):
             self.assertEqual(linux_tool.main(["--no-build"]), 1)
         self.assertIn("wsl --install -d Ubuntu", error.call_args.args[0])
+
+    def test_missing_skipped_or_failed_shell_tests_fail_even_without_a_build(self):
+        for result in ("Ran 0 tests in 0s", "Ran 8 tests in 1s\nOK (skipped=1)", RuntimeError("failed")):
+            with self.subTest(result=result), mock.patch.object(
+                linux_tool, "_wsl", side_effect=["", "/home/user/work", "/mnt/d/test_fallback.py", result, ""]
+            ) as wsl, mock.patch("builtins.print"):
+                self.assertEqual(linux_tool.main(["--distribution", "Debian", "--no-build"]), 1)
+                distribution, command = wsl.call_args_list[-2].args
+                self.assertEqual(distribution, "Debian")
+                self.assertIn("/mnt/d/test_fallback.py", command)
 
     def test_the_fallback_start_must_pass_settings_and_arguments_to_the_app(self):
         linux_temp = "/home/user/work"

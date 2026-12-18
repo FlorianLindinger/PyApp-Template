@@ -361,6 +361,17 @@ def hook_summary(action: str, findings: List[Finding]) -> None:
     )
 
 
+def turn_off_hint(setting: str) -> str:
+    """How an app switches this check off for good; "" in the template, which has its own hooks and workflows."""
+    from pyapp.DONT_CHANGE.scripts.github.template_workflows import is_template_repository
+
+    if is_template_repository(str(PROJECT_ROOT)):
+        return ""
+    entry = "leaks" if setting == "git_hooks" else "leaks-main"
+    after = "" if setting == "git_hooks" else ", then run Setup and commit the change"
+    return f'\nTo turn this check off for this app: remove "{entry}" from {setting} in code/pyapp/developer_settings.py{after}.'
+
+
 def check_commit() -> int:
     """For the pre-commit hook: the staged changes, so a leak never gets into a commit at all.
 
@@ -383,7 +394,7 @@ def check_commit() -> int:
         'For an intentional value, put "leak-check: ignore" on that line and stage it again.\n'
         "Ctrl+click a file:/// link to open its line. Locations refer to the staged version;\n"
         "unstaged edits can shift the line numbers in the editor.\n"
-        "To commit anyway, once: git commit --no-verify"
+        "To commit anyway, once: git commit --no-verify" + turn_off_hint("git_hooks")
     )
     return 1
 
@@ -433,7 +444,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if secrets:
         _ui.error(
             f"{secrets} possible secret(s) found. Replace each real one with a new secret: "
-            "deleting it from the files does not remove it from the history."
+            "deleting it from the files does not remove it from the history.\n"
+            'For an intentional value, put "leak-check: ignore" on that line.' + turn_off_hint("github_actions")
         )
         return 1
     if personal:

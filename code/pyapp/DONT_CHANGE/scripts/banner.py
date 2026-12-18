@@ -1,8 +1,8 @@
 """The program name in ASCII art at the top of windows that stay open for a while.
 
 Shown by Setup, the dev tools, the first-time installation of Python or packages, and at the
-start of an app with a terminal; never twice in the same window, and not at all when
-show_program_name_banner is False. The font is data/fonts/pyapp-grid.tlf.
+start of an app with a terminal; never twice in the same window, and not at all in GitHub Actions
+or when show_program_name_banner is False. The font is data/fonts/pyapp-grid.tlf.
 """
 
 from __future__ import annotations
@@ -175,6 +175,8 @@ def print_banner(*, show_version: bool = True) -> None:
     if _shown:
         return
     _shown = True
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return  # only noise in a workflow's log
     try:
         console = _console_window()
         if console and os.environ.get(SHOWN_IN_CONSOLE_ENV) == console:

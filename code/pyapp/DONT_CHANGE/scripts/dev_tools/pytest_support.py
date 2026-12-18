@@ -21,14 +21,17 @@ PYTEST_CONFIG_FILES = (
 
 
 def pytest_config(folder: Optional[Path] = None) -> Optional[Path]:
-    """The project's own pytest configuration file; None if it has none."""
-    for name, section in PYTEST_CONFIG_FILES:
-        path = (folder or Path(paths.PYTHON_SCRIPTS_DIR).parent) / name
+    """The project's own pytest configuration file, in the project or else the code folder; None if it has none."""
+    project = folder or Path(paths.PYTHON_SCRIPTS_DIR).parent
+    candidates = [
+        (parent / name, section) for parent in (project, project / "code") for name, section in PYTEST_CONFIG_FILES
+    ]
+    for path, section in candidates:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if name == "pyproject.toml":
+        if path.name == "pyproject.toml":
             if re.search(r"(?m)^[ \t]*\[[ \t]*tool[ \t]*\.[ \t]*pytest[ \t]*(?:\.[^]\n]+)?\][ \t]*(?:#.*)?$", text):
                 return path
         elif not section or any(line.strip().startswith(section) for line in text.splitlines()):

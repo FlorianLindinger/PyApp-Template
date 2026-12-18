@@ -1,8 +1,8 @@
-"""Check the Linux parts in WSL: the fallback start and a Linux build of a small program.
+"""Run the Linux shell tests, fallback start and a small Linux build in WSL.
 
-    test_linux.bat                         both checks in WSL Ubuntu
+    test_linux.bat                         all checks in WSL Ubuntu
     test_linux.bat --distribution Debian   another WSL distribution
-    test_linux.bat --no-build              only the fallback start (seconds, no internet)
+    test_linux.bat --no-build              shell tests and fallback start (seconds, no internet)
 
 The fallback start runs `sh "Start without launcher --LINUX.sh"`, as its README tells Linux users,
 from a copy in Linux's own file system (a folder with spaces) with a probe as main.py: it must run on
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,19 @@ print("PROBE " + json.dumps({"platform": sys.platform, "args": sys.argv[1:],
 SETTINGS = 'program_name = "Linux probe"\nmain_script_path = "..\\\\main.py"\nmain_args = ["one two", "ä"]\n'
 START_TIMEOUT_SECONDS = 120
 BUILD_TIMEOUT_SECONDS = 1800
+
+
+def check_linux_shell_tests(distribution: str) -> None:
+    """Run the fallback shell tests that need a POSIX host."""
+    tests = Path(__file__).resolve().parents[1] / "tests" / "src" / "test_fallback.py"
+    output = _wsl(
+        distribution,
+        ["python3", "-B", _linux_path(distribution, tests), "-v", "-k", "test_linux_shell_"],
+        include_stderr=True,  # unittest writes its report to stderr even on success.
+    )
+    _ui.info(output)
+    if not re.search(r"^Ran [1-9]\d* tests? ", output, re.MULTILINE) or "skipped=" in output:
+        raise RuntimeError("The Linux shell tests did not all run.")
 
 
 def check_fallback_start(distribution: str, linux_temp: str) -> None:
@@ -126,7 +140,9 @@ def check_build(distribution: str, linux_temp: str) -> None:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--distribution", default="Ubuntu", help="the WSL distribution (default Ubuntu)")
-    parser.add_argument("--no-build", action="store_true", help="only the fallback start")
+    parser.add_argument(
+        "--no-build", action="store_true", help="run the shell tests and fallback start without building"
+    )
     arguments = parser.parse_args(argv)
     distribution = arguments.distribution
     _ui.heading("Linux in WSL")
@@ -141,6 +157,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     linux_temp = _wsl(distribution, ["mktemp", "-d"])
     try:
+        _ui.step("Running the Linux shell tests ...")
+        check_linux_shell_tests(distribution)
         _ui.step("Starting the app through the Linux fallback start ...")
         check_fallback_start(distribution, linux_temp)
         if not arguments.no_build:
@@ -157,7 +175,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 # --- Private helpers ---
 
 
-def _wsl(distribution: str, arguments: List[str], timeout: float = 120, check: bool = True) -> str:
+def _wsl(
+    distribution: str, arguments: List[str], timeout: float = 120, check: bool = True, *, include_stderr: bool = False
+) -> str:
     # An argument list for wsl.exe --exec: no Windows or Linux shell reads the paths.
     executable = shutil.which("wsl.exe")
     if executable is None:
@@ -178,7 +198,7 @@ def _wsl(distribution: str, arguments: List[str], timeout: float = 120, check: b
             f"Linux command {arguments[0]} failed (exit code {result.returncode}):\n"
             + (result.stdout + result.stderr).strip()[-3000:]
         )
-    return result.stdout.strip()
+    return (result.stdout + result.stderr if include_stderr else result.stdout).strip()
 
 
 def _linux_path(distribution: str, path: Path) -> str:

@@ -56,11 +56,11 @@ SHORTCUT_KINDS = (
     "crash_logs",
     "open_code",
     "folder",
+    "help",
 )
 JUMP_LIST_EXTRAS = (
     "project_folder",
     "minimize_to_tray",
-    "help",
     "report_problem",
     "request_feature",
     "check_for_updates",
@@ -146,6 +146,7 @@ SHORTCUT_NAME_SETTINGS = (
     "open_crash_log_folder_shortcut_name",
     "open_code_shortcut_name",
     "open_folder_shortcut_name",
+    "open_help_shortcut_name",
 )
 
 
@@ -174,7 +175,7 @@ def main_script_path(s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> 
 
 
 def help_target(s: Union[ModuleType, SimpleNamespace]) -> str:
-    """What the jump list's help entry opens: help_url as given for a web address, else its file's path.
+    """What the Help shortcut and the jump list's help entry open: help_url as given for a web address, else its file's path.
 
     Returns "" without help_url or when its file does not exist. Relative paths start at developer_settings.py.
     """

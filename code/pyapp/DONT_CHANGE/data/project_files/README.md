@@ -142,8 +142,8 @@ even when the console is hidden.
 - **Reuse your dependencies.** For `code/requirements.txt`, set
   `requirements_path = "../requirements.txt"` and leave `packages` empty. For a root
   `pyproject.toml`, use `"../../pyproject.toml"` to read `[project].dependencies`.
-- Use the root `pyproject.toml` for tool settings only (Ruff, Pyrefly, pytest), unless your app is
-  also a pip package. Name, version and packages belong in `developer_settings.py`.
+- Use `code/pyproject.toml` for tool settings only (Ruff, Pyrefly, pytest). Name, version and
+  packages belong in `developer_settings.py`.
 - **Give users their own settings.** Put options such as the report directory in
   [`code/settings.py`](code/settings.py). Read them with `import settings`. The **(Settings)**
   shortcut opens that file.

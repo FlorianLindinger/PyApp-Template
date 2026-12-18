@@ -81,6 +81,39 @@ function Set-UnattendedGuest {
     shutdown.exe /r /t 10 /c 'PyApp test VM: restarting into the test account'
 }
 
+function Test-FirmwareRunning {
+    # Windows runs above 4 GB, VirtualBox's EFI firmware below.
+    $registers = & $vbox debugvm $VmName getregisters rip
+    return [bool] ("$registers" -match 'rip = 0x00000000[0-9a-f]{8}\b')
+}
+
+function Wait-TestAccount {
+    # With Hyper-V active, a restart can hang in the firmware forever. Windows does not run there yet,
+    # so switching the VM off and on again is safe.
+    $deadline = (Get-Date).AddHours(3)
+    $firmwareSince = $null
+    $restarts = 0
+    while ((Get-Date) -lt $deadline) {
+        $signedIn = Invoke-VirtualBox guestproperty get $VmName /VirtualBox/GuestInfo/OS/LoggedInUsersList
+        if ($signedIn -eq "Value: $account") { return }
+        if (!(Test-FirmwareRunning)) {
+            $firmwareSince = $null
+        } elseif (!$firmwareSince) {
+            $firmwareSince = Get-Date
+        } elseif ((Get-Date) -ge $firmwareSince.AddMinutes(5)) {
+            if ($restarts -ge 5) { throw "$VmName hung in its firmware again after $restarts restarts." }
+            $restarts++
+            Write-Host "$VmName hangs in its firmware; switching it off and on again ($restarts of 5)."
+            Invoke-VirtualBox controlvm $VmName poweroff
+            Start-Sleep -Seconds 5
+            Invoke-VirtualBox startvm $VmName --type headless
+            $firmwareSince = $null
+        }
+        Start-Sleep -Seconds 30
+    }
+    throw "$account did not sign in within 3 hours. Open $VmName in VirtualBox to see where the installation stopped."
+}
+
 function Save-TestSnapshot {
     $details = Invoke-VirtualBox showvminfo $VmName --machinereadable
     if ($details -match '^CurrentSnapshotUUID="[^"]+"') {
@@ -261,14 +294,7 @@ if ($Unattended) {
         "--image-index=$index" --install-additions "--additions-iso=$additions" --locale=en_US --country=US `
         --time-zone=UTC --hostname=pyapp-test.local "--post-install-command=$guestPart" --start-vm=headless
     Write-Host "Installing Windows in $VmName without anyone at the VM. This takes about an hour; keep this window open."
-    $deadline = (Get-Date).AddHours(3)
-    do {
-        Start-Sleep -Seconds 30
-        $signedIn = Invoke-VirtualBox guestproperty get $VmName /VirtualBox/GuestInfo/OS/LoggedInUsersList
-    } until ($signedIn -eq "Value: $account" -or (Get-Date) -ge $deadline)
-    if ($signedIn -ne "Value: $account") {
-        throw "$account did not sign in within 3 hours. Open $VmName in VirtualBox to see where the installation stopped."
-    }
+    Wait-TestAccount
     Start-Sleep -Seconds 60  # let the sign-in finish before Windows shuts down
     Save-TestSnapshot
     return

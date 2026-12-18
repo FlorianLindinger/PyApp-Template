@@ -21,10 +21,9 @@ from typing import Dict, List, Optional, Tuple
 import _ui
 from _paths import DONT_CHANGE_DIR
 
-# The oldest versions that pass with ruff.toml and pyrefly.toml (found by trying the releases):
-# older Pyrefly stops at the error names in pyrefly.toml ("Fatal configuration error"), and older
-# Ruff reports problems the configuration does not expect. ruff.toml also has required-version.
+# The shared defaults also apply to opt-in app checks. The launcher exercises --extend-project-excludes.
 MINIMUM_VERSIONS: Dict[str, Tuple[int, ...]] = {"ruff": (0, 17, 0), "pyrefly": (1, 4, 0)}
+LAUNCHER_PYREFLY_MINIMUM = (1, 5, 0)
 
 
 def version_text(version: Tuple[int, ...]) -> str:
@@ -63,7 +62,7 @@ def tool_command(tool: str, *, minimum: Optional[Tuple[int, ...]] = None) -> Lis
             f'"{tool}" on PATH is {found}; the launcher\'s checks need {version_text(minimum)} or newer '
             f"(update it, e.g. uv tool upgrade {tool}, or install uv for uvx)."
         )
-    raise FileNotFoundError(f'Neither "{tool}" nor "uvx" was found on PATH.')
+    raise FileNotFoundError(f"Install {tool} {version_text(minimum)} or newer, or install uv for uvx.")
 
 
 def latest_command(tool: str) -> List[str]:
@@ -71,7 +70,8 @@ def latest_command(tool: str) -> List[str]:
     uv = os.environ.get("PYAPP_UV") or shutil.which("uv")
     if not uv:
         raise FileNotFoundError("The latest checker test needs uv.")
-    return [uv, "tool", "run", "--isolated", "--refresh", "--from", tool, tool]
+    requirement = f"pyrefly>={version_text(LAUNCHER_PYREFLY_MINIMUM)}" if tool == "pyrefly" else tool
+    return [uv, "tool", "run", "--isolated", "--refresh", "--from", requirement, tool]
 
 
 def only_warnings(report: Path) -> bool:
@@ -153,8 +153,14 @@ def main() -> int:
     arguments = parser.parse_args()
     fix = arguments.fix or arguments.unsafe_fixes
     try:
+        pyrefly = (
+            latest_command("pyrefly") if arguments.latest else tool_command("pyrefly", minimum=LAUNCHER_PYREFLY_MINIMUM)
+        )
+    except FileNotFoundError as error:
+        _ui.error(error)
+        return 1
+    try:
         ruff = latest_command("ruff") if arguments.latest else tool_command("ruff")
-        pyrefly = latest_command("pyrefly") if arguments.latest else tool_command("pyrefly")
     except FileNotFoundError as error:
         _ui.error(error)
         return 2

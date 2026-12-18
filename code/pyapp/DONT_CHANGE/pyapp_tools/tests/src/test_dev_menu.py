@@ -630,6 +630,12 @@ class AppTestsTests(unittest.TestCase):
             self.assertEqual(app_tests.pytest_config(root), root / "pyproject.toml")
             (root / "pytest.ini").write_text("", encoding="utf-8")
             self.assertEqual(app_tests.pytest_config(root), root / "pytest.ini", "pytest.ini wins, even empty")
+            (root / "code").mkdir()
+            (root / "code" / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
+            self.assertEqual(app_tests.pytest_config(root), root / "pytest.ini", "the project folder comes first")
+            for name in ("pytest.ini", "pyproject.toml", "setup.cfg"):
+                (root / name).unlink()
+            self.assertEqual(app_tests.pytest_config(root), root / "code" / "pyproject.toml")
 
     def test_a_configured_project_runs_pytest_from_its_folder_without_installing_it(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests

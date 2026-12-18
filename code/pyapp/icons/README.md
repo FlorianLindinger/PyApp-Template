@@ -21,13 +21,14 @@ the new icons. Commit the `.ico` files together with `../generated/auto_generate
 | `crash_log.ico` | The Crash-Logs shortcut. |
 | `open_code.ico` | The Edit-Code shortcut. |
 | `folder.ico` | The Folder shortcut (`open_folder_path`). |
+| `help.ico` | The Help shortcut (`help_url`). |
 | `regenerate icons.cmd` | Builds the `.ico` files from `icon.png` and the overlay symbols. |
 
 ## Overlays
 
 Every icon but `icon.ico` is your picture with a small symbol on top (sliders, a stop sign, a
-check mark, ...), so the shortcuts can be told apart. Settings, Stop, Logs, Crash-Logs, Edit-Code and Folder
-show the same pictures as their jump list entries, here on a dark tile.
+check mark, ...), so the shortcuts can be told apart. Settings, Stop, Logs, Crash-Logs, Edit-Code, Folder
+and Help show the same pictures as their jump list entries, most of them here on a dark tile.
 
 To change one symbol, replace its `*_symbol.png` in this folder with a PNG with a transparent
 background. Keep the file name. For example, replace `folder_symbol.png` with a camera
@@ -53,7 +54,6 @@ it the same way and run Setup; `regenerate icons.cmd` is not needed, no shortcut
 | `project_folder_symbol.png` | Open project folder (otherwise Explorer's icon) |
 | `report_problem_symbol.png` | Report a problem |
 | `request_feature_symbol.png` | Request a feature |
-| `help_symbol.png` | Help (`help_url`) |
 | `check_for_updates_symbol.png` | Check for updates |
 
 The launch modes show `icon.ico`; add `terminal_symbol.png`, `no_terminal_symbol.png` or

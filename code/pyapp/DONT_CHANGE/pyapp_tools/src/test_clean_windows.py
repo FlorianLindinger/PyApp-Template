@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 import _ui
-from _paths import check_temp_dir
+from _paths import PROJECT_ROOT, check_temp_dir
 
 DEFAULT_VM = "PyApp-Windows11"
 SNAPSHOT = "Automated-Testing"
@@ -157,6 +157,23 @@ def main() -> int:
 # --- Private helpers ---
 
 
+def _write_template_zip(launcher: Path, target: Path) -> None:
+    """The ZIP a new user downloads: the whole template, made from the launcher ZIP under test.
+
+    data/project_files in the launcher holds every template file outside DONT_CHANGE but the icons.
+    """
+    root, copies = "PyApp-Template-main/", "DONT_CHANGE/data/project_files/"
+    with zipfile.ZipFile(launcher) as source, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as template:
+        for name in source.namelist():
+            if name.endswith("/"):
+                continue
+            template.writestr(root + "code/pyapp/" + name, source.read(name))
+            if name.startswith(copies):
+                template.writestr(root + name[len(copies) :], source.read(name))
+        for icon in sorted((PROJECT_ROOT / "code/pyapp/icons").glob("*.ico")):
+            template.write(icon, f"{root}code/pyapp/icons/{icon.name}")
+
+
 def _registered_virtualbox_folder() -> str:
     import winreg
 
@@ -196,6 +213,8 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         if output.name == "offline":
             (source / "offline.txt").write_text(digest, encoding="ascii")
+        else:
+            _write_template_zip(package, source / "template.zip")
         run(
             "clonevm",
             vm,

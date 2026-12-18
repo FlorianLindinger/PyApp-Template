@@ -136,9 +136,13 @@ class FailedReleaseTests(unittest.TestCase):
         self.assertEqual((data["launcher_version"], data["PROTECTED_PATHS"]), ("1.2.4", ["run.bat"]))
 
     def test_check_all_runs_and_quick_skips_its_slow_checks(self):
-        with mock.patch.object(release.subprocess, "run") as run, mock.patch.object(
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            release, "CHANGELOG_PATH", Path(folder) / "CHANGELOG.md"
+        ), mock.patch.object(release.subprocess, "run") as run, mock.patch.object(
             release, "git", return_value=""
         ), mock.patch("builtins.print"):
+            # A real release leaves the project's unreleased section empty.
+            release.CHANGELOG_PATH.write_bytes(CHANGELOG.encode("utf-8"))
             run.return_value = mock.Mock(returncode=1)
             self.assertEqual(release.main([]), 1)  # a failed check stops the release
             self.assertEqual(run.call_args.args[0][-1], str(release.CHECK_ALL))

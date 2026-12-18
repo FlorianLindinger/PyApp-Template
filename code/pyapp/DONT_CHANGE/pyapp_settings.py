@@ -28,7 +28,7 @@ def make_abs(x: str) -> str:
 #   MINOR: new features, nothing breaks; replace DONT_CHANGE (new settings fall back to their
 #          defaults, new optional files outside it may be copied)
 #   MAJOR: something breaks; replace DONT_CHANGE and follow the steps in CHANGELOG.md
-LAUNCHER_VERSION = "0.0.1"
+LAUNCHER_VERSION = "1.0.0"
 # Where new launcher versions are published (scripts/github/update_check.py asks its latest release).
 TEMPLATE_REPOSITORY = "FlorianLindinger/PyApp-Template"
 MINIMUM_PYTHON = (3, 8)                             # oldest Python the launcher code supports
@@ -93,6 +93,7 @@ PROTECTED_PATHS = [
     "B\\C.bat",
     "B\\M.bat",
     "B\\F.bat",
+    "B\\H.bat",
     # The .cmd entry points Setup writes into batch_shortcuts\ (outside DONT_CHANGE) call it.
     "B\\batch_shortcut.bat",
     # The jump list's entries keep pointing at these until Setup runs again; the .cmd files in
@@ -126,6 +127,7 @@ PROTECTED_PROJECT_FILES = [
     "icons\\crash_log.ico",
     "icons\\open_code.ico",
     "icons\\folder.ico",
+    "icons\\help.ico",
 ]
 # The commands the .cmd files outside DONT_CHANGE pass to B\run.bat ...
 PROTECTED_RUN_COMMANDS = ["setup", "icons", "icons-help", "dev"]
@@ -243,6 +245,7 @@ PROTECTED_SETTING_NAMES = [
     "hide_root_items",
     "open_folder_path",
     "open_folder_shortcut_name",
+    "open_help_shortcut_name",
     "help_url",
     "icon_symbol_size",
     "enable_crash_log",
@@ -455,6 +458,7 @@ LAUNCHER_OPEN_LOG_DIR = ENTRY_BATCHES_DIR + "\\L.bat"
 LAUNCHER_OPEN_CRASH_LOG_DIR = ENTRY_BATCHES_DIR + "\\C.bat"
 LAUNCHER_OPEN_CODE = ENTRY_BATCHES_DIR + "\\M.bat"
 LAUNCHER_OPEN_FOLDER = ENTRY_BATCHES_DIR + "\\F.bat"
+LAUNCHER_OPEN_HELP = ENTRY_BATCHES_DIR + "\\H.bat"
 # Machine-specific list of every generated .lnk, used to remove stale shortcuts.
 CREATED_SHORTCUTS_LIST_PATH = GENERATED_DIR + "\\shortcuts_created_by_setup.json"
 # Setup runs the dev tool check-migration once per project folder; this file records that it did.
@@ -490,6 +494,7 @@ FAILURE_ICON_PATH = ICON_DIR + "\\failure.ico"
 CRASH_LOG_ICON_PATH = ICON_DIR + "\\crash_log.ico"
 OPEN_CODE_ICON_PATH = ICON_DIR + "\\open_code.ico"
 FOLDER_ICON_PATH = ICON_DIR + "\\folder.ico"
+HELP_ICON_PATH = ICON_DIR + "\\help.ico"
 DEFAULT_ICON_DIR = DATA_DIR + "\\icons"  # bundled placeholder PNGs, used when the project's own are missing or unchanged
 # Map each jump list ICO to its source PNG relative to the bundled icon directory. "_plain" is the art
 # without the dark tile that the shortcut overlays (gen_icons.py) need to stand out on the app's icon.
@@ -521,6 +526,7 @@ SUB_ICONS = {
     "crash_log": "bottom right",
     "open_code": "bottom right",
     "folder": "bottom right",
+    "help": "bottom right",
 }
 
 # ------------------------

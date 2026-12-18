@@ -277,6 +277,7 @@ passed to the shortcut generator are still honored.
 | `<name> - Settings` | `B\S.bat` → `scripts\actions\open_file.py` | Opens the user settings file (`user_settings_path`). |
 | `<name> - Edit Code` | `B\M.bat` → `scripts\actions\open_file.py` | Opens the file set in `main_script_path`. |
 | `<name> - Logs` / `- Crash Logs` | `B\L.bat` / `B\C.bat` → `scripts\actions\open_folder.py` | Opens the log / crash-log folder. |
+| `<name> - Help` | `B\H.bat` → `scripts\actions\open_file.py` | Opens `help_url` (a web address or a file); only made when it is set. |
 | `<name> (Browser)` | `B\B.bat` → `scripts\actions\start_program.py`, mode `browser` | The app with its console in a browser tab (see `browser_terminal`). |
 
 The "open" shortcuts carry no path: on every click their `B\*.bat` runs
@@ -449,7 +450,7 @@ The shortcut targets (short names keep the shortcut command line short) and `run
 | `N.bat` | `(no Terminal)` shortcut | `start_program.py` without a terminal |
 | `B.bat` | Browser terminal | `start_program.py` in mode `browser` |
 | `Q.bat` | `Stop` shortcut | `stop_program.py` |
-| `S.bat`, `M.bat` | Settings / Edit Code | `open_file.py` (the file from the current settings) |
+| `S.bat`, `M.bat`, `H.bat` | Settings / Edit Code / Help | `open_file.py` (the file from the current settings, or the help's web address) |
 | `L.bat`, `C.bat` | Logs / Crash Logs | `open_folder.py` (the folder from the current settings) |
 | `batch_shortcut.bat` | the `.cmd` files in `batch_shortcuts\` (`generate_batch_shortcuts_for_args_launch`) | Called without arguments: finds the launcher Python and sets the paths those files hand the user's arguments to, so they name no other launcher file. |
 | `run.bat` | every script outside `DONT_CHANGE` (Setup, dev tools, icons) | `run.bat setup`, `icons`, `icons-help` or `dev <command>`: the matching tool. It and the other paths in `PROTECTED_PATHS` (`pyapp_settings.py`) keep their place; everything else in this folder can move between versions. |
@@ -532,7 +533,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `app_hooks.py` | Points the app's Git repository at `data/git_hooks/` (`git_hooks` in the settings); `pyapp_tools/src/run_app_hooks.py` runs the chosen checks. |
 | `app_workflows.py` | The GitHub Actions an app can switch on (`github_actions` in the settings); Setup copies them from `data/workflows/`. |
 | `issues.py` | `github_repository`: the app's GitHub repository (found in the git remote `origin` when empty) or issue form; the address of a prefilled problem report or feature request (none when `problem_reports` / `feature_requests` is off); the repository for update checks. |
-| `template_workflows.py` | Removes the template's own `.github/workflows/pyapp-template-*.yml` from an app, only when they are unchanged and alone. |
+| `template_workflows.py` | Removes the template's own `.github/workflows/pyapp-template-*.yml` and `.github/CONTRIBUTING.md` from an app, each only when unchanged; the workflows also only while the app has added none. |
 | `app_update.py` | `check_for_app_updates`: in the app's process, on a background thread, asks GitHub at most once a day for a release newer than `app_version` and shows one Windows notification per version (a click opens the release page); state in `tmp/app_update_check.json`. |
 | `update_check.py` | `check_for_launcher_updates`: asks GitHub at most once a day for a newer launcher release and tells the developer in Setup and the developer menu; choices are stored in `tmp/update_check.json`, never in the settings. |
 

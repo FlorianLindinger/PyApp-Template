@@ -71,7 +71,9 @@ class ConsoleFontTests(unittest.TestCase):
         settings = mock.Mock(program_name="App")
         with mock.patch.object(banner, "_shown", False), mock.patch.object(
             banner, "settings", return_value=settings
-        ), mock.patch.object(banner, "console_can_show", return_value=False), mock.patch("builtins.print") as printed:
+        ), mock.patch.object(banner, "console_can_show", return_value=False), mock.patch.dict(
+            os.environ, {"GITHUB_ACTIONS": ""}
+        ), mock.patch("builtins.print") as printed:
             banner.print_banner()
         self.assertEqual(printed.call_args[0][0], "App\n===\n")
 
@@ -88,11 +90,13 @@ class ConsoleFontTests(unittest.TestCase):
                 banner.print_banner()
             return printed.called
 
-        with mock.patch.dict(os.environ, {}, clear=False):
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
             os.environ.pop(banner.SHOWN_IN_CONSOLE_ENV, None)
             self.assertTrue(print_in("100"))  # Setup or the installation in the start window
             self.assertFalse(print_in("100"))  # a child process in the same window
             self.assertTrue(print_in("200"))  # the app's own terminal
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                self.assertFalse(print_in("300"))  # a workflow's log stays short
 
     def test_the_setting_can_turn_the_banner_off(self):
         settings = mock.Mock(program_name="App", show_program_name_banner=False)

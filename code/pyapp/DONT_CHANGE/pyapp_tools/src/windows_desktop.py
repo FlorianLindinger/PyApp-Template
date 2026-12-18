@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import ctypes
+import http.server
 import json
 import os
 import shutil
 import statistics
 import subprocess
+import threading
 import time
+import zipfile
 from ctypes import wintypes
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 import test_fresh_clone as fresh
 
@@ -110,7 +113,13 @@ def exercise(project: Path, output: Path) -> None:
         if run == 0:
             _check_icon(project, window)
             _capture(project, output, "example", window)
-            _capture(project, output, "jump-list", window)
+            for topmost in (0, 8):  # off and on again, as the choice outlasts this run
+                _capture(project, output, "jump-list", window)
+                if not fresh.wait_until(
+                    lambda window=window, topmost=topmost: USER.GetWindowLongW(window, -20) & 8 == topmost, 20
+                ):
+                    raise RuntimeError("The jump list entry did not switch Always on top.")
+            print("PASS Jump list entry clicked in the taskbar menu")
             USER.ShowWindow(window, 6)
             if not fresh.wait_until(lambda window=window: bool(USER.IsIconic(window)), 5):
                 raise RuntimeError("Minimize failed.")
@@ -118,6 +127,7 @@ def exercise(project: Path, output: Path) -> None:
             if not fresh.wait_until(lambda window=window: not USER.IsIconic(window), 5):
                 raise RuntimeError("Restore failed.")
             _tray_cycles(project, output, window, pid)
+            _restart_explorer(code, window)
             _request(code, "notify")
             response = code / "notification"
             if not fresh.wait_until(response.exists, 10) or response.read_text(encoding="ascii") != "True":
@@ -166,6 +176,8 @@ def exercise(project: Path, output: Path) -> None:
     first.unlink()
     stop()
     print("PASS Concurrent starts and allow, prevent, ask, focus, replace")
+    # Before the browser terminal, whose start has a time limit: Edge's first start on a PC can be slow.
+    _downloaded_template(project.parent.resolve(), output)
     policy("allow")
     reply = code / "reply"
     script.write_text(
@@ -201,6 +213,18 @@ def exercise(project: Path, output: Path) -> None:
     if not fresh.wait_until(lambda: fresh.no_instance_left(project), 30):
         raise RuntimeError("Browser launcher did not exit.")
     print("PASS Browser shortcut, keyboard input and shutdown")
+    script.write_text('print("probe log")\nraise RuntimeError("probe crash")\n', encoding="utf-8")
+    settings.write_text(original + "\nwindows_notification_on_failure = True\n", encoding="utf-8")
+    for action, folder in (("crash-log-button", "crash logs"), ("log-button", "logs")):
+        _capture(project, output, action)  # starts the app and clicks the button of its notification
+        logs = [path for path in (project / folder).glob("*.txt") if not path.stem.endswith("_variables")]
+        log = max(logs, key=lambda path: path.stat().st_mtime)
+        if not fresh.wait_until(lambda log=log: any(log.stem in title for title in _window_titles()), 30):
+            raise RuntimeError(f"The notification button did not open {log.name!a}; windows: {_window_titles()}")
+        start("STOP")
+        if not fresh.wait_until(lambda: fresh.no_instance_left(project), 30):
+            raise RuntimeError("Stop did not end the crashed app's window.")
+    print("PASS Notification buttons open the crash log and the log")
 
 
 def guest_browser() -> str:
@@ -216,18 +240,15 @@ def guest_browser() -> str:
                 return ""
     except FileNotFoundError:
         pass  # A fresh Windows 11 account defaults to Edge.
-    for variable in ("ProgramFiles(x86)", "ProgramFiles"):
-        if variable not in os.environ:
-            continue
-        edge = Path(os.environ[variable]) / "Microsoft/Edge/Application/msedge.exe"
-        if edge.is_file():
-            profile = Path(os.environ["TEMP"]) / "PyApp test/Edge"
-            # webbrowser.get splits the command with shlex. A trailing & launches asynchronously.
-            return (
-                f'"{edge.as_posix()}" --no-first-run --no-default-browser-check '
-                f'--user-data-dir="{profile.as_posix()}" --app=%s &'
-            )
-    return ""
+    edge = _edge()
+    if not edge:
+        return ""
+    profile = Path(os.environ["TEMP"]) / "PyApp test/Edge"
+    # webbrowser.get splits the command with shlex. A trailing & launches asynchronously.
+    return (
+        f'"{edge.as_posix()}" --no-first-run --no-default-browser-check '
+        f'--user-data-dir="{profile.as_posix()}" --app=%s &'
+    )
 
 
 def browser_waiting(runs: Path, previous: Set[Path], filename: str) -> bool:
@@ -255,6 +276,160 @@ def answer_package_recovery(project: Path, output: Path) -> None:
 # --- Private helpers ---
 
 
+def _edge() -> Optional[Path]:
+    for variable in ("ProgramFiles(x86)", "ProgramFiles"):
+        if variable in os.environ:
+            edge = Path(os.environ[variable]) / "Microsoft/Edge/Application/msedge.exe"
+            if edge.is_file():
+                return edge
+    return None
+
+
+def _downloaded_template(work: Path, output: Path) -> None:
+    """A new user's first steps: download the template in Edge, extract it, double-click Setup, start the app."""
+    from pyapp.DONT_CHANGE.scripts.desktop.download_mark import STREAM, marked_candidates
+
+    def marked(path: object) -> bool:
+        return Path(f"{path}{STREAM}").is_file()
+
+    edge = _edge()
+    if not edge:
+        raise RuntimeError("Microsoft Edge is missing in the guest.")
+    served = Path(__file__).with_name("template.zip")
+    archive = Path.home() / "Downloads/PyApp-Template-main.zip"
+    archive.unlink(missing_ok=True)
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(served.stat().st_size))
+            self.end_headers()
+            self.wfile.write(served.read_bytes())
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        # A new profile in the disposable guest; Edge downloads the ZIP from this test's own local server.
+        browser = subprocess.Popen(  # noqa: S603
+            [
+                str(edge),
+                "--no-first-run",
+                "--no-default-browser-check",
+                f"--user-data-dir={work / 'Edge download'}",
+                f"http://127.0.0.1:{server.server_port}/{archive.name}",
+            ]
+        )
+        # Edge adds the mark about a second after the file has its final name.
+        arrived = fresh.wait_until(lambda: archive.is_file() and marked(archive), 90)
+        _capture(work, output, "download")
+        server.shutdown()
+        browser.terminate()
+    if not arrived:
+        raise RuntimeError("Edge did not save the template ZIP with a download mark. Check download.png.")
+    if archive.read_bytes() != served.read_bytes():
+        raise RuntimeError("The downloaded ZIP differs.")
+    target = work / "Download"
+    target.mkdir()
+    _capture(target, output, "extract", PROBE_ARCHIVE=str(archive))
+    with zipfile.ZipFile(archive) as bundle:
+        names = bundle.namelist()
+    if not fresh.wait_until(lambda: all((target / name).is_file() for name in names), 60):
+        raise RuntimeError("Explorer did not extract every file.")
+    project = target / "PyApp-Template-main"
+    setup = project / fresh.SETUP_FILE
+    if not marked(setup):
+        raise RuntimeError("Explorer did not pass the download mark on to Setup.")
+    print("PASS Edge download and Explorer extraction keep the download mark")
+    before = _dialogs()
+    # Opens like a double-click, including Windows' warning for a marked script.
+    subprocess.Popen([str(Path(os.environ["SYSTEMROOT"]) / "explorer.exe"), str(setup)])  # noqa: S603
+    if not fresh.wait_until(lambda: bool(_dialogs() - before), 30):
+        raise RuntimeError("Windows did not ask before running the downloaded Setup.")
+    (warning,) = _dialogs() - before
+    _capture(work, output, "security-warning")
+    _click_dialog_button(min(_visible_buttons(warning), key=lambda button: _bounds(button).left))  # Run
+    shortcut = project / f"{TITLE} (No-Terminal).lnk"
+    if not fresh.wait_until(
+        lambda: shortcut.is_file() and not any(marked(path) for path in marked_candidates(project)), 600
+    ):
+        raise RuntimeError("Setup from the downloaded ZIP did not finish or left download marks.")
+    if (project / ".github/CONTRIBUTING.md").exists():
+        raise RuntimeError("Setup kept the template's own CONTRIBUTING.md.")
+    _capture(work, output, "downloaded-setup")
+    # The shortcut that Setup has just created in this guest.
+    os.startfile(shortcut)  # noqa: S606
+    if not fresh.wait_until(lambda: bool(USER.FindWindowW("TkTopLevel", TITLE)), 120):
+        raise RuntimeError("The downloaded template did not start.")
+    _capture(work, output, "downloaded-app")
+    os.startfile(project / f"{TITLE} (STOP).lnk")  # noqa: S606
+    if not fresh.wait_until(lambda: fresh.no_instance_left(project), 60):
+        raise RuntimeError("The downloaded template did not stop.")
+    print("PASS Setup by double-click removes the download marks; the app starts and stops")
+
+
+def _restart_explorer(code: Path, window: int) -> None:
+    """End Explorer while the app is only in the tray: the window must come back, as its icon is lost."""
+    import winreg
+
+    def hide() -> None:
+        _request(code, "tray")
+        if not fresh.wait_until(
+            lambda: not USER.IsWindowVisible(window) and bool(_tray_window()) and _registered(_tray_window()), 10
+        ):
+            raise RuntimeError("The tray did not hide the window.")
+
+    hide()
+    # OneDrive asks to back up folders whenever Explorer starts; its notification would cover the next checks.
+    settings = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Microsoft.SkyDrive.Desktop"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, settings) as key:
+        winreg.SetValueEx(key, "Enabled", 0, winreg.REG_DWORD, 0)
+    taskbar = USER.FindWindowW("Shell_TrayWnd", None)
+    system = Path(os.environ["SYSTEMROOT"])
+    subprocess.run([str(system / "System32/taskkill.exe"), "/f", "/im", "explorer.exe"], check=True)  # noqa: S603
+
+    def restarted() -> bool:
+        return USER.FindWindowW("Shell_TrayWnd", None) not in (None, taskbar)
+
+    if not fresh.wait_until(restarted, 10):  # Windows often starts it again by itself
+        subprocess.Popen([str(system / "explorer.exe")])  # noqa: S603
+    if not fresh.wait_until(restarted, 60):
+        raise RuntimeError("Explorer did not restart.")
+    if not fresh.wait_until(lambda: bool(USER.IsWindowVisible(window)), 30):
+        raise RuntimeError("The window stayed hidden after Explorer restarted.")
+    if _tray_window() and _registered(_tray_window()):
+        raise RuntimeError("The visible window still has a tray icon after Explorer restarted.")
+    hide()  # the new taskbar takes the icon too
+    USER.PostMessageW(_tray_window(), 0x8001, 1, 0x202)
+    if not fresh.wait_until(lambda: bool(USER.IsWindowVisible(window)), 10):
+        raise RuntimeError("Tray restore failed after Explorer restarted.")
+    print("PASS Explorer restart brings a hidden window back")
+
+
+def _window_titles() -> List[str]:
+    found: List[str] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd: int, _param: int) -> bool:
+        title = ctypes.create_unicode_buffer(512)
+        if USER.IsWindowVisible(hwnd) and USER.GetWindowTextW(hwnd, title, len(title)):
+            found.append(title.value)
+        return True
+
+    USER.EnumWindows(visit, 0)
+    return found
+
+
+def _dialogs() -> Set[int]:
+    """Visible dialogs with at least two buttons."""
+    found: Set[int] = set()
+    dialog = USER.FindWindowExW(None, None, "#32770", None)
+    while dialog:
+        if USER.IsWindowVisible(dialog) and len(_visible_buttons(dialog)) >= 2:
+            found.add(dialog)
+        dialog = USER.FindWindowExW(None, dialog, "#32770", None)
+    return found
+
+
 def _check_icon(project: Path, window: int) -> None:
     from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as icons
 
@@ -276,7 +451,7 @@ def _keep_runs(runs: Path, previous: Set[Path], output: Path) -> None:
             print(f"Could not copy all of {folder.name}: {error}")
 
 
-def _capture(project: Path, output: Path, action: str, window: int = 0) -> None:
+def _capture(project: Path, output: Path, action: str, window: int = 0, **values: str) -> None:
     env = dict(
         os.environ,
         PROBE_PROJECT=str(project),
@@ -284,10 +459,11 @@ def _capture(project: Path, output: Path, action: str, window: int = 0) -> None:
         PROBE_WINDOW=str(window),
         PROBE_ACTION=action,
         PROBE_TASKBAR=str(USER.FindWindowW("Shell_TrayWnd", None)),
+        **values,
     )
     script = Path(__file__).with_name("windows_ui.ps1").read_text(encoding="utf-8")
-    # The menu and browser can each take 90 s to appear, plus PowerShell startup and capture.
-    timeout = 150 if action in ("package-recovery", "browser") else 60
+    # The recovery menu and browser can each take 90 s to appear, plus PowerShell startup and capture.
+    timeout = 150 if action in ("package-recovery", "browser", "extract", "crash-log-button", "log-button") else 60
     print(f"Waiting for {action} in the guest (up to {timeout} s)")
     try:
         # Trusted guest-side script and fixed actions. No project paths interpolated as commands.
@@ -374,8 +550,12 @@ def _visible_buttons(dialog: int) -> List[int]:
 def _click_dialog_button(button: int) -> None:
     rect = _bounds(button)
     point = wintypes.POINT((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
-    if not USER.SetCursorPos(point.x, point.y) or USER.WindowFromPoint(point) != button:
-        raise RuntimeError("The expected instance policy button is obscured.")
+    # A notification of Windows itself can cover it for some seconds.
+    if not fresh.wait_until(lambda: USER.WindowFromPoint(point) == button, 30) or not USER.SetCursorPos(
+        point.x, point.y
+    ):
+        raise RuntimeError("The expected dialog button is obscured.")
+    time.sleep(0.5)  # a dialog that is just opening can ignore the click
     USER.mouse_event(0x0002, 0, 0, 0, 0)  # left button down
     USER.mouse_event(0x0004, 0, 0, 0, 0)  # left button up
 

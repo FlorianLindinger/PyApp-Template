@@ -125,6 +125,8 @@ class GenIconsTests(unittest.TestCase):
                 # The same picture: on a dark tile over the app's icon, without it in the jump list.
                 self.assertEqual(overlays[shortcut], f"{task}.png")
                 self.assertEqual(JUMP_LIST_ICON_SOURCES[task], f"{task}_plain.png")
+        # The help badge has its own dark edge, so it needs no tile.
+        self.assertEqual((overlays["help"], JUMP_LIST_ICON_SOURCES["help"]), ("help.png", "help.png"))
 
     def test_generated_icons_update_without_a_question(self):
         with tempfile.TemporaryDirectory() as folder:

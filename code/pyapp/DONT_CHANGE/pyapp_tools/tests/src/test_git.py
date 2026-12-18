@@ -1,7 +1,7 @@
 """Guard: no ignore rule may hide a launcher file, so the folder keeps syncing through Git.
 
-Asks Git itself (``git check-ignore``) which files in DONT_CHANGE are ignored. Caches and the
-runtime folder are excluded on purpose; everything else must be trackable.
+Asks Git itself (``git check-ignore``) which files in DONT_CHANGE are ignored. Only caches, the
+runtime folder and local release artifacts are excluded. Everything else must be trackable.
 """
 
 from __future__ import annotations
@@ -18,17 +18,17 @@ from project_location import DONT_CHANGE, PROJECT_ROOT
 
 # Generated or runtime folders that DONT_CHANGE/.gitignore is meant to hide.
 EXCLUDED_PARTS = {"tmp", "__pycache__", ".ruff_cache"}
-# Release zips stay on the PC; only the folder's .gitkeep is tracked.
+# Release artifacts stay on this PC. The folder's .gitignore must still be trackable.
 RELEASES = ("pyapp_tools", "maintain", "zip_releases")
 
 
-def is_release_zip(relative: Tuple[str, ...]) -> bool:
-    return relative[:2] == RELEASES and relative[-1] != ".gitkeep"
+def is_release_artifact(relative: Tuple[str, ...]) -> bool:
+    return relative[: len(RELEASES)] == RELEASES and relative[-1] != ".gitignore"
 
 
 def git(*args: str, stdin: Optional[str] = None) -> subprocess.CompletedProcess[str]:
     # Bytes in, so Windows does not turn each line end into CR LF: Git would read the CR as part of
-    # the file name, which a negation such as "!.gitkeep" then no longer matches.
+    # the file name, which a negation such as "!/.gitignore" then no longer matches.
     # Test subprocesses execute fixed fixture/helper code using the local interpreter or Git.
     completed = subprocess.run(  # noqa: S603
         ["git", *args],  # noqa: S607 - Git is intentionally selected from the developer's local PATH.
@@ -54,13 +54,19 @@ def inside_git_repository():
 
 @unittest.skipUnless(inside_git_repository(), "not a git checkout")
 class LauncherGitTrackingTests(unittest.TestCase):
+    def test_local_release_artifacts_do_not_hide_the_ignore_rules_or_other_zips(self):
+        folder = ("pyapp_tools", "maintain", "zip_releases")
+        self.assertTrue(is_release_artifact((*folder, "PyApp-Template-launcher-1.0.0.zip")))
+        self.assertFalse(is_release_artifact((*folder, ".gitignore")))
+        self.assertFalse(is_release_artifact(("pyapp_tools", "maintain", "other.zip")))
+
     def test_no_launcher_file_is_ignored(self):
         files = [
             path.relative_to(PROJECT_ROOT).as_posix()
             for path in DONT_CHANGE.rglob("*")
             if path.is_file()
             and not EXCLUDED_PARTS.intersection(path.relative_to(DONT_CHANGE).parts)
-            and not is_release_zip(path.relative_to(DONT_CHANGE).parts)
+            and not is_release_artifact(path.relative_to(DONT_CHANGE).parts)
             and path.suffix != ".pyc"
         ]
         self.assertGreater(len(files), 50)

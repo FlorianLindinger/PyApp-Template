@@ -1,4 +1,4 @@
-"""Setup removes the template's own GitHub workflows from an app made from the template.
+"""Setup removes the template's own GitHub workflows and contributing guide from an app made from it.
 
 The files .github/workflows/pyapp-template-*.yml test the template itself. Every job in them is
 skipped unless the GitHub repository is named PyApp-Template, so in an app they never do anything
@@ -6,15 +6,20 @@ and only clutter the repository. Setup deletes them only when that is certain:
 
 - the repository is not the template or a fork of it (its "origin" remote is not named
   PyApp-Template; a folder without Git is an app, too),
-- .github holds nothing but the workflows folder, and that folder nothing but these files,
+- .github holds nothing but the workflows folder and what the template ships beside it
+  (TEMPLATE_GITHUB_ENTRIES), and the workflows folder nothing but these files,
 - each file is byte for byte (apart from line endings) a version the template has published.
 
 Otherwise, e.g. when the app added its own workflow or changed one of these files, everything
 stays as it is.
+
+.github/CONTRIBUTING.md explains how to work on the template. It is removed from an app on its own
+terms: whenever it is unchanged, whatever else .github holds. The issue forms stay, apps use them.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 from pathlib import Path
@@ -32,6 +37,11 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
     ),
     "pyapp-template-monthly.yml": frozenset({"77ba8fbe239e18a5c4462fd7d50a83df26703573526dc20ebb11697bef032058"}),
 }
+# The same for .github/CONTRIBUTING.md: after changing it, add the new hash.
+CONTRIBUTING = "CONTRIBUTING.md"
+KNOWN_CONTRIBUTING = frozenset({"cc2b1f6428a0b3428821223c8f19a0d98bfd00055abb2531db8f4fd1049bd9e0"})
+# What the template itself has in .github; anything else there is the app's.
+TEMPLATE_GITHUB_ENTRIES = frozenset({"workflows", "ISSUE_TEMPLATE", CONTRIBUTING})
 # The same test as the workflows' own condition, but ignoring case and a ".git" ending.
 TEMPLATE_REMOTE = re.compile(r"[/:]PyApp-Template(?:\.git)?/?$", re.IGNORECASE)
 
@@ -60,7 +70,7 @@ def removable_template_workflows(root: str = SHORTCUT_OUTPUT_DIR) -> List[Path]:
     github = Path(root) / ".github"
     workflows = github / "workflows"
     try:
-        if not workflows.is_dir() or [entry.name for entry in github.iterdir()] != ["workflows"]:
+        if not workflows.is_dir() or not {entry.name for entry in github.iterdir()} <= TEMPLATE_GITHUB_ENTRIES:
             return []
         files = sorted(workflows.iterdir())
         if not files:
@@ -90,10 +100,30 @@ def remove_template_workflows(root: str = SHORTCUT_OUTPUT_DIR) -> List[str]:
         except OSError:
             break  # nothing else is touched; the next Setup tries again
     if removed and len(removed) == len(files):
-        # Both folders are empty now: they held nothing else (checked above).
-        try:
-            (Path(root) / ".github" / "workflows").rmdir()
-            (Path(root) / ".github").rmdir()
-        except OSError:
-            pass
+        _remove_empty_folders(root)
     return removed
+
+
+def remove_template_contributing(root: str = SHORTCUT_OUTPUT_DIR) -> bool:
+    """Delete the template's unchanged contributing guide from an app; True if it was removed."""
+    path = Path(root) / ".github" / CONTRIBUTING
+    try:
+        if not path.is_file() or path.is_symlink() or workflow_hash(path.read_bytes()) not in KNOWN_CONTRIBUTING:
+            return False
+        if is_template_repository(root):
+            return False
+        path.unlink()
+    except OSError:
+        return False
+    _remove_empty_folders(root)
+    return True
+
+
+# --- Private helpers ---
+
+
+def _remove_empty_folders(root: str) -> None:
+    """Remove .github/workflows and .github if nothing is left in them (rmdir refuses otherwise)."""
+    for folder in (Path(root) / ".github" / "workflows", Path(root) / ".github"):
+        with contextlib.suppress(OSError):
+            folder.rmdir()

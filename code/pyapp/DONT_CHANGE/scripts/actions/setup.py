@@ -49,7 +49,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 from pyapp.DONT_CHANGE.scripts.github.app_hooks import HOOKS_PATH, sync_git_hooks
 from pyapp.DONT_CHANGE.scripts.github.app_workflows import sync_app_workflows, wanted_workflows
-from pyapp.DONT_CHANGE.scripts.github.template_workflows import remove_template_workflows
+from pyapp.DONT_CHANGE.scripts.github.template_workflows import remove_template_contributing, remove_template_workflows
 from pyapp.DONT_CHANGE.scripts.launcher_ui import delete_finished_run_folders
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file, sanitize_filename
 
@@ -144,6 +144,8 @@ def main() -> None:
     try:
         # Before the app's own workflows are added, which would count as "something else".
         removed_template_workflows = remove_template_workflows()
+        if remove_template_contributing():
+            print_info("Removed .github/CONTRIBUTING.md: it is about working on PyApp-Template itself.")
     except Exception:
         note_ignored("remove_template_workflows")  # tidying only; the files do nothing in an app
     added, removed_workflows = sync_app_workflows(wanted_workflows(s))

@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 from unittest import mock
 from urllib.parse import unquote
 
@@ -19,7 +19,7 @@ from project_location import CODE  # noqa: F401 - makes "pyapp" importable
 # isort: split
 
 from pyapp.DONT_CHANGE import pyapp_settings
-from pyapp.DONT_CHANGE.scripts.desktop import shortcuts
+from pyapp.DONT_CHANGE.scripts.desktop import shortcuts, win_notifications
 from pyapp.DONT_CHANGE.scripts.dev_tools import housekeeping
 
 
@@ -175,8 +175,11 @@ class ShortcutTests(unittest.TestCase):
         from pyapp.DONT_CHANGE.scripts import config
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list
 
-        rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
+        rows: List[Tuple[str, str, str, str, str, Optional[str], str]] = [
+            ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")
+        ]
         s = SimpleNamespace(taskbar_jump_list={"help": "on"}, jump_list_labels={}, help_url="")
+        help_row = ("help", "App (Help)", "help.ico", "H.bat", "", None, "")
 
         def menu() -> List[Tuple[str, str]]:
             with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
@@ -186,6 +189,7 @@ class ShortcutTests(unittest.TestCase):
             return [(task.title, task.arguments) for task in set_tasks.call_args.args[1]]
 
         self.assertEqual(menu(), [])  # no help_url: no entry
+        rows.append(help_row)
         s.help_url = "https://example.com/help"
         self.assertEqual(menu(), [("Help", '"https://example.com/help"')])
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
@@ -197,6 +201,10 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(menu(), [("Help", f'"{Path(folder, "HELP.md")}"')])
             s.help_url = str(Path(folder, "HELP.md"))  # an absolute path, with its drive letter
             self.assertEqual(menu(), [("Help", f'"{Path(folder, "HELP.md")}"')])
+            s.taskbar_jump_list = {"help": "auto"}  # follows the Help shortcut
+            self.assertEqual(len(menu()), 1)
+            rows.pop()
+            self.assertEqual(menu(), [])
 
     def test_the_report_action_fills_in_the_versions_and_reports_to_the_template_without_settings(self):
         from pyapp.DONT_CHANGE.scripts import config
@@ -242,7 +250,7 @@ class ShortcutTests(unittest.TestCase):
         from pyapp.DONT_CHANGE.scripts.github import issues
         from pyapp.DONT_CHANGE.scripts.standalone import jump_list
 
-        shortcut_entries = ["settings", "logs", "crash_logs", "stop", "open_code", "folder"]
+        shortcut_entries = ["settings", "logs", "crash_logs", "stop", "open_code", "folder", "help"]
         rows = [
             ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
             *((kind, kind, "composite.ico", "Q.bat", "", None, "") for kind in shortcut_entries),
@@ -252,7 +260,6 @@ class ShortcutTests(unittest.TestCase):
             "minimize_to_tray",
             "always_on_top",
             "restart",
-            "help",
             "report_problem",
             "request_feature",
             "check_for_updates",
@@ -644,9 +651,14 @@ class ShortcutTests(unittest.TestCase):
             "open_crash_log_folder_shortcut_name",
             "open_code_shortcut_name",
             "open_folder_shortcut_name",
+            "open_help_shortcut_name",
         )
         s = SimpleNamespace(
-            program_name="App", user_settings_path="settings.py", open_folder_path="captures", **{n: n for n in names}
+            program_name="App",
+            user_settings_path="settings.py",
+            open_folder_path="captures",
+            help_url="https://example.com/help",
+            **{n: n for n in names},
         )
         kinds = [d[0] for d in shortcuts.shortcut_definitions(s, "app")]
         expected = [
@@ -659,13 +671,15 @@ class ShortcutTests(unittest.TestCase):
             "crash_logs",
             "open_code",
             "folder",
+            "help",
         ]
         self.assertEqual(kinds, expected)
-        # Without a settings file or folder there is no settings or folder shortcut, whatever its name.
+        # Without their settings there is no settings, folder or help shortcut, whatever its name.
         s.user_settings_path = ""
         s.open_folder_path = ""
+        s.help_url = ""
         kinds = [d[0] for d in shortcuts.shortcut_definitions(s, "app")]
-        self.assertEqual(kinds, [k for k in expected if k not in ("settings", "folder")])
+        self.assertEqual(kinds, [k for k in expected if k not in ("settings", "folder", "help")])
 
 
 class RemoveShortcutsTests(unittest.TestCase):
@@ -679,6 +693,8 @@ class RemoveShortcutsTests(unittest.TestCase):
             shortcuts, "remove_shortcuts", return_value=["a.lnk"]
         ), mock.patch.object(shortcuts, "is_generated_shortcut", return_value=True), mock.patch.object(
             shortcuts, "write_created_shortcuts", side_effect=record
+        ), mock.patch.object(shortcuts, "read_start_link", return_value=""), mock.patch.object(
+            win_notifications, "unregister_recorded_app_ids", return_value=[]
         ), contextlib.redirect_stdout(io.StringIO()):
             housekeeping.cmd_remove_shortcuts([])
         self.assertEqual(written, [["b.lnk"]])

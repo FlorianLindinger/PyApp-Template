@@ -39,7 +39,8 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
   committed files in a temporary clone.
 - [ ] Check the online and offline guest logs for successful dependency recovery, portable
   Setup with all adapters disabled, concurrent starts, Stop and child process cleanup.
-  Review the screenshots for window layout, grouping, jump lists and notifications.
+  Review the screenshots for window layout, grouping, the jump list, notifications and Windows'
+  security warning for the downloaded Setup.
 
 ## 3. Check the desktop
 
@@ -51,7 +52,7 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
 | Classic console | Normal and maximized minimize-to-tray cycles; restore removes icon and preserves placement; start minimized; allowed/hidden caption buttons and close policy | |
 | Dedicated Windows Terminal | Same tray/placement checks; no other WT window/tab affected; configured alpha and always-on-top | |
 | Both native hosts | Finish while hidden: success/failure with foreground off/on, Ctrl+C, automatic close, missing-module recovery; animation clears, green/red highlight and flash match settings | |
-| Both native hosts | Restart Explorer while hidden in a disposable desktop/session; window becomes accessible and no stale tray icon remains | |
+| Both native hosts | Restart Explorer while hidden in a disposable desktop/session (the Windows VM test does this for the app GUI); window becomes accessible and no stale tray icon remains | |
 | Browser terminal | Input, Ctrl+C, resize, logs, completion title/icon, close/prompt/hide policies and browser notification permission | |
 | No terminal / app GUI | Logs, failure report, Stop and configured completion notifications; native terminal controls do not alter the app GUI | |
 
@@ -69,16 +70,15 @@ Ctrl+C. Follow [window lifecycle rules](WINDOW_LIFECYCLE.md); record unsupported
 - [ ] Review and commit those release changes. Record the final commit, rerun sections 1 and 2
   on it, and repeat desktop checks if anything besides release metadata changed.
 - [ ] Save the clean Windows evidence directory printed by the versioned release run.
-  Compare its SHA-256 with `Get-FileHash` on the ZIP you plan to publish. The VM uses a
-  shared ZIP, so the browser download test below is still required.
+  Compare its SHA-256 with `Get-FileHash` on the ZIP you plan to publish.
 - [ ] From a clean checkout of that final commit, compare the ZIP with all tracked launcher files.
   Run `& $releasePython "$releaseTools\release.py" --verify-zip $zip` with `$zip` set to the
   full path of the candidate. Install it into a disposable
   existing project, run Setup and verify its code, settings, environment and shortcuts survive.
-- [ ] Test the downloaded ZIP on a clean Windows without Python, uv or Git: Windows Sandbox
-  (Windows 11 Pro) for a quick run, and a fresh Windows 11 VM with **Smart App Control on**
-  (Windows Security, App & browser control; it can only be turned on in a new installation).
-  Download the ZIP with a browser, extract it with Explorer and record what Windows shows for
+- [ ] Test the published ZIP on a fresh Windows 11 VM with **Smart App Control on** (Windows
+  Security, App & browser control; it can only be turned on in a new installation). The Windows
+  VM test covers the same steps in Edge without it, from a local server. Download the ZIP from
+  GitHub with a browser, extract it with Explorer and record what Windows shows for
   `Setup - run first and after moving folder.cmd` (SmartScreen, a security warning, or blocked).
   After Setup, `code/pyapp/Open Developer Tools Menu.cmd`, `code/pyapp/icons/regenerate icons.cmd`
   and `code/pyapp/fallback_start/Start without launcher.cmd` must open without a warning (Setup

@@ -230,7 +230,7 @@ app_check_exclude_folders = []
 
 # --- Shortcuts ---
 # Which shortcuts Setup creates and their names; "" for no such shortcut. Run Setup after a change.
-# The Settings shortcut also needs user_settings_path and the Folder shortcut open_folder_path (below).
+# Three also need a setting below: Settings user_settings_path, Folder open_folder_path and Help help_url.
 # <folder> in a name: the last folder of open_folder_path, capitalized ("..\\..\\captures" -> "Captures").
 terminal_shortcut_name = f"{program_name}"
 no_terminal_shortcut_name = f"{program_name} (No-Terminal)"
@@ -241,6 +241,7 @@ open_log_folder_shortcut_name = f"{program_name} (Logs)"
 open_crash_log_folder_shortcut_name = f"{program_name} (Crash-Logs)"
 open_code_shortcut_name = f"{program_name} (Edit-Code)"
 open_folder_shortcut_name = f"{program_name} (<folder>)"
+open_help_shortcut_name = f"{program_name} (Help)"
 # Size of the symbol in the corner of the other shortcuts' icons and of the terminal's success and
 # failure icons: the share of the icon's area it covers, more than 0 and at most 1. Run Setup to apply:
 icon_symbol_size = 0.4
@@ -254,15 +255,15 @@ user_settings_path = "..\\settings.py"
 # this file, such as "..\\..\\captures"; created on the first click. "" to disable.
 # The shortcut follows a changed path; run Setup only after switching it on or off (""):
 open_folder_path = ""
-# Help that the taskbar menu's "help" entry opens: a web address such as "https://example.com/help",
-# or a file relative to this file, such as "..\\..\\HELP.md" (opened with its usual program).
-# "" or a missing file leaves the entry out. Run Setup to apply:
+# Help that the Help shortcut and the taskbar menu's "help" entry open: a web address, such as
+# "https://github.com/you/your-app#readme", or a file relative to this file, such as
+# "..\\..\\HELP.md" (opened with its usual program). "" or a missing file leaves both out. Run Setup to apply:
 help_url = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
 # Start Menu: a folder named after program_name with all enabled shortcuts:
 start_menu_shortcuts = True
-# Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder". Example: ["no_terminal"]
+# Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder", "help". Example: ["no_terminal"]
 desktop_shortcuts = []
 
 # Taskbar right-click menu, in dictionary order. Use "on" or "off" for menu actions.
