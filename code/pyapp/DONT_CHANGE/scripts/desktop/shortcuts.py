@@ -122,6 +122,8 @@ JUMP_LIST_ISSUES = {"report_problem": ("Report a problem", "bug"), "request_feat
 JUMP_LIST_RESTART = "restart"
 # Keeps the running app's windows above other windows, or ends that (B\always_on_top.bat).
 JUMP_LIST_ON_TOP = "always_on_top"
+# help_url (a web address or a file) through Explorer, which opens it with the user's browser or program.
+JUMP_LIST_HELP = "help"
 # Asks GitHub now for a newer release of the app, through B\check_for_updates.bat (left out when check_for_app_updates is off).
 JUMP_LIST_UPDATES = "check_for_updates"
 
@@ -237,6 +239,14 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 explorer = WINDOWS_DIR + "\\explorer.exe"
                 title, picture = label(entry, "Open project folder"), jump_list_icon(entry, explorer)
                 tasks.append(Task(title, explorer, f'"{SHORTCUT_OUTPUT_DIR}"', picture))
+                continue
+            if entry == JUMP_LIST_HELP:
+                from pyapp.DONT_CHANGE.scripts.config import help_target
+
+                target = help_target(s)
+                if target:
+                    explorer = WINDOWS_DIR + "\\explorer.exe"
+                    tasks.append(Task(label(entry, "Help"), explorer, f'"{target}"', jump_list_icon(entry)))
                 continue
             if entry == JUMP_LIST_TRAY:
                 if own_kind != "browser_terminal":  # hiding the browser would hide every tab

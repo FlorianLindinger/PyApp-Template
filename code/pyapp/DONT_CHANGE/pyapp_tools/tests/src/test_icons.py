@@ -7,6 +7,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Iterable, Optional, Union
 from unittest import mock
 
@@ -25,6 +26,7 @@ class GenIconsTests(unittest.TestCase):
         answers: Iterable[Union[str, BaseException]] = (),
         content: bytes = b"generated",
         base: str = "base.png",
+        size: float = 0.4,
     ):
         """Run the generator for two icons with a stand-in that writes content; return (overlays, questions)."""
         overlays = []
@@ -39,7 +41,10 @@ class GenIconsTests(unittest.TestCase):
             overlays.append(overlay)
             default_base = Path(base).name == "default_icon.png"
             app_symbol = overlay is not None and Path(overlay).parent == Path(folder)
-            Path(output).write_bytes(b"shipped" if default_base and not app_symbol else content)
+            shipped = (
+                b"shipped" if sub_icon_area_scale_factor == 0.4 else f"shipped {sub_icon_area_scale_factor}".encode()
+            )
+            Path(output).write_bytes(shipped if default_base and not app_symbol else content)
             return output
 
         table = [
@@ -50,9 +55,9 @@ class GenIconsTests(unittest.TestCase):
             gen_icons, "GENERATED_ICONS_RECORD_PATH", str(Path(folder) / "record" / "icons.json")
         ), mock.patch.object(gen_icons, "generate_ico_from_png", fake), mock.patch.object(
             gen_icons, "_pick_png", return_value=base
-        ), mock.patch.object(gen_icons, "validate"), mock.patch.object(gen_icons, "load_settings"), mock.patch.object(
-            gen_icons, "ask", side_effect=list(answers)
-        ) as ask, mock.patch("builtins.print"):
+        ), mock.patch.object(gen_icons, "validate"), mock.patch.object(
+            gen_icons, "load_settings", return_value=SimpleNamespace(icon_symbol_size=size)
+        ), mock.patch.object(gen_icons, "ask", side_effect=list(answers)) as ask, mock.patch("builtins.print"):
             gen_icons.main()
         return overlays, ask.call_count
 
@@ -69,7 +74,7 @@ class GenIconsTests(unittest.TestCase):
             self.assertEqual(win_notifications.notification_image(), default)
 
         symbols = sorted(icons.glob("*_symbol.png"))
-        self.assertEqual(len(symbols), 15)
+        self.assertEqual(len(symbols), 16)
         for symbol in symbols:
             with self.subTest(symbol=symbol.name):
                 self.assertIsNone(gen_icons.own_symbol(str(symbol.with_name(symbol.stem[:-7] + ".ico"))))
@@ -137,6 +142,19 @@ class GenIconsTests(unittest.TestCase):
             self.regenerate(folder)  # the app's own picture: recorded
             self.assertTrue(record.is_file())
             self.regenerate(folder, base=default)  # back to the default picture: rebuilt any time
+            self.assertFalse(record.exists())
+
+    def test_another_symbol_size_rebuilds_the_default_icons_without_a_question(self):
+        default = str(Path(gen_icons.ICON_FALLBACK_PNG_DIR) / "default_icon.png")
+        with tempfile.TemporaryDirectory() as folder:
+            failure, record = Path(folder, "failure.ico"), Path(folder, "record", "icons.json")
+            failure.write_bytes(b"shipped")  # as the template ships it
+            self.assertEqual(self.regenerate(folder, base=default, size=0.3)[1], 0)
+            self.assertEqual(failure.read_bytes(), b"shipped 0.3")
+            self.assertTrue(record.is_file())  # not the template's size: the generator remembers its icons
+            self.assertEqual(self.regenerate(folder, base=default, size=0.5)[1], 0)
+            self.assertEqual(self.regenerate(folder, base=default)[1], 0)
+            self.assertEqual(failure.read_bytes(), b"shipped")
             self.assertFalse(record.exists())
 
     def test_each_placed_icon_gets_its_own_question(self):

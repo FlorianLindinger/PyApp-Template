@@ -857,6 +857,13 @@ class CompiledJumpList(unittest.TestCase):
         self.assertIn("github.com/me/app/issues/new", entries[2][2])
         self.assertEqual(entries[3][2], "https://github.com/me/app/releases/latest")
 
+    def test_only_a_web_address_for_help_is_built_in(self):
+        menu = {"help": "on"}
+        entries = self.entries(taskbar_jump_list=menu, help_url="https://example.com/help")
+        self.assertEqual(entries, [("Help", "url", "https://example.com/help", "help")])
+        # A file of the project is not part of the build.
+        self.assertEqual(self.entries(taskbar_jump_list=menu, help_url=str(Path(__file__))), [])
+
     def test_a_repository_from_the_git_remote_is_not_built_in(self):
         from pyapp.DONT_CHANGE.scripts.github import issues
 

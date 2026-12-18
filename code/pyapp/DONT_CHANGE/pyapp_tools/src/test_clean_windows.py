@@ -22,10 +22,18 @@ from _paths import check_temp_dir
 DEFAULT_VM = "PyApp-Windows11"
 SNAPSHOT = "Automated-Testing"
 SCRIPT_REPORT_SECONDS = 300
+# A live guest's taskbar clock changes the screen at least once a minute. A screen that stays the same
+# for three minutes means the whole VM stopped (seen with VirtualBox on Hyper-V), not the launcher.
+FREEZE_CHECK_SECONDS = 60
+FREEZE_SECONDS = 180
 
 
 class GuestFailure(RuntimeError):
     """The guest completed its script and reported a failure."""
+
+
+class GuestFrozen(RuntimeError):
+    """The guest's screen stopped changing: the VM hangs, whatever the launcher does."""
 
 
 def vboxmanage() -> Path:
@@ -86,7 +94,7 @@ def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional
             raise RuntimeError(f"Missing guest input: {package}")
         started = time.monotonic()
         try:
-            _boot(binary, vm, package, output, timeout)
+            _boot_again_after_freeze(binary, vm, package, output, timeout)
         except GuestFailure as error:
             portable = output / "offline.zip"
             receipt = output / "portable.txt"
@@ -243,15 +251,27 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
                 "--auto-mount-point",
                 "Z:",
             )
-            try:
-                run("startvm", clone, "--type", "headless")
-            except RuntimeError:
+
+            def save_log() -> None:
                 # Unregistering the disposable VM also deletes the log with the host's actual error.
                 try:
                     log = run("showvminfo", clone, "--log", "0")
                     (output / "VBox.log").write_text(log, encoding="utf-8")
                 except (OSError, RuntimeError) as error:
                     _ui.warn(f"Could not save VBox.log: {error}")
+
+            def screen() -> bytes:
+                picture = source / "screen.png"
+                try:
+                    run("controlvm", clone, "screenshotpng", str(picture))
+                    return picture.read_bytes()
+                except (OSError, RuntimeError):
+                    return b""  # a VM that cannot even take a screenshot counts as unchanged
+
+            try:
+                run("startvm", clone, "--type", "headless")
+            except RuntimeError:
+                save_log()
                 raise
             try:
                 _ui.step("Waiting for guest sign-in, project setup and launch tests ...")
@@ -261,7 +281,11 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
                     value = run("guestproperty", "get", clone, "/VirtualBox/GuestInfo/OS/LoggedInUsersList")
                     return value.strip()[len("Value:") :].strip() if value.startswith("Value:") else ""
 
-                _wait_for_guest(output, digest, timeout, signed_in)
+                try:
+                    _wait_for_guest(output, digest, timeout, signed_in, screen)
+                except GuestFrozen:
+                    save_log()
+                    raise
             finally:
                 try:
                     run("controlvm", clone, "screenshotpng", str(output / "desktop.png"))
@@ -273,12 +297,40 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
             raise RuntimeError("The ZIP changed during the Windows test.")
 
 
-def _wait_for_guest(output: Path, digest: str, timeout: int, signed_in: Callable[[], str]) -> None:
+def _boot_again_after_freeze(binary: Path, vm: str, package: Path, output: Path, timeout: int) -> None:
+    """_boot, and once more in a new clone when the first guest froze; its evidence moves to <mode>-froze."""
+    try:
+        _boot(binary, vm, package, output, timeout)
+    except GuestFrozen as error:
+        _ui.warn(f"{error} Starting a new guest once more.")
+        output.rename(output.with_name(output.name + "-froze"))
+        output.mkdir()
+        _boot(binary, vm, package, output, timeout)
+
+
+def _wait_for_guest(
+    output: Path,
+    digest: str,
+    timeout: int,
+    signed_in: Callable[[], str],
+    screen: Optional[Callable[[], bytes]] = None,
+) -> None:
     deadline = time.monotonic() + timeout
     users = ""
     script_deadline = 0.0
+    picture, changed, next_look = b"", time.monotonic(), 0.0
     while not (output / "done").is_file():
         now = time.monotonic()
+        if screen is not None and now >= next_look:
+            current = screen()
+            if current != picture:
+                picture, changed = current, now
+            elif now - changed >= FREEZE_SECONDS:
+                raise GuestFrozen(
+                    f"The guest froze: its screen has not changed for {FREEZE_SECONDS // 60} minutes "
+                    f"(see desktop.png and VBox.log in {output})."
+                )
+            next_look = now + FREEZE_CHECK_SECONDS
         if not users:
             users = signed_in()
             if users:

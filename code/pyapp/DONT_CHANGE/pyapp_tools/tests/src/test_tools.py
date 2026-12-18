@@ -115,6 +115,11 @@ class CleanWindowsTests(unittest.TestCase):
             with stream.open("ab") as output:
                 output.write(b"true}\n")
             self.assertTrue(windows_desktop.browser_waiting(runs, {old}, "ui"))
+            # A failed check keeps only the runs it started, as evidence.
+            evidence = Path(folder, "evidence")
+            windows_desktop._keep_runs(runs, {old}, evidence)
+            self.assertEqual([path.name for path in (evidence / "browser-runs").iterdir()], ["new"])
+            self.assertEqual((evidence / "browser-runs" / "new" / "ui").read_bytes(), stream.read_bytes())
 
     @unittest.skipUnless(sys.platform == "win32", "Guest desktop needs Windows")
     def test_edge_profile_is_isolated_and_other_browser_choices_are_kept(self):
@@ -184,6 +189,31 @@ class CleanWindowsTests(unittest.TestCase):
                 # The script's five minutes end long before the 30 minutes of the whole test.
                 if users and not log:
                     self.assertLess(next(clock), 1800)
+
+    def test_a_guest_whose_screen_stops_changing_counts_as_frozen_and_gets_one_more_try(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, "online")
+            output.mkdir()
+            (output / "bootstrap.log").write_text("probe", encoding="utf-8")
+            pictures = iter([b"boot", b"desktop 1:40", b"desktop 1:41", *[b"desktop 1:41"] * 10])
+            clock = iter(range(0, 10_000, 60))
+            with mock.patch.object(windows_tool.time, "monotonic", side_effect=clock), mock.patch.object(
+                windows_tool.time, "sleep"
+            ), self.assertRaisesRegex(windows_tool.GuestFrozen, "has not changed for 3 minutes"):
+                windows_tool._wait_for_guest(output, "digest", 1800, lambda: "Jürgen Test", lambda: next(pictures))
+            # Found after three unchanged minutes, not at the end of the 30-minute limit.
+            self.assertLess(next(clock), 600)
+
+            def boot(*args: object) -> None:
+                if not Path(folder, "online-froze").exists():
+                    (output / "VBox.log").write_text("frozen", encoding="utf-8")
+                    raise windows_tool.GuestFrozen("The guest froze.")
+
+            with mock.patch.object(windows_tool, "_boot", side_effect=boot) as booted, mock.patch("builtins.print"):
+                windows_tool._boot_again_after_freeze(Path("VBoxManage.exe"), "VM", Path("x.zip"), output, 1800)
+            self.assertEqual(booted.call_count, 2)
+            self.assertEqual(Path(folder, "online-froze", "VBox.log").read_text(encoding="utf-8"), "frozen")
+            self.assertEqual(list(output.iterdir()), [])  # the second guest starts with an empty folder
 
     def check_clone(self, case: str, root: Path) -> None:
         package = root / "launch test.zip"

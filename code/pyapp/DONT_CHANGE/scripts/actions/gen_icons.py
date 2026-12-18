@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import shutil
@@ -10,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
     CRASH_LOG_ICON_PATH,
@@ -28,8 +29,8 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     SUB_ICONS,
     SUCCESS_ICON_PATH,
 )
+from pyapp.DONT_CHANGE.scripts.config import default_setting_expressions, validate
 from pyapp.DONT_CHANGE.scripts.config import settings as load_settings
-from pyapp.DONT_CHANGE.scripts.config import validate
 from pyapp.DONT_CHANGE.scripts.console_tools import ANSI_DIM, ANSI_GOOD, ask, styled
 from pyapp.DONT_CHANGE.scripts.standalone.image_tools import (
     generate_ico_from_png,
@@ -51,6 +52,7 @@ SYMBOL_PLACEHOLDER_HASHES = {
     "1c55a1342b35ecc11ecf2a13a6386f8612104eb15fb9f5a0c2189d328ccb2379",  # success_symbol.png
     "93a53209dc903fc7c6675f7dadb3d503ebf1f1979c3ef80c579d03e4be21d5b4",  # always_on_top_symbol.png
     "93c102633331ec737ce4fba3675144ad7236c051049ba3f84055e0ad8d782735",  # check_for_updates_symbol.png
+    "89a71fdf2d8511549c090ecea46c0c8d31f9b93bd403e3ffd8e6f3d08f443990",  # help_symbol.png
     "55e0d5d64353a0bb274df5b40e5251930d6fc12c0177d2b5e7bead1714cfed38",  # minimize_to_tray_symbol.png
     "244095a184213ec8dcd983cc98cd7d5e1f6f6066c359afa2730cf31c48bd190c",  # project_folder_symbol.png
     "3df263d412725658282117e37106952b29d6c5cd3d494693e15b561c85dfbc94",  # report_problem_symbol.png
@@ -151,10 +153,10 @@ def _may_replace(output_path: str) -> bool:
         return False
 
 
-def _install(output_path: str, built_path: str, record: Dict[str, str], shipped: Callable[[], str]) -> None:
+def _install(output_path: str, built_path: str, record: Dict[str, str], shipped: Callable[[], Set[str]]) -> None:
     """Put a freshly built ICO in place: generated ones update silently, others only when the user agrees.
 
-    ``shipped`` returns the hash of this ICO as the template ships it; such a copy (e.g. copied into an
+    ``shipped`` returns the hashes of this ICO as the template ships it; such a copy (e.g. copied into an
     existing app with the launcher) is replaced without a question too.
     """
     name = Path(output_path).name
@@ -165,7 +167,7 @@ def _install(output_path: str, built_path: str, record: Dict[str, str], shipped:
             record[name] = built
             print(f"  {styled('=', ANSI_DIM)} {name} (unchanged)")
             return
-        if current != record.get(name) and current != shipped() and not _may_replace(output_path):
+        if current != record.get(name) and current not in shipped() and not _may_replace(output_path):
             print(f"  {styled('=', ANSI_DIM)} {name} (kept)")
             return
     _delete_existing_icon(output_path)
@@ -176,7 +178,9 @@ def _install(output_path: str, built_path: str, record: Dict[str, str], shipped:
 
 def main() -> None:
     """Build the icons in ``ICON_GENERATION_SETTINGS`` in a temporary folder, then install them one by one."""
-    validate(load_settings())
+    s = load_settings()
+    validate(s)
+    default_size = float(ast.literal_eval(default_setting_expressions()["icon_symbol_size"]))
     record = _read_record()
     with tempfile.TemporaryDirectory() as folder:
         jobs: List[Tuple[str, str, str, Optional[str], float, str]] = []
@@ -185,15 +189,16 @@ def main() -> None:
         for output_path, base_name, base_id, base_fallback, overlay_name in ICON_GENERATION_SETTINGS:
             base_path = _pick_png(base_name, base_id, base_fallback)
             # e.g. stop.ico -> SUB_ICONS["stop"]
-            placement = SUB_ICONS.get(Path(output_path).stem)
+            alignment = SUB_ICONS.get(Path(output_path).stem)
             overlay_path = bundled_overlay = None
-            if overlay_name is not None and placement is not None:
+            if overlay_name is not None and alignment is not None:
                 bundled_overlay = str(Path(ICON_FALLBACK_PNG_DIR) / overlay_name)
                 custom_symbol = own_symbol(output_path)
                 overlay_path = str(custom_symbol) if custom_symbol is not None else bundled_overlay
                 if not Path(overlay_path).is_file():
                     raise FileNotFoundError(f'Overlay PNG does not exist: "{overlay_path}"')
-            scale, alignment = placement or (0.5, "bottom right")
+            scale = float(s.icon_symbol_size)
+            alignment = alignment or "bottom right"
             built_path = str(Path(folder) / Path(output_path).name)
             jobs.append((output_path, built_path, base_path, overlay_path, scale, alignment))
             fallbacks[output_path] = base_fallback
@@ -213,21 +218,24 @@ def main() -> None:
         with ThreadPoolExecutor(max_workers=max(1, min(4, len(jobs)))) as executor:
             list(executor.map(generate, jobs))
 
-        def shipped(job: Tuple[str, str, str, Optional[str], float, str]) -> str:
-            """The hash of this ICO built from the bundled default picture, as the template ships it."""
+        def shipped(job: Tuple[str, str, str, Optional[str], float, str]) -> Set[str]:
+            """Hashes of this ICO built from the bundled pictures: as the template ships it, and at this size."""
             output_path, built_path, _, _, scale, alignment = job
             fallback = fallbacks[output_path]
             if fallback is None:
-                return ""
-            default_path = str(Path(built_path).with_name("shipped_" + Path(built_path).name))
-            generate_ico_from_png(
-                default_path,
-                str(Path(ICON_FALLBACK_PNG_DIR) / fallback),
-                bundled_overlays[output_path],
-                sub_icon_area_scale_factor=scale,
-                sub_icon_alignment=alignment,
-            )
-            return _file_hash(default_path)
+                return set()
+            hashes: Set[str] = set()
+            for size in {default_size, scale}:
+                default_path = str(Path(built_path).with_name(f"shipped_{size}_" + Path(built_path).name))
+                generate_ico_from_png(
+                    default_path,
+                    str(Path(ICON_FALLBACK_PNG_DIR) / fallback),
+                    bundled_overlays[output_path],
+                    sub_icon_area_scale_factor=size,
+                    sub_icon_alignment=alignment,
+                )
+                hashes.add(_file_hash(default_path))
+            return hashes
 
         # One at a time, in order: this may ask questions.
         try:
@@ -235,10 +243,13 @@ def main() -> None:
                 # Built only for an ICO the generator did not make, before asking about it.
                 _install(job[0], job[1], record, partial(shipped, job))
         finally:
-            # Keep ownership hashes only for icons using the app's own base image or symbol.
+            # Keep ownership hashes only for icons using the app's own base image or symbol, or another
+            # icon_symbol_size: an untouched template has no record.
             defaults = {
                 Path(job[0]).name
                 for job in jobs
-                if Path(job[2]).parent == Path(ICON_FALLBACK_PNG_DIR) and job[3] == bundled_overlays[job[0]]
+                if Path(job[2]).parent == Path(ICON_FALLBACK_PNG_DIR)
+                and job[3] == bundled_overlays[job[0]]
+                and job[4] == default_size
             }
             _write_record({name: value for name, value in record.items() if name not in defaults})

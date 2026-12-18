@@ -83,7 +83,7 @@ def generate_ico_from_png(
     output_path: str,
     base_png_path: str,
     sub_png_path: Optional[str] = None,
-    sub_icon_area_scale_factor: float = 0.5,
+    sub_icon_area_scale_factor: float = 0.4,
     sub_icon_alignment: str = "bottom right",
     override: bool = True,
     icon_sizes: Iterable[int] = (256, 128, 64, 48, 32, 24, 16),

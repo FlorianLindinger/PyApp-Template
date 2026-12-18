@@ -52,8 +52,9 @@ packages = """
 # A requirements file whose packages are installed in addition to "packages" (relative to this file), e.g.
 # "..\\requirements.txt"; The launcher only reads it: the dev tools change "packages", so a package
 # from this file is removed in the file itself. A package may not be in both places. "" to disable.
-# For a read-only project source, use "../../pyproject.toml" and leave packages empty.
-# Edit [project].dependencies in that file. PyApp still manages generated/uv.lock.
+# An existing pyproject.toml: best let Setup (or the package-files dev tool) copy its dependencies and
+# settings here once, so this file stays the only place to change them. To keep reading it instead,
+# use "../../pyproject.toml", leave packages empty and edit [project].dependencies in that file.
 requirements_path = ""
 
 # --- Entry point, arguments and crash restarts ---
@@ -240,6 +241,9 @@ open_log_folder_shortcut_name = f"{program_name} (Logs)"
 open_crash_log_folder_shortcut_name = f"{program_name} (Crash-Logs)"
 open_code_shortcut_name = f"{program_name} (Edit-Code)"
 open_folder_shortcut_name = f"{program_name} (<folder>)"
+# Size of the symbol in the corner of the other shortcuts' icons and of the terminal's success and
+# failure icons: the share of the icon's area it covers, more than 0 and at most 1. Run Setup to apply:
+icon_symbol_size = 0.4
 
 # --- Settings file and shortcut locations ---
 # File that the Settings shortcut opens, for the people using the app (any file type; "" to disable).
@@ -250,6 +254,10 @@ user_settings_path = "..\\settings.py"
 # this file, such as "..\\..\\captures"; created on the first click. "" to disable.
 # The shortcut follows a changed path; run Setup only after switching it on or off (""):
 open_folder_path = ""
+# Help that the taskbar menu's "help" entry opens: a web address such as "https://example.com/help",
+# or a file relative to this file, such as "..\\..\\HELP.md" (opened with its usual program).
+# "" or a missing file leaves the entry out. Run Setup to apply:
+help_url = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
 # Start Menu: a folder named after program_name with all enabled shortcuts:
@@ -260,7 +268,8 @@ desktop_shortcuts = []
 # Taskbar right-click menu, in dictionary order. Use "on" or "off" for menu actions.
 # Shortcut entries also accept "auto" to follow the shortcut setting. "on" shows an available
 # action even without a named shortcut. Report and feature-request entries require their switches and
-# github_repository; the update entry requires check_for_app_updates and a GitHub repository.
+# github_repository; the update entry requires check_for_app_updates and a GitHub repository; help
+# requires help_url.
 # Minimize to tray and Always on top apply to desktop windows. Restart uses this button's mode.
 # Each button's own launch mode is supplied by Windows below the menu. Keep the other launch modes
 # last to group them with it. For each separator, use a unique key like "SEPARATOR_1".
@@ -277,6 +286,7 @@ taskbar_jump_list = {
     "minimize_to_tray": "on",
     "always_on_top": "on",
     "SEPARATOR_2": "auto",
+    "help": "on",
     "report_problem": "on",
     "request_feature": "on",
     "check_for_updates": "on",
@@ -307,6 +317,7 @@ jump_list_labels = {
     "always_on_top": "Always on top (on/off)",
     "restart": "Restart",
     "stop": "Stop",
+    "help": "Help",
     "report_problem": "Report a problem",
     "request_feature": "Request a feature",
     "check_for_updates": "Check for updates",

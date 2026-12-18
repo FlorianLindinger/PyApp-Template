@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import time
@@ -189,9 +190,13 @@ def exercise(project: Path, output: Path) -> None:
     # The watchdog can wait up to 120 s for the browser before registering the instance.
     # Wait for the wrapper's input() event so keystrokes cannot precede the prompt.
     if not fresh.wait_until(lambda: browser_waiting(runs, previous, paths.BROWSER_UI_FILE_NAME), 150):
-        raise RuntimeError("Browser terminal did not reach input(). Check the guest desktop and default browser.")
+        _keep_runs(runs, previous, output)
+        raise RuntimeError(
+            "Browser terminal did not reach input(). Check the guest desktop, the default browser and browser-runs."
+        )
     _capture(project, output, "browser")
     if not fresh.wait_until(reply.exists, 30) or reply.read_text(encoding="ascii") != "4826":
+        _keep_runs(runs, previous, output)
         raise RuntimeError("Browser input did not reach Python. Check browser.png for first-run or focus prompts.")
     if not fresh.wait_until(lambda: fresh.no_instance_left(project), 30):
         raise RuntimeError("Browser launcher did not exit.")
@@ -260,6 +265,15 @@ def _check_icon(project: Path, window: int) -> None:
             raise RuntimeError("The live window icon differs from icon.ico.")
     finally:
         USER.DestroyIcon(expected)
+
+
+def _keep_runs(runs: Path, previous: Set[Path], output: Path) -> None:
+    """Copy the runs a failed check started (UI stream, logs) to output/browser-runs as evidence."""
+    for folder in set(runs.iterdir()) - previous:
+        try:
+            shutil.copytree(folder, output / "browser-runs" / folder.name)
+        except OSError as error:  # files still open in the guest; keep what could be copied
+            print(f"Could not copy all of {folder.name}: {error}")
 
 
 def _capture(project: Path, output: Path, action: str, window: int = 0) -> None:

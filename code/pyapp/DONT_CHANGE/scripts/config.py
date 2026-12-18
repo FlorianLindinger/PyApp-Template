@@ -60,6 +60,7 @@ SHORTCUT_KINDS = (
 JUMP_LIST_EXTRAS = (
     "project_folder",
     "minimize_to_tray",
+    "help",
     "report_problem",
     "request_feature",
     "check_for_updates",
@@ -170,6 +171,21 @@ REQUIREMENT_START = re.compile(r"\s*[A-Za-z0-9][A-Za-z0-9._-]*\s*($|[\[(<>=!~;@ 
 def main_script_path(s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> str:
     """Absolute path of the file the launcher runs (main_script_path in developer_settings.py)."""
     return _resolve_main_script((s or settings()).main_script_path)
+
+
+def help_target(s: Union[ModuleType, SimpleNamespace]) -> str:
+    """What the jump list's help entry opens: help_url as given for a web address, else its file's path.
+
+    Returns "" without help_url or when its file does not exist. Relative paths start at developer_settings.py.
+    """
+    value = getattr(s, "help_url", "")
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    if re.match(r"[A-Za-z][A-Za-z0-9+.-]+:", value):  # a scheme such as https: (a drive letter has one letter)
+        return value
+    # Keep os.path.isabs: rooted Windows paths have different pathlib semantics on Python 3.8-3.12.
+    path = value if os.path.isabs(value) else os.path.normpath(str(Path(DEV_SETTINGS_PATH).parent / value))  # noqa: PTH117
+    return path if Path(path).is_file() else ""
 
 
 def _resolve_main_script(value: str) -> str:
@@ -523,6 +539,11 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: v is None or (_number(v) and math.isfinite(v) and 0 < v <= 1),
         "use None for the host default or a finite number greater than 0 and at most 1 (opaque)",
     )
+    need(
+        "icon_symbol_size",
+        lambda v: _number(v) and math.isfinite(v) and 0 < v <= 1,
+        "use the share of the icon's area the symbol covers, greater than 0 and at most 1, e.g. 0.4",
+    )
     need("program_name", lambda v: isinstance(v, str) and v.strip(), "use a non-empty text")
     need(
         "terminal_title",
@@ -655,6 +676,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "working_directory",
         "after_interpreter_crash_script",
         "open_folder_path",
+        "help_url",
     ):
         need(name, lambda v: isinstance(v, str), 'use a path text or "" to disable')
     for name in ("terminal_bg_color", "terminal_text_color"):

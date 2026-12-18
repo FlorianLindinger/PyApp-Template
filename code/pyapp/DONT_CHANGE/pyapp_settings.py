@@ -243,6 +243,8 @@ PROTECTED_SETTING_NAMES = [
     "hide_root_items",
     "open_folder_path",
     "open_folder_shortcut_name",
+    "help_url",
+    "icon_symbol_size",
     "enable_crash_log",
     "enable_log_for_no_terminal_start",
     "enable_log_for_terminal_start",
@@ -493,6 +495,7 @@ DEFAULT_ICON_DIR = DATA_DIR + "\\icons"  # bundled placeholder PNGs, used when t
 # without the dark tile that the shortcut overlays (gen_icons.py) need to stand out on the app's icon.
 JUMP_LIST_ICON_SOURCES = {
     "check_for_updates": "check_for_updates.png",
+    "help": "help.png",
     "crash_logs": "crash_logs_plain.png",
     "folder": "folder_plain.png",
     "logs": "logs_plain.png",
@@ -507,18 +510,17 @@ JUMP_LIST_ICON_SOURCES = {
 }
 # Hashes of the icons the generator made; any other .ico was placed by hand and needs a question.
 GENERATED_ICONS_RECORD_PATH = GENERATED_DIR + "\\auto_generated_icons.json"
-# Overlay of each generated icon, by icon file name: (fraction of the base icon area it covers,
-# greater than 0 and at most 1; position such as "bottom right", "top" or "center left").
-# Use None instead of the pair to generate that icon without its overlay.
+# Where each generated icon gets its symbol, by icon file name: a position such as "bottom right", "top"
+# or "center left"; None for that icon without its symbol. Its size is icon_symbol_size in developer_settings.py.
 SUB_ICONS = {
-    "settings": (0.5, "bottom right"),
-    "stop": (0.5, "bottom right"),
-    "log": (0.5, "bottom right"),
-    "success": (0.5, "bottom right"),
-    "failure": (0.5, "bottom right"),
-    "crash_log": (0.5, "bottom right"),
-    "open_code": (0.5, "bottom right"),
-    "folder": (0.5, "bottom right"),
+    "settings": "bottom right",
+    "stop": "bottom right",
+    "log": "bottom right",
+    "success": "bottom right",
+    "failure": "bottom right",
+    "crash_log": "bottom right",
+    "open_code": "bottom right",
+    "folder": "bottom right",
 }
 
 # ------------------------

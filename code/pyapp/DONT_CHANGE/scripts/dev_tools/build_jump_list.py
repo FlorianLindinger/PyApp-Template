@@ -7,6 +7,7 @@ gets a small package that writes it when the app starts (scripts/standalone/app_
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -42,15 +43,18 @@ def menu_entries(s: Union[ModuleType, SimpleNamespace]) -> List[Entry]:
     GitHub addresses need an explicit github_repository: a repository only found through the git
     remote may be private, and the build is given to others.
     """
-    from pyapp.DONT_CHANGE.scripts.config import is_jump_list_separator
+    from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator
     from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url, update_repository
 
     labels: Dict[str, str] = getattr(s, "jump_list_labels", None) or {}
     modes: Dict[str, str] = s.taskbar_jump_list
     named = bool((s.github_repository or "").strip())
     repository = update_repository(s) if named else ""
+    help_address = help_target(s)
     found: Dict[str, Entry] = {
         "project_folder": ("Open program folder", "folder", "", "project_folder"),
+        # Only a web address: the project's files are not part of the build.
+        "help": ("Help", "url", help_address if re.match(r"https?://", help_address) else "", "help"),
         "report_problem": ("Report a problem", "url", new_issue_url(s, "bug") if named else "", "report_problem"),
         "request_feature": (
             "Request a feature",

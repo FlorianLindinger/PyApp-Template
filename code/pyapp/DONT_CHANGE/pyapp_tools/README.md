@@ -172,6 +172,18 @@ $vmSetup = '.\code\pyapp\DONT_CHANGE\pyapp_tools\maintain\setup_windows_vm.bat'
 This takes about an hour, mostly for the Windows installation. The test needs the exact names
 `PyApp-Windows11` (the VM) and `Automated-Testing` (the snapshot); `--vm NAME` picks another VM.
 
+**Without anyone at the VM:** after step 1, run `maintain\setup_windows_vm.bat` and choose 4
+(or `setup_windows_vm.bat -WindowsIso "D:\ISO\Windows11.iso" -Unattended`). VirtualBox's unattended
+install creates the VM and the administrator `tester` (its password is in `tester-password.txt` in the
+VM's folder) and installs the Guest Additions. At the next start a task creates `Jürgen Test` with
+automatic sign-in, hides Edge's first-run prompts and turns off automatic updates; then the host saves
+the `Automated-Testing` snapshot. Steps 2 to 6 below are then done.
+
+When Hyper-V is on (Memory integrity, WSL 2 or Docker), VirtualBox runs on top of it ("NEM" in the
+VM's `VBox.log`). Guests are slower then and have frozen during tests: the test reports "The guest
+froze" after three minutes without a change on the guest's screen, keeps its evidence in
+`<mode>-froze` and starts a new guest once.
+
 **1. Prepare the host**
 
 - Turn on hardware virtualization (Intel VT-x or AMD-V, often called "SVM" or "Virtualization

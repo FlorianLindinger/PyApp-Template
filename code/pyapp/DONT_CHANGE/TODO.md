@@ -1,25 +1,23 @@
 # TODO
 
-imorive gif readme
+can and do i want to male git help page as default help?
+
+seoncd script:"""
+Second script (main2.py): what I'd build
+
+Settings: second_script_path = "..\\main2.py", second_script_shortcut_name = f"{program_name} (Tool)" and second_script_launch_mode = "terminal". Nothing appears until the file exists.
+Shortcut and menu: Setup adds a shortcut and a second_script jump list entry. Its icon is the app icon with a replaceable second_script_symbol.png.
+How it runs: the same environment, packages, logs and crash handling as main.py, started through a new B\T.bat.
+It touches the instance registry, app IDs, Stop and the compiled builds. A guess there could break the main app, so I haven't built it yet."""
 
 ## 0. Future
-
-find bugs, problems and performance improvements. Suggest feature ideas and ways to improve the project
 
 look at all dev setgins if prio is corret and order
 improve developer settings
 
 fix readme and suggested readme
 
-add a way to jumplist and shrotctu start and other python script. maybe main2.py
-
-- jump-list: help via help_url? And somehow at other places. Or a help md/txt?. re or abs path
-
-shoudl i offer to take out dependencies for pyproject and move over to dev settings? maybe just smart enough to read always? but one should kind of commit to framework.
-how can i make it standalone again wihtouit app after moveing over? 
-ask AI how to deal with preexsiting pyrpject in code or root folder. if i should just read it and accept as input for eg name and pacakgs i guess. and it should then refer in dev setting to those as sometihn like app name = "see pyproject.toml" and so on for common files that do that
-how to deal with pyreflyy and ruff needing changes if someone has them in tomls or pyprojects?
-can i dissoble camacondas pyproject toml fully in dev settings. should i auto do that with a tool? should i prompt to dissoble?
+add a way to jumplist and shrotctu start and other python script. maybe main2.py (design proposed; decide instance policy, logs, taskbar grouping)
 
 ## 1. Release validation and publishing
 
@@ -67,8 +65,6 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 
 ## 2. Documentation & READMEs
 
-- Have jump list as readme screenshot. Or I guess all in gif
-- Screenshots/GIF: shortcut icons, terminal appearance, taskbar grouping, colored traceback.
 - README mentions:
   - Workflows and tools; automatic package mapping for missing imports.
   - Why no compilation: code can't be inspected or changed, antivirus triggers, slow start, hard to

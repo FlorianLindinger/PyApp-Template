@@ -6,9 +6,12 @@ runtime folder are excluded on purpose; everything else must be trackable.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 import unittest
+from pathlib import Path
 from typing import Optional, Tuple
 
 from project_location import DONT_CHANGE, PROJECT_ROOT
@@ -71,6 +74,23 @@ class LauncherGitTrackingTests(unittest.TestCase):
             "these DONT_CHANGE files are hidden by an ignore rule; move the rule or add a "
             "negation for it in code/pyapp/.gitignore:\n" + "\n".join(ignored),
         )
+
+
+class GitEnvironmentTests(unittest.TestCase):
+    def test_the_tests_never_use_an_index_from_outside(self):
+        # A commit hook's GIT_INDEX_FILE made the tests' Git calls on temporary repositories write there.
+        probe = "import os, project_location; print(os.environ.get('GIT_INDEX_FILE', 'none'))"
+        env = {**os.environ, "GIT_INDEX_FILE": str(PROJECT_ROOT / ".git" / "index")}
+        # A fixed check with the local interpreter.
+        completed = subprocess.run(  # noqa: S603
+            [sys.executable, "-B", "-c", probe],
+            cwd=str(Path(__file__).parent),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(completed.stdout.strip(), "none")
 
 
 if __name__ == "__main__":

@@ -194,6 +194,8 @@ def setting_action(name: str) -> str:
         "start_with_windows",
         "user_settings_path",
         "open_folder_path",
+        "help_url",
+        "icon_symbol_size",
         "main_script_path",
         "taskbar_jump_list",
         "jump_list_labels",

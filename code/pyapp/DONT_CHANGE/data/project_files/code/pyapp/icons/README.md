@@ -35,11 +35,10 @@ symbol for a captures folder. Run `regenerate icons.cmd`, then run Setup to refr
 shortcuts and jump list. The jump list shows the replacement symbol on its own.
 
 An untouched starter PNG or a missing file uses PyApp's bundled symbol. Delete your replacement
-and regenerate to restore that symbol. Overlay size and position are in `SUB_ICONS` in
-`../DONT_CHANGE/pyapp_settings.py`, for example
-`"settings": (0.5, "bottom right")`: the share of the icon's area the symbol covers (more than 0,
-at most 1) and its position (`"bottom right"`, `"top"`, `"center"`, `"center left"`, ...).
-`None` instead of the pair makes that icon without a symbol.
+and regenerate to restore that symbol. The symbol's size is `icon_symbol_size` in
+`developer_settings.py` (the share of the icon's area it covers, 0.4 by default). Its position is in
+`SUB_ICONS` in `../DONT_CHANGE/pyapp_settings.py`, for example `"settings": "bottom right"`
+(`"top"`, `"center"`, `"center left"`, ...); `None` makes that icon without a symbol.
 
 ## Jump list icons
 
@@ -54,6 +53,7 @@ it the same way and run Setup; `regenerate icons.cmd` is not needed, no shortcut
 | `project_folder_symbol.png` | Open project folder (otherwise Explorer's icon) |
 | `report_problem_symbol.png` | Report a problem |
 | `request_feature_symbol.png` | Request a feature |
+| `help_symbol.png` | Help (`help_url`) |
 | `check_for_updates_symbol.png` | Check for updates |
 
 The launch modes show `icon.ico`; add `terminal_symbol.png`, `no_terminal_symbol.png` or

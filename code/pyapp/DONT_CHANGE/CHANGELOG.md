@@ -9,18 +9,34 @@ The first versioned release; it contains every change below.
 
 ### 2026-12-18
 
+- Use a yellow snake on blue building blocks as the default app icon and the base for shortcut icons.
 - Remove compatibility with launcher versions before 0.0.1: `taskbar_jump_list` must be a dictionary
   with numbered separators (`SEPARATOR_1`, ...); the list form, `START_MODES` and unnumbered
   separators are rejected. The older starter pictures are no longer recognized, `update-launcher`
   no longer reads `dev_settings_default.py`, and Setup removes only the current versions of the
   template's own workflows.
-- The README's picture (`before-and-after.svg`) compares start, taskbar and jump list, a crash (animated)
-  and sharing, before and with the template.
+- The README's picture (`before-and-after.svg`) compares start, taskbar and jump list, a crash and
+  sharing, before and with the template. Its right column plays in order: double-click, splash, taskbar
+  button and menu, window, crash, traceback. Three unused README images are removed.
 - When the clean Windows check misses an instance dialog, it says whether no dialog appeared or one
   with other buttons.
 - The first start no longer waits forever on a stuck download or uv command: a download ends with an
   error after 15 minutes, and `uv --version`, `uv python find/list` and Python checks after 5 minutes. It also
   says when it waits for another launcher and when it hands over to `resolve_runtime.py`.
+- New jump list entry `help` with the setting `help_url`: a web address or a file of the project
+  (relative to `developer_settings.py`), opened with the user's browser or program. A compiled program
+  gets it when it is a web address. Its picture is `icons/help_symbol.png`.
+- New setting `icon_symbol_size` (default 0.4, was 0.5): the share of the icon the symbol of the other
+  shortcuts' icons covers. `SUB_ICONS` in `pyapp_settings.py` now holds only the position. Icons built
+  from the bundled pictures at another size are replaced without a question.
+- The tests ignore `GIT_INDEX_FILE` and Git's other repository variables: set by a commit hook or a
+  caller, they made the tests' Git calls on temporary repositories write into this repository's index.
+- The clean Windows check stops a guest whose screen has not changed for three minutes ("The guest
+  froze", with `VBox.log`) and starts a new one once. A failed browser terminal check keeps the
+  browser run's files in `browser-runs`.
+- `setup_windows_vm.bat` can set up the test VM without anyone at it (`-Unattended`, menu choice 4).
+- `requirements_path`'s description recommends copying an existing pyproject.toml's dependencies into
+  `developer_settings.py` once (Setup or package-files) over reading the file at every start.
 
 ### 2026-12-17
 

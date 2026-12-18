@@ -171,6 +171,33 @@ class ShortcutTests(unittest.TestCase):
             s.feature_requests = False
             self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), [])
 
+    def test_the_help_entry_opens_a_web_address_or_an_existing_file(self):
+        from pyapp.DONT_CHANGE.scripts import config
+        from pyapp.DONT_CHANGE.scripts.standalone import jump_list
+
+        rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
+        s = SimpleNamespace(taskbar_jump_list={"help": "on"}, jump_list_labels={}, help_url="")
+
+        def menu() -> List[Tuple[str, str]]:
+            with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
+                jump_list, "set_tasks"
+            ) as set_tasks:
+                shortcuts.sync_jump_lists(s, "app.1")
+            return [(task.title, task.arguments) for task in set_tasks.call_args.args[1]]
+
+        self.assertEqual(menu(), [])  # no help_url: no entry
+        s.help_url = "https://example.com/help"
+        self.assertEqual(menu(), [("Help", '"https://example.com/help"')])
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            config, "DEV_SETTINGS_PATH", str(Path(folder, "pyapp", "developer_settings.py"))
+        ):
+            s.help_url = "..\\HELP.md"
+            self.assertEqual(menu(), [])  # the file is missing
+            Path(folder, "HELP.md").write_text("# Help", encoding="utf-8")
+            self.assertEqual(menu(), [("Help", f'"{Path(folder, "HELP.md")}"')])
+            s.help_url = str(Path(folder, "HELP.md"))  # an absolute path, with its drive letter
+            self.assertEqual(menu(), [("Help", f'"{Path(folder, "HELP.md")}"')])
+
     def test_the_report_action_fills_in_the_versions_and_reports_to_the_template_without_settings(self):
         from pyapp.DONT_CHANGE.scripts import config
         from pyapp.DONT_CHANGE.scripts.actions import report_issue
@@ -225,6 +252,7 @@ class ShortcutTests(unittest.TestCase):
             "minimize_to_tray",
             "always_on_top",
             "restart",
+            "help",
             "report_problem",
             "request_feature",
             "check_for_updates",
@@ -235,6 +263,7 @@ class ShortcutTests(unittest.TestCase):
             check_for_app_updates=True,
             app_version="1.0",
             program_name="App",
+            help_url="https://example.com/help",
         )
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
