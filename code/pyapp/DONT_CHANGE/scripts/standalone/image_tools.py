@@ -20,8 +20,6 @@ POWERSHELL_EXE = os.path.join(  # noqa: PTH118 - a plain string path, as subproc
 # mildly (edges stay crisp after averaging). Larger sizes look the same either way.
 FINISHED_SIZES = {16: 0.6, 24: 0.45, 32: 0.3, 48: 0.0}
 SUPERSAMPLE = 4
-# How much of a tile's width and height the symbol on it may take:
-TILE_SYMBOL_SHARE = 0.82
 
 
 def _run_wpf_powershell(script: str, **extra_env: str) -> str:
@@ -90,6 +88,7 @@ def generate_ico_from_png(
     override: bool = True,
     icon_sizes: Iterable[int] = (256, 128, 64, 48, 32, 24, 16),
     tile_png_path: Optional[str] = None,
+    tile_fill: float = 0.9,
 ) -> str:
     """Create a multi-resolution ICO from a base PNG and optional overlay.
 
@@ -98,7 +97,7 @@ def generate_ico_from_png(
     ``sub_icon_area_scale_factor`` and its compass-style position by
     ``sub_icon_alignment``. With ``tile_png_path`` the tile takes the overlay's
     place, and the overlay is centered on it, without its transparent border and
-    scaled to TILE_SYMBOL_SHARE. Set ``override`` to ``False`` to preserve an
+    scaled to ``tile_fill`` of its width or height. Set ``override`` to ``False`` to preserve an
     existing output. Returns the absolute ICO path; raises ``RuntimeError`` for
     an unreadable picture.
     """
@@ -120,6 +119,8 @@ def generate_ico_from_png(
         raise FileNotFoundError(f'Tile PNG does not exist: "{tile_png_path}"')
     if not 0 < sub_icon_area_scale_factor <= 1:
         raise ValueError("sub_icon_area_scale_factor must be greater than 0 and at most 1.")
+    if not 0 < tile_fill <= 1:
+        raise ValueError("tile_fill must be greater than 0 and at most 1.")
     if not sizes or any(not 0 < size <= 256 for size in sizes):
         raise ValueError("icon_sizes must contain sizes from 1 through 256.")
     aliases = {"up": "top", "down": "bottom", "middle": "center", "centre": "center"}
@@ -185,7 +186,7 @@ function Render($iconSize) {
     if ($tile) {
       $context.DrawImage((Load $env:ICO_TILE_URI $ow $oh), [Windows.Rect]::new($x, $y, $ow, $oh))
       # The symbol's visible part fits into the middle of the tile's visible part.
-      $share = [double]$env:ICO_TILE_SYMBOL_SHARE; $boxWidth = $tileBox.w * $ow; $boxHeight = $tileBox.h * $oh
+      $share = [double]$env:ICO_TILE_FILL; $boxWidth = $tileBox.w * $ow; $boxHeight = $tileBox.h * $oh
       $fit = [Math]::Min($share * $boxWidth / ($symbolBox.w * $overlay.PixelWidth), $share * $boxHeight / ($symbolBox.h * $overlay.PixelHeight))
       # At most 10 times the tile, for a tiny symbol in a large empty picture:
       $fit = [Math]::Min($fit, 10 * [Math]::Max($ow, $oh) / [Math]::Max($overlay.PixelWidth, $overlay.PixelHeight))
@@ -228,7 +229,7 @@ $finished = @($env:ICO_FINISHED -split ',' | Where-Object { $_ })
                 ICO_BASE_URI=Path(base).resolve().as_uri(),
                 ICO_OVERLAY_URI=Path(sub_png_path).resolve().as_uri() if sub_png_path else "",
                 ICO_TILE_URI=Path(tile_png_path).resolve().as_uri() if tile_png_path else "",
-                ICO_TILE_SYMBOL_SHARE=str(TILE_SYMBOL_SHARE),
+                ICO_TILE_FILL=str(tile_fill),
                 ICO_OVERLAY_SCALE=str(sub_icon_area_scale_factor),
                 ICO_VERTICAL=vertical,
                 ICO_HORIZONTAL=horizontal,

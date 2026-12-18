@@ -256,6 +256,9 @@ icon_symbol_size = 0.4
 # Put these symbols on a tile, so they stand out and share one style. The tile is icons/symbol_tile.png,
 # which you can replace. False shows the symbols alone. Run "regenerate icons.cmd" and Setup to apply:
 icon_symbol_tile = True
+# How much of the tile's width or height the symbol fills, more than 0 and at most 1 (1 = up to the edge).
+# Run "regenerate icons.cmd" and Setup to apply:
+icon_symbol_tile_fill = 0.9
 
 # --- Settings file and shortcut locations ---
 # File that the Settings shortcut opens, for the people using the app (any file type; "" to disable).

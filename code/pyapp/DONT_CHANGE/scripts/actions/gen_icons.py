@@ -205,7 +205,11 @@ def main() -> None:
     validate(s)
     tile = symbol_tile() if s.icon_symbol_tile else None
     default_tile = str(Path(ICON_FALLBACK_PNG_DIR) / SYMBOL_TILE)
-    default_size = float(ast.literal_eval(default_setting_expressions()["icon_symbol_size"]))
+    fill = float(s.icon_symbol_tile_fill)
+    expressions = default_setting_expressions()
+    default_size, default_fill = (
+        float(ast.literal_eval(expressions[name])) for name in ("icon_symbol_size", "icon_symbol_tile_fill")
+    )
     record = _read_record()
     with tempfile.TemporaryDirectory() as folder:
         jobs: List[Tuple[str, str, str, Optional[str], float, str]] = []
@@ -239,20 +243,22 @@ def main() -> None:
                 sub_icon_area_scale_factor=scale,
                 sub_icon_alignment=alignment,
                 tile_png_path=tile if overlay_path is not None else None,
+                tile_fill=fill,
             )
 
         with ThreadPoolExecutor(max_workers=max(1, min(4, len(jobs)))) as executor:
             list(executor.map(generate, jobs))
 
         def shipped(job: Tuple[str, str, str, Optional[str], float, str]) -> Set[str]:
-            """Hashes of this ICO built from the bundled pictures: as the template ships it, and at this size."""
+            """Hashes of this ICO built from the bundled pictures: as the template ships it, and with these settings."""
             output_path, built_path, _, _, scale, alignment = job
             fallback = fallbacks[output_path]
             if fallback is None:
                 return set()
             hashes = set(EARLIER_TEMPLATE_ICO_HASHES)
             overlay = bundled_overlays[output_path]
-            for index, (size, picture) in enumerate({(default_size, default_tile), (scale, tile)}):
+            looks = {(default_size, default_tile, default_fill), (scale, tile, fill)}
+            for index, (size, picture, share) in enumerate(looks):
                 default_path = str(Path(built_path).with_name(f"shipped_{index}_" + Path(built_path).name))
                 generate_ico_from_png(
                     default_path,
@@ -261,6 +267,7 @@ def main() -> None:
                     sub_icon_area_scale_factor=size,
                     sub_icon_alignment=alignment,
                     tile_png_path=picture if overlay is not None else None,
+                    tile_fill=share,
                 )
                 hashes.add(_file_hash(default_path))
             return hashes
@@ -279,6 +286,6 @@ def main() -> None:
                 if Path(job[2]).parent == Path(ICON_FALLBACK_PNG_DIR)
                 and job[3] == bundled_overlays[job[0]]
                 and job[4] == default_size
-                and (tile == default_tile or job[3] is None)
+                and ((tile, fill) == (default_tile, default_fill) or job[3] is None)
             }
             _write_record({name: value for name, value in record.items() if name not in defaults})

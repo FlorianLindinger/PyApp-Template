@@ -249,6 +249,7 @@ PROTECTED_SETTING_NAMES = [
     "help_url_or_path",
     "icon_symbol_size",
     "icon_symbol_tile",
+    "icon_symbol_tile_fill",
     "enable_crash_log",
     "enable_log_for_no_terminal_start",
     "enable_log_for_terminal_start",

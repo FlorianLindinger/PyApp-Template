@@ -29,6 +29,7 @@ class GenIconsTests(unittest.TestCase):
         base: str = "base.png",
         size: float = 0.4,
         tile: bool = True,
+        fill: float = 0.9,
     ):
         """Run the generator for two icons with a stand-in that writes content; return (overlays, questions)."""
         overlays = []
@@ -41,6 +42,7 @@ class GenIconsTests(unittest.TestCase):
             sub_icon_area_scale_factor: float,
             sub_icon_alignment: str,
             tile_png_path: Optional[str],
+            tile_fill: float,
         ):
             overlays.append(overlay)
             if not Path(output).name.startswith("shipped_"):
@@ -62,7 +64,9 @@ class GenIconsTests(unittest.TestCase):
         ), mock.patch.object(gen_icons, "generate_ico_from_png", fake), mock.patch.object(
             gen_icons, "_pick_png", return_value=base
         ), mock.patch.object(gen_icons, "validate"), mock.patch.object(
-            gen_icons, "load_settings", return_value=SimpleNamespace(icon_symbol_size=size, icon_symbol_tile=tile)
+            gen_icons,
+            "load_settings",
+            return_value=SimpleNamespace(icon_symbol_size=size, icon_symbol_tile=tile, icon_symbol_tile_fill=fill),
         ), mock.patch.object(gen_icons, "ask", side_effect=list(answers)) as ask, mock.patch("builtins.print"):
             gen_icons.main()
         return overlays, ask.call_count
@@ -160,6 +164,15 @@ class GenIconsTests(unittest.TestCase):
             self.regenerate(folder, base=default)
             self.assertEqual(self.tiles, {str(own)})
             self.assertTrue(record.is_file(), "not the template's icons: the generator remembers them")
+
+    def test_another_tile_fill_is_remembered_as_not_the_templates(self):
+        default = str(DONT_CHANGE / "data/icons/default_icon.png")
+        with tempfile.TemporaryDirectory() as folder:
+            record = Path(folder, "record/icons.json")
+            self.regenerate(folder, base=default)
+            self.assertFalse(record.exists())
+            self.regenerate(folder, base=default, fill=0.7)
+            self.assertTrue(record.is_file())
 
     def test_the_tile_can_be_switched_off(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -336,7 +349,7 @@ class IcoSizeTests(unittest.TestCase):
         self.assertEqual(results[0], results[1])
         columns = [column for _, column in results[0]]
         # The tile's visible part spans columns 13 to 30: the symbol fills most of it, in its middle.
-        self.assertEqual((min(columns), max(columns)), (15, 28))
+        self.assertEqual((min(columns), max(columns)), (14, 29))
 
     def test_an_unreadable_picture_makes_no_icon(self):
         from pyapp.DONT_CHANGE.scripts.standalone.image_tools import generate_ico_from_png

@@ -48,7 +48,8 @@ off the transparent border, then centers and scales the symbol on the tile. You 
 
 **Change the tile:** replace `symbol_tile.png` (square, transparent outside the tile) and regenerate. All
 icons then use yours. Delete it to get the bundled tile back. `icon_symbol_tile = False` in
-`developer_settings.py` shows the symbols without a tile.
+`developer_settings.py` shows the symbols without a tile; `icon_symbol_tile_fill` (0.9 by default) is
+how much of the tile's width or height the symbol fills.
 
 An untouched starter PNG or a missing file uses PyApp's bundled symbol. Delete your replacement
 and regenerate to restore that symbol. The symbol's size is `icon_symbol_size` in
