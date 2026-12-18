@@ -1,6 +1,9 @@
 """The shipped banner font, its character coverage and the console font it needs."""
 
+import contextlib
+import io
 import os
+import re
 import unicodedata
 import unittest
 from unittest import mock
@@ -42,6 +45,49 @@ class BannerTests(unittest.TestCase):
     def test_decomposed_german_accents_render_like_precomposed_text(self):
         text = "Grüße ÄÖÜ äöü"
         self.assertEqual(banner.render(text), banner.render(unicodedata.normalize("NFD", text)))
+
+
+class _Output(io.StringIO):
+    def __init__(self, terminal: bool) -> None:
+        super().__init__()
+        self.terminal = terminal
+
+    def isatty(self) -> bool:
+        return self.terminal
+
+
+class ColorTests(unittest.TestCase):
+    COLORS = ("#ff0000", "#0000ff")
+
+    def test_the_gradient_runs_from_the_first_to_the_last_color(self):
+        row = banner.colored("a b", self.COLORS, 3)
+        self.assertEqual(row, "\x1b[38;2;255;0;0ma \x1b[38;2;0;0;255mb\x1b[0m")
+        self.assertEqual(banner.colored("ab", ["#010203"], 2).count("\x1b[38;2;1;2;3m"), 2)
+        self.assertIn("\x1b[38;2;0;0;255m", banner.colored("b", self.COLORS, 3, start=2))
+
+    def test_the_reveal_draws_every_character_once(self):
+        rows = ["abcdef", "", "xy"]
+        with mock.patch.object(banner.time, "sleep"), contextlib.redirect_stdout(io.StringIO()) as output:
+            banner.reveal(rows, self.COLORS)
+        text = output.getvalue()
+        self.assertTrue(text.endswith("\x1b[?25h"), "the cursor must be visible again")
+        shown = re.sub(r"\x1b\[[?0-9;]*[A-Za-z]", "", text).replace("\n", "")
+        self.assertEqual(sorted(shown), sorted("".join(rows)))
+
+    def test_color_and_animation_need_a_terminal(self):
+        settings = mock.Mock(program_name="App", banner_colors=self.COLORS)
+        for color, terminal, revealed in ((True, True, True), (True, False, False), (False, True, False)):
+            output = _Output(terminal)
+            with self.subTest(color=color, terminal=terminal), mock.patch.object(
+                banner, "_shown", False
+            ), mock.patch.object(banner, "_console_window", return_value=""), mock.patch.object(
+                banner, "settings", return_value=settings
+            ), mock.patch.object(banner, "use_color", return_value=color), mock.patch.object(
+                banner, "reveal"
+            ) as reveal, mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), contextlib.redirect_stdout(output):
+                banner.print_banner(show_version=False, animate=True)
+            self.assertEqual(reveal.called, revealed)
+            self.assertEqual("\x1b[38;2;" in output.getvalue(), color and not revealed)
 
 
 class ConsoleFontTests(unittest.TestCase):

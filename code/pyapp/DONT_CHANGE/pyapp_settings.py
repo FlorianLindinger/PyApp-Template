@@ -289,6 +289,7 @@ PROTECTED_SETTING_NAMES = [
     "start_minimized",
     "show_splash_screen_for_no_terminal_start",
     "show_program_name_banner",
+    "banner_colors",
     "set_app_window_icon",
     "set_app_window_title",
     "app_window_always_on_top",

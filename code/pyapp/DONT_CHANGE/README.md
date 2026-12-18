@@ -502,7 +502,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `diagnostics.py` | Records deliberately ignored errors in `tmp/diagnostics.log`. |
 | `console_tools.py` | Message styles, prompts, console title/icon/colors/taskbar identity, minimize/foreground, opening files in the editor. |
 | `launcher_ui.py` | Launcher-level appearance (settings colors), tracebacks of tools, log paths, Stop of running instances. |
-| `banner.py` | Reads the banner font and prints the ASCII-art program name, with `app_version` below it. |
+| `banner.py` | Reads the banner font and prints the ASCII-art program name in `banner_colors`, with `app_version` below it; Setup reveals it from left to right. |
 | `traceback_render.py` | Turns traceback reports into colored or plain text. |
 | `runtime_state.py` | The instance registry (one record per running copy), stop requests and graceful close, the app's clean environment, unique log names. |
 | `instance_policy.py` | What to do when the app is already running: the dialog with the choices `instance_policy` allows (show, open another one, restart). |

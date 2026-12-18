@@ -546,6 +546,14 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: _number(v) and math.isfinite(v) and 0 < v <= 1,
         "use the share of the icon's area the symbol covers, greater than 0 and at most 1, e.g. 0.4",
     )
+    need(
+        "banner_colors",
+        lambda v: (
+            isinstance(v, (list, tuple))
+            and all(isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color) for color in v)
+        ),
+        'use a list of colors such as ("#ffc45c", "#f2785c"), or () for the terminal\'s text color',
+    )
     need("program_name", lambda v: isinstance(v, str) and v.strip(), "use a non-empty text")
     need(
         "terminal_title",

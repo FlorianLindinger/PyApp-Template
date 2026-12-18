@@ -516,6 +516,9 @@ use_classic_terminal = True
 # at the top of the Setup and dev tools windows and while Python or the packages are being installed.
 # Never twice in the same window. False leaves it out everywhere.
 show_program_name_banner = True
+# Its colors from left to right as "#rrggbb": one for a single color, several for a gradient. () for the
+# terminal's text color.
+banner_colors = ("#ffc45c", "#f2785c")
 
 # --- Terminal colors ---
 # Background color: 0=Black,1=Blue,2=Green,3=Aqua,4=Red,5=Purple,6=Yellow,7=White,8=Gray,9=LightBlue. "" for default:

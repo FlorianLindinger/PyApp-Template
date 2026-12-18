@@ -118,7 +118,7 @@ def main() -> None:
     """Optionally prepare the environment, then create the enabled shortcuts and remove stale ones."""
     s = settings()
     validate(s)
-    print_banner(show_version=False)
+    print_banner(show_version=False, animate=True)
     app_version = app_version_text(s)
     if app_version:
         print(f"App {version_label(app_version)}")
