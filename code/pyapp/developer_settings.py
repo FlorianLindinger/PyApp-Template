@@ -237,6 +237,8 @@ app_check_exclude_folders = []
 # --- Shortcuts ---
 # Which shortcuts Setup creates and their names; "" for no such shortcut. Run Setup after a change.
 # Three also need a setting below: Settings user_settings_path, Folder open_folder_path and Help help_url_or_path.
+# The one named program_name is the app's main shortcut. For an app that normally starts without a
+# terminal: program_name for no_terminal, f"{program_name} (Debug)" or "" for terminal and "" for browser.
 # <folder> in a name: the last folder of open_folder_path, capitalized ("..\\..\\captures" -> "Captures").
 terminal_shortcut_name = f"{program_name}"
 no_terminal_shortcut_name = f"{program_name} (No-Terminal)"
@@ -269,8 +271,7 @@ open_folder_path = ""
 help_url_or_path = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
-# Start Menu: a folder named after program_name with all enabled shortcuts, the ones that start the app first.
-# "App (Logs)" is named "Logs (App)" there, as Windows cuts off long names:
+# Start Menu: a folder named after program_name with all enabled shortcuts, the ones that start the app first:
 start_menu_shortcuts = True
 # Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder", "help". Example: ["no_terminal"]
 desktop_shortcuts = []

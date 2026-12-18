@@ -13,7 +13,7 @@ import re
 import unicodedata
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any, Container, Dict, Iterable, List, Optional, Protocol, Tuple, Union
+from typing import Any, Container, Dict, Iterable, List, Mapping, Optional, Protocol, Tuple, Union
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
     BROWSER_APP_ID_SUFFIX,
@@ -152,19 +152,22 @@ def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) ->
     return name + "." + hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
 
 
-def start_menu_name(kind: str, name: str, program_name: str) -> str:
-    """name for the Start Menu folder: "App (Logs)" as "Logs (App)", sorted in START_MENU_ORDER.
+def main_start_kind(names_by_kind: Mapping[str, str], program_name: str) -> str:
+    """Kind of the app's main start shortcut, or "" without one: the one named like the app, else the first."""
+    starts = [kind for kind in START_KINDS if names_by_kind.get(kind)]
+    return next((kind for kind in starts if names_by_kind[kind] == program_name), starts[0] if starts else "")
 
-    The Start Menu cuts long names off, so what tells them apart comes first. It sorts by name: zero-width
-    spaces in front are invisible, search ignores them, and names with more of them come first. Other
-    names than "App" and "App (...)" stay as they are.
+
+def start_menu_name(kind: str, name: str, program_name: str) -> str:
+    """name for the Start Menu folder, which Windows sorts by name: in START_MENU_ORDER, looking the same.
+
+    Zero-width spaces before "(" are invisible, and Windows sorts names with more of them first. Names
+    without the "App (...)" pattern, e.g. the app's own, stay as they are.
     """
-    prefix = program_name + " ("
-    if name.startswith(prefix) and name.endswith(")") and len(name) > len(prefix) + 1:
-        name = f"{name[len(prefix) : -1]} ({program_name})"
-    elif name != program_name:
+    prefix = program_name + " "
+    if not name.startswith(prefix + "("):
         return name
-    return ZERO_WIDTH_SPACE * (len(START_MENU_ORDER) - START_MENU_ORDER.index(kind)) + name
+    return prefix + ZERO_WIDTH_SPACE * (len(START_MENU_ORDER) - START_MENU_ORDER.index(kind)) + name[len(prefix) :]
 
 
 def shortcut_filename(name: str) -> str:

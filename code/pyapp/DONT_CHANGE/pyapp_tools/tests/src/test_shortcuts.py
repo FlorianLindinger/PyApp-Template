@@ -707,14 +707,19 @@ class ShortcutTests(unittest.TestCase):
 
 
 class StartMenuOrderTests(unittest.TestCase):
-    def test_what_tells_the_names_apart_comes_first_and_the_order_covers_every_kind(self):
+    def test_names_look_the_same_and_the_start_menu_order_covers_every_kind(self):
         self.assertEqual(set(shortcuts.START_MENU_ORDER), set(config.SHORTCUT_KINDS))
-        for kind, name, shown in (("terminal", "App", "App"), ("logs", "App (Logs)", "Logs (App)")):
-            result = shortcuts.start_menu_name(kind, name, "App")
-            self.assertTrue(result.startswith(shortcuts.ZERO_WIDTH_SPACE))
-            self.assertEqual(result.replace(shortcuts.ZERO_WIDTH_SPACE, ""), shown)
-        for unchanged in ("My logs", "App ()", "Application (Logs)"):
+        name = shortcuts.start_menu_name("logs", "App (Logs)", "App")
+        self.assertNotEqual(name, "App (Logs)")
+        self.assertEqual(name.replace(shortcuts.ZERO_WIDTH_SPACE, ""), "App (Logs)")
+        for unchanged in ("App", "My logs"):
             self.assertEqual(shortcuts.start_menu_name("logs", unchanged, "App"), unchanged)
+
+    def test_the_shortcut_named_like_the_app_is_the_main_one(self):
+        names = {"stop": "App (STOP)", "terminal": "App (Debug)", "no_terminal": "App"}
+        self.assertEqual(shortcuts.main_start_kind(names, "App"), "no_terminal")
+        self.assertEqual(shortcuts.main_start_kind({"browser_terminal": "B", "no_terminal": "N"}, "App"), "no_terminal")
+        self.assertEqual(shortcuts.main_start_kind({"stop": "App (STOP)"}, "App"), "")
 
     @unittest.skipUnless(os.name == "nt", "Windows' own sorting")
     def test_windows_sorts_the_names_in_the_wanted_order(self):
@@ -727,14 +732,14 @@ class StartMenuOrderTests(unittest.TestCase):
 
 
 class StartHintTests(unittest.TestCase):
-    def test_setup_names_the_first_shortcut_that_starts_the_app_and_its_place(self):
+    def test_setup_names_the_shortcut_that_starts_the_app_and_its_place(self):
         from pyapp.DONT_CHANGE.scripts.actions.setup import start_hint
 
-        names = {"stop": "App (STOP)", "browser_terminal": "App (Browser)", "terminal": "App"}
-        self.assertEqual(start_hint(names, True), 'Start your app: open "App" in the Start Menu or the project folder.')
-        del names["terminal"]
-        self.assertEqual(start_hint(names, False), 'Start your app: open "App (Browser)" in the project folder.')
-        self.assertEqual(start_hint({"stop": "App (STOP)"}, True), "")
+        self.assertEqual(start_hint("App", True), 'Start your app: open "App" in the Start Menu or the project folder.')
+        self.assertEqual(
+            start_hint("App (Browser)", False), 'Start your app: open "App (Browser)" in the project folder.'
+        )
+        self.assertEqual(start_hint("", True), "")
 
 
 class RemoveShortcutsTests(unittest.TestCase):

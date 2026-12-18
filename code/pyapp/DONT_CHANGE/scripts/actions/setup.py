@@ -35,11 +35,11 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     CSIDL_DESKTOPDIRECTORY,
     CSIDL_PROGRAMS,
     HEADLESS_KINDS,
-    START_KINDS,
     ZERO_WIDTH_SPACE,
     create_windows_startup_shortcut,
     generate_shortcut,
     leftover_shortcuts,
+    main_start_kind,
     project_app_id,
     read_created_shortcuts,
     read_start_link,
@@ -110,13 +110,12 @@ def sync_start_link(s: object, app_id: str) -> str:
     return current
 
 
-def start_hint(names_by_kind: Dict[str, str], in_start_menu: bool) -> str:
-    """How to start the app after Setup, or "" without a shortcut that starts it."""
-    for kind in ("terminal", "no_terminal", "browser_terminal"):
-        if names_by_kind.get(kind):
-            places = "the Start Menu or the project folder" if in_start_menu else "the project folder"
-            return f'Start your app: open "{names_by_kind[kind]}" in {places}.'
-    return ""
+def start_hint(name: str, in_start_menu: bool) -> str:
+    """How to start the app after Setup, or "" without a shortcut (its name) that starts it."""
+    if not name:
+        return ""
+    places = "the Start Menu or the project folder" if in_start_menu else "the project folder"
+    return f'Start your app: open "{name}" in {places}.'
 
 
 def main() -> None:
@@ -209,7 +208,8 @@ def main() -> None:
     print_heading("Shortcuts")
     created: List[str] = []
     previous = read_created_shortcuts()
-    main_kind = next((d[0] for d in definitions if d[0] in START_KINDS), "")
+    names_by_kind = {d[0]: d[1] for d in definitions}
+    main_kind = main_start_kind(names_by_kind, s.program_name)
     names_by_places: Dict[str, List[str]] = {}  # one line per set of places, not per shortcut
     try:
         for kind, name, icon, launcher, args, shortcut_app_id, description in definitions:
@@ -268,9 +268,7 @@ def main() -> None:
         print_success(f"Created {len(batches)} batch entry points in batch_shortcuts.")
     if removed:
         stems = [Path(path).stem.replace(ZERO_WIDTH_SPACE, "") for path in removed]
-        names = list(
-            dict.fromkeys(_short_name(stem, s.program_name).replace(f" ({s.program_name})", "") for stem in stems)
-        )
+        names = list(dict.fromkeys(_short_name(stem, s.program_name) for stem in stems))
         print(f"  {styled(f'- {len(removed)} old removed  ' + ', '.join(names), ANSI_DIM)}")
     if s.browser_terminal_shortcut_name:
         from pyapp.DONT_CHANGE.scripts.browser_links import page_url
@@ -302,6 +300,6 @@ def main() -> None:
     print()
     set_terminal_title(f"Setup completed - {s.program_name}")
     print_success(" Setup completed. ")
-    hint = start_hint({d[0]: d[1] for d in definitions}, s.start_menu_shortcuts)
+    hint = start_hint(names_by_kind.get(main_kind, ""), s.start_menu_shortcuts)
     if hint:
         print_info(hint)
