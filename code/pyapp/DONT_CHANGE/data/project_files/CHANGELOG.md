@@ -1,8 +1,9 @@
 # App changelog
 
-<!-- Add the newest entry first. Use a date heading and short bullets about changes users will notice.
+<!-- Add the newest version first, with short bullets about changes users will notice. Collect them
+under "## unreleased"; the developer tool release-app replaces it with the version and the date.
 
-## YYYY-MM-DD
+## 1.2.0 - YYYY-MM-DD
 
 - Describe the change.
 -->

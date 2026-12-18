@@ -575,6 +575,7 @@ wiring lives in the module that uses them.
 | `pyproject_import.py` | What else `package-files` takes over: `requires-python`, name, version, dependency groups, sources, package indexes, and the tested versions from lock files. |
 | `python_versions.py` | change-python, update-python. |
 | `self_contained.py` | make-self-contained. |
+| `release_app.py` | release-app: version, changelog date, commit and tag of an app's release; never pushes. |
 | `app_checks.py`, `app_tests.py` | check-ruff, check-pyrefly, check-ruff-pyrefly, run-tests and test-preview. |
 | `suite_runner.py` | Selects pytest markers or unittest methods in the app interpreter and writes the failed tests to GitHub's summary page. |
 | `pytest_plugin/pyapp_test_suite.py` | The same selection in the worker processes of parallel tests. |

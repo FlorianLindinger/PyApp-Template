@@ -88,8 +88,8 @@ input as "cancel", so pass the arguments it needs.
   `dev add` / `dev remove` or by editing the block. Never `pip install` or `uv pip install`
   into the environment: such a package is not recorded, and the next exact sync removes it.
 - **Only when asked:** `dev change-python` (and `python_version`), `dev make-self-contained`,
-  `dev update-launcher`, `dev remove-shortcuts` and `compile-app`. They replace
-  folders, the environment or the shortcuts, and some ask questions.
+  `dev update-launcher`, `dev remove-shortcuts`, `dev release-app` and `compile-app`. They replace
+  folders, the environment or the shortcuts or commit and tag, and some ask questions.
 - **Launcher helpers:** prefer `import pyapp_api` over writing your own Windows code: `notify`,
   `on_stop` (save on Stop, close, sign-out or shutdown), `set_progress`, dialogs (`message_box`,
   `ask_yes_no`), `keep_awake`, `minimize_to_tray` / `close_to_tray`, `confirm_close` / `on_close`,
@@ -111,7 +111,8 @@ input as "cancel", so pass the arguments it needs.
 - **Platform:** the launcher is Windows only. Keep `.cmd` and `.bat` files with CRLF line endings.
 - **Git hooks:** `git_hooks` in `developer_settings.py` runs checks before commits and pushes (the
   leak check by default). Fix what they report; do not use `--no-verify` unless asked.
-- **Release notes:** follow `code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md` ("Release of an app").
+- **Release notes:** follow `code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md` ("Release of an app"). Collect
+  changes users will notice under `## unreleased` at the top of `CHANGELOG.md`.
 - **Git:** commit `code/pyapp/generated/uv.lock`, `.python-version` and
   `auto_generated_icons.json` together with the change that produced them. Never commit
   `generated/.venv`, `generated/browser_terminal_key.txt`, `logs/`, `crash logs/` or `code/pyapp/compilation/output/`.

@@ -59,6 +59,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
     cmd_upgrade,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.python_versions import cmd_change_python, cmd_update_python
+from pyapp.DONT_CHANGE.scripts.dev_tools.release_app import cmd_release_app
 from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained
 from pyapp.DONT_CHANGE.scripts.dev_tools.update_launcher import cmd_update_launcher
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem
@@ -164,6 +165,7 @@ COMMANDS = {
     "report-problem": cmd_report_problem,
     "request-feature": cmd_request_feature,
     "check-for-updates": cmd_check_for_updates,
+    "release-app": cmd_release_app,
 }
 
 
@@ -204,7 +206,7 @@ MENU_GROUPS = (
             "update-launcher",
         ),
     ),
-    ("GitHub", ("report-problem", "request-feature", "check-for-updates")),
+    ("GitHub", ("report-problem", "request-feature", "check-for-updates", "release-app")),
 )
 # Template development, not the app's: run by DONT_CHANGE/pyapp_tools/tests/run_all.bat.
 COMMAND_LINE_ONLY = ("test",)
