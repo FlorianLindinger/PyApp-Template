@@ -73,7 +73,7 @@ STATIC_STEPS = (
 )
 # The pre-push hook's steps.
 STEPS = (*STATIC_STEPS, Step("Tests", [sys.executable, "-B", "-X", "utf8", str(TEST_RUNNER), "-q", "-j", "0"]))
-# Skipped by the hook when a push changes only Markdown files (e.g. TODO.md): neither reads them.
+# Skipped by the hook when a push changes only Markdown files (e.g. README.md): neither reads them.
 # The full check still runs them.
 NOT_FOR_TEXT_ONLY_PUSHES = (VERIFY_LAUNCHER.label, "Tests")
 APP_TESTS = Step(
