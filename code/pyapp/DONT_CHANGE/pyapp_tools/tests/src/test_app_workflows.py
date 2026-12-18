@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -177,6 +178,20 @@ class SettingTests(unittest.TestCase):
             self.assertIn('tags: ["v*"]', text)
             sync_app_workflows(["compile-all"], str(source), str(target))
             self.assertEqual(path.read_bytes(), (source / "compile.yml").read_bytes())
+
+    def test_the_leak_check_skips_only_existing_launcher_files_with_sample_keys(self):
+        # Without this allowlist, the first push of every new app fails on the launcher's own files.
+        workflow = (DONT_CHANGE / "data/workflows/leaks.yml").read_text(encoding="utf-8")
+        self.assertIn("--config=code/pyapp/DONT_CHANGE/data/gitleaks.toml", workflow)
+        text = (DONT_CHANGE / "data/gitleaks.toml").read_text(encoding="utf-8")
+        self.assertIn("useDefault = true", text)
+        patterns = re.findall(r"^    '''(.+)''',$", text, flags=re.MULTILINE)
+        self.assertEqual(len(patterns), 3)
+        for pattern in patterns:
+            with self.subTest(pattern=pattern):
+                self.assertRegex(pattern, r"^\^code/pyapp/DONT_CHANGE/[\w/\\.]+\$$")
+                path = pattern[1:-1].replace("\\.", ".")
+                self.assertTrue((DONT_CHANGE.parents[2] / path).is_file(), path)
 
     def test_app_checks_can_be_enabled_alongside_leaks(self):
         def enable_both(text: str):
