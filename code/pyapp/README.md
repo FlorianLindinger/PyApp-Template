@@ -248,6 +248,8 @@ The app's own tests live next to its code, in `code/tests`: files named `test_*.
 `code/tests/run_all_tests.cmd` (or `run-tests` in the developer tools) runs them with the app's
 environment. `test_example.py` explains how a test works with a few small examples to replace,
 and includes a smoke test that compiles the app's Python files without running them.
+`TEST_APP_START = True` at its top adds a test that starts the app for a few seconds and fails if it
+ends with an error. It is off by default because it really runs the app, with its windows, devices and files.
 Add a fast check of a real operation, such as parsing a small input, before relying on smoke
 tests to catch behavior changes. What only the tests import (pytest, ...) is not suggested by `find-imports`.
 

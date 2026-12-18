@@ -33,7 +33,10 @@ from pyapp.DONT_CHANGE.pyapp_settings import SHORTCUT_OUTPUT_DIR
 KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
     "pyapp-template-fresh-clone.yml": frozenset({"c3b666298677ba0fe3c8d0db1aa146c9515b5c329f238480f60855a05b6b6e1c"}),
     "pyapp-template-launcher-tests.yml": frozenset(
-        {"eaa87bbe6d8bd9d189e76f98c6dab0d108112b1f6a3d8ea778f0132a0bf87b66"}
+        {
+            "eaa87bbe6d8bd9d189e76f98c6dab0d108112b1f6a3d8ea778f0132a0bf87b66",
+            "d8b91c10b34bc8b2af3afb66c55ec31b5f97b87be4371f539abd3142caed6c51",
+        }
     ),
     "pyapp-template-monthly.yml": frozenset({"77ba8fbe239e18a5c4462fd7d50a83df26703573526dc20ebb11697bef032058"}),
 }

@@ -6,6 +6,7 @@ import ast
 import functools
 import hashlib
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -26,6 +27,8 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *
     import test_clean_windows as windows_tool
     import test_fresh_clone as clone_tool
     import test_linux as linux_tool
+    import test_new_app as new_app_tool
+    import test_update as update_tool
 
 
 def assigned_values(source: str):
@@ -337,6 +340,15 @@ class LinuxTests(unittest.TestCase):
             self.assertEqual(linux_tool.main(["--no-build"]), 1)
         self.assertIn("wsl --install -d Ubuntu", error.call_args.args[0])
 
+    def test_linux_itself_runs_the_commands_without_wsl(self):
+        done = mock.Mock(returncode=0, stdout="out\n", stderr="")
+        with mock.patch.object(linux_tool, "_on_linux", return_value=True), mock.patch.object(
+            linux_tool.subprocess, "run", return_value=done
+        ) as run:
+            self.assertEqual(linux_tool._wsl("Ubuntu", ["which", "gcc"]), "out")
+            self.assertEqual(linux_tool._linux_path("Ubuntu", DONT_CHANGE), str(DONT_CHANGE.resolve()))
+        self.assertEqual([call.args[0] for call in run.call_args_list], [["which", "gcc"]])
+
     def test_missing_skipped_or_failed_shell_tests_fail_even_without_a_build(self):
         for result in ("Ran 0 tests in 0s", "Ran 8 tests in 1s\nOK (skipped=1)", RuntimeError("failed")):
             with self.subTest(result=result), mock.patch.object(
@@ -365,6 +377,36 @@ class LinuxTests(unittest.TestCase):
             self.assertEqual(
                 calls[-1], ["sh", project + "/code/pyapp/fallback_start/" + linux_tool.SHELL_FILE, "extra"]
             )
+
+
+class NewAppTests(unittest.TestCase):
+    def test_every_command_of_the_app_workflows_is_read(self):
+        for path in sorted((DONT_CHANGE / "data" / "workflows").glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            steps = new_app_tool.workflow_steps(text)
+            with self.subTest(workflow=path.name):
+                self.assertEqual(len(steps), len(re.findall(r"(?m)^ {6}(?:- |  )run:", text)))
+                self.assertTrue(all(step.run.strip() for step in steps))
+                if path.name in ("checks.yml", "leaks.yml"):  # the ones test_new_app runs
+                    # A new condition needs a decision whether it holds in a first run.
+                    self.assertLessEqual({step.condition for step in steps}, set(new_app_tool.CONDITIONS))
+
+    def test_a_step_keeps_its_shell_environment_and_lines(self):
+        text = (
+            "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v1\n      - name: Two lines\n"
+            '        shell: cmd\n        env:\n          A: "1"\n        run: |\n          first\n            second\n'
+        )
+        self.assertEqual(
+            new_app_tool.workflow_steps(text),
+            [new_app_tool.Step("Two lines", "", "cmd", {"A": "1"}, "first\n  second\n")],
+        )
+
+
+class UpdateTests(unittest.TestCase):
+    def test_the_last_release_is_the_highest_version_not_the_last_name(self):
+        tags = ["v1.9.0", "v1.10.0", "v2.0.0-rc1", "v0.0.1", "other"]
+        self.assertEqual(update_tool.last_release(tags), "v1.10.0")
+        self.assertEqual(update_tool.last_release(["v0.0.1"]), "")
 
 
 class FreshCloneTests(unittest.TestCase):

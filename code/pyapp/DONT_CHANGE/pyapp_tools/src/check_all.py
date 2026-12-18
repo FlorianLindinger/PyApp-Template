@@ -144,6 +144,26 @@ CANDIDATE = Step(
     "ZIP contents, upgrade and rollback", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_candidate.py")]
 )
 EXAMPLES = Step("README examples and commands", [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_examples.py")])
+WORKFLOWS = Step(
+    "GitHub workflow syntax (actionlint)",
+    [sys.executable, "-B", "-X", "utf8", str(SOURCE / "check_workflows.py")],
+    standalone=True,
+)
+# Not in "slow": both test what the template publishes, not the app an app developer has.
+TEMPLATE_STEPS = (
+    Step(
+        "First push of a new app",
+        [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_new_app.py")],
+        standalone=True,
+        beside=(0.8, 2),
+    ),
+    Step(
+        "Update from the last release",
+        [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_update.py")],
+        standalone=True,
+        beside=(0.8, 2),
+    ),
+)
 # Each has a batch file in pyapp_tools/checks (check_<name>.bat; "full" is check_all.bat).
 GROUPS = {
     # Boot the guest before WSL's build can leave a second VM holding host memory.
@@ -153,8 +173,10 @@ GROUPS = {
         LATEST,
         CANDIDATE,
         EXAMPLES,
+        WORKFLOWS,
         APP_CHECKS,
         *SLOW_STEPS,
+        *TEMPLATE_STEPS,
         WINDOWS_STEP,
         LINUX_STEP,
         *COMPILE_STEPS,

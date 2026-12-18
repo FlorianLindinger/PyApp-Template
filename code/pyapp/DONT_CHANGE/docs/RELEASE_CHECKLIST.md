@@ -28,7 +28,7 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
 - [ ] Run `& $releasePython "$releaseTools\check_all.py"` and save the complete HTML report
   directory. Require no failed or omitted stages.
   This includes Ruff lint/format, strict Pyrefly, repository/leak/changelog checks, regressions,
-  the slow tests, `test_all_pythons`, `test_fresh_clone`, the [Windows 11 VM](../pyapp_tools/README.md#clean-windows-11)
+  the slow tests, `test_all_pythons`, `test_fresh_clone`, `test_new_app`, `test_update`, the [Windows 11 VM](../pyapp_tools/README.md#clean-windows-11)
   and all compilation presets. Prepare the VM snapshot before the first full check.
 
 ## 2. Validate installation and supported Pythons

@@ -1,8 +1,9 @@
-"""Run the Linux shell tests, fallback start and a small Linux build in WSL.
+"""Run the Linux shell tests, fallback start and a small Linux build in WSL, or directly on Linux.
 
     test_linux.bat                         all checks in WSL Ubuntu
     test_linux.bat --distribution Debian   another WSL distribution
     test_linux.bat --no-build              shell tests and fallback start (seconds, no internet)
+    python3 test_linux.py --no-build       the same on Linux itself, as on GitHub
 
 The fallback start runs `sh "Start without launcher --LINUX.sh"`, as its README tells Linux users,
 from a copy in Linux's own file system (a folder with spaces) with a probe as main.py: it must run on
@@ -26,9 +27,6 @@ from typing import Dict, List, Optional
 
 import _ui
 from _paths import CODE_DIR
-
-sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.config import settings
 
 SHELL_FILE = "Start without launcher --LINUX.sh"
 FALLBACK_HELPER = "DONT_CHANGE/scripts/actions/start_without_launcher.py"
@@ -99,6 +97,10 @@ def check_build(distribution: str, linux_temp: str) -> None:
             + ", ".join(missing)
             + ". Run the setup-linux dev tool once (asks for your Linux password)."
         )
+    # Imported only here: the launcher's settings are made for Windows, and only the build needs them.
+    sys.path.insert(0, str(CODE_DIR))
+    from pyapp.DONT_CHANGE.scripts.config import settings
+
     python = settings().python_version
     build = linux_temp + "/build"
     output = build + "/output"
@@ -145,11 +147,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     arguments = parser.parse_args(argv)
     distribution = arguments.distribution
-    _ui.heading("Linux in WSL")
-    _ui.fields([("Distribution", distribution)])
+    if _on_linux():
+        _ui.heading("Linux")
+    else:
+        _ui.heading("Linux in WSL")
+        _ui.fields([("Distribution", distribution)])
     try:
         _wsl(distribution, ["python3", "-c", "import sys; sys.exit(sys.version_info < (3, 8))"])
     except RuntimeError:
+        if _on_linux():
+            _ui.error("python3 is missing or older than 3.8.")
+            return 1
         _ui.error(
             f"WSL with {distribution} and its python3 (3.8 or newer) is not ready. As administrator: "
             f"wsl --install -d {distribution}; then in Linux: sudo apt-get install python3"
@@ -168,23 +176,30 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     finally:
         _wsl(distribution, ["rm", "-rf", linux_temp], check=False)
-    _ui.success("Linux works in WSL.")
+    _ui.success("Linux works.")
     return 0
 
 
 # --- Private helpers ---
 
 
+def _on_linux() -> bool:
+    return sys.platform == "linux"
+
+
 def _wsl(
     distribution: str, arguments: List[str], timeout: float = 120, check: bool = True, *, include_stderr: bool = False
 ) -> str:
-    # An argument list for wsl.exe --exec: no Windows or Linux shell reads the paths.
-    executable = shutil.which("wsl.exe")
-    if executable is None:
-        raise RuntimeError("WSL is missing. As administrator: wsl --install -d Ubuntu")
+    command = arguments
+    if not _on_linux():
+        # An argument list for wsl.exe --exec: no Windows or Linux shell reads the paths.
+        executable = shutil.which("wsl.exe")
+        if executable is None:
+            raise RuntimeError("WSL is missing. As administrator: wsl --install -d Ubuntu")
+        command = [executable, "--distribution", distribution, "--exec", *arguments]
     try:
         result = subprocess.run(  # noqa: S603
-            [executable, "--distribution", distribution, "--exec", *arguments],
+            command,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -202,6 +217,8 @@ def _wsl(
 
 
 def _linux_path(distribution: str, path: Path) -> str:
+    if _on_linux():
+        return str(path.resolve())
     return _wsl(distribution, ["wslpath", "-a", "-u", str(path.resolve())])
 
 
