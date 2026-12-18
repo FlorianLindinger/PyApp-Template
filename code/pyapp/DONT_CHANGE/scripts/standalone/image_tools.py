@@ -83,7 +83,7 @@ def generate_ico_from_png(
     output_path: str,
     base_png_path: str,
     sub_png_path: Optional[str] = None,
-    sub_icon_area_scale_factor: float = 0.4,
+    sub_icon_size: float = 0.6,
     sub_icon_alignment: str = "bottom right",
     override: bool = True,
     icon_sizes: Iterable[int] = (256, 128, 64, 48, 32, 24, 16),
@@ -93,8 +93,8 @@ def generate_ico_from_png(
     """Create a multi-resolution ICO from a base PNG and optional overlay.
 
     Each requested icon size is rendered with built-in Windows WPF and stored
-    as a PNG layer in the ICO. The overlay's area is controlled by
-    ``sub_icon_area_scale_factor`` and its compass-style position by
+    as a PNG layer in the ICO. The overlay's share of the base image's side is
+    ``sub_icon_size`` and its compass-style position by
     ``sub_icon_alignment``. With ``tile_png_path`` the tile takes the overlay's
     place, and the overlay is centered on it, without its transparent border and
     scaled to ``tile_fill`` of its width or height. Set ``override`` to ``False`` to preserve an
@@ -117,8 +117,8 @@ def generate_ico_from_png(
         raise FileNotFoundError(f'Sub PNG does not exist: "{sub_png_path}"')
     if tile_png_path and not Path(tile_png_path).is_file():
         raise FileNotFoundError(f'Tile PNG does not exist: "{tile_png_path}"')
-    if not 0 < sub_icon_area_scale_factor <= 1:
-        raise ValueError("sub_icon_area_scale_factor must be greater than 0 and at most 1.")
+    if not 0 < sub_icon_size <= 1:
+        raise ValueError("sub_icon_size must be greater than 0 and at most 1.")
     if not 0 < tile_fill <= 1:
         raise ValueError("tile_fill must be greater than 0 and at most 1.")
     if not sizes or any(not 0 < size <= 256 for size in sizes):
@@ -177,9 +177,9 @@ function Render($iconSize) {
   $visual = [System.Windows.Media.DrawingVisual]::new(); $context = $visual.RenderOpen()
   $context.DrawImage((Load $env:ICO_BASE_URI $width $height), [Windows.Rect]::new($left, $top, $width, $height))
   if ($overlay) {
-    # The overlay covers ICO_OVERLAY_SCALE of the base image's area, at the configured edge.
+    # The overlay takes ICO_OVERLAY_SIZE of the base image's side (if not square: of the square root of its area).
     $placed = if ($tile) { $tile } else { $overlay }
-    $factor = [Math]::Sqrt((($width * $height) / ($placed.PixelWidth * $placed.PixelHeight)) * [double]$env:ICO_OVERLAY_SCALE)
+    $factor = [double]$env:ICO_OVERLAY_SIZE * [Math]::Sqrt(($width * $height) / ($placed.PixelWidth * $placed.PixelHeight))
     $ow = [Math]::Max(1, [int][Math]::Round($placed.PixelWidth * $factor)); $oh = [Math]::Max(1, [int][Math]::Round($placed.PixelHeight * $factor))
     $x = if ($env:ICO_HORIZONTAL -eq 'left') { $left } elseif ($env:ICO_HORIZONTAL -eq 'right') { $left + $width - $ow } else { $left + [int][Math]::Floor(($width - $ow) / 2) }
     $y = if ($env:ICO_VERTICAL -eq 'top') { $top } elseif ($env:ICO_VERTICAL -eq 'bottom') { $top + $height - $oh } else { $top + [int][Math]::Floor(($height - $oh) / 2) }
@@ -230,7 +230,7 @@ $finished = @($env:ICO_FINISHED -split ',' | Where-Object { $_ })
                 ICO_OVERLAY_URI=Path(sub_png_path).resolve().as_uri() if sub_png_path else "",
                 ICO_TILE_URI=Path(tile_png_path).resolve().as_uri() if tile_png_path else "",
                 ICO_TILE_FILL=str(tile_fill),
-                ICO_OVERLAY_SCALE=str(sub_icon_area_scale_factor),
+                ICO_OVERLAY_SIZE=str(sub_icon_size),
                 ICO_VERTICAL=vertical,
                 ICO_HORIZONTAL=horizontal,
                 ICO_SIZES=",".join(map(str, layer_sizes)),

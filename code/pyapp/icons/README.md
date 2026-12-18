@@ -53,7 +53,7 @@ how much of the tile's width or height the symbol fills.
 
 An untouched starter PNG or a missing file uses PyApp's bundled symbol. Delete your replacement
 and regenerate to restore that symbol. The symbol's size is `icon_symbol_size` in
-`developer_settings.py` (the share of the icon's area it covers, 0.4 by default). Its position is in
+`developer_settings.py` (the share of the icon's width and height, 0.6 by default). Its position is in
 `SUB_ICONS` in `../DONT_CHANGE/pyapp_settings.py`, for example `"settings": "bottom right"`
 (`"top"`, `"center"`, `"center left"`, ...); `None` makes that icon without a symbol.
 

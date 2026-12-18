@@ -251,14 +251,13 @@ open_code_shortcut_name = f"{program_name} (Edit-Code)"
 open_folder_shortcut_name = f"{program_name} (<folder>)"
 open_help_shortcut_name = f"{program_name} (Help)"
 # Size of the symbol in the corner of the other shortcuts' icons and of the terminal's success and
-# failure icons, tile included: the share of the icon's area it covers, more than 0 and at most 1 (0.4 of
-# the area is about 63 % of the width). Run "regenerate icons.cmd" and Setup to apply:
-icon_symbol_size = 0.4
+# failure icons, tile included: the share of the icon's width and height, more than 0 and at most 1.
+# Run "regenerate icons.cmd" and Setup to apply:
+icon_symbol_size = 0.6
 # Put these symbols on a tile, so they stand out and share one style. The tile is icons/symbol_tile.png,
 # which you can replace. False shows the symbols alone. Run "regenerate icons.cmd" and Setup to apply:
 icon_symbol_tile = True
-# How much of the tile's width or height (not area) the symbol fills, more than 0 and at most 1:
-# 0.9 = 90 % as wide or high as the tile, 1 = up to the edge.
+# How much of the tile's width or height the symbol fills, more than 0 and at most 1 (1 = up to the edge).
 # Run "regenerate icons.cmd" and Setup to apply:
 icon_symbol_tile_fill = 0.9
 

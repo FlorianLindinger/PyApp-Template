@@ -27,7 +27,7 @@ class GenIconsTests(unittest.TestCase):
         answers: Iterable[Union[str, BaseException]] = (),
         content: bytes = b"generated",
         base: str = "base.png",
-        size: float = 0.4,
+        size: float = 0.6,
         tile: bool = True,
         fill: float = 0.9,
     ):
@@ -39,7 +39,7 @@ class GenIconsTests(unittest.TestCase):
             output: str,
             base: str,
             overlay: Optional[str],
-            sub_icon_area_scale_factor: float,
+            sub_icon_size: float,
             sub_icon_alignment: str,
             tile_png_path: Optional[str],
             tile_fill: float,
@@ -49,9 +49,7 @@ class GenIconsTests(unittest.TestCase):
                 self.tiles.add(tile_png_path)
             default_base = Path(base).name == "default_icon.png"
             app_symbol = overlay is not None and Path(overlay).parent == Path(folder)
-            shipped = (
-                b"shipped" if sub_icon_area_scale_factor == 0.4 else f"shipped {sub_icon_area_scale_factor}".encode()
-            )
+            shipped = b"shipped" if sub_icon_size == 0.6 else f"shipped {sub_icon_size}".encode()
             Path(output).write_bytes(shipped if default_base and not app_symbol else content)
             return output
 
@@ -337,7 +335,9 @@ class IcoSizeTests(unittest.TestCase):
                     str(output),
                     str(icons / "default_icon.png"),
                     str(symbol),
+                    sub_icon_size=0.63,
                     tile_png_path=str(icons / "symbol_tile.png"),
+                    tile_fill=0.9,
                 )
                 # The 32 px image is written without PNG filters, so its rows are the plain RGBA values.
                 data = output.read_bytes()
