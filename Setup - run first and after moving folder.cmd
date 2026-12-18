@@ -20,6 +20,7 @@ if not "%setup_exit_code%"=="0" (
     echo.
     echo %esc%[1;37;41m ERROR %esc%[0m Setup failed. Exit code: %setup_exit_code%
     echo Review the messages above before trying again.
+    title Setup failed
 )
 echo.
 echo %esc%[90mPress any key to close this setup window.%esc%[0m

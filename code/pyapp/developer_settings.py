@@ -269,7 +269,7 @@ open_folder_path = ""
 help_url_or_path = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
-# Start Menu: a folder named after program_name with all enabled shortcuts:
+# Start Menu: a folder named after program_name with all enabled shortcuts, the ones that start the app first:
 start_menu_shortcuts = True
 # Desktop: a list of "terminal", "no_terminal", "browser_terminal", "stop", "settings", "logs", "crash_logs", "open_code", "folder", "help". Example: ["no_terminal"]
 desktop_shortcuts = []
@@ -518,7 +518,7 @@ use_classic_terminal = True
 show_program_name_banner = True
 # Its colors from left to right as "#rrggbb": one for a single color, several for a gradient. () for the
 # terminal's text color.
-banner_colors = ("#ffc45c", "#f2785c")
+banner_colors = ("#ffd83d", "#4be08a")
 
 # --- Terminal colors ---
 # Background color: 0=Black,1=Blue,2=Green,3=Aqua,4=Red,5=Purple,6=Yellow,7=White,8=Gray,9=LightBlue. "" for default:

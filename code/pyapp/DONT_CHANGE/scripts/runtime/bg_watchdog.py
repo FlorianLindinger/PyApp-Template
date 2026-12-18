@@ -613,7 +613,7 @@ def launch_crash_cleanup(
         return f'Interpreter-crash cleanup started (PID {child.pid}). Output: "{output}"'
     except (OSError, ValueError):
         note_ignored("launch interpreter-crash cleanup")
-        return f'Interpreter-crash cleanup could not start: "{script}". See tmp/diagnostics.log.'
+        return f'Interpreter-crash cleanup could not start: "{script}". See code/pyapp/DONT_CHANGE/tmp/diagnostics.log.'
 
 
 def handle_exit(

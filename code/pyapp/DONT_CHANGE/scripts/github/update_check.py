@@ -191,7 +191,7 @@ def tell_about_update(enabled: bool, interactive: bool = True) -> None:
         if stored == "skip_version":
             print_info(f"Version {update['version']} will not be shown again.")
         elif stored == "never":
-            print_info("No more update checks. Delete DONT_CHANGE/tmp/update_check.json to undo.")
+            print_info("No more update checks. Delete code/pyapp/DONT_CHANGE/tmp/update_check.json to undo.")
     except Exception:
         note_ignored("launcher update check")
 

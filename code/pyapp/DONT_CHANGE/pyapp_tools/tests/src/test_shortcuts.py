@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import io
 import os
 import tempfile
@@ -19,6 +20,7 @@ from project_location import CODE  # noqa: F401 - makes "pyapp" importable
 # isort: split
 
 from pyapp.DONT_CHANGE import pyapp_settings
+from pyapp.DONT_CHANGE.scripts import config
 from pyapp.DONT_CHANGE.scripts.desktop import shortcuts, win_notifications
 from pyapp.DONT_CHANGE.scripts.dev_tools import housekeeping
 
@@ -682,12 +684,31 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(kinds, [k for k in expected if k not in ("settings", "folder", "help")])
 
 
+class StartMenuOrderTests(unittest.TestCase):
+    def test_names_look_the_same_and_the_start_menu_order_covers_every_kind(self):
+        self.assertEqual(set(shortcuts.START_MENU_ORDER), set(config.SHORTCUT_KINDS))
+        name = shortcuts.start_menu_name("logs", "App (Logs)", "App")
+        self.assertNotEqual(name, "App (Logs)")
+        self.assertEqual(name.replace(shortcuts.ZERO_WIDTH_SPACE, ""), "App (Logs)")
+        for unchanged in ("App", "My logs"):
+            self.assertEqual(shortcuts.start_menu_name("logs", unchanged, "App"), unchanged)
+
+    @unittest.skipUnless(os.name == "nt", "Windows' own sorting")
+    def test_windows_sorts_the_names_in_the_wanted_order(self):
+        compare = ctypes.WinDLL("shlwapi").StrCmpLogicalW
+        compare.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+        # Labels in reverse alphabetical order, so only the invisible characters can sort them.
+        labels = ["App", *(f"App ({letter})" for letter in "ZYXWVUTSR")]
+        names = [shortcuts.start_menu_name(*row, "App") for row in zip(shortcuts.START_MENU_ORDER, labels)]
+        self.assertTrue(all(compare(first, second) < 0 for first, second in zip(names, names[1:])))
+
+
 class StartHintTests(unittest.TestCase):
     def test_setup_names_the_first_shortcut_that_starts_the_app_and_its_place(self):
         from pyapp.DONT_CHANGE.scripts.actions.setup import start_hint
 
         names = {"stop": "App (STOP)", "browser_terminal": "App (Browser)", "terminal": "App"}
-        self.assertEqual(start_hint(names, True), 'Start your app: open "App" in the Start Menu.')
+        self.assertEqual(start_hint(names, True), 'Start your app: open "App" in the Start Menu or the project folder.')
         del names["terminal"]
         self.assertEqual(start_hint(names, False), 'Start your app: open "App (Browser)" in the project folder.')
         self.assertEqual(start_hint({"stop": "App (STOP)"}, True), "")

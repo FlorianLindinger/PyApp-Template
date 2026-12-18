@@ -112,7 +112,7 @@ def cmd_clean(_arguments: List[str]) -> None:
             if crash_folder
             else "Crash logs: disabled",
         ),
-        ("runs", f"Per-run diagnostics in tmp/runs: {_folder_contents(paths.RUNS_DIR)}"),
+        ("runs", f"Per-run diagnostics in code/pyapp/DONT_CHANGE/tmp/runs: {_folder_contents(paths.RUNS_DIR)}"),
     ]
     print_heading("Clean")
     print_choices(label for _, label in options)
@@ -373,7 +373,7 @@ def cmd_test(arguments: List[str]) -> None:
 
     script = paths.TEST_RUNNER_PATH
     if not Path(script).is_file():
-        print_info("The tests folder DONT_CHANGE/pyapp_tools/tests was removed; nothing to run.")
+        print_info("The tests folder code/pyapp/DONT_CHANGE/pyapp_tools/tests was removed; nothing to run.")
         return
     print_heading("Launcher tests")
     # Run this checkout's test runner with the current Python interpreter.

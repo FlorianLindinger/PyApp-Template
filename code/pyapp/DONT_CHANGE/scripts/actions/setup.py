@@ -26,6 +26,8 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
     print_success,
     print_warn,
+    set_terminal_icon,
+    set_terminal_title,
     styled,
 )
 from pyapp.DONT_CHANGE.scripts.desktop.download_mark import remove_download_marks
@@ -44,6 +46,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     shortcut_filename,
     shortcut_targets,
     special_folder,
+    start_menu_name,
     sync_jump_lists,
     write_created_shortcuts,
 )
@@ -109,8 +112,8 @@ def start_hint(names_by_kind: Dict[str, str], in_start_menu: bool) -> str:
     """How to start the app after Setup, or "" without a shortcut that starts it."""
     for kind in ("terminal", "no_terminal", "browser_terminal"):
         if names_by_kind.get(kind):
-            place = "Start Menu" if in_start_menu else "project folder"
-            return f'Start your app: open "{names_by_kind[kind]}" in the {place}.'
+            places = "the Start Menu or the project folder" if in_start_menu else "the project folder"
+            return f'Start your app: open "{names_by_kind[kind]}" in {places}.'
     return ""
 
 
@@ -118,6 +121,8 @@ def main() -> None:
     """Optionally prepare the environment, then create the enabled shortcuts and remove stale ones."""
     s = settings()
     validate(s)
+    set_terminal_title(f"{s.program_name} - Setup")
+    set_terminal_icon(ICON_PATH)
     print_banner(show_version=False, animate=True)
     app_version = app_version_text(s)
     if app_version:
@@ -208,10 +213,10 @@ def main() -> None:
             places = list(folders_by_label)
             if desktop and kind in s.desktop_shortcuts:
                 places.append(("Desktop", desktop))
-            for _, folder in places:
+            for label, folder in places:
                 created.append(
                     generate_shortcut(
-                        name,
+                        start_menu_name(kind, name, s.program_name) if label == "Start Menu" else name,
                         icon,
                         launcher,
                         args=args,
@@ -286,6 +291,7 @@ def main() -> None:
     except Exception:
         note_ignored("run_first_migration_check")
     print()
+    set_terminal_title(f"{s.program_name} - Setup completed")
     print_success(" Setup completed. ")
     hint = start_hint({d[0]: d[1] for d in definitions}, s.start_menu_shortcuts)
     if hint:

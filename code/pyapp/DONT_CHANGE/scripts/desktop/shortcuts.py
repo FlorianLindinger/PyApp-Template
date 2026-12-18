@@ -108,6 +108,9 @@ def generate_shortcut(
 
 # The shortcut kinds that start the app; each has its own taskbar identity.
 START_KINDS = ("terminal", "no_terminal", "browser_terminal")
+# The order of the shortcuts in the Start Menu folder (start_menu_name).
+START_MENU_ORDER = (*START_KINDS, "settings", "stop", "help", "logs", "crash_logs", "open_code", "folder")
+ZERO_WIDTH_SPACE = "\u200b"
 # conhost.exe's option for a console without any window, for the no-terminal start and the openers
 # (their B\*.bat set PYAPP_MAY_START_HIDDEN=1). Microsoft does not document it (pseudoconsoles run
 # on it). scripts\bootstrap\run.bat starts again in a visible window when such a start needs one
@@ -144,6 +147,18 @@ def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) ->
     name = re.sub("-+", "-", name).strip("-")[:40] or "pyapp"
     key = program_name + "|" + os.path.normcase(os.path.normpath(str(Path(project_dir).absolute())))
     return name + "." + hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+
+
+def start_menu_name(kind: str, name: str, program_name: str) -> str:
+    """name for the Start Menu folder, which Windows sorts by name: in START_MENU_ORDER, looking the same.
+
+    Zero-width spaces before "(" are invisible, and Windows sorts names with more of them first. Names
+    without the "App (...)" pattern, e.g. the app's own, stay as they are.
+    """
+    prefix = program_name + " "
+    if not name.startswith(prefix + "("):
+        return name
+    return prefix + ZERO_WIDTH_SPACE * (len(START_MENU_ORDER) - START_MENU_ORDER.index(kind)) + name[len(prefix) :]
 
 
 def shortcut_filename(name: str) -> str:

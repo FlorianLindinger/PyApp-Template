@@ -476,7 +476,7 @@ def _note_defaults_once(module: Union[ModuleType, SimpleNamespace]) -> None:
     values = ", ".join(f"{name} = {getattr(module, name)!r}" for name in names)
     print_info(
         f"Not in developer_settings.py, using the defaults: {values}. To change them, copy the lines"
-        " from pyapp/DONT_CHANGE/data/developer_settings_default.py."
+        " from code/pyapp/DONT_CHANGE/data/developer_settings_default.py."
     )
 
 
@@ -552,7 +552,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
             isinstance(v, (list, tuple))
             and all(isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color) for color in v)
         ),
-        'use a list of colors such as ("#ffc45c", "#f2785c"), or () for the terminal\'s text color',
+        'use a list of colors such as ("#ffd83d", "#4be08a"), or () for the terminal\'s text color',
     )
     need("program_name", lambda v: isinstance(v, str) and v.strip(), "use a non-empty text")
     need(

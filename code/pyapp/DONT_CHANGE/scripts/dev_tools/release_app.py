@@ -171,7 +171,7 @@ def _require_releasable(root: Path) -> None:
     if is_template_repository(str(root)):
         raise SetupError(
             "This repository is PyApp-Template or a Git worktree, not an app's own repository. "
-            "The template is released with DONT_CHANGE/pyapp_tools/maintain/release.bat."
+            "The template is released with code/pyapp/DONT_CHANGE/pyapp_tools/maintain/release.bat."
         )
     # The changelog may be unfinished: its entry is part of the release commit.
     changes = [line for line in _git(root, "status", "--porcelain").splitlines() if line[3:] != CHANGELOG]
