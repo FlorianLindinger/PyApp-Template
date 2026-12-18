@@ -97,6 +97,7 @@ BOOLEANS = (
     "start_maximized",
     "prevent_sleep",
     "keep_display_awake",
+    "icon_symbol_tile",
     "generate_batch_shortcuts_for_args_launch",
     "start_with_windows",
     "wrap_terminal_output",

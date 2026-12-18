@@ -198,6 +198,7 @@ def setting_action(name: str) -> str:
         "open_folder_path",
         "help_url_or_path",
         "icon_symbol_size",
+        "icon_symbol_tile",
         "main_script_path",
         "taskbar_jump_list",
         "jump_list_labels",

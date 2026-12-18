@@ -20,6 +20,8 @@ POWERSHELL_EXE = os.path.join(  # noqa: PTH118 - a plain string path, as subproc
 # mildly (edges stay crisp after averaging). Larger sizes look the same either way.
 FINISHED_SIZES = {16: 0.6, 24: 0.45, 32: 0.3, 48: 0.0}
 SUPERSAMPLE = 4
+# How much of a tile's width and height the symbol on it may take:
+TILE_SYMBOL_SHARE = 0.82
 
 
 def _run_wpf_powershell(script: str, **extra_env: str) -> str:
@@ -87,13 +89,16 @@ def generate_ico_from_png(
     sub_icon_alignment: str = "bottom right",
     override: bool = True,
     icon_sizes: Iterable[int] = (256, 128, 64, 48, 32, 24, 16),
+    tile_png_path: Optional[str] = None,
 ) -> str:
     """Create a multi-resolution ICO from a base PNG and optional overlay.
 
     Each requested icon size is rendered with built-in Windows WPF and stored
     as a PNG layer in the ICO. The overlay's area is controlled by
     ``sub_icon_area_scale_factor`` and its compass-style position by
-    ``sub_icon_alignment``. Set ``override`` to ``False`` to preserve an
+    ``sub_icon_alignment``. With ``tile_png_path`` the tile takes the overlay's
+    place, and the overlay is centered on it, without its transparent border and
+    scaled to TILE_SYMBOL_SHARE. Set ``override`` to ``False`` to preserve an
     existing output. Returns the absolute ICO path; raises ``RuntimeError`` for
     an unreadable picture.
     """
@@ -111,6 +116,8 @@ def generate_ico_from_png(
         raise FileNotFoundError(f'Base PNG does not exist: "{base_png_path}"')
     if sub_png_path and not Path(sub_png_path).is_file():
         raise FileNotFoundError(f'Sub PNG does not exist: "{sub_png_path}"')
+    if tile_png_path and not Path(tile_png_path).is_file():
+        raise FileNotFoundError(f'Tile PNG does not exist: "{tile_png_path}"')
     if not 0 < sub_icon_area_scale_factor <= 1:
         raise ValueError("sub_icon_area_scale_factor must be greater than 0 and at most 1.")
     if not sizes or any(not 0 < size <= 256 for size in sizes):
@@ -144,6 +151,23 @@ function Load($path, $width, $height) {
 }
 $base = Load $env:ICO_BASE_URI
 $overlay = if ($env:ICO_OVERLAY_URI) { Load $env:ICO_OVERLAY_URI } else { $null }
+$tile = if ($overlay -and $env:ICO_TILE_URI) { Load $env:ICO_TILE_URI } else { $null }
+# The part of an image that is not transparent, as shares of its size (measured on a small copy).
+function VisibleBox($path, $image) {
+  $f = 128.0 / [Math]::Max($image.PixelWidth, $image.PixelHeight)
+  $w = [Math]::Max(1, [int][Math]::Round($image.PixelWidth * $f)); $h = [Math]::Max(1, [int][Math]::Round($image.PixelHeight * $f))
+  $small = [System.Windows.Media.Imaging.FormatConvertedBitmap]::new((Load $path $w $h), [System.Windows.Media.PixelFormats]::Bgra32, $null, 0)
+  $bytes = [byte[]]::new($w * $h * 4); $small.CopyPixels($bytes, $w * 4, 0)
+  $x0 = $w; $x1 = -1; $y0 = $h; $y1 = -1
+  for ($y = 0; $y -lt $h; $y++) { for ($x = 0; $x -lt $w; $x++) {
+    if ($bytes[4 * ($y * $w + $x) + 3] -gt 64) {
+      if ($x -lt $x0) { $x0 = $x }; if ($x -gt $x1) { $x1 = $x }; if ($y -lt $y0) { $y0 = $y }; $y1 = $y
+    }
+  } }
+  if ($x1 -lt 0) { return @{ x = 0.0; y = 0.0; w = 1.0; h = 1.0 } }
+  return @{ x = $x0 / $w; y = $y0 / $h; w = ($x1 - $x0 + 1) / $w; h = ($y1 - $y0 + 1) / $h }
+}
+if ($tile) { $tileBox = VisibleBox $env:ICO_TILE_URI $tile; $symbolBox = VisibleBox $env:ICO_OVERLAY_URI $overlay }
 function Render($iconSize) {
   # The base image fills the square, centered; a non-square one keeps its proportions.
   $scale = $iconSize / [double][Math]::Max($base.PixelWidth, $base.PixelHeight)
@@ -153,10 +177,23 @@ function Render($iconSize) {
   $context.DrawImage((Load $env:ICO_BASE_URI $width $height), [Windows.Rect]::new($left, $top, $width, $height))
   if ($overlay) {
     # The overlay covers ICO_OVERLAY_SCALE of the base image's area, at the configured edge.
-    $factor = [Math]::Sqrt((($width * $height) / ($overlay.PixelWidth * $overlay.PixelHeight)) * [double]$env:ICO_OVERLAY_SCALE)
-    $ow = [Math]::Max(1, [int][Math]::Round($overlay.PixelWidth * $factor)); $oh = [Math]::Max(1, [int][Math]::Round($overlay.PixelHeight * $factor))
+    $placed = if ($tile) { $tile } else { $overlay }
+    $factor = [Math]::Sqrt((($width * $height) / ($placed.PixelWidth * $placed.PixelHeight)) * [double]$env:ICO_OVERLAY_SCALE)
+    $ow = [Math]::Max(1, [int][Math]::Round($placed.PixelWidth * $factor)); $oh = [Math]::Max(1, [int][Math]::Round($placed.PixelHeight * $factor))
     $x = if ($env:ICO_HORIZONTAL -eq 'left') { $left } elseif ($env:ICO_HORIZONTAL -eq 'right') { $left + $width - $ow } else { $left + [int][Math]::Floor(($width - $ow) / 2) }
     $y = if ($env:ICO_VERTICAL -eq 'top') { $top } elseif ($env:ICO_VERTICAL -eq 'bottom') { $top + $height - $oh } else { $top + [int][Math]::Floor(($height - $oh) / 2) }
+    if ($tile) {
+      $context.DrawImage((Load $env:ICO_TILE_URI $ow $oh), [Windows.Rect]::new($x, $y, $ow, $oh))
+      # The symbol's visible part fits into the middle of the tile's visible part.
+      $share = [double]$env:ICO_TILE_SYMBOL_SHARE; $boxWidth = $tileBox.w * $ow; $boxHeight = $tileBox.h * $oh
+      $fit = [Math]::Min($share * $boxWidth / ($symbolBox.w * $overlay.PixelWidth), $share * $boxHeight / ($symbolBox.h * $overlay.PixelHeight))
+      # At most 10 times the tile, for a tiny symbol in a large empty picture:
+      $fit = [Math]::Min($fit, 10 * [Math]::Max($ow, $oh) / [Math]::Max($overlay.PixelWidth, $overlay.PixelHeight))
+      $sw = [Math]::Max(1, [int][Math]::Round($overlay.PixelWidth * $fit)); $sh = [Math]::Max(1, [int][Math]::Round($overlay.PixelHeight * $fit))
+      $x = [int][Math]::Round($x + ($tileBox.x + $tileBox.w / 2) * $ow - ($symbolBox.x + $symbolBox.w / 2) * $sw)
+      $y = [int][Math]::Round($y + ($tileBox.y + $tileBox.h / 2) * $oh - ($symbolBox.y + $symbolBox.h / 2) * $sh)
+      $ow = $sw; $oh = $sh
+    }
     $context.DrawImage((Load $env:ICO_OVERLAY_URI $ow $oh), [Windows.Rect]::new($x, $y, $ow, $oh))
   }
   $context.Close()
@@ -190,6 +227,8 @@ $finished = @($env:ICO_FINISHED -split ',' | Where-Object { $_ })
                 script,
                 ICO_BASE_URI=Path(base).resolve().as_uri(),
                 ICO_OVERLAY_URI=Path(sub_png_path).resolve().as_uri() if sub_png_path else "",
+                ICO_TILE_URI=Path(tile_png_path).resolve().as_uri() if tile_png_path else "",
+                ICO_TILE_SYMBOL_SHARE=str(TILE_SYMBOL_SHARE),
                 ICO_OVERLAY_SCALE=str(sub_icon_area_scale_factor),
                 ICO_VERTICAL=vertical,
                 ICO_HORIZONTAL=horizontal,
