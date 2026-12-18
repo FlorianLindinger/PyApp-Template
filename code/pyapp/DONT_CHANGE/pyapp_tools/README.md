@@ -107,6 +107,9 @@ in the logs; the window shows what starts and ends. Use `--one-at-a-time` to run
 other. With `PYAPP_STARTUP_BASELINE` set, the Windows guest runs without other checks beside it, so
 its startup time stays comparable.
 
+On GitHub, the run's summary page shows the result on each Python, the failed tests with their
+reasons and which other check failed (`src/_github_summary.py`).
+
 ### How long it takes
 
 Every check shows its usual time when it starts, and so does the report. The numbers are in

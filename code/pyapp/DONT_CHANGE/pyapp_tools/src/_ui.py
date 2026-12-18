@@ -54,6 +54,10 @@ def run(main: Callable[[], Optional[int]], failure_context: str = "") -> Optiona
         note = _durations.announcement(sys.argv)
         if note:
             info(note)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        import _github_summary  # like _durations
+
+        main = _github_summary.reporting(main, Path(sys.argv[0]).stem)
     try:
         return main()
     except KeyboardInterrupt:

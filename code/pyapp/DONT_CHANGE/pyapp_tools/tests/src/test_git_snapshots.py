@@ -59,6 +59,7 @@ class GitSnapshotTests(unittest.TestCase):
             "pyapp_tools/src/verify_launcher.py",
             "pyapp_tools/src/_paths.py",
             "pyapp_tools/src/_ui.py",
+            "pyapp_tools/src/_github_summary.py",
             "pyapp_settings.py",
             "data/developer_settings_default.py",
             "scripts/config.py",

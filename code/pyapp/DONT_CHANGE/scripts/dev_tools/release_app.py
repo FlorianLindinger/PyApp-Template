@@ -1,8 +1,9 @@
 """release-app: prepare a release of the app in Git. Nothing is uploaded.
 
 The repository is the release: GitHub offers the files of a tag as "Source code (zip)". This tool
-does what is easily forgotten before that: no uncommitted changes, app_version raised, changelog
-entry dated, both committed and tagged. Pushing and publishing stay with the developer.
+does what is easily forgotten before that: no uncommitted changes, app_version and an empty
+github_repository set, changelog entry dated, all committed and tagged. Pushing and publishing
+stay with the developer.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import List, NamedTuple, Optional, Union
+from typing import Dict, List, NamedTuple, Optional, Union
 from urllib.parse import quote
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
@@ -28,8 +29,9 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_warn,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm
+from pyapp.DONT_CHANGE.scripts.env.uv import TextCompletedProcess
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
-from pyapp.DONT_CHANGE.scripts.github.issues import URL_LIMIT, issue_target
+from pyapp.DONT_CHANGE.scripts.github.issues import URL_LIMIT, detected_repository, issue_target
 from pyapp.DONT_CHANGE.scripts.github.template_workflows import is_template_repository
 from pyapp.DONT_CHANGE.scripts.github.update_check import version_key
 
@@ -69,16 +71,25 @@ def cmd_release_app(arguments: List[str]) -> None:
     if entry is None:
         raise SetupError(_missing_entry(root, version))
 
-    print_fields([("Version", f"{current or 'none'} -> {version}"), ("Tag", tag)])
+    changes = {"app_version": version}
+    fields = [("Version", f"{current or 'none'} -> {version}"), ("Tag", tag)]
+    # A downloaded ZIP has no .git folder, so it can only find newer releases with the setting.
+    repository = "" if s.github_repository else detected_repository(str(root), s.program_name)
+    if repository:
+        changes["github_repository"] = repository
+        fields.append(("github_repository", f"empty -> {repository}"))
+    print_fields(fields)
     print_heading("Changes")
     print(entry.notes)
     print()
-    print_info(f"This sets app_version, dates the entry in {CHANGELOG}, commits both and adds the tag on this PC.")
+    print_info(
+        f"This sets {' and '.join(changes)}, dates the entry in {CHANGELOG}, commits both files and adds the tag."
+    )
     if not confirm("Nothing is uploaded. Continue?"):
         print_info("Nothing was changed.")
         return
     heading = f"## {version} - {datetime.date.today().isoformat()}"
-    _commit_and_tag(root, version, text[: entry.start] + heading + text[entry.end :])
+    _commit_and_tag(root, changes, text[: entry.start] + heading + text[entry.end :])
     print_success(f"{tag} is ready.")
     _show_next_steps(s, tag, entry.notes)
 
@@ -130,7 +141,7 @@ def release_page(repository: str, tag: str, body: str) -> str:
 # --- Private helpers ---
 
 
-def _run_git(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+def _run_git(root: Path, *arguments: str) -> TextCompletedProcess:
     git = shutil.which("git")
     if git is None:
         raise SetupError("Git was not found. Install it, or release on GitHub by hand (README: Release your app).")
@@ -200,12 +211,13 @@ def _missing_entry(root: Path, version: str) -> str:
     return message
 
 
-def _commit_and_tag(root: Path, version: str, changelog_text: str) -> None:
+def _commit_and_tag(root: Path, changes: Dict[str, str], changelog_text: str) -> None:
     """Write both files, commit only them and tag the commit; put the files back if the commit fails."""
+    version = changes["app_version"]
     changelog, settings_file = root / CHANGELOG, Path(paths.DEV_SETTINGS_PATH)
     before = {path: path.read_bytes() for path in (changelog, settings_file)}
     try:
-        edit_settings({"app_version": version})
+        edit_settings(changes)
         changelog.write_bytes(changelog_text.encode("utf-8"))
         # Nothing to commit when version and date were already written by hand.
         if _git(root, "status", "--porcelain", "--", CHANGELOG, SETTINGS_FILE):
@@ -219,13 +231,14 @@ def _commit_and_tag(root: Path, version: str, changelog_text: str) -> None:
 
 
 def _show_next_steps(s: Union[ModuleType, SimpleNamespace], tag: str, notes: str) -> None:
-    if not s.github_repository:
-        # A downloaded ZIP has no .git folder to take the repository from.
-        print_warn("github_repository is empty in developer_settings.py: downloaded copies cannot find newer releases.")
-    print_heading("Next: publish it")
-    print(f"  1. Upload the commit and the tag:  git push origin HEAD {tag}")
     target, where = issue_target(s)
     repository = where if target == "github" else ""
+    if not target:
+        print_warn(
+            "No GitHub repository found: set github_repository, or downloaded copies cannot find newer releases."
+        )
+    print_heading("Next: publish it")
+    print(f"  1. Upload the commit and the tag:  git push origin HEAD {tag}")
     if any(str(name).startswith("compile") for name in getattr(s, "github_actions", None) or ()):
         print("  2. GitHub builds the app and creates the release. Replace its text with the changes above:")
         print(f"     https://github.com/{repository or 'OWNER/NAME'}/releases")

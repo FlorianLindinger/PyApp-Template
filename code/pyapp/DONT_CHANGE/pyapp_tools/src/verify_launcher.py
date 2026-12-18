@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import _github_summary
 import _ui
 from _paths import DONT_CHANGE_DIR
 
@@ -193,6 +194,8 @@ def main() -> int:
         _ui.success("The launcher passed verification.")
         return 0
     _ui.error("The launcher failed verification.")
+    rows = [(label, "passed" if passed else "**failed**") for label, passed in results]
+    _github_summary.write("**Ruff and Pyrefly: failed**\n\n" + _github_summary.table(("Check", "Result"), rows))
     return 1
 
 

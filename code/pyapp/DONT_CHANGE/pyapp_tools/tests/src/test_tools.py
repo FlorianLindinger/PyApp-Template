@@ -6,10 +6,12 @@ import ast
 import functools
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 import zipfile
 from pathlib import Path
@@ -533,6 +535,68 @@ class AllPythonsTests(unittest.TestCase):
         output = "noise\nRan 130 tests in 11.0s\n\nOK (skipped=2)\n"
         self.assertEqual(python_tool.summary_of(output), ("130", "OK (skipped=2)"))
         self.assertEqual(python_tool.summary_of("crashed"), ("?", "no result"))
+
+    def test_colored_results_are_read_as_plain_text(self):
+        colored = types.SimpleNamespace(returncode=0, stdout=b"Ran 3 tests in 1.0s\n\n\x1b[32mOK\x1b[0m\n")
+        with mock.patch.object(python_tool.subprocess, "run", return_value=colored):
+            passed, output = python_tool.run_tests("python", None)
+        self.assertTrue(passed)
+        self.assertEqual(python_tool.summary_of(output), ("3", "OK"))
+
+    def test_the_github_summary_lists_each_python_and_failed_test(self):
+        equals, dashes = "=" * 70, "-" * 70
+        output = (
+            f"noise\n{equals}\nERROR: test_hints (test_python38.Hints) (member='_run')\nWhat it checks.\n{dashes}\n"
+            'Traceback (most recent call last):\n  File "x.py", line 1, in x\nKeyError: 1\n\n'
+            "During handling of the above exception, another exception occurred:\n\n"
+            'Traceback (most recent call last):\n  File "x.py", line 2, in x\nTypeError: a | <b>\n- detail\n\n'
+            f"{dashes}\nRan 5 tests in 2.1s\n\nFAILED (errors=1)\n"
+        )
+        newer = output.replace("(test_python38.Hints)", "(test_python38.Hints.test_hints)")
+        rows = [
+            ("3.8", "5", "2 s", "FAILED (errors=1)"),
+            ("3.14", "5", "2 s", "OK"),
+            ("3.15", "-", "1 s", "setup failed"),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder, "summary.md")
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(page)}):
+                python_tool._github_summary.write(
+                    python_tool.summary_markdown(
+                        rows, [("3.8", output), ("3.13", newer), ("3.15", "uv failed:\nno internet")]
+                    )
+                )
+            text = page.read_text(encoding="utf-8")
+        self.assertIn("**Launcher tests: failed**", text)
+        self.assertIn("| 3.14 | 5 | 2 s | <code>OK</code> |", text)
+        self.assertIn(
+            "| 3.8, 3.13 | <code>test_hints (test_python38.Hints) (member=&#x27;_run&#x27;)</code> "
+            "| <code>TypeError: a &#124; &lt;b&gt;</code> |",
+            text,
+        )
+        self.assertIn("| 3.15 |  | <code>no internet</code> |", text)
+
+    def test_a_failed_tool_names_itself_on_the_github_summary_once(self):
+        def broken() -> int:
+            raise RuntimeError("no uv")
+
+        def reported() -> int:
+            python_tool._github_summary.write("own report")
+            return 1
+
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder, "summary.md")
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(page)}), mock.patch.object(
+                sys, "argv", ["test_update.py"]
+            ), mock.patch("builtins.print"):
+                for main in (broken, reported, lambda: 1, lambda: 0):
+                    _ui.run(main)
+            text = page.read_text(encoding="utf-8")
+        self.assertEqual(
+            text,
+            "**test_update: failed.** <code>no uv</code>\n\nown report\n\n"
+            "**test_update: failed.** The step's log has the details.\n\n",
+        )
 
     def test_failure_details_skip_the_noise_before_the_reports(self):
         output = "printed while running\n=====\nFAIL: x\n"

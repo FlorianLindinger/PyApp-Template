@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+import _github_summary
 import _parallel
 import _ui
 from _paths import CODE_DIR, DONT_CHANGE_DIR
@@ -151,9 +152,38 @@ def failure_details(output: str) -> List[str]:
     return lines[start:][:SHOWN_FAILURE_LINES]
 
 
+def summary_markdown(rows: List[Tuple[str, str, str, str]], failures: List[Tuple[str, str]]) -> str:
+    """GitHub's summary page: the result on each Python, then the failed tests with their reasons."""
+    cell, table = _github_summary.cell, _github_summary.table
+    parts = [
+        "**Launcher tests: " + ("failed" if failures else "passed") + "**",
+        table(
+            ("Python", "Tests", "Time", "Result"), [(p, tests, time_, cell(result)) for p, tests, time_, result in rows]
+        ),
+    ]
+    pythons: Dict[Tuple[str, str], List[str]] = {}  # (test, reason): where it failed
+    for request, output in failures:
+        # A crash, a timeout or a failed download names no test: show its last line instead.
+        tests = _github_summary.failed_tests(output) or [("", (output.strip().splitlines() or ["no output"])[-1])]
+        for test in tests:
+            pythons.setdefault(test, []).append(request)
+    failed = [(", ".join(where), cell(name), cell(reason)) for (name, reason), where in pythons.items()]
+    if failed:
+        shown = failed[: _github_summary.FAILED_TESTS_SHOWN]
+        parts.append(table(("Python", "Failed test", "Reason"), shown))
+        if len(failed) > len(shown):
+            parts.append(f"{len(failed) - len(shown)} more are in the log.")
+    return "\n\n".join(parts)
+
+
 def run_tests(python: str, pattern: Optional[str]) -> Tuple[bool, str]:
     """Run the suite with one interpreter; (passed, combined output)."""
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYAPP_")}
+    # Tests that run the tools' main() must not write to this run's summary page.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("PYAPP_") and key != _github_summary.VARIABLE
+    }
     command = [
         python,
         "-B",
@@ -179,7 +209,8 @@ def run_tests(python: str, pattern: Optional[str]) -> Tuple[bool, str]:
         )
     except subprocess.TimeoutExpired:
         return False, f"The tests did not finish within {TIMEOUT_SECONDS} seconds."
-    return completed.returncode == 0, completed.stdout.decode("utf-8", "replace")
+    # Newer Pythons color unittest's result lines on GitHub; summary_of and failure_details read plain text.
+    return completed.returncode == 0, _ui.strip_ansi(completed.stdout.decode("utf-8", "replace"))
 
 
 def main() -> int:
@@ -193,7 +224,7 @@ def main() -> int:
     _ui.heading("Launcher tests on several Pythons")
     uv = find_uv()
     versions = arguments.versions or [OLDEST_SUPPORTED, configured_python_request(), NEWEST]
-    rows = []
+    rows: List[Tuple[str, str, str, str]] = []
     failures: List[Tuple[str, str]] = []
     try:
         requests = resolve_requests(uv, versions)
@@ -233,6 +264,7 @@ def main() -> int:
         _ui.heading(f"Failures on Python {request}")
         for line in failure_details(output):
             _ui.info(line)
+    _github_summary.write(summary_markdown(rows, failures))
     _ui.blank_line()
     if failures:
         _ui.error(f"Tests failed on: {', '.join(request for request, _ in failures)}.")

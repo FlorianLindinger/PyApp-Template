@@ -183,14 +183,15 @@ committed files as **Source code (zip)**. Your local `.venv`, logs and uncommitt
 
 1. Describe the changes under `## unreleased` in `CHANGELOG.md` and commit your work.
 2. Open the developer tools and choose `release-app`. It sets `app_version`, dates the changelog entry,
-   commits both and adds a tag such as `v1.2.0`. It uploads nothing.
+   commits both and adds a tag such as `v1.2.0`. It uploads nothing. It also fills in an empty
+   `github_repository`, which a downloaded copy needs to find newer releases.
 3. Push with the command it shows, then publish the release in the GitHub form it opens.
 
-People download the ZIP, extract it and run Setup. Set `github_repository` in `developer_settings.py`
-before the first release, so the app can tell them about newer ones (`check_for_app_updates`). In a
-private repository, only people with access can download it.
+People download the ZIP, extract it and run Setup. The app tells them about newer releases
+(`check_for_app_updates`). In a private repository, only people with access can download the ZIP, and
+update checks do not work.
 
-- By hand: do step 2 yourself, then choose **Releases → Draft a new release** on GitHub.
+- By hand: do step 2 yourself, including `github_repository`, then choose **Releases → Draft a new release** on GitHub.
 - For the text, use the [release notes template](code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md#release-of-an-app).
 - For an `.exe`, let GitHub [build it for each tag](code/pyapp/compilation/README.md#building-on-github-with-proof-of-origin).
 - If others contribute code, add a `.github/CONTRIBUTING.md` with how to run the tests and what a pull

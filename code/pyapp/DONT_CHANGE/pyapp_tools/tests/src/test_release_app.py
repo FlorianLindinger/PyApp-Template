@@ -71,7 +71,7 @@ class ReleaseTest(unittest.TestCase):
         self.root = Path(folder.name)
         self.settings_file = self.root / release_app.SETTINGS_FILE
         self.settings_file.parent.mkdir(parents=True)
-        self.settings_file.write_bytes(b"app_version = None  # version\r\n")
+        self.settings_file.write_bytes(b'app_version = None  # version\r\ngithub_repository = ""\r\n')
         self.changelog = self.root / "CHANGELOG.md"
         self.changelog.write_bytes(EXAMPLE.encode())
         self.git("init", "-q")
@@ -117,7 +117,9 @@ class ReleaseTest(unittest.TestCase):
             output = self.release(True, True)
         today = datetime.date.today().isoformat()
         self.assertTrue(self.changelog.read_bytes().endswith(f"## 1.0.0 - {today}\r\n\r\n- Größer\r\n".encode()))
-        self.assertEqual(self.settings_file.read_bytes(), b'app_version = "1.0.0"  # version\r\n')
+        self.assertEqual(
+            self.settings_file.read_bytes(), b'app_version = "1.0.0"  # version\r\ngithub_repository = ""\r\n'
+        )
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.assertEqual(self.git("rev-parse", "v1.0.0"), self.git("rev-parse", "HEAD"))
         self.assertEqual(self.git("log", "-1", "--format=%s"), "Release 1.0.0")
@@ -125,6 +127,14 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("/me/app/releases/new?tag=v1.0.0", browser.call_args.args[0])
         with self.assertRaisesRegex(SetupError, "already exists"):
             self.release()
+
+    def test_an_empty_repository_setting_is_filled_from_the_git_remote(self):
+        self.app.github_repository = ""
+        self.git("remote", "add", "origin", "https://github.com/me/app.git")
+        self.add_entry()
+        self.assertIn("github_repository", self.release(True, False))
+        self.assertIn(b'github_repository = "me/app"', self.settings_file.read_bytes())
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_refuses_uncommitted_files_and_a_missing_entry(self):
         with self.assertRaisesRegex(SetupError, "(?s)no entry for 1.0.0.*First feature"):
