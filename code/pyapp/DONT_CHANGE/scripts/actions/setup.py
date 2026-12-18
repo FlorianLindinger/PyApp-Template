@@ -35,6 +35,7 @@ from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
     CSIDL_DESKTOPDIRECTORY,
     CSIDL_PROGRAMS,
     HEADLESS_KINDS,
+    ZERO_WIDTH_SPACE,
     create_windows_startup_shortcut,
     generate_shortcut,
     leftover_shortcuts,
@@ -261,8 +262,10 @@ def main() -> None:
     batches = sync(s, app_id, Path(SHORTCUT_OUTPUT_DIR))
     if batches:
         print_success(f"Created {len(batches)} batch entry points in batch_shortcuts.")
-    for path in removed:
-        print(f"  {styled('-', ANSI_DIM)} {styled('removed ' + _short(path), ANSI_DIM)}")
+    if removed:
+        stems = [Path(path).stem.replace(ZERO_WIDTH_SPACE, "") for path in removed]
+        names = list(dict.fromkeys(_short_name(stem, s.program_name) for stem in stems))
+        print(f"  {styled(f'- {len(removed)} old removed  ' + ', '.join(names), ANSI_DIM)}")
     if s.browser_terminal_shortcut_name:
         from pyapp.DONT_CHANGE.scripts.browser_links import page_url
 

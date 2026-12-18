@@ -1,5 +1,8 @@
 # TODO
 
+is start menu order working
+is presentaion in setup nice. also titel and icon
+
 ## 1. Before the 1.0.0 release
 
 **README**
