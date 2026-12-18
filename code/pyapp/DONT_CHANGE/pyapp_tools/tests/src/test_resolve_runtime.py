@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -42,6 +43,21 @@ class SettingsTests(unittest.TestCase):
 
     def test_indented_lines_are_ignored(self):
         self.assertEqual(tool.read_settings('    uv_cache = "local"\n'), {})
+
+
+class CheckingLineTests(unittest.TestCase):
+    def test_the_line_is_cleared_only_if_nothing_was_printed_after_it(self):
+        for before, after, cleared in (
+            ((0, 5), (0, 5), True),
+            ((0, 5), (0, 6), False),  # e.g. "Installing Python ..."
+            ((0, 0), (0, 0), False),
+            (None, None, False),  # a log file, or the last row of the console
+        ):
+            with self.subTest(before=before, after=after), mock.patch.object(
+                tool, "console_cursor", return_value=after
+            ), contextlib.redirect_stdout(io.StringIO()) as output:
+                tool.clear_checking_line(before)
+            self.assertEqual(bool(output.getvalue()), cleared)
 
 
 class VersionTests(unittest.TestCase):

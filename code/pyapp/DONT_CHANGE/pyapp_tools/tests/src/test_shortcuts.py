@@ -682,6 +682,17 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(kinds, [k for k in expected if k not in ("settings", "folder", "help")])
 
 
+class StartHintTests(unittest.TestCase):
+    def test_setup_names_the_first_shortcut_that_starts_the_app_and_its_place(self):
+        from pyapp.DONT_CHANGE.scripts.actions.setup import start_hint
+
+        names = {"stop": "App (STOP)", "browser_terminal": "App (Browser)", "terminal": "App"}
+        self.assertEqual(start_hint(names, True), 'Start your app: open "App" in the Start Menu.')
+        del names["terminal"]
+        self.assertEqual(start_hint(names, False), 'Start your app: open "App (Browser)" in the project folder.')
+        self.assertEqual(start_hint({"stop": "App (STOP)"}, True), "")
+
+
 class RemoveShortcutsTests(unittest.TestCase):
     def test_shortcuts_that_could_not_be_removed_stay_recorded(self):
         written: List[List[str]] = []

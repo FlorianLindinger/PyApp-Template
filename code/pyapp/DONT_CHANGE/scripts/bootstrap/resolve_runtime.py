@@ -104,6 +104,41 @@ def _enable_colors() -> None:
         pass  # plain escape codes are only a cosmetic problem
 
 
+def console_cursor() -> Optional[Tuple[int, int]]:
+    """Column and row of the cursor; None without a console or in its last row, where output scrolls instead."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class ScreenBufferInfo(ctypes.Structure):
+            _fields_ = (
+                ("size", wintypes._COORD),
+                ("cursor", wintypes._COORD),
+                ("attributes", wintypes.WORD),
+                ("window", wintypes.SMALL_RECT),
+                ("maximum_window", wintypes._COORD),
+            )
+
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetStdHandle.restype = wintypes.HANDLE
+        kernel32.GetConsoleScreenBufferInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(ScreenBufferInfo)]
+        info = ScreenBufferInfo()
+        if not kernel32.GetConsoleScreenBufferInfo(kernel32.GetStdHandle(-11), ctypes.byref(info)):
+            return None
+        return None if info.cursor.Y >= info.size.Y - 1 else (info.cursor.X, info.cursor.Y)
+    except (AttributeError, OSError):
+        return None
+
+
+def clear_checking_line(before: Optional[Tuple[int, int]]) -> None:
+    """Remove "Checking uv and Python ..." (resolve_runtime.bat) if nothing, e.g. uv, printed after it.
+
+    before is console_cursor() from the start. In a log, the line stays.
+    """
+    if before is not None and before[0] == 0 and before[1] > 0 and console_cursor() == before:
+        print("\x1b[1A\x1b[2K", end="", flush=True)
+
+
 def step(message: str) -> None:
     """Same look as the Python side (scripts/console_tools.py)."""
     marker = "\x1b[1;36m»\x1b[0m" if sys.stdout.isatty() else "»"
@@ -885,6 +920,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     arguments = parser.parse_args(argv)
     _enable_colors()
+    cursor = console_cursor()
     try:
         with bootstrap_lock():
             if arguments.install_newer_than:
@@ -892,6 +928,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 0 if install_newer_shared_uv(settings, arguments.install_newer_than) else 1
             resolve(arguments.stamp)
         remove_bootstrap_folders()
+        clear_checking_line(cursor)
         return 0
     except BootstrapError as error:
         show_error(str(error))

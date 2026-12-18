@@ -105,6 +105,15 @@ def sync_start_link(s: object, app_id: str) -> str:
     return current
 
 
+def start_hint(names_by_kind: Dict[str, str], in_start_menu: bool) -> str:
+    """How to start the app after Setup, or "" without a shortcut that starts it."""
+    for kind in ("terminal", "no_terminal", "browser_terminal"):
+        if names_by_kind.get(kind):
+            place = "Start Menu" if in_start_menu else "project folder"
+            return f'Start your app: open "{names_by_kind[kind]}" in the {place}.'
+    return ""
+
+
 def main() -> None:
     """Optionally prepare the environment, then create the enabled shortcuts and remove stale ones."""
     s = settings()
@@ -150,21 +159,19 @@ def main() -> None:
         if targets_by_kind[kind]:
             Path(targets_by_kind[kind]).mkdir(parents=True, exist_ok=True)  # so the shortcut can open it right away
 
-    removed_template_workflows: List[str] = []
+    template_files_removed = 0
     try:
         # Before the app's own workflows are added, which would count as "something else".
-        removed_template_workflows = remove_template_workflows()
-        if remove_template_contributing():
-            print_info("Removed .github/CONTRIBUTING.md: it is about working on PyApp-Template itself.")
+        template_files_removed = len(remove_template_workflows())
+        template_files_removed += remove_template_contributing()
     except Exception:
         note_ignored("remove_template_workflows")  # tidying only; the files do nothing in an app
+    if template_files_removed:
+        files = "1 file" if template_files_removed == 1 else f"{template_files_removed} files"
+        print_info(f"Removed {files} from .github that only PyApp-Template itself needs.")
     added, removed_workflows = sync_workflows(s)
-    if added or removed_workflows or removed_template_workflows:
+    if added or removed_workflows:
         print_heading("GitHub Actions")
-        for name in removed_template_workflows:
-            print(
-                f"  {styled('-', ANSI_DIM)} {styled('removed ' + name + ' (tests of the template itself)', ANSI_DIM)}"
-            )
         for name in added:
             print(f"  {styled('+', ANSI_GOOD)} {name}")
         for name in removed_workflows:
@@ -280,3 +287,6 @@ def main() -> None:
         note_ignored("run_first_migration_check")
     print()
     print_success(" Setup completed. ")
+    hint = start_hint({d[0]: d[1] for d in definitions}, s.start_menu_shortcuts)
+    if hint:
+        print_info(hint)
