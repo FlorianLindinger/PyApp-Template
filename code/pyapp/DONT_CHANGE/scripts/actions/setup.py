@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, List
+from types import ModuleType, SimpleNamespace
+from typing import Dict, List, Tuple, Union
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
     DEV_SETTINGS_PATH,
@@ -70,6 +71,15 @@ def _short_name(name: str, program_name: str) -> str:
     if rest.startswith("(") and rest.endswith(")"):
         return rest[1:-1].strip() or name
     return name
+
+
+def sync_workflows(s: Union[ModuleType, SimpleNamespace]) -> Tuple[List[str], List[str]]:
+    """The app's GitHub workflows as the settings say: (added or updated, removed)."""
+    try:
+        return sync_app_workflows(wanted_workflows(s))
+    except OSError as error:  # e.g. a read-only file; the app and its shortcuts work without them
+        print_warn(f"Could not update the GitHub workflows: {error}")
+        return [], []
 
 
 def sync_start_link(s: object, app_id: str) -> str:
@@ -148,7 +158,7 @@ def main() -> None:
             print_info("Removed .github/CONTRIBUTING.md: it is about working on PyApp-Template itself.")
     except Exception:
         note_ignored("remove_template_workflows")  # tidying only; the files do nothing in an app
-    added, removed_workflows = sync_app_workflows(wanted_workflows(s))
+    added, removed_workflows = sync_workflows(s)
     if added or removed_workflows or removed_template_workflows:
         print_heading("GitHub Actions")
         for name in removed_template_workflows:

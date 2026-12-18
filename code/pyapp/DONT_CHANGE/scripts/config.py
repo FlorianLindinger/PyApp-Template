@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import codecs
 import contextlib
 import importlib
 import math
@@ -407,7 +408,7 @@ def _bootstrap_literal_problems() -> List[str]:
     defined twice, indented (e.g. inside an "if") or not a one-line literal could differ between the two.
     """
     problems = []
-    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8") as stream:
+    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8-sig") as stream:
         tree = ast.parse(stream.read(), DEV_SETTINGS_PATH)
     top_level = {id(node) for node in tree.body}
     definitions: Dict[str, List[Union[ast.Assign, ast.AnnAssign]]] = {}
@@ -885,7 +886,7 @@ def _replace_setting_value(
     make_value(newline, node) returns the new value's source text (node: the current assignment or
     None). The file's line endings are kept.
     """
-    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8", newline="") as stream:
+    with Path(DEV_SETTINGS_PATH).open(encoding="utf-8-sig", newline="") as stream:
         source = stream.read()
     newline = "\r\n" if "\r\n" in source else "\n"
     # Split exactly where ast counts lines (str.splitlines also splits at e.g. U+2028).
@@ -964,7 +965,9 @@ def _write_settings_source(source: str) -> None:
         raise SettingsError(
             f"The edit would make developer_settings.py invalid ({error.msg}); nothing was changed."
         ) from error
-    with Path(DEV_SETTINGS_PATH).open("w", encoding="utf-8", newline="") as stream:
+    # Some editors mark UTF-8 files with a byte order mark, which ast does not accept: keep it out of source.
+    marked = Path(DEV_SETTINGS_PATH).read_bytes().startswith(codecs.BOM_UTF8)
+    with Path(DEV_SETTINGS_PATH).open("w", encoding="utf-8-sig" if marked else "utf-8", newline="") as stream:
         stream.write(source)
     _forget_settings_bytecode()
 

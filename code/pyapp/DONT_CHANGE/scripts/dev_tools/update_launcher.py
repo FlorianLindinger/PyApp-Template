@@ -66,6 +66,8 @@ def cmd_update_launcher(arguments: List[str]) -> None:
         old = Path(paths.DONT_CHANGE_DIR)
         before, after = file_hashes(old), file_hashes(launcher)
         _show_changes(old, launcher, current, compare_hashes(before, after))
+        if not options.check:
+            _refuse_while_running()
         if options.check or not confirm(f"\nReplace DONT_CHANGE {current} with {new}?"):
             print_info("Nothing was changed.")
             return
@@ -205,6 +207,15 @@ def _download_latest(target: Path) -> Path:
     return target
 
 
+def _refuse_while_running() -> None:
+    """A running app keeps files in DONT_CHANGE open (the swap would fail) and loads more of them later."""
+    from pyapp.DONT_CHANGE.scripts.runtime_state import ProcessRegistry
+
+    records, _ = ProcessRegistry(paths.PROCESS_REGISTRY_DIR).records()
+    if records:
+        raise SetupError("The app is running and uses DONT_CHANGE. Close it, then run update-launcher again.")
+
+
 def _show_changes(old: Path, new: Path, current: str, changes: Changes) -> None:
     notes = changelog_since(new / "CHANGELOG.md", current)
     if notes:
@@ -235,7 +246,9 @@ def _start_swap(transaction: UpdateTransaction) -> None:
     backup = transaction.backup
     helper = Path(tempfile.mkdtemp(prefix="pyapp_update_")) / "launcher_swap.py"
     shutil.copy2(Path(paths.SCRIPTS_DIR) / "standalone" / "launcher_swap.py", helper)
-    setup = [os.environ.get("COMSPEC", "cmd.exe"), "/c", str(Path(paths.DONT_CHANGE_DIR) / "B" / "run.bat"), "setup"]
+    # Relative to code/pyapp, where the helper runs it: cmd.exe would misread a project folder such as "R&D".
+    launcher = transaction.current.name
+    setup = [os.environ.get("COMSPEC", "cmd.exe"), "/c", f"{launcher}\\B\\run.bat", "setup"]
     # This Python runs the copied helper; it waits for this tool's console (the parent process).
     subprocess.Popen(  # noqa: S603
         [

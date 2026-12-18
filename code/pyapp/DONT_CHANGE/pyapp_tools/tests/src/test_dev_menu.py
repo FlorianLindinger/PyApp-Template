@@ -718,7 +718,7 @@ class AppTestsTests(unittest.TestCase):
             project = Path(folder)
             pyproject = project / "pyproject.toml"
             pyproject.write_bytes(
-                b'[project]\r\nname = "app"\r\n\r\n[tool.ruff]\r\nline-length = 100\r\n\r\n'
+                b'[project]\r\nname = "app"\r\n\r\n[tool.ruff]  # lint\r\nline-length = 100\r\n\r\n'
                 b'[tool.ruff.lint]\r\nselect = ["E"]\r\n\r\n[tool.pyrefly]\r\nproject-excludes = ["x"]\r\n'
             )
             gaps = migration.config_gaps(project)
@@ -726,7 +726,7 @@ class AppTestsTests(unittest.TestCase):
             # Pyrefly's own project-excludes is never rewritten: only a missing key is added.
             migration.add_exclude(gaps[0])
             text = pyproject.read_bytes().decode("utf-8")
-            self.assertIn('[tool.ruff]\r\nextend-exclude = ["code/pyapp"]', text)
+            self.assertIn('[tool.ruff]  # lint\r\nextend-exclude = ["code/pyapp"]', text)
             self.assertEqual(text.count("\r\n"), text.count("\n"), "line endings kept")
             self.assertEqual([g.section for g in migration.config_gaps(project)], ["tool.pyrefly"])
 

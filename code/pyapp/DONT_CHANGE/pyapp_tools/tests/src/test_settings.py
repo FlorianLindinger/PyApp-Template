@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import codecs
 import importlib.util
 import os
 import py_compile
@@ -530,6 +531,14 @@ class EditingTests(unittest.TestCase):
         self.assertEqual(module.terminal_shortcut_name, value)  # f-strings still follow program_name
         self.assertEqual(module.uv_cache, "local")  # the last definition is the one Python uses
         self.assertIn(b'uv_cache = "local"  # trailing comment', raw)
+
+    def test_a_byte_order_mark_is_accepted_and_kept(self):
+        with support.temporary_settings(lambda text: "\ufeff" + text) as (path, load):
+            config.validate(load())
+            config.edit_settings({"python_version": "3.13"})
+            self.assertEqual(load().python_version, "3.13")
+            self.assertEqual(path.read_bytes().count(codecs.BOM_UTF8), 1)
+            self.assertTrue(path.read_bytes().startswith(codecs.BOM_UTF8))
 
     def test_edit_keeps_parentheses_around_a_value_on_its_own_lines(self):
         def parenthesized(text: str):

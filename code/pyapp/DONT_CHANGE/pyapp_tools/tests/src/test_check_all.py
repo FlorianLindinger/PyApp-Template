@@ -613,7 +613,7 @@ class ParallelTests(unittest.TestCase):
             with lock:
                 counts[0] += 1
                 counts[1] = max(counts)
-            time.sleep(0.05)
+            time.sleep(0.2)  # longer than a busy PC needs to start the other jobs
             with lock:
                 counts[0] -= 1
             return index

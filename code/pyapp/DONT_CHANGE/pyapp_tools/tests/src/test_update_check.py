@@ -296,6 +296,19 @@ class UpdateLauncherTests(unittest.TestCase):
             update_launcher.cmd_update_launcher(["--check", "--zip", str(root / "missing.zip")])
         self.assertEqual(list(pending.parent.iterdir()), [pending])
 
+    def test_a_running_app_stops_the_update_before_the_question(self):
+        root = self.folder()
+        with zipfile.ZipFile(root / "new.zip", "w") as bundle:
+            bundle.writestr("DONT_CHANGE/pyapp_settings.py", 'LAUNCHER_VERSION = "99.0.0"\n')
+        with mock.patch.object(update_launcher, "UPDATE_DIR", root / "update"), mock.patch(
+            "pyapp.DONT_CHANGE.scripts.runtime_state.ProcessRegistry.records", return_value=([{"pid": 5}], [])
+        ), mock.patch.object(update_launcher, "confirm") as confirm, mock.patch("builtins.print"):
+            with self.assertRaisesRegex(SetupError, "app is running"):
+                update_launcher.cmd_update_launcher(["--allow-major", "--zip", str(root / "new.zip")])
+            update_launcher.cmd_update_launcher(["--allow-major", "--check", "--zip", str(root / "new.zip")])
+        confirm.assert_not_called()
+        self.assertEqual(list((root / "update").iterdir()), [])
+
     def test_transaction_rejects_changes_to_either_version(self):
         root = self.folder()
         current = self.launcher(root, "1.0", {})

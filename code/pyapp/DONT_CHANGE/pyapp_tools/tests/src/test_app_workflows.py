@@ -36,6 +36,16 @@ class SyncTests(unittest.TestCase):
     def sync(self, wanted: List[str]):
         return sync_app_workflows(wanted, str(self.source), str(self.target))
 
+    def test_setup_goes_on_when_a_workflow_cannot_be_written(self):
+        from pyapp.DONT_CHANGE.scripts.actions import setup
+
+        app = SimpleNamespace(program_name="App", github_actions=["leaks-main"], test_runs={})
+        with mock.patch.object(
+            setup, "sync_app_workflows", side_effect=PermissionError("read-only")
+        ), mock.patch.object(setup, "print_warn") as warn:
+            self.assertEqual(setup.sync_workflows(app), ([], []))
+        self.assertIn("read-only", warn.call_args.args[0])
+
     def test_scheduled_tests_are_opt_in_and_manual_is_never_automatic(self):
         app = SimpleNamespace(program_name="App", github_actions=["checks-all"], test_runs={"scheduled": "slow"})
         self.assertEqual(wanted_workflows(app), ["checks-all", "scheduled"])

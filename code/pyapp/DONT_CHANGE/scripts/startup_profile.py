@@ -73,10 +73,11 @@ def cmd_startup_profile(_arguments: List[str]) -> None:
     from pyapp.DONT_CHANGE.scripts.console_tools import print_fields, print_heading, print_info
     from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import project_app_id
     from pyapp.DONT_CHANGE.scripts.errors import SetupError
+    from pyapp.DONT_CHANGE.scripts.standalone.processes import batch_command
 
     root = Path(paths.DONT_CHANGE_DIR)
     (root / "tmp").mkdir(exist_ok=True)
-    command = ["cmd.exe", "/d", "/c", str(root / "B/W.bat"), project_app_id(settings().program_name)]
+    command = batch_command(str(root / "B/W.bat"), [project_app_id(settings().program_name)])
     with tempfile.TemporaryDirectory(prefix="profile-", dir=root / "tmp") as directory:
         folder = Path(directory)
         env = {**os.environ, PROFILE: folder.name, "PYAPP_ENTRYPOINT_NO_PAUSE": "1"}
