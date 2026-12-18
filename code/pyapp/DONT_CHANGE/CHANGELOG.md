@@ -4,12 +4,18 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
-Replace `DONT_CHANGE`, and if your `developer_settings.py` has `icon_symbol_size = 0.4`, change it to `0.6`
-(see below). To get the new icons, run `code/pyapp/icons/regenerate icons.cmd` and then Setup.
+Replace `DONT_CHANGE`, and then:
+
+1. If your `developer_settings.py` has `icon_symbol_size = 0.4`, change it to `0.6` (see below).
+2. Optional: rename the Setup file to `Setup - run first and after moving.cmd`. The old name keeps working.
+
+To get the new icons, run `code/pyapp/icons/regenerate icons.cmd` and then Setup.
 
 - **Changed meaning:** `icon_symbol_size` is now the share of the icon's width and height, not of its
   area. The new default is `0.6`; `0.63` keeps the old size. For another value, use its square root. Your
   existing icons only change when you regenerate them.
+- **New name:** the Setup file is now `Setup - run first and after moving.cmd` (before: `... after moving
+  folder.cmd`). Messages just say "Setup", so they fit both names.
 - All shortcut icons now share one style: the generator puts every symbol on the same dark tile, the Help
   symbol and your own `*_symbol.png` files included. It also centers and scales them. A symbol of yours
   that already has a background now gets the tile behind it; use one with a transparent background.

@@ -42,7 +42,12 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
 }
 # The same for .github/CONTRIBUTING.md: after changing it, add the new hash.
 CONTRIBUTING = "CONTRIBUTING.md"
-KNOWN_CONTRIBUTING = frozenset({"cc2b1f6428a0b3428821223c8f19a0d98bfd00055abb2531db8f4fd1049bd9e0"})
+KNOWN_CONTRIBUTING = frozenset(
+    {
+        "cc2b1f6428a0b3428821223c8f19a0d98bfd00055abb2531db8f4fd1049bd9e0",
+        "115fef5ea7c47c638b2a7710be393b66f512bc15cde7fe7f5243b049890d9f9b",
+    }
+)
 # What the template itself has in .github; anything else there is the app's.
 TEMPLATE_GITHUB_ENTRIES = frozenset({"workflows", "ISSUE_TEMPLATE", CONTRIBUTING})
 # The same test as the workflows' own condition, but ignoring case and a ".git" ending.

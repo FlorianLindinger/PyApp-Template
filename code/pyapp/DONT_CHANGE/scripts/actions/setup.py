@@ -1,6 +1,6 @@
 """Setup: prepare uv, Python and the packages, then create the shortcuts and remove stale ones.
 
-Run by "Setup - run first and after moving folder.cmd".
+Run by "Setup - run first and after moving.cmd".
 """
 
 from __future__ import annotations

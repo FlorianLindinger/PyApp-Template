@@ -286,7 +286,7 @@ The "open" shortcuts carry no path: on every click their `B\*.bat` runs
 (else Notepad) or the folder in Explorer. So they follow a changed setting without Setup, and their
 command line stays short. Resolving costs about 0.2 s per click compared with a stored path.
 
-`Setup - run first and after moving folder.cmd` (project root) runs `scripts\actions\setup.py`: banner,
+`Setup - run first and after moving.cmd` (project root) runs `scripts\actions\setup.py`: banner,
 environment, then every enabled shortcut (project folder, Start Menu, Desktop), and removes the
 shortcuts it created earlier that are no longer wanted. `code\pyapp\Open Developer Tools Menu.cmd`
 and `code\pyapp\compilation\Compilation Tools.cmd` run `scripts\dev_tools\main.py <command>`

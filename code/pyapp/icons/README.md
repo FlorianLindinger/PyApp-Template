@@ -5,7 +5,7 @@ The generator uses `icon.png` as the base for every `.ico` here.
 
 **Change the icons:** replace `icon.png` with your picture (keep the name; best square and at
 least 256 × 256 pixels; a picture that is not square keeps its proportions), double-click `regenerate icons.cmd`, then run Setup again
-(`Setup - run first and after moving folder.cmd` in the project folder) so the shortcuts show
+(`Setup - run first and after moving.cmd` in the project folder) so the shortcuts show
 the new icons. Commit the `.ico` files together with `../generated/auto_generated_icons.json`
 (it exists for icons made with your own base image, symbol or tile).
 
