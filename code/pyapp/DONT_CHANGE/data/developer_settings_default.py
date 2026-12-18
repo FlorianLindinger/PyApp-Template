@@ -199,6 +199,7 @@ check_for_app_updates = True
 # PyApp-Template itself, which tests with its own):
 #   "leaks-main" / "leaks-all": check for secrets and personal data on pushes and PRs
 #   "checks-main" / "checks-all": run Ruff, Pyrefly and app tests on pushes, PRs and merge queues
+#     (skipped when they already passed with the same files; .md and .rst files do not count).
 #     Use -main to target main, or -all for any branch. Both can also run by hand.
 #   "compile-main" / "compile-all" are opt-in: build and attest the Windows app on pushed v* tags,
 #     publish it on the tag's release, or run the build by hand. With -main, tagged commits
@@ -227,6 +228,11 @@ git_hooks: List[str] = ["leaks"]
 # .manual, or name unittest methods test_smoke_..., test_slow_... or test_manual_....
 test_runs: Dict[str, Optional[str]] = {}
 
+# How many app tests run at the same time, with pytest only; 1 runs them one after another. 4 suits
+# GitHub Actions. Tests that share files, hardware or exact timing can fail when run in parallel, so
+# try it first: dev run-tests --workers 4
+app_test_workers: int = 1
+
 # --- App checks ---
 # Extra folders to skip for Ruff and Pyrefly in local app checks and GitHub Actions.
 # Paths are relative to the repository root, for example ["code/vendor", "code/tests/fixtures"].
@@ -238,7 +244,7 @@ app_check_exclude_folders: List[str] = []
 
 # --- Shortcuts ---
 # Which shortcuts Setup creates and their names; "" for no such shortcut. Run Setup after a change.
-# Three also need a setting below: Settings user_settings_path, Folder open_folder_path and Help help_url.
+# Three also need a setting below: Settings user_settings_path, Folder open_folder_path and Help help_url_or_path.
 # <folder> in a name: the last folder of open_folder_path, capitalized ("..\\..\\captures" -> "Captures").
 terminal_shortcut_name = f"{program_name}"
 no_terminal_shortcut_name = f"{program_name} (No-Terminal)"
@@ -263,10 +269,12 @@ user_settings_path = "..\\settings.py"
 # this file, such as "..\\..\\captures"; created on the first click. "" to disable.
 # The shortcut follows a changed path; run Setup only after switching it on or off (""):
 open_folder_path = ""
-# Help that the Help shortcut and the taskbar menu's "help" entry open: a web address, such as
-# "https://github.com/you/your-app#readme", or a file relative to this file, such as
-# "..\\..\\HELP.md" (opened with its usual program). "" or a missing file leaves both out. Run Setup to apply:
-help_url = ""
+# Help that the Help shortcut and the taskbar menu's "help" entry open:
+#   a web address, such as "https://github.com/you/your-app#readme"
+#   a file relative to this file, such as "..\\..\\HELP.md", or with its full path, such as "C:\\Docs\\HELP.pdf"
+#     (opened with its usual program)
+# "" or a missing file leaves both out. Run Setup to apply:
+help_url_or_path = ""
 
 # The project folder always gets all enabled shortcuts. Setup removes earlier ones that are no longer wanted.
 # Start Menu: a folder named after program_name with all enabled shortcuts:
@@ -278,7 +286,7 @@ desktop_shortcuts: List[str] = []
 # Shortcut entries also accept "auto" to follow the shortcut setting. "on" shows an available
 # action even without a named shortcut. Report and feature-request entries require their switches and
 # github_repository; the update entry requires check_for_app_updates and a GitHub repository; help
-# requires help_url.
+# requires help_url_or_path.
 # Minimize to tray and Always on top apply to desktop windows. Restart uses this button's mode.
 # Each button's own launch mode is supplied by Windows below the menu. Keep the other launch modes
 # last to group them with it. For each separator, use a unique key like "SEPARATOR_1".

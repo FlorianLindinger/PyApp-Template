@@ -246,7 +246,7 @@ PROTECTED_SETTING_NAMES = [
     "open_folder_path",
     "open_folder_shortcut_name",
     "open_help_shortcut_name",
-    "help_url",
+    "help_url_or_path",
     "icon_symbol_size",
     "enable_crash_log",
     "enable_log_for_no_terminal_start",

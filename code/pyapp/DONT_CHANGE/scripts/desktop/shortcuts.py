@@ -124,7 +124,7 @@ JUMP_LIST_ISSUES = {"report_problem": ("Report a problem", "bug"), "request_feat
 JUMP_LIST_RESTART = "restart"
 # Keeps the running app's windows above other windows, or ends that (B\always_on_top.bat).
 JUMP_LIST_ON_TOP = "always_on_top"
-# help_url (a web address or a file) through Explorer, which opens it with the user's browser or program.
+# help_url_or_path (a web address or a file) through Explorer, which opens it with the user's browser or program.
 JUMP_LIST_HELP = "help"
 # Asks GitHub now for a newer release of the app, through B\check_for_updates.bat (left out when check_for_app_updates is off).
 JUMP_LIST_UPDATES = "check_for_updates"

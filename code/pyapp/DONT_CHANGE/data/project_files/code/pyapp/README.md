@@ -191,7 +191,7 @@ install that expires at the next exact sync, choose `scope="temporary"`.
 | `check-pyrefly [--pyrefly-preset PRESET] [--fail-on-warnings]` | Type-checks the app with its Python environment. Warnings are shown and the check passes if there are no errors. Use `--fail-on-warnings` to block on warnings too. |
 | `check-ruff-pyrefly [...]` | Runs both checks with the same Pyrefly warning policy. Ruff findings still fail the check. |
 | `test-preview` | Show app test triggers, runner and suite counts without running test bodies. |
-| `run-tests [arguments]` | Runs the app's tests (`code/tests`, or as the project's pytest configuration says); arguments go to pytest or unittest. |
+| `run-tests [--suite NAME] [--workers N] [--changed] [arguments]` | Runs the app's tests (`code/tests`, or as the project's pytest configuration says); other arguments go to pytest or unittest. See [Test selection](#test-selection). |
 | `check-migration` | Lists what an app moved onto the launcher may still need to change (pip installs, `os._exit()`, tests run-tests misses, checker settings) and offers to add the launcher to Ruff/Pyrefly settings. Setup runs it once. |
 | `settings-diff` | Show which developer settings differ from their defaults. |
 | `startup-profile` | Starts the app once in terminal mode and reports stage and cumulative times through the first observed window. |
@@ -300,6 +300,16 @@ test_runs = {
   `checks-all`. The separate `scheduled` workflow also supports manual dispatch.
   Use `None` to turn off tests for an event. Explicit push rules take precedence over
   the legacy `"tests"` entry. With a nonempty `test_runs`, plain `run-tests` defaults to `all`.
+  The checks workflow skips its checks if they already passed with the same files in the same
+  week. Changes to `.md` and `.rst` files do not count. If your tests read such a file, start
+  the workflow by hand after changing it: a manual run always checks everything.
+- A GitHub run's summary page lists the failed tests with their reasons, so you rarely need the log.
+- With pytest, `app_test_workers = 4` runs four tests at a time, also on GitHub. Try it first with
+  `run-tests --workers 4`, several times. More workers are not always faster, and an overloaded
+  PC makes tests with time limits fail.
+- `run-tests --changed` (pytest and a local PC only) runs the tests affected by changed Python code. The first
+  run takes all tests to learn what each one uses. It can miss changes to data files and to
+  code run in other processes, so run all tests before a release.
 - For a project with only unittest tests, no pytest installation or `pyproject.toml` is
   required. Start the method name with the prefix in the table below.
 - Open **Developer Tools → run-tests** or use

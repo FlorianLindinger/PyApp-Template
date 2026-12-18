@@ -245,7 +245,7 @@ class ValidationTests(unittest.TestCase):
 
         argv = mock.patch.object(open_file.sys, "argv", ["open_file.py", "help"])
         for value, opened in (("", False), ("no such file.md", False), ("https://example.com/help", True)):
-            with self.subTest(value=value), support.temporary_settings(append([f"help_url = {value!r}"])) as (
+            with self.subTest(value=value), support.temporary_settings(append([f"help_url_or_path = {value!r}"])) as (
                 _,
                 load,
             ), mock.patch.object(open_file, "settings", load), argv, mock.patch.object(
@@ -255,7 +255,7 @@ class ValidationTests(unittest.TestCase):
                     open_file.main()
                     startfile.assert_called_once_with(value)
                 else:
-                    self.assertRaisesRegex(SettingsError, "help_url", open_file.main)
+                    self.assertRaisesRegex(SettingsError, "help_url_or_path", open_file.main)
                     startfile.assert_not_called()
 
     def test_none_is_rejected_with_the_empty_string_alternative(self):

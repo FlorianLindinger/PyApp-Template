@@ -1,7 +1,7 @@
 """Open the main script, the user settings file or the help: open_file.py open_code|settings|help.
 
 Run by B\\M.bat, B\\S.bat and B\\H.bat (the Edit-Code, Settings and Help shortcuts) on every click, so
-the shortcuts always follow main_script_path, user_settings_path and help_url; a missing file is reported.
+the shortcuts always follow main_script_path, user_settings_path and help_url_or_path; a missing file is reported.
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ def main() -> None:
     if kind == "help":
         target = help_target(settings())
         if not target:
-            raise SettingsError(f'There is no help to open: help_url in "{DEV_SETTINGS_PATH}" is "" or a missing file.')
+            raise SettingsError(
+                f'There is no help to open: help_url_or_path in "{DEV_SETTINGS_PATH}" is "" or a missing file.'
+            )
         # The app's own configured address or file, opened without composing a shell command.
         os.startfile(target)  # noqa: S606
         return

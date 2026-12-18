@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -82,6 +85,9 @@ class SettingTests(unittest.TestCase):
                     sync_app_workflows([name], str(source), str(target))
                     workflow = name.split("-")[0]
                     self.assertTrue((target / f"pyapp-app-{workflow}.yml").is_file())
+                    # ": " in an unquoted one-line command is invalid YAML, and GitHub rejects the file.
+                    text = (target / f"pyapp-app-{workflow}.yml").read_text(encoding="utf-8")
+                    self.assertNotRegex(text, r"(?m)^\s*(- )?run: [^|>\"'].*: ")
 
     def test_scopes_update_the_existing_workflows_in_place(self):
         source = DONT_CHANGE / "data/workflows"
@@ -102,6 +108,59 @@ class SettingTests(unittest.TestCase):
                     self.assertEqual(list(target.iterdir()), [path])
                     self.assertEqual(sync_app_workflows([main_only], str(source), str(target)), ([main_only], []))
                     self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_app_checks_are_skipped_only_after_a_pass_with_the_same_files(self):
+        text = (DONT_CHANGE / "data/workflows/checks.yml").read_text(encoding="utf-8")
+        setup, checks = text.split("      - uses: astral-sh/setup-uv", 1)
+        self.assertIn("lookup-only: true", setup)
+        # Every later step has the condition, and the cache is saved only when all steps passed.
+        self.assertEqual(checks.count("if: steps.passed.outputs.cache-hit != 'true'"), checks.count("- name:") + 1)
+        self.assertNotIn("continue-on-error", text)
+
+        git_exe = shutil.which("git")
+        bash = Path(git_exe).parents[1] / "bin" / "bash.exe" if git_exe else None
+        if git_exe is None or bash is None or not bash.is_file():
+            self.skipTest("needs Git Bash")
+        git_command = [git_exe, "-c", "user.name=x", "-c", "user.email=x@example.invalid", "-c", "core.hooksPath="]
+        lines = setup.split("        run: |\n", 1)[1].split("      # Saves", 1)[0]
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder, "repo")
+            repo.mkdir()
+            output = Path(folder, "output")
+
+            # A Git hook that runs these tests points Git at its own repository.
+            clean = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+            def fingerprint(event: str = "push", **files: str) -> str:
+                for name, content in files.items():
+                    (repo / name.replace("_", ".")).write_text(content, encoding="utf-8")
+                for command in (["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "x"]):
+                    git(*command)
+                output.unlink(missing_ok=True)
+                environment = {
+                    **clean,
+                    "RUNNER_TEMP": folder,
+                    "GITHUB_OUTPUT": str(output),
+                    "GITHUB_EVENT_NAME": event,
+                    "GITHUB_RUN_ID": "7",
+                }
+                subprocess.run(  # noqa: S603
+                    [str(bash), "-eo", "pipefail", "-c", textwrap.dedent(lines)], cwd=repo, env=environment, check=True
+                )
+                return output.read_text(encoding="utf-8")
+
+            def git(*arguments: str) -> None:
+                subprocess.run(  # noqa: S603
+                    [*git_command, *arguments], cwd=repo, env=clean, check=True, capture_output=True
+                )
+
+            git("init", "-q")
+            first = fingerprint(main_py="1", README_md="1", data_txt="1")
+            self.assertRegex(first, r"^fingerprint=[0-9a-f]{64}\n$")
+            self.assertEqual(fingerprint(README_md="2", TODO_rst="new"), first)
+            self.assertNotEqual(fingerprint(data_txt="2"), first)
+            self.assertEqual(fingerprint(data_txt="1"), first)
+            self.assertNotEqual(fingerprint("workflow_dispatch"), first, "a manual run always checks")
 
     def test_compile_main_checks_tag_ancestry_before_building(self):
         source = DONT_CHANGE / "data/workflows"

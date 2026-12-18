@@ -67,6 +67,7 @@
 
 Start another Python script from a shortcut and the jump list. Proposed design, not built:
 
+- Arguments via the jump list: i guess via windwow prompt
 - **Settings:** `second_script_path = "..\\main2.py"`,
   `second_script_shortcut_name = f"{program_name} (Tool)"` and
   `second_script_launch_mode = "terminal"`. Nothing appears until the file exists.

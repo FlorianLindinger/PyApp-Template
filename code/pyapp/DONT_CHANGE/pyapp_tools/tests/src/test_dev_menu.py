@@ -640,12 +640,17 @@ class AppTestsTests(unittest.TestCase):
     def test_a_configured_project_runs_pytest_from_its_folder_without_installing_it(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import app_tests
         from pyapp.DONT_CHANGE.scripts.env import uv
+        from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
             config = Path(folder, "pyproject.toml")
             config.write_text('[tool.pytest.ini_options]\ntestpaths = ["code/src/tests"]\n', encoding="utf-8")
             stack.enter_context(mock.patch.object(app_tests, "PROJECT_FOLDER", Path(folder)))
-            stack.enter_context(mock.patch.object(app_tests, "settings"))
+            settings = types.SimpleNamespace(test_runs={}, app_test_workers=1)
+            stack.enter_context(mock.patch.object(app_tests, "settings", return_value=settings))
+            stack.enter_context(mock.patch.dict(app_tests.os.environ))
+            for name in ("CI", "GITHUB_STEP_SUMMARY"):  # set where GitHub runs these tests
+                os.environ.pop(name, None)
             app_python = types.SimpleNamespace(exe="app.exe", flags=["-E"])
             stack.enter_context(mock.patch.object(app_tests, "prepare", return_value=app_python))
             stack.enter_context(mock.patch.object(app_tests, "has_pytest", return_value=False))
@@ -657,7 +662,23 @@ class AppTestsTests(unittest.TestCase):
             run = stack.enter_context(mock.patch.object(app_tests.subprocess, "run"))
             run.return_value.returncode = 0
             app_tests.cmd_run_tests(["-v"])
-        (command,), options = run.call_args
+            first = run.call_args
+            settings.app_test_workers = 4
+            app_tests.cmd_run_tests([])
+            parallel = run.call_args.args[0]
+            stack.enter_context(mock.patch.object(app_tests, "TESTMON_DATA", Path(folder, "testmon", "data")))
+            run.return_value.returncode = 5  # nothing affected is fine here, unlike an empty suite
+            app_tests.cmd_run_tests(["--suite", "all", "--changed"])
+            changed, changed_options = run.call_args
+            os.environ["CI"] = "true"
+            with self.assertRaisesRegex(SetupError, "--changed"):
+                app_tests.cmd_run_tests(["--changed"])
+        self.assertIn("pytest-xdist", parallel)
+        self.assertEqual(parallel[parallel.index("-n") + 1], "4")
+        self.assertIn("pytest-testmon", changed[0])
+        self.assertNotIn("-n", changed[0])
+        self.assertEqual(changed_options["env"]["TESTMON_DATAFILE"], str(Path(folder, "testmon", "data")))
+        (command,), options = first
         # No folder argument: pytest takes its testpaths; uv adds pytest over the app's environment.
         # The launcher's own tests stay out even without testpaths.
         ignore = "--ignore=" + str(Path(app_tests.paths.PYTHON_SCRIPTS_DIR) / "pyapp")
@@ -832,6 +853,40 @@ class AppTestsTests(unittest.TestCase):
                 self.assertEqual(code, 0 if expected else 5, errors.getvalue())
                 self.assertIn(f"Ran {expected} test", errors.getvalue())
                 self.assertEqual("test_manual_hardware" in errors.getvalue(), suite == "manual")
+
+    def test_failed_tests_reach_the_github_summary(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(sys, "path", sys.path.copy()), mock.patch.dict(
+            sys.modules
+        ), mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(Path(folder, "summary.md"))}):
+            Path(folder, "test_summary_sample.py").write_text(
+                "import unittest\nclass Sample(unittest.TestCase):\n"
+                "    def test_good(self): pass\n"
+                "    def test_bad(self): self.fail('a | <b>')\n"
+                "    def test_manual_device(self): pass\n",
+                encoding="utf-8",
+            )
+            with contextlib.redirect_stderr(io.StringIO()):
+                code = suite_runner.main(suite_runner.DISCOVERY, "unittest", ["discover", "-s", folder])
+            text = Path(folder, "summary.md").read_text(encoding="utf-8")
+        self.assertEqual(code, 1)
+        self.assertIn("1 failed, 2 passed", text)  # without a named suite, manual tests run too
+        self.assertIn("test_summary_sample.Sample.test_bad", text)
+        self.assertIn("a &#124; &lt;b&gt;", text)
+
+    def test_a_test_with_subtests_counts_once_in_the_github_summary(self):
+        from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner
+
+        def report(name: str, failed: bool = False):
+            return types.SimpleNamespace(
+                nodeid=name, when="call", passed=not failed, failed=failed, longrepr="x\nwhy\n"
+            )
+
+        results = suite_runner.ResultPlugin()
+        for item in (report("a"), report("a"), report("b"), report("c"), report("c", failed=True)):
+            results.pytest_runtest_logreport(item)
+        self.assertEqual((results.passed, results.failures), (2, [("c", "why")]))
 
     def test_custom_discovery_cannot_inject_manual_tests(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner

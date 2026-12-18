@@ -7,15 +7,19 @@ among them, uv adds it for this run only. Otherwise the tests in code/tests run 
 template keeps an example): with pytest if the app has it, else with Python's own unittest, from
 the code folder, so the tests import the app's modules as main.py does. The launcher's own tests
 are run by DONT_CHANGE/pyapp_tools/tests/run_all.bat instead.
+
+With pytest, app_test_workers (or --workers N) runs tests in parallel with pytest-xdist, and --changed
+runs only the tests affected by changed Python code with pytest-testmon. uv adds both for the run only.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 from pathlib import Path
 from types import ModuleType
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import AUTO_SUITES, display_path, event_suite, settings
@@ -29,12 +33,20 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import prepare
-from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import has_pytest, pytest_config, pytest_for_this_run
+from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import (
+    has_pytest,
+    pytest_config,
+    pytest_for_this_run,
+    pytest_requirement,
+)
+from pyapp.DONT_CHANGE.scripts.dev_tools.suite_runner import DISCOVERY
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
 # Where an app keeps its tests, in this order.
 TEST_FOLDERS = (Path(paths.PYTHON_SCRIPTS_DIR) / "tests",)  # code/tests
 PROJECT_FOLDER = Path(paths.PYTHON_SCRIPTS_DIR).parent
+# What --changed remembers: which code each test ran.
+TESTMON_DATA = Path(__file__).parents[2] / "tmp" / "testmon" / "testmondata"
 
 
 def test_folders(candidates: Sequence[Path] = TEST_FOLDERS) -> List[Path]:
@@ -93,6 +105,38 @@ def summary(codes: Sequence[int]) -> str:
 # --- Private helpers ---
 
 
+def _take_options(arguments: Sequence[str], workers: int) -> Tuple[List[str], int, bool]:
+    """Remove --workers N and --changed; returns (the other arguments, workers, changed)."""
+    rest: List[str] = []
+    changed = False
+    values = iter(arguments)
+    for argument in values:
+        if argument == "--changed":
+            changed = True
+        elif argument == "--workers":
+            value = next(values, "")
+            if not value.isdecimal() or int(value) < 1:
+                raise SetupError("Use --workers with a number, such as --workers 4.")
+            workers = int(value)
+        else:
+            rest.append(argument)
+    if changed and os.environ.get("CI"):
+        raise SetupError("--changed can miss changed data files. Run all tests in CI.")
+    return rest, workers, changed
+
+
+def _report_crash(outcome: str, size_before: int) -> None:
+    """Name a test run that ended without writing its own summary on GitHub's summary page."""
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if target and outcome == "failed" and _file_size(target) == size_before:
+        with Path(target).open("a", encoding="utf-8") as file:
+            file.write("**App tests: stopped before they finished.** See the log of the App tests step.\n")
+
+
+def _file_size(path: Optional[str]) -> int:
+    return Path(path).stat().st_size if path and Path(path).is_file() else 0
+
+
 def _show_rules(s: ModuleType) -> None:
     from pyapp.DONT_CHANGE.scripts.github.template_workflows import is_template_repository
 
@@ -135,6 +179,9 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
     s = settings()
     runs = getattr(s, "test_runs", {})
     suite = "all" if isinstance(runs, dict) and runs else None
+    workers, changed = 1, False
+    if not preview:
+        arguments, workers, changed = _take_options(arguments, getattr(s, "app_test_workers", 1))
     if preview:
         _show_rules(s)
         suite = "preview"
@@ -142,6 +189,8 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
         suite = _choose_suite()
         if not suite:
             return
+        if suite == "changed":
+            suite, changed = "all", True
         arguments = arguments[1:]
     elif arguments[:1] == ["--suite"]:
         if len(arguments) < 2 or arguments[1] not in (*AUTO_SUITES, "manual"):
@@ -178,10 +227,22 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
     installed = has_pytest(app_python.exe)
     runner: List[str] = [app_python.exe]
     env: Optional[Dict[str, str]] = None
-    if config and not installed:
+    plugins: List[str] = []
+    if config or installed:
+        if changed:
+            plugins = ["pytest-testmon"]
+            arguments = ["--testmon", *arguments]
+        elif workers > 1:
+            plugins = ["pytest-xdist"]
+            arguments = ["-n", str(workers), *arguments]
+    elif changed or workers > 1:
+        print_info("Parallel tests and --changed need pytest. Running all tests one after another.")
+        changed = False
+    if plugins or (config and not installed):
         from pyapp.DONT_CHANGE.scripts.env.uv import uv_environment, uv_exe
 
-        runner = pytest_for_this_run(uv_exe(), app_python.exe)
+        pytest = pytest_requirement(app_python.exe) if installed else "pytest"
+        runner = pytest_for_this_run(uv_exe(), app_python.exe, [pytest, *plugins])
         env = uv_environment(s, python_command=False)  # the launcher's Python and cache settings
     if config:
         where = "as configured in " + display_path(str(config))
@@ -189,20 +250,31 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
     else:
         where = ", ".join(display_path(str(folder)) for folder in folders)
         how = "pytest" if installed else "unittest (add pytest with add_packages to use pytest)"
+    if changed:
+        how += ", only tests affected by changed Python code (the first time: all)"
+        TESTMON_DATA.parent.mkdir(parents=True, exist_ok=True)
+        env = {**(env or os.environ), "TESTMON_DATAFILE": str(TESTMON_DATA)}
+    elif plugins:
+        how += f", {workers} tests at a time"
     print_fields([("Tests", where), ("Runner", how), ("Python", display_path(app_python.exe))])
     print(flush=True)
     if config:
         # Without testpaths, pytest would also collect the launcher's own tests below code/pyapp.
         arguments = ["--ignore=" + str(Path(paths.PYTHON_SCRIPTS_DIR) / "pyapp"), *arguments]
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    size_before = _file_size(summary_path)
+    # The suite runner writes GitHub's summary, so use it there without a named suite too.
+    run_suite = suite or (DISCOVERY if summary_path else None)
     codes = [
         # The app's interpreter runs its test runner on the app's own tests.
         subprocess.run(  # noqa: S603
             command, cwd=str(config.parent) if config else paths.PYTHON_SCRIPTS_DIR, env=env, check=False
         ).returncode
-        for command in test_commands(runner, app_python.flags, folders, installed or bool(config), arguments, suite)
+        for command in test_commands(runner, app_python.flags, folders, installed or bool(config), arguments, run_suite)
     ]
     print()
     outcome = summary(codes)
+    _report_crash(outcome, size_before)
     if preview:
         if outcome == "failed":
             raise SetupError("Test collection failed (see above).")
@@ -211,15 +283,18 @@ def _run_tests(arguments: List[str], *, preview: bool) -> None:
     if outcome == "failed":
         raise SetupError("Some app tests failed (see above).")
     if outcome == "none":
+        if changed:
+            print_success("No test is affected by your changes. Run all tests before a release.")
+            return
         if suite:
             raise SetupError(f"Suite {suite!r} selected zero tests. Check test names, markers and filters.")
         print_info(NO_TESTS_HINT)
         return
-    print_success("All app tests passed.")
+    print_success("The affected app tests passed." if changed else "All app tests passed.")
 
 
 def _choose_suite() -> Optional[str]:
-    suites = ("all", "smoke", "manual", "standard", "slow")
+    suites = ("all", "smoke", "manual", "standard", "slow", "changed")
     print_choices(
         (
             "Run all tests (excludes manual)",
@@ -227,6 +302,7 @@ def _choose_suite() -> Optional[str]:
             "Run manual tests",
             "Run standard tests (excludes slow and manual)",
             "Run slow tests",
+            "Run tests affected by changed code (quick check, needs pytest)",
         )
     )
     while True:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 
@@ -44,9 +44,18 @@ def has_pytest(python: str) -> bool:
     return subprocess.run([python, "-c", "import pytest"], capture_output=True, check=False).returncode == 0  # noqa: S603
 
 
-def pytest_for_this_run(uv: str, python: str) -> List[str]:
+def pytest_for_this_run(uv: str, python: str, packages: Sequence[str] = ("pytest",)) -> List[str]:
     """A command prefix that runs the app's Python with pytest added by uv for this run only.
 
-    uv layers a temporary environment with pytest over the app's; the app's stays unchanged.
+    uv layers a temporary environment with the packages over the app's; the app's stays unchanged.
     """
-    return [uv, "run", "--no-project", "--python", python, "--with", "pytest", "python"]
+    added = [part for package in packages for part in ("--with", package)]
+    return [uv, "run", "--no-project", "--python", python, *added, "python"]
+
+
+def pytest_requirement(python: str) -> str:
+    """The app's own pytest version as a requirement ("pytest==8.4.2"), or "pytest" if it has none."""
+    code = "from importlib.metadata import version; print(version('pytest'))"
+    result = subprocess.run([python, "-c", code], capture_output=True, text=True, check=False)  # noqa: S603
+    version = result.stdout.strip()
+    return f"pytest=={version}" if result.returncode == 0 and version else "pytest"

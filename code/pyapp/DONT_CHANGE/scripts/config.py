@@ -175,11 +175,11 @@ def main_script_path(s: Optional[Union[ModuleType, SimpleNamespace]] = None) -> 
 
 
 def help_target(s: Union[ModuleType, SimpleNamespace]) -> str:
-    """What the Help shortcut and the jump list's help entry open: help_url as given for a web address, else its file's path.
+    """What the Help shortcut and the jump list's help entry open: help_url_or_path as given for a web address, else its file's path.
 
-    Returns "" without help_url or when its file does not exist. Relative paths start at developer_settings.py.
+    Returns "" without help_url_or_path or when its file does not exist. Relative paths start at developer_settings.py.
     """
-    value = getattr(s, "help_url", "")
+    value = getattr(s, "help_url_or_path", "")
     if not isinstance(value, str) or not value.strip():
         return ""
     if re.match(r"[A-Za-z][A-Za-z0-9+.-]+:", value):  # a scheme such as https: (a drive letter has one letter)
@@ -629,6 +629,11 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         f"use a dictionary with keys {', '.join(TEST_EVENTS)} and values {', '.join(AUTO_SUITES)} or None",
     )
     need(
+        "app_test_workers",
+        lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+        "use a whole number from 1 (one test after another), such as 4",
+    )
+    need(
         "package_indexes",
         lambda v: isinstance(v, (list, tuple)) and all(package_index_problem(i) is None for i in v),
         _first_index_problem(getattr(s, "package_indexes", None)),
@@ -677,7 +682,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "working_directory",
         "after_interpreter_crash_script",
         "open_folder_path",
-        "help_url",
+        "help_url_or_path",
     ):
         need(name, lambda v: isinstance(v, str), 'use a path text or "" to disable')
     for name in ("terminal_bg_color", "terminal_text_color"):

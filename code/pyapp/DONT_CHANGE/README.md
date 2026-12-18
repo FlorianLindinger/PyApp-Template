@@ -277,7 +277,7 @@ passed to the shortcut generator are still honored.
 | `<name> - Settings` | `B\S.bat` → `scripts\actions\open_file.py` | Opens the user settings file (`user_settings_path`). |
 | `<name> - Edit Code` | `B\M.bat` → `scripts\actions\open_file.py` | Opens the file set in `main_script_path`. |
 | `<name> - Logs` / `- Crash Logs` | `B\L.bat` / `B\C.bat` → `scripts\actions\open_folder.py` | Opens the log / crash-log folder. |
-| `<name> - Help` | `B\H.bat` → `scripts\actions\open_file.py` | Opens `help_url` (a web address or a file); only made when it is set. |
+| `<name> - Help` | `B\H.bat` → `scripts\actions\open_file.py` | Opens `help_url_or_path` (a web address or a file); only made when it is set. |
 | `<name> (Browser)` | `B\B.bat` → `scripts\actions\start_program.py`, mode `browser` | The app with its console in a browser tab (see `browser_terminal`). |
 
 The "open" shortcuts carry no path: on every click their `B\*.bat` runs
@@ -576,7 +576,8 @@ wiring lives in the module that uses them.
 | `python_versions.py` | change-python, update-python. |
 | `self_contained.py` | make-self-contained. |
 | `app_checks.py`, `app_tests.py` | check-ruff, check-pyrefly, check-ruff-pyrefly, run-tests and test-preview. |
-| `suite_runner.py` | Selects pytest markers or unittest methods in the app interpreter. |
+| `suite_runner.py` | Selects pytest markers or unittest methods in the app interpreter and writes the failed tests to GitHub's summary page. |
+| `pytest_plugin/pyapp_test_suite.py` | The same selection in the worker processes of parallel tests. |
 | `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
 | `build_jump_list.py` | Adds the taskbar menu to a compiled app (`jump_list` in `compilation/settings.json`). |

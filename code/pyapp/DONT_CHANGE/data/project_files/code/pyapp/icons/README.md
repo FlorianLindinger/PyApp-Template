@@ -21,7 +21,7 @@ the new icons. Commit the `.ico` files together with `../generated/auto_generate
 | `crash_log.ico` | The Crash-Logs shortcut. |
 | `open_code.ico` | The Edit-Code shortcut. |
 | `folder.ico` | The Folder shortcut (`open_folder_path`). |
-| `help.ico` | The Help shortcut (`help_url`). |
+| `help.ico` | The Help shortcut (`help_url_or_path`). |
 | `regenerate icons.cmd` | Builds the `.ico` files from `icon.png` and the overlay symbols. |
 
 ## Overlays

@@ -150,7 +150,7 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | `project_folder` | Opens the folder of the `.exe` |
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
 | `check_for_updates` | Opens the newest release of `github_repository` in the browser |
-| `help` | Opens `help_url` in the browser, when it is a web address (a file is not part of the build) |
+| `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
 
 The GitHub entries need `github_repository` to be set: a repository only found through the git remote
 could be private, so it is not built into a program you share. *compile-app* prints the entries.

@@ -183,6 +183,8 @@ def setting_action(name: str) -> str:
         return "Run Setup to refresh Git hooks and workflows"
     if name == "app_check_exclude_folders":
         return "Next app check"
+    if name == "app_test_workers":
+        return "Next test run"
     if name.startswith("uv_") or name in ("use_system_certificates", "register_python_globally"):
         return "Next environment setup"
     if name.endswith("_shortcut_name") or name in (
@@ -194,7 +196,7 @@ def setting_action(name: str) -> str:
         "start_with_windows",
         "user_settings_path",
         "open_folder_path",
-        "help_url",
+        "help_url_or_path",
         "icon_symbol_size",
         "main_script_path",
         "taskbar_jump_list",

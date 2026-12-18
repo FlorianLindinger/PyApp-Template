@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Open help"
-rem H.bat: what the "(Help)" shortcut runs: opens help_url in the browser, or its file with its usual program.
-rem See W.bat for the batch basics. The Python action reads help_url from the settings on
+rem H.bat: what the "(Help)" shortcut runs: opens help_url_or_path in the browser, or its file with its usual program.
+rem See W.bat for the batch basics. The Python action reads help_url_or_path from the settings on
 rem every click, so the shortcut follows the setting without running Setup again.
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 rem cd /d changes the current folder, also to another drive (/d).

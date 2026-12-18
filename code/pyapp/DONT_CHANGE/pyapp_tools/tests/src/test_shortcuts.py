@@ -178,7 +178,7 @@ class ShortcutTests(unittest.TestCase):
         rows: List[Tuple[str, str, str, str, str, Optional[str], str]] = [
             ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")
         ]
-        s = SimpleNamespace(taskbar_jump_list={"help": "on"}, jump_list_labels={}, help_url="")
+        s = SimpleNamespace(taskbar_jump_list={"help": "on"}, jump_list_labels={}, help_url_or_path="")
         help_row = ("help", "App (Help)", "help.ico", "H.bat", "", None, "")
 
         def menu() -> List[Tuple[str, str]]:
@@ -188,18 +188,18 @@ class ShortcutTests(unittest.TestCase):
                 shortcuts.sync_jump_lists(s, "app.1")
             return [(task.title, task.arguments) for task in set_tasks.call_args.args[1]]
 
-        self.assertEqual(menu(), [])  # no help_url: no entry
+        self.assertEqual(menu(), [])  # no help_url_or_path: no entry
         rows.append(help_row)
-        s.help_url = "https://example.com/help"
+        s.help_url_or_path = "https://example.com/help"
         self.assertEqual(menu(), [("Help", '"https://example.com/help"')])
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
             config, "DEV_SETTINGS_PATH", str(Path(folder, "pyapp", "developer_settings.py"))
         ):
-            s.help_url = "..\\HELP.md"
+            s.help_url_or_path = "..\\HELP.md"
             self.assertEqual(menu(), [])  # the file is missing
             Path(folder, "HELP.md").write_text("# Help", encoding="utf-8")
             self.assertEqual(menu(), [("Help", f'"{Path(folder, "HELP.md")}"')])
-            s.help_url = str(Path(folder, "HELP.md"))  # an absolute path, with its drive letter
+            s.help_url_or_path = str(Path(folder, "HELP.md"))  # an absolute path, with its drive letter
             self.assertEqual(menu(), [("Help", f'"{Path(folder, "HELP.md")}"')])
             s.taskbar_jump_list = {"help": "auto"}  # follows the Help shortcut
             self.assertEqual(len(menu()), 1)
@@ -270,7 +270,7 @@ class ShortcutTests(unittest.TestCase):
             check_for_app_updates=True,
             app_version="1.0",
             program_name="App",
-            help_url="https://example.com/help",
+            help_url_or_path="https://example.com/help",
         )
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
@@ -657,7 +657,7 @@ class ShortcutTests(unittest.TestCase):
             program_name="App",
             user_settings_path="settings.py",
             open_folder_path="captures",
-            help_url="https://example.com/help",
+            help_url_or_path="https://example.com/help",
             **{n: n for n in names},
         )
         kinds = [d[0] for d in shortcuts.shortcut_definitions(s, "app")]
@@ -677,7 +677,7 @@ class ShortcutTests(unittest.TestCase):
         # Without their settings there is no settings, folder or help shortcut, whatever its name.
         s.user_settings_path = ""
         s.open_folder_path = ""
-        s.help_url = ""
+        s.help_url_or_path = ""
         kinds = [d[0] for d in shortcuts.shortcut_definitions(s, "app")]
         self.assertEqual(kinds, [k for k in expected if k not in ("settings", "folder", "help")])
 
