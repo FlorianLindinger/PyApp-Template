@@ -12,6 +12,12 @@
   <a href="https://github.com/FlorianLindinger/PyApp-Template/actions/workflows/pyapp-template-fresh-clone.yml?query=branch%3Amain">
     <img alt="PyApp Template Fresh Windows setup" src="https://img.shields.io/github/actions/workflow/status/FlorianLindinger/PyApp-Template/pyapp-template-fresh-clone.yml?branch=main&amp;label=Fresh%20Windows%20setup">
   </a>
+  <a href="https://github.com/FlorianLindinger/PyApp-Template/releases/latest"><img alt="Newest release" src="https://img.shields.io/github/v/release/FlorianLindinger/PyApp-Template"></a>
+  <a href="code/pyapp/README.md"><img alt="Python 3.8 or newer" src="https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&amp;logoColor=white"></a>
+  <a href="code/pyapp/DONT_CHANGE/LICENSE.md"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="https://github.com/astral-sh/uv"><img alt="uv" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json"></a>
+  <a href="https://github.com/astral-sh/ruff"><img alt="Ruff" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json"></a>
+  <a href="https://github.com/facebook/pyrefly"><img alt="Pyrefly" src="https://img.shields.io/endpoint?url=https://pyrefly.org/badge.json"></a>
 </p>
 
 <p align="center">
@@ -51,10 +57,12 @@ an executable, the project also includes [optional build tools](code/pyapp/compi
 
 Start on **Windows 11 x64** with internet access for the first setup.
 
-1. Clone the repository or choose **Code → Download ZIP** on GitHub. Extract the ZIP into
-   the folder where you want the app to live.
+1. Download `PyApp-Template-<version>.zip` from the [latest release](https://github.com/FlorianLindinger/PyApp-Template/releases/latest) and extract it
+   into the folder where you want the app to live.
 2. Double-click **`Setup - run first and after moving folder.cmd`**. Setup prepares the
    environment and creates shortcuts in the project folder and the Start menu.
+   Windows may ask once whether to run the downloaded file: choose **Run**. To avoid the question,
+   right-click the ZIP before extracting it, choose **Properties** and tick **Unblock**.
 3. Open **PyApp-Template (No-Terminal)**. In the example window, click **Show a message**
    to try a Windows dialog.
 4. To see what a user gets when something breaks, click **Crash** in the demo. This deliberately
@@ -62,6 +70,10 @@ Start on **Windows 11 x64** with internet access for the first setup.
 
 Run Setup again if you move or rename the project folder. In a Git checkout, Setup also
 configures the hooks and GitHub workflows selected in `developer_settings.py`.
+
+**For a new app on GitHub,** open the [repository](https://github.com/FlorianLindinger/PyApp-Template), choose **Use this template → Create a new
+repository** and clone your new repository. It starts without the template's history. Clone
+PyApp-Template itself only to work on the template.
 
 ## Bring your own code
 
@@ -224,5 +236,5 @@ the script directly.
 
 ## License
 
-The [launcher](code/pyapp/DONT_CHANGE/LICENSE.md) uses the MIT license. Before publishing
-your app, replace the placeholder in [`LICENSE.md`](LICENSE.md) with your project’s license.
+The [launcher](code/pyapp/DONT_CHANGE/LICENSE.md) and the other files of the
+template use the MIT license. Before publishing your app, replace the placeholder in [`LICENSE.md`](LICENSE.md) with your project’s license.

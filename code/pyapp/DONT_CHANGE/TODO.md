@@ -7,7 +7,6 @@
 - Rework the text; the earlier version may have been better. Compare with `archive/README.md` and
   `archive/README_suggestion.md`.
 - Redo the GIF, and show "Your\nIcon" in the icon.
-- Bring back the badges: uv, Python 3.8+ and others.
 - Review all other READMEs.
 - Check that the points under [README points](#4-readme-points) are covered.
 
