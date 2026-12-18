@@ -1,5 +1,6 @@
 # TODO
 
+imorive gif readme
 
 ## 0. Future
 
@@ -28,15 +29,13 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 - Ask AI if it can improve presentation somewhere
 - Ask AI if all tests are reasonable and if tests are missing
 - Ask AI in end for big review
-- Ask AI to remove backwards compatibility
 
 **Manual tests that no automated test covers:**
 - Test auto update
 - Click a Windows notification and its "Open log" / "Open crash log" buttons (only checked as XML
   that Windows accepted).
-- A clean PC: Windows Sandbox (built into Windows 11 Pro; on Home use a VM) has no Python, uv or Git.
-  Download the zip, run Setup, start every shortcut. Also a new app made from the template and
-  first use by someone else.
+- A new app made from the template, and its first use by someone else (a clean PC is covered by
+  `test_clean_windows.bat`).
 - A user name with non-ASCII characters or a space, a project inside a OneDrive-synced Documents
   folder (Files On-Demand, file locks during sync), and a moved and a copied project folder.
 - A company-locked PC if you can get one: PowerShell Constrained Language Mode or blocked script
@@ -53,7 +52,6 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 - The developer settings' appearance.
 - Every browser-terminal button: labels, icons, order, touchpad resizing.
 - Every dev and launcher tool.
-- Linux (WSL: the test suite, and "Start without launcher --LINUX.sh").
 - Every error handling path (build errors into files), including no-terminal starts with a custom
   GUI and without a GUI.
 - The Git report button.
@@ -64,19 +62,13 @@ can i dissoble camacondas pyproject toml fully in dev settings. should i auto do
 
 **Before tagging:**
 - Review all READMEs.
-- Fix the cut-off home folder path in the "Before" row of `taskbar-comparison.png`.
 - Reset `CHANGELOG.md`.
 - Tag the release on GitHub (v1.0.0, semantic versioning), update the repository description
 
 ## 2. Documentation & READMEs
 
 - Have jump list as readme screenshot. Or I guess all in gif
-- Trim the README: move most of "Common settings" (taskbar, minimize-to-tray and notification
-  paragraphs) to `docs/RUNTIME_OPTIONS.md`; cut the long "Building your app" paragraph about working
-  folders and the second traceback image; trim the comparison table to about 10 rows.
 - Screenshots/GIF: shortcut icons, terminal appearance, taskbar grouping, colored traceback.
-- Comparison image: launcher batch, terminal and Tkinter default icon and name, versus only my app
-  on the taskbar.
 - README mentions:
   - Workflows and tools; automatic package mapping for missing imports.
   - Why no compilation: code can't be inspected or changed, antivirus triggers, slow start, hard to

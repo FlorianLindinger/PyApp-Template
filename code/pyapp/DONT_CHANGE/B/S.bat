@@ -3,8 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 if not defined PYAPP_TERMINAL_TITLE set "PYAPP_TERMINAL_TITLE=Open settings"
 rem S.bat: what the "(Settings)" shortcut runs: opens the user settings file in VS Code, or Notepad.
 rem See W.bat for the batch basics. The Python action reads user_settings_path from the settings on
-rem every click, so the shortcut follows the setting without running Setup again. (Shortcuts made
-rem by earlier versions pass the file as %1; it is ignored.)
+rem every click, so the shortcut follows the setting without running Setup again.
 if not defined PYAPP_START_DIR set "PYAPP_START_DIR=%CD%"
 rem cd /d changes the current folder, also to another drive (/d).
 cd /d "%~dp0"

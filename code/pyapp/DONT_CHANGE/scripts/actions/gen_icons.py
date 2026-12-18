@@ -39,7 +39,7 @@ from pyapp.DONT_CHANGE.scripts.standalone.image_tools import (
 # fmt: off
 ICON_PNG_DIR = ICON_DIR  # the project's own icon.png (replace it to change the icons)
 ICON_FALLBACK_PNG_DIR = DEFAULT_ICON_DIR
-# Untouched symbol starters use the bundled overlay, including in older projects.
+# Untouched symbol starters use the bundled overlay.
 SYMBOL_PLACEHOLDER_HASHES = {
     "ed0b681acbe5a93f19473af1527fbf992c2f55666c49f996b620231da45a85f1",  # crash_log_symbol.png
     "9cca1c3cf4a98a7f254c0fb2995bdc45276d5bfa8f21f8d195848d2c768ef836",  # failure_symbol.png
@@ -56,7 +56,6 @@ SYMBOL_PLACEHOLDER_HASHES = {
     "3df263d412725658282117e37106952b29d6c5cd3d494693e15b561c85dfbc94",  # report_problem_symbol.png
     "d66ef2382c9907fed0072b2a95d4213ad0a6a5a0f1f9d4bfa4ca670deaad98f2",  # request_feature_symbol.png
     "94ef40274ff182f3a726f8dbaffe6b81642547e33566d8582570a00630bdc523",  # restart_symbol.png
-    "d5db595faabbaf5083f1ee884555278d65c55d2c23c8b84c2692363cd75ea30d",  # Earlier shared starter
 }
 ICON_DELETE_TIMEOUT_SECONDS = 2.0
 ICON_DELETE_RETRY_DELAY_SECONDS = 0.05

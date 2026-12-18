@@ -474,12 +474,11 @@ INSTALL_ENVIRONMENT_WHEN_GENERATING_SHORTCUTS = True
 ICON_DIR = BACKEND_DIR + "\\icons"
 ICON_PATH = ICON_DIR + "\\icon.ico"
 ICON_PNG_PATH = ICON_DIR + "\\icon.png"            # the source image, also the notification icon
-# Recognize both starter designs in projects created before or after a launcher update.
-ICON_PLACEHOLDER_IDS = ("384x384:7c6aa5d2", "512x512:34babea5")
+# The starter icon.png: while it is unchanged, the bundled default picture is used.
+ICON_PLACEHOLDER_IDS = ("384x384:7c6aa5d2",)
 # The splash can recognize a starter without decoding the PNG.
 ICON_PLACEHOLDER_HASHES = (
     "50d026d533859ffcc95fdf9def6ba8a563a65205d4d58dccf01925fbe7769350",
-    "a16f76de2551655c8c7ebabeb329f7f821cef2910c7470c2cf890b6513162cfc",
 )
 SETTINGS_ICON_PATH = ICON_DIR + "\\settings.ico"
 STOP_ICON_PATH = ICON_DIR + "\\stop.ico"

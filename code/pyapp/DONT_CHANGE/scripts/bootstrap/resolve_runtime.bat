@@ -45,6 +45,8 @@ if errorlevel 1 exit /b 1
 call :find_python
 if errorlevel 1 exit /b 1
 set "PYAPP_BOOT_UV=%boot_uv%"
+rem A first start that stops after this line hangs in resolve_runtime.py, not in this file.
+echo Checking uv and Python ...
 "%boot_python%" -I -S -X utf8 "%bootstrap%resolve_runtime.py" --stamp "%stamp%"
 exit /b %ERRORLEVEL%
 

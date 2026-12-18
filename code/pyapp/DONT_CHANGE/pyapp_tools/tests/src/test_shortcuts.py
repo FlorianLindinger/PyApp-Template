@@ -52,12 +52,13 @@ class ShortcutTests(unittest.TestCase):
             ("logs", "App (Logs)", "log.ico", "L.bat", "", None, ""),
             ("stop", "App (STOP)", "stop.ico", "Q.bat", "", None, ""),
         ]
-        # settings: no shortcut, left out; "terminal" listed again must not appear twice; a separator
+        # A button leaves out its own start; settings has no shortcut and is left out; a separator
         # never comes first, last or twice in a row.
-        entries = ["START_MODES", "SEPARATOR", "stop", "logs", "settings", "terminal"]
-        # The lower-case spelling of older settings files still counts as a separator.
+        starts = {"terminal": "auto", "no_terminal": "auto", "browser_terminal": "auto"}
+        entries = {**starts, "SEPARATOR_1": "auto", "stop": "auto", "logs": "auto", "settings": "auto"}
         s = SimpleNamespace(
-            taskbar_jump_list=[*entries, "SEPARATOR", "separator", "project_folder", "SEPARATOR"], program_name="App"
+            taskbar_jump_list={**entries, "SEPARATOR_2": "auto", "SEPARATOR_3": "auto", "project_folder": "on"},
+            program_name="App",
         )
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
@@ -85,12 +86,12 @@ class ShortcutTests(unittest.TestCase):
         self.assertTrue(folder.program.lower().endswith("explorer.exe"))
         self.assertEqual(folder.arguments, f'"{shortcuts.SHORTCUT_OUTPUT_DIR}"')
         # The only start mode enabled: no other start modes, so no separator in front of the rest.
-        s.taskbar_jump_list = ["start_modes", "SEPARATOR", "logs"]  # the lower-case spelling of older files
+        s.taskbar_jump_list = {**starts, "SEPARATOR_1": "auto", "logs": "auto"}
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=[rows[0], rows[3]]), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
             self.assertEqual(shortcuts.sync_jump_lists(s, "app.1"), ["Logs"])
-        s.taskbar_jump_list = []
+        s.taskbar_jump_list = {}
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
@@ -146,7 +147,9 @@ class ShortcutTests(unittest.TestCase):
 
         rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
         s = SimpleNamespace(
-            taskbar_jump_list=["report_problem", "request_feature"], github_repository="you/app", program_name="App"
+            taskbar_jump_list={"report_problem": "on", "request_feature": "on"},
+            github_repository="you/app",
+            program_name="App",
         )
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
@@ -194,7 +197,7 @@ class ShortcutTests(unittest.TestCase):
             ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
             ("browser_terminal", "App (Browser)", "app.ico", "B.bat", "app.1", "app.1B", ""),
         ]
-        s = SimpleNamespace(taskbar_jump_list=["minimize_to_tray"])
+        s = SimpleNamespace(taskbar_jump_list={"minimize_to_tray": "on"})
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
@@ -227,7 +230,7 @@ class ShortcutTests(unittest.TestCase):
             "check_for_updates",
         ]
         s = SimpleNamespace(
-            taskbar_jump_list=entries,
+            taskbar_jump_list=dict.fromkeys(entries, "on"),
             github_repository="you/app",
             check_for_app_updates=True,
             app_version="1.0",
@@ -306,7 +309,15 @@ class ShortcutTests(unittest.TestCase):
             ("folder", "App (Captures)", "folder.ico", "F.bat", "", None, ""),
         ]
         s = SimpleNamespace(
-            taskbar_jump_list=["settings", "logs", "folder", "restart", "START_MODES"],
+            taskbar_jump_list={
+                "settings": "auto",
+                "logs": "auto",
+                "folder": "auto",
+                "restart": "on",
+                "terminal": "auto",
+                "no_terminal": "auto",
+                "browser_terminal": "auto",
+            },
             program_name="App",
             open_folder_path="..\\..\\captures",
             jump_list_labels={
@@ -330,7 +341,7 @@ class ShortcutTests(unittest.TestCase):
             ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
             ("browser_terminal", "App (Browser)", "app.ico", "B.bat", "app.1", "app.1B", ""),
         ]
-        s = SimpleNamespace(taskbar_jump_list=["always_on_top"], program_name="App")
+        s = SimpleNamespace(taskbar_jump_list={"always_on_top": "on"}, program_name="App")
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
@@ -384,7 +395,7 @@ class ShortcutTests(unittest.TestCase):
             ("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", ""),
             ("no_terminal", "App (No-Terminal)", "app.ico", "N.bat", "app.1", "app.1W", ""),
         ]
-        s = SimpleNamespace(taskbar_jump_list=["restart"])
+        s = SimpleNamespace(taskbar_jump_list={"restart": "on"})
         with mock.patch.object(shortcuts, "shortcut_definitions", return_value=rows), mock.patch.object(
             jump_list, "set_tasks"
         ) as set_tasks:
@@ -439,7 +450,7 @@ class ShortcutTests(unittest.TestCase):
 
         rows = [("terminal", "App", "app.ico", "W.bat", "app.1", "app.1", "")]
         s = SimpleNamespace(
-            taskbar_jump_list=["check_for_updates"],
+            taskbar_jump_list={"check_for_updates": "on"},
             github_repository="you/app",
             check_for_app_updates=True,
             app_version="1.0",

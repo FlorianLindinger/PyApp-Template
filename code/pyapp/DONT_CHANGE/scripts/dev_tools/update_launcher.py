@@ -154,8 +154,6 @@ def compare_hashes(before: Dict[str, str], after: Dict[str, str]) -> Changes:
 
 def setting_names(defaults: Path) -> Set[str]:
     """The settings a developer_settings_default.py defines: its top-level assignments."""
-    if not defaults.is_file():
-        defaults = defaults.with_name("dev_settings_default.py")  # its name in older launchers
     try:
         tree = ast.parse(defaults.read_text(encoding="utf-8"))
     except (OSError, SyntaxError):

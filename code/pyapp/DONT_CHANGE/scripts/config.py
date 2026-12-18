@@ -57,8 +57,6 @@ SHORTCUT_KINDS = (
     "open_code",
     "folder",
 )
-# Special jump list entries accepted in list-style settings from older projects.
-LEGACY_JUMP_LIST_ENTRIES = ("START_MODES", "start_modes", "SEPARATOR", "separator")
 JUMP_LIST_EXTRAS = (
     "project_folder",
     "minimize_to_tray",
@@ -481,8 +479,8 @@ def terminal_color_code(bg: object, text: object) -> str:
 
 
 def is_jump_list_separator(entry: str) -> bool:
-    """Recognize separator keys, including the original unnumbered spellings."""
-    return entry in ("SEPARATOR", "separator") or re.fullmatch(r"SEPARATOR_[1-9][0-9]*", entry) is not None
+    """Recognize separator keys: SEPARATOR_1, SEPARATOR_2, ..."""
+    return re.fullmatch(r"SEPARATOR_[1-9][0-9]*", entry) is not None
 
 
 def event_suite(runs: Mapping[str, Optional[str]], event: str) -> Optional[str]:
@@ -565,18 +563,16 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         'use root file and folder names with True or False, e.g. {".github": True, "AGENTS.md": False}',
     )
     jump_list_entries = (*SHORTCUT_KINDS, *JUMP_LIST_EXTRAS)
-    legacy_jump_list_entries = (*jump_list_entries, *LEGACY_JUMP_LIST_ENTRIES)
     need(
         "taskbar_jump_list",
         lambda v: (
-            all(
+            isinstance(v, dict)
+            and all(
                 isinstance(k, str)
                 and (k in jump_list_entries or is_jump_list_separator(k))
                 and (mode in ("on", "off") or (mode == "auto" and k not in JUMP_LIST_EXTRAS))
                 for k, mode in v.items()
             )
-            if isinstance(v, dict)
-            else isinstance(v, (list, tuple)) and all(k in legacy_jump_list_entries for k in v)
         ),
         'use "on" or "off" for menu entries; "auto" is also available for shortcut entries and separators',
     )
@@ -584,9 +580,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "jump_list_labels",
         lambda v: (
             isinstance(v, dict)
-            and all(
-                k in legacy_jump_list_entries and isinstance(t, str) and (t == "" or t.strip()) for k, t in v.items()
-            )
+            and all(k in jump_list_entries and isinstance(t, str) and (t == "" or t.strip()) for k, t in v.items())
         ),
         'use {entry: "title"} with entries such as "terminal", "settings" or "restart"; "" uses the default',
     )

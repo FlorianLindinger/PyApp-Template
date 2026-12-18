@@ -326,15 +326,19 @@ def _wait_for_dialog_buttons(mode: str) -> Tuple[int, List[int]]:
     # visible controls because the desktop can expose multiple native dialogs with the same title.
     expected = 2 if mode == "prevent" else 4
     deadline = time.monotonic() + 30
+    seen = "no dialog"
     while time.monotonic() < deadline:
         dialog = USER.FindWindowExW(None, None, "#32770", TITLE)
         while dialog:
             buttons = _visible_buttons(dialog)
             if USER.IsWindowVisible(dialog) and len(buttons) == expected:
                 return dialog, sorted(buttons, key=lambda hwnd: _bounds(hwnd).top)
+            if USER.IsWindowVisible(dialog):
+                seen = f"a dialog with {len(buttons)} buttons"
             dialog = USER.FindWindowExW(None, dialog, "#32770", TITLE)
         time.sleep(0.1)
-    raise RuntimeError(f"Missing visible buttons in the {mode} dialog.")
+    # Which of the two it was tells a slow start from a policy offering other choices.
+    raise RuntimeError(f"Missing visible buttons in the {mode} dialog: found {seen}, expected {expected} buttons.")
 
 
 def _visible_buttons(dialog: int) -> List[int]:

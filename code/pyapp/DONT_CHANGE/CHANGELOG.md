@@ -7,6 +7,21 @@ README.md ("Versions"); `LAUNCHER_VERSION` in `pyapp_settings.py` names the curr
 
 The first versioned release; it contains every change below.
 
+### 2026-12-18
+
+- Remove compatibility with launcher versions before 0.0.1: `taskbar_jump_list` must be a dictionary
+  with numbered separators (`SEPARATOR_1`, ...); the list form, `START_MODES` and unnumbered
+  separators are rejected. The older starter pictures are no longer recognized, `update-launcher`
+  no longer reads `dev_settings_default.py`, and Setup removes only the current versions of the
+  template's own workflows.
+- The README's picture (`before-and-after.svg`) compares start, taskbar and jump list, a crash (animated)
+  and sharing, before and with the template.
+- When the clean Windows check misses an instance dialog, it says whether no dialog appeared or one
+  with other buttons.
+- The first start no longer waits forever on a stuck download or uv command: a download ends with an
+  error after 15 minutes, and `uv --version`, `uv python find/list` and Python checks after 5 minutes. It also
+  says when it waits for another launcher and when it hands over to `resolve_runtime.py`.
+
 ### 2026-12-17
 
 - Starting an app that is already running offers what `instance_policy` allows as labeled buttons:

@@ -112,12 +112,7 @@ START_KINDS = ("terminal", "no_terminal", "browser_terminal")
 # (first start, changed packages, any failure). Stop stays visible: it shows a countdown.
 CONHOST_HEADLESS = "--headless"
 HEADLESS_KINDS = ("no_terminal", "settings", "logs", "crash_logs", "open_code", "folder")
-# In taskbar_jump_list besides shortcut kinds: the other enabled ways to start the app, a line
-# between groups, and the project folder in Explorer.
-JUMP_LIST_START_MODES = "START_MODES"  # legacy list syntax
-JUMP_LIST_START_MODES_SPELLINGS = (JUMP_LIST_START_MODES, "start_modes")
-JUMP_LIST_SEPARATOR = "SEPARATOR"
-JUMP_LIST_SEPARATORS = (JUMP_LIST_SEPARATOR, "separator")
+# In taskbar_jump_list besides shortcut kinds and numbered separators: the project folder in Explorer.
 JUMP_LIST_PROJECT_FOLDER = "project_folder"
 # Hides the running app's window into the system tray (B\minimize_to_tray.bat; a notification when nothing runs).
 JUMP_LIST_TRAY = "minimize_to_tray"
@@ -129,16 +124,6 @@ JUMP_LIST_RESTART = "restart"
 JUMP_LIST_ON_TOP = "always_on_top"
 # Asks GitHub now for a newer release of the app, through B\check_for_updates.bat (left out when check_for_app_updates is off).
 JUMP_LIST_UPDATES = "check_for_updates"
-JUMP_LIST_ENTRIES = (
-    *JUMP_LIST_START_MODES_SPELLINGS,
-    *JUMP_LIST_SEPARATORS,
-    JUMP_LIST_PROJECT_FOLDER,
-    JUMP_LIST_TRAY,
-    *JUMP_LIST_ISSUES,
-    JUMP_LIST_UPDATES,
-    JUMP_LIST_RESTART,
-    JUMP_LIST_ON_TOP,
-)
 
 
 def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) -> str:
@@ -233,8 +218,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
 
         return with_folder_name(labels[entry], getattr(s, "open_folder_path", "")) if labels.get(entry) else default
 
-    configured = s.taskbar_jump_list
-    entries = list(configured.items()) if isinstance(configured, dict) else [(entry, "auto") for entry in configured]
+    entries = list(s.taskbar_jump_list.items())
     forced = {entry for entry, mode in entries if mode == "on"}
     definitions = shortcut_definitions(s, app_id, include_unnamed=forced)
     rows = {row[0]: row for row in definitions if row[1] or row[0] in forced}
@@ -310,20 +294,18 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                     report = f'"{Path(ENTRY_BATCHES_DIR) / "report.bat"}" app {kind}'
                     tasks.append(Task(label(entry, title), CONHOST_EXE, report, jump_list_icon(entry), minimized=True))
                 continue
-            others = [k for k in START_KINDS if k != own_kind]
-            for kind in others if entry in JUMP_LIST_START_MODES_SPELLINGS else [entry]:
-                row = rows.get(kind)
-                # Windows always lists the button's own way to start below the tasks.
-                if row is None or kind == own_kind:
-                    continue
-                default_title = _short_name(row[1], s.program_name) or kind.replace("_", " ").capitalize()
-                title = label(kind, default_title)
-                if all(task.title != title for task in tasks):
-                    _kind, _name, icon, launcher, args, _app_id, _ = row
-                    arguments = " ".join(f'"{part}"' for part in (launcher, args) if part)
-                    if kind in HEADLESS_KINDS:
-                        arguments = f"{CONHOST_HEADLESS} {arguments}"
-                    tasks.append(Task(title, CONHOST_EXE, arguments, jump_list_icon(kind, icon)))
+            row = rows.get(entry)
+            # Windows always lists the button's own way to start below the tasks.
+            if row is None or entry == own_kind:
+                continue
+            default_title = _short_name(row[1], s.program_name) or entry.replace("_", " ").capitalize()
+            title = label(entry, default_title)
+            if all(task.title != title for task in tasks):
+                _kind, _name, icon, launcher, args, _app_id, _ = row
+                arguments = " ".join(f'"{part}"' for part in (launcher, args) if part)
+                if entry in HEADLESS_KINDS:
+                    arguments = f"{CONHOST_HEADLESS} {arguments}"
+                tasks.append(Task(title, CONHOST_EXE, arguments, jump_list_icon(entry, icon)))
         while tasks and tasks[-1] == SEPARATOR:  # never last
             tasks.pop()
         set_tasks(own_app_id or "", tasks)

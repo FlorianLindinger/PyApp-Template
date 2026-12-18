@@ -345,13 +345,14 @@ class ConcurrentFirstStartTests(unittest.TestCase):
             try:
                 self.assertEqual(process.stdout.readline().strip() if process.stdout else "", "locked")
                 started = time.monotonic()
-                with tool.file_lock(lock, "busy"):
+                with mock.patch.object(tool, "step") as step, tool.file_lock(lock, "busy"):
                     waited = time.monotonic() - started
             finally:
                 process.wait(timeout=30)
                 if process.stdout:
                     process.stdout.close()
             self.assertGreater(waited, 1.5, "the second start did not wait for the first one")
+            step.assert_called_once_with("busy Waiting up to 10 minutes ...")
 
     def test_a_global_uv_installed_meanwhile_is_used_instead_of_copied_over(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
@@ -404,6 +405,27 @@ class CompanyPcTests(unittest.TestCase):
             tool.download("https://github.com/x", DONT_CHANGE / "tmp" / "never-written")
         self.assertIn("firewall", str(raised.exception))
         self.assertIn("make_self_contained", str(raised.exception))
+
+    def test_a_download_that_keeps_trickling_ends_with_an_error(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"x"  # never finishes
+        clock = iter(range(0, 10_000, 100))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            tool.urllib.request, "urlopen", return_value=response
+        ), mock.patch.object(tool.time, "monotonic", side_effect=lambda: next(clock)), self.assertRaises(
+            tool.BootstrapError
+        ) as raised:
+            tool.download("https://github.com/x", Path(folder) / "uv.zip")
+        self.assertIn("longer than 15 minutes", str(raised.exception))
+
+    def test_a_program_that_does_not_answer_counts_as_failed(self):
+        hung = subprocess.TimeoutExpired(["uv"], tool.CAPTURE_TIMEOUT_SECONDS)
+        problems: List[str] = []
+        with mock.patch.object(tool.subprocess, "run", side_effect=hung), mock.patch.object(
+            tool, "_start_problems", problems
+        ):
+            self.assertEqual(tool.run_captured("uv.exe", ["--version"]), (1, []))
+        self.assertIn("did not finish", problems[0])
 
 
 USER_CACHE = r"D:\my-uv-cache"

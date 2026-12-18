@@ -30,7 +30,7 @@ starts the tool from the Start menu. You can send a fix by replacing a single Py
 The next launch runs the new code.
 
 <p align="center">
-  <img src="code/pyapp/DONT_CHANGE/data/readme_resources/taskbar-weekly-report.svg" width="880" alt="Illustration of the Windows taskbar. A batch launch shows three buttons. PyApp-Template shows one Weekly Report button and marks it [Failure] if the app crashes.">
+  <img src="code/pyapp/DONT_CHANGE/data/readme_resources/before-and-after.svg" width="880" alt="Before and with PyApp-Template. Start: a batch file needs Python on every PC; the template gives your icon in the Start menu and a splash. Run: a shortcut, a terminal and a tk window on the taskbar; the template shows one App Name button with a menu for Logs, Restart and Report a problem. Crash: the window vanishes with its error; the template keeps the traceback on screen, marks the button [Failure] and saves a crash log. Share: manual install steps; the template needs only the copied folder and one Setup run.">
 </p>
 
 ## Why use it?

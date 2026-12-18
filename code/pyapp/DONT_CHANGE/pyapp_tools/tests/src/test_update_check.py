@@ -281,9 +281,6 @@ class UpdateLauncherTests(unittest.TestCase):
         before = update_launcher.setting_names(old / "data" / "developer_settings_default.py")
         after = update_launcher.setting_names(new / "data" / "developer_settings_default.py")
         self.assertEqual((after - before, before - after), ({"fresh"}, {"old_one"}))
-        # Older launchers name the file dev_settings_default.py.
-        (old / "data" / "developer_settings_default.py").rename(old / "data" / "dev_settings_default.py")
-        self.assertEqual(update_launcher.setting_names(old / "data" / "developer_settings_default.py"), before)
         notes = "\n".join(update_launcher.changelog_since(new / "CHANGELOG.md", "1.2.3"))
         self.assertIn("- four", notes)
         self.assertIn("- three", notes)

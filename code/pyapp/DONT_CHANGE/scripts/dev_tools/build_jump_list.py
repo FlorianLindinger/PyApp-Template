@@ -46,8 +46,7 @@ def menu_entries(s: Union[ModuleType, SimpleNamespace]) -> List[Entry]:
     from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url, update_repository
 
     labels: Dict[str, str] = getattr(s, "jump_list_labels", None) or {}
-    configured = s.taskbar_jump_list
-    modes = configured if isinstance(configured, dict) else dict.fromkeys(configured, "auto")
+    modes: Dict[str, str] = s.taskbar_jump_list
     named = bool((s.github_repository or "").strip())
     repository = update_repository(s) if named else ""
     found: Dict[str, Entry] = {
