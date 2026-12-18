@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
-from pyapp.DONT_CHANGE.pyapp_settings import BANNER_FONT_PATH
+from pyapp.DONT_CHANGE.pyapp_settings import BANNER_COLORS, BANNER_FONT_PATH
 from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import ANSI_RESET, enable_ansi, use_color
 
@@ -238,13 +238,13 @@ def print_banner(*, show_version: bool = True, animate: bool = False) -> None:
             rows = plain  # the window's font would show the block characters as boxes
         version = app_version_text(s) if show_version else ""
         below = version_label(version) + "\n" if version else ""
-        if use_color() and s.banner_colors:
+        if use_color() and BANNER_COLORS:
             enable_ansi()
             if animate and sys.stdout.isatty() and len(rows) < height:
-                reveal(rows, s.banner_colors)
+                reveal(rows, BANNER_COLORS)
             else:
                 width = max(len(row) for row in rows)
-                print("\n".join(colored(row, s.banner_colors, width) for row in rows), flush=True)
+                print("\n".join(colored(row, BANNER_COLORS, width) for row in rows), flush=True)
             print(below, flush=True)
         else:
             print("\n".join(rows) + "\n" + below, flush=True)

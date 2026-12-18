@@ -122,7 +122,7 @@ def main() -> None:
     """Optionally prepare the environment, then create the enabled shortcuts and remove stale ones."""
     s = settings()
     validate(s)
-    set_terminal_title(f"{s.program_name} - Setup")
+    set_terminal_title(f"Setup - {s.program_name}")  # Windows Terminal's narrow tabs cut off the end
     set_terminal_icon(ICON_PATH)
     print_banner(show_version=False, animate=True)
     app_version = app_version_text(s)
@@ -294,7 +294,7 @@ def main() -> None:
     except Exception:
         note_ignored("run_first_migration_check")
     print()
-    set_terminal_title(f"{s.program_name} - Setup completed")
+    set_terminal_title(f"Setup completed - {s.program_name}")
     print_success(" Setup completed. ")
     hint = start_hint({d[0]: d[1] for d in definitions}, s.start_menu_shortcuts)
     if hint:

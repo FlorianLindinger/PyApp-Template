@@ -38,8 +38,6 @@ class ValidationTests(unittest.TestCase):
             ("start_with_windows", 1),
             ("show_splash_screen_for_no_terminal_start", "yes"),
             ("show_program_name_banner", "yes"),
-            ("banner_colors", "#ffd83d"),
-            ("banner_colors", ("orange",)),
             ("splash_screen_messages", "Loading"),
             ("windows_startup_launch_mode", "gui"),
         ):

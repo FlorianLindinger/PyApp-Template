@@ -251,6 +251,7 @@ PROTECTED_SETTING_NAMES = [
     "enable_crash_log",
     "enable_log_for_no_terminal_start",
     "enable_log_for_terminal_start",
+    "keep_log_without_prints",
     "main_environment",
     "github_actions",
     "test_runs",
@@ -289,7 +290,6 @@ PROTECTED_SETTING_NAMES = [
     "start_minimized",
     "show_splash_screen_for_no_terminal_start",
     "show_program_name_banner",
-    "banner_colors",
     "set_app_window_icon",
     "set_app_window_title",
     "app_window_always_on_top",
@@ -536,6 +536,9 @@ SUB_ICONS = {
 EXPORTED_REQUIREMENTS_PATH = BACKEND_DIR + "\\requirements.txt"
 IMPORT_MAPPING_PATH = DATA_DIR + "\\import_to_package.txt"
 BANNER_FONT_PATH = DATA_DIR + "\\fonts\\pyapp-grid.tlf"  # Pixel banner font (scripts/banner.py)
+# The banner's colors from left to right as "#rrggbb", here those of the default icon: one for a single
+# color, several for a gradient. () for the terminal's text color.
+BANNER_COLORS = ("#ffd83d", "#4be08a")
 # GitHub Actions an app can switch on (github_actions in developer_settings.py); Setup copies them:
 APP_WORKFLOW_SOURCE_DIR = DATA_DIR + "\\workflows"
 APP_WORKFLOW_TARGET_DIR = SHORTCUT_OUTPUT_DIR + "\\.github\\workflows"

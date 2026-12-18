@@ -39,15 +39,16 @@ SETUP_FILE = "Setup - run first and after moving folder.cmd"
 START_TIMEOUT_SECONDS = 180
 SHOWN_LOG_LINES = 40
 SHOWN_NEW_FILES = 15
-# The probe's scenario comes from a file next to the marker: ok, error or hard_crash.
+# The probe's scenario comes from a file next to the marker: ok, silent, error or hard_crash.
 PROBE = """import os
 
 mode = "ok"
 if os.path.exists({mode!r}):
     with open({mode!r}) as stream:
         mode = stream.read().strip()
-print("probe print")
-os.write(1, b"probe native\\n")
+if mode != "silent":
+    print("probe print")
+    os.write(1, b"probe native\\n")
 with open({marker!r}, "w") as marker:
     marker.write(mode)
 if mode == "error":
@@ -311,6 +312,10 @@ def run_checks(clone: Path, marker: Path, log: Path, timeout: float, moved: Path
         return start_without_terminal(folder, marker, start_env, log) and wait_until(
             lambda: no_instance_left(folder), 60
         )
+
+    kept = files_in(logs, "log_*.txt")
+    if not check("No log without prints", run_app("silent", clone, env) and files_in(logs, "log_*.txt") == kept):
+        return results
 
     def crash_log_after(mode: str) -> str:
         """Run a failing scenario; the text of the crash log it wrote ("" if none appeared)."""

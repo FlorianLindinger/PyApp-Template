@@ -120,6 +120,7 @@ BOOLEANS = (
     "bring_to_front_on_first_print",
     "use_classic_terminal",
     "enable_log_for_terminal_start",
+    "keep_log_without_prints",
     "enable_log_for_no_terminal_start",
     "enable_crash_log",
     "open_crash_log_after_failure",
@@ -545,14 +546,6 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "icon_symbol_size",
         lambda v: _number(v) and math.isfinite(v) and 0 < v <= 1,
         "use the share of the icon's area the symbol covers, greater than 0 and at most 1, e.g. 0.4",
-    )
-    need(
-        "banner_colors",
-        lambda v: (
-            isinstance(v, (list, tuple))
-            and all(isinstance(color, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color) for color in v)
-        ),
-        'use a list of colors such as ("#ffd83d", "#4be08a"), or () for the terminal\'s text color',
     )
     need("program_name", lambda v: isinstance(v, str) and v.strip(), "use a non-empty text")
     need(

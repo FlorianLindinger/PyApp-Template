@@ -66,7 +66,7 @@ class ColorTests(unittest.TestCase):
         self.assertEqual(sorted(shown), sorted("".join(rows)))
 
     def test_color_and_animation_need_a_terminal(self):
-        settings = mock.Mock(program_name="App", banner_colors=self.COLORS)
+        settings = mock.Mock(program_name="App")
         for color, terminal, revealed in ((True, True, True), (True, False, False), (False, True, False)):
             output = io.StringIO()
             with self.subTest(color=color, terminal=terminal), mock.patch.object(

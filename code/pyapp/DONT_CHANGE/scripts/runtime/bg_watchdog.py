@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -193,6 +194,22 @@ def log_note(log_path: str, text: str) -> None:
             stream.write(f"---- {time.strftime('%Y-%m-%d %H:%M:%S')}  {text}\n")
     except OSError:
         note_ignored("write a run note into the log")
+
+
+LOG_NOTE = re.compile(r"---- \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ")
+
+
+def remove_log_without_prints(log_path: str) -> bool:
+    """Delete the log if it holds nothing but the launcher's own notes (log_note); True if it did."""
+    try:
+        with Path(log_path).open(encoding="utf-8", errors="replace") as stream:
+            if not all(LOG_NOTE.match(line) for line in stream):
+                return False
+        Path(log_path).unlink()
+        return True
+    except OSError:
+        note_ignored("remove a log without prints")
+        return False
 
 
 def duration_text(seconds: float) -> str:
@@ -1018,6 +1035,16 @@ def main() -> None:
             mode = ExitMode.APP_EXIT
         log_note(log_path, end_note(mode, run_dir, native, time.monotonic() - started, hard_exit))
         keep_raw_output(raw_path, log_path, mode, run_dir)
+        if (
+            log_path
+            and not settings.keep_log_without_prints
+            and not settings.open_log_file_after_success
+            and not early_output  # also what bypassed Python's streams and may be missing in the log
+            and successful_application_exit(mode, run_dir)
+            and not (run_dir / paths.STOP_REQUEST_FILE_NAME).exists()
+            and remove_log_without_prints(log_path)
+        ):
+            log_path = ""  # nothing that follows may link to it
         from pyapp.DONT_CHANGE.scripts.hidden_caches import hide_cache_folders
 
         hide_cache_folders()  # the run may just have created code\__pycache__

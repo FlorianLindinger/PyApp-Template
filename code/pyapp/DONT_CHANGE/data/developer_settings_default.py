@@ -362,6 +362,9 @@ hide_root_items: Dict[str, bool] = {
 enable_log_for_terminal_start = True
 # Without a terminal, the log is the only place where prints end up:
 enable_log_for_no_terminal_start = True
+# False: the log is removed when the app printed nothing and ended successfully. True: it stays and tells
+# when the app ran, and for how long.
+keep_log_without_prints = False
 
 # Text added before each print and input in the window. Accepts strftime codes, e.g. "%H:%M:%S | " or
 # "%y-%m-%d %H:%M:%S | " (with the date as 2-digit year-month-day). "" to disable.
@@ -524,9 +527,6 @@ use_classic_terminal = True
 # at the top of the Setup and dev tools windows and while Python or the packages are being installed.
 # Never twice in the same window. False leaves it out everywhere.
 show_program_name_banner = True
-# Its colors from left to right as "#rrggbb": one for a single color, several for a gradient. () for the
-# terminal's text color.
-banner_colors = ("#ffd83d", "#4be08a")
 
 # --- Terminal colors ---
 # Background color: 0=Black,1=Blue,2=Green,3=Aqua,4=Red,5=Purple,6=Yellow,7=White,8=Gray,9=LightBlue. "" for default:

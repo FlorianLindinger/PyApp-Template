@@ -480,6 +480,21 @@ class HiddenCompletionTests(unittest.TestCase):
         self.assertIn("Unknown exit mode 99", completed.stdout)
 
 
+class LogWithoutPrintsTests(unittest.TestCase):
+    def test_only_a_log_with_nothing_but_the_launchers_notes_is_removed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for prints, removed in (("", True), ("12:00:00 | hello\n", False), ("---- my own line\n", False)):
+                with self.subTest(prints=prints):
+                    log = Path(folder) / "log.txt"
+                    bg_watchdog.log_note(str(log), "Started App.")
+                    with log.open("a", encoding="utf-8") as stream:
+                        stream.write(prints)
+                    bg_watchdog.log_note(str(log), "Ended normally after 1.0 s (exit code 0).")
+                    self.assertEqual(bg_watchdog.remove_log_without_prints(str(log)), removed)
+                    self.assertEqual(log.exists(), not removed)
+                    log.unlink(missing_ok=True)
+
+
 @mock.patch.dict(os.environ, {"NO_COLOR": "1"})
 class RawOutputTests(unittest.TestCase):
     """The raw output stays in the run folder while the app runs; only a failure's is kept by the log."""
