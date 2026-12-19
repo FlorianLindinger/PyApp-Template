@@ -52,6 +52,7 @@ The next launch runs the new code.
 This works well for internal tools, lab software and desktop utilities that change often.
 The launcher requires Windows, and anyone with the folder can read the source. If you need
 an executable, the project also includes [optional build tools](code/pyapp/compilation/README.md).
+The template is tested every month against the newest uv and Python.
 
 ## Try the demo
 
