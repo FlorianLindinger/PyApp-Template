@@ -1,4 +1,4 @@
-"""Test a launcher ZIP on a disposable clone of a powered-off Windows 11 snapshot."""
+"""Test a launcher ZIP on disposable clones of powered-off Windows 11 and Windows 10 snapshots."""
 
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ import _ui
 from _paths import PROJECT_ROOT, check_temp_dir
 
 DEFAULT_VM = "PyApp-Windows11"
+# Tested as well once it exists (setup_windows_vm.bat, choice 5).
+WINDOWS_10_VM = "PyApp-Windows10"
 SNAPSHOT = "Automated-Testing"
 SCRIPT_REPORT_SECONDS = 300
 # A live guest's taskbar clock changes the screen at least once a minute. A screen that stays the same
@@ -53,6 +55,15 @@ def vboxmanage() -> Path:
     if not default.is_file():
         raise RuntimeError("VBoxManage missing. See pyapp_tools/README.md, Clean Windows 11, for VM setup.")
     return default
+
+
+def check_zip_on_every_windows(archive: Path, *, timeout: int = 1800, evidence: Optional[Path] = None) -> None:
+    """check_zip on Windows 11, then on Windows 10 if its VM exists; its evidence goes to `evidence`/windows10."""
+    check_zip(archive, DEFAULT_VM, timeout=timeout, evidence=evidence)
+    if not _vm_exists(WINDOWS_10_VM):
+        _ui.warn(f"Windows 10 was not tested: no VM {WINDOWS_10_VM}. See pyapp_tools/README.md, Windows 10.")
+        return
+    check_zip(archive, WINDOWS_10_VM, timeout=timeout, evidence=evidence / "windows10" if evidence else None)
 
 
 def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional[Path] = None) -> None:
@@ -113,7 +124,9 @@ def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional
         raise RuntimeError("The ZIP changed during the Windows test.")
     if desktop_failure is not None:
         raise desktop_failure
-    compare_startup(folder / "online/startup.json", os.environ.get("PYAPP_STARTUP_BASELINE"))
+    # The baseline is a time measured on the Windows 11 VM.
+    baseline = None if vm == WINDOWS_10_VM else os.environ.get("PYAPP_STARTUP_BASELINE")
+    compare_startup(folder / "online/startup.json", baseline)
     _ui.success(f"Clean Windows passed online and offline. SHA-256 {digest}")
 
 
@@ -137,12 +150,21 @@ def compare_startup(current: Path, baseline: Optional[str]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip", nargs="?", type=Path, help="trusted launcher ZIP (default: build a temporary one)")
-    parser.add_argument("--vm", default=DEFAULT_VM, help=f"VirtualBox VM with the {SNAPSHOT} snapshot")
+    parser.add_argument(
+        "--vm", help=f"VirtualBox VM with the {SNAPSHOT} snapshot (default: Windows 11, and 10 if set up)"
+    )
     parser.add_argument("--timeout", type=int, default=1800, help="guest timeout in seconds")
     parser.add_argument("--evidence", type=Path, help="empty evidence folder")
     args = parser.parse_args()
+
+    def check(archive: Path) -> None:
+        if args.vm is None:
+            check_zip_on_every_windows(archive, timeout=args.timeout, evidence=args.evidence)
+        else:
+            check_zip(archive, args.vm, timeout=args.timeout, evidence=args.evidence)
+
     if args.zip:
-        check_zip(args.zip, args.vm, timeout=args.timeout, evidence=args.evidence)
+        check(args.zip)
     else:
         import release
 
@@ -150,7 +172,7 @@ def main() -> int:
         version = release.current_version(release.read_text(release.SETTINGS_PATH)[0])
         with tempfile.TemporaryDirectory(prefix="pyapp-candidate-") as folder:
             candidate = release.build_zip(version, release.tracked_launcher_files(), destination=Path(folder))
-            check_zip(candidate, args.vm, timeout=args.timeout, evidence=args.evidence)
+            check(candidate)
     return 0
 
 
@@ -182,6 +204,14 @@ def _registered_virtualbox_folder() -> str:
             return str(winreg.QueryValueEx(key, "InstallDir")[0])
     except OSError:
         return ""
+
+
+def _vm_exists(name: str) -> bool:
+    # A fixed query to a resolved VBoxManage.exe.
+    listed = subprocess.run(  # noqa: S603
+        [str(vboxmanage()), "list", "vms"], capture_output=True, timeout=120, check=True, encoding="utf-8"
+    ).stdout
+    return any(line.startswith(f'"{name}" ') for line in listed.splitlines())
 
 
 def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> None:

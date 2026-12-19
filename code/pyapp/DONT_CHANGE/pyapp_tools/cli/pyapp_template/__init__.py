@@ -58,6 +58,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     add.add_argument("--name", help="the name of the app (default: the name of the folder)")
     add.add_argument("--main", help="the Python file that starts the app, e.g. code/app.py")
     for command in (new, add):
+        command.add_argument(
+            "--python", metavar="VERSION", help="the app's Python, e.g. 3.13 (default: the template's)"
+        )
+        command.add_argument(
+            "--packages", nargs="+", metavar="PACKAGE", help="packages to install, e.g. pandas PySide6"
+        )
         command.add_argument("--no-setup", action="store_true", help="only create the files")
         command.add_argument("--zip", type=Path, help="use this downloaded PyApp-Template-<version>.zip")
     options = parser.parse_args(argv)
@@ -65,9 +71,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if os.name != "nt" and not options.no_setup:
             raise UserError("PyApp-Template makes Windows apps: run this on Windows, or use --no-setup.")
         if options.command == "new":
-            project = new_app(Path.cwd(), options.name, options.zip)
+            project = new_app(Path.cwd(), options.name, options.zip, options.python, options.packages)
         else:
-            project = add_launcher(Path(options.folder).resolve(), options.name, options.main, options.zip)
+            folder = Path(options.folder).resolve()
+            project = add_launcher(folder, options.name, options.main, options.zip, options.python, options.packages)
         return 0 if options.no_setup else run_setup(project)
     except (UserError, OSError) as error:
         print(f"ERROR  {error}", file=sys.stderr)
@@ -77,22 +84,34 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 130
 
 
-def new_app(parent: Path, name: str, archive: Optional[Path] = None) -> Path:
+def new_app(
+    parent: Path,
+    name: str,
+    archive: Optional[Path] = None,
+    python: Optional[str] = None,
+    packages: Optional[Sequence[str]] = None,
+) -> Path:
     """Create the folder `name` in `parent` with the whole template, named `name`; returns the folder."""
     check_name(name)
+    check_environment(python, packages)
     project = parent / name
     if project.exists():
         raise UserError(f'"{project}" already exists. Choose another name, or use "add" for an existing project.')
     with tempfile.TemporaryDirectory(prefix=".pyapp-", dir=str(parent)) as folder:
         files = _unpack(archive, Path(folder))
-        _set_settings(files / SETTINGS, {"program_name": name})
+        _set_settings(files / SETTINGS, {"program_name": name}, python, packages)
         files.rename(project)
     print(f'Created "{project}". Your code goes into code\\main.py.')
     return project
 
 
 def add_launcher(
-    project: Path, name: Optional[str], main_script: Optional[str], archive: Optional[Path] = None
+    project: Path,
+    name: Optional[str],
+    main_script: Optional[str],
+    archive: Optional[Path] = None,
+    python: Optional[str] = None,
+    packages: Optional[Sequence[str]] = None,
 ) -> Path:
     """Add the launcher to the existing `project` without changing its files; returns the folder."""
     if not project.is_dir():
@@ -103,6 +122,7 @@ def add_launcher(
         )
     name = name or project.name
     check_name(name)
+    check_environment(python, packages)
     script = find_main_script(project, main_script)
     values = {
         "program_name": name,
@@ -111,7 +131,7 @@ def add_launcher(
     }
     with tempfile.TemporaryDirectory(prefix=".pyapp-", dir=str(project)) as folder:
         files = _unpack(archive, Path(folder))
-        _set_settings(files / SETTINGS, values)
+        _set_settings(files / SETTINGS, values, python, packages)
         wanted = [path.relative_to(files).as_posix() for path in files.rglob("*") if path.is_file()]
         wanted = [item for item in wanted if ADDED.fullmatch(item)]
         kept = [item for item in wanted if (project / item).exists()]
@@ -166,6 +186,17 @@ def check_name(name: str) -> None:
         or re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
     ):
         raise UserError(f'"{name}" cannot be used as a file name on Windows. Choose another name.')
+
+
+def check_environment(python: Optional[str], packages: Optional[Sequence[str]]) -> None:
+    """Refuse a Python version or packages the settings file cannot hold; uv checks whether they exist."""
+    if python is not None:
+        plain = re.fullmatch(r"(\d+)\.(\d+)(\.\d+)?", python)
+        if not re.fullmatch(r"[\w.@<>=,+ -]+", python) or (plain and (int(plain[1]), int(plain[2])) < (3, 8)):
+            raise UserError(f'"{python}" is not a Python version the launcher can use. Give 3.8 or newer, e.g. 3.13')
+    for package in packages or ():
+        if not re.match(r"[A-Za-z0-9]", package) or re.search(r'\\|"""|[\x00-\x1f]', package):
+            raise UserError(f'"{package}" is not a package. Give names as for pip, e.g. --packages pandas PySide6')
 
 
 def latest_release() -> Release:
@@ -229,14 +260,22 @@ def _unpack(archive: Optional[Path], folder: Path) -> Path:
     return files
 
 
-def _set_settings(path: Path, values: Dict[str, str]) -> None:
-    """Replace one-line text settings; the rest of the file keeps its bytes."""
+def _set_settings(path: Path, values: Dict[str, str], python: Optional[str], packages: Optional[Sequence[str]]) -> None:
+    """Replace one-line text settings and add the packages; the rest of the file keeps its bytes."""
     data = path.read_bytes()
+    if python is not None:
+        values = {**values, "python_version": python}
     for name, value in values.items():
         line = f"{name} = {json.dumps(value, ensure_ascii=False)}".encode()
         data, count = re.subn(rb"(?m)^" + name.encode() + rb" = [^\r\n]*", lambda _match, line=line: line, data)
         if count != 1:
             raise UserError(f"{path.name} of this template version has no line for {name}.")
+    if packages:
+        block = re.search(rb'(?ms)^packages = """(\r?\n).*?(?=^""")', data)
+        if not block:
+            raise UserError(f'{path.name} of this template version has no list "packages".')
+        lines = b"".join(package.encode() + block[1] for package in packages)
+        data = data[: block.end()] + lines + data[block.end() :]
     path.write_bytes(data)
 
 

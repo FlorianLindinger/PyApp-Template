@@ -201,7 +201,7 @@ class FailedReleaseTests(unittest.TestCase):
             previous.parent.mkdir(parents=True)
             previous.write_bytes(b"preserve me")
 
-            def reject(candidate: Path, vm: str, *, evidence: Path) -> None:
+            def reject(candidate: Path, vm: str, *, timeout: int, evidence: Path) -> None:
                 self.assertEqual(vm, "PyApp-Windows11")
                 with zipfile.ZipFile(candidate) as bundle:
                     self.assertIn(b'"1.2.4"', bundle.read("DONT_CHANGE/pyapp_settings.py"))

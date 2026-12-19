@@ -7,11 +7,21 @@ Create provisions the VM and starts Windows Setup from an ISO you supply.
 Guest configures the disposable Windows installation from elevated PowerShell inside the VM.
 Snapshot verifies automatic sign-in, shuts down the guest and saves the test snapshot.
 Create -Unattended does all three without anyone at the VM (about an hour).
+-Windows10 -Unattended does the same with Windows 10; without -WindowsIso it downloads Microsoft's evaluation ISO.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Create')]
 param(
-    [Parameter(Mandatory, ParameterSetName = 'Create')]
+    # Required for Windows 11. Windows 10 can do without: its evaluation ISO has a fixed address.
+    [Parameter(ParameterSetName = 'Create')]
     [string] $WindowsIso,
+
+    [Parameter(ParameterSetName = 'Create')]
+    [Parameter(ParameterSetName = 'Snapshot')]
+    [switch] $Windows10,
+
+    # Folder for the new VM. Default: VirtualBox's own machine folder.
+    [Parameter(ParameterSetName = 'Create')]
+    [string] $VmFolder,
 
     [Parameter(Mandatory, ParameterSetName = 'Guest')]
     [switch] $Guest,
@@ -22,7 +32,7 @@ param(
     [Parameter(ParameterSetName = 'Create')]
     [Parameter(ParameterSetName = 'Snapshot')]
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]*$')]
-    [string] $VmName = 'PyApp-Windows11',
+    [string] $VmName = $(if ($Windows10) { 'PyApp-Windows10' } else { 'PyApp-Windows11' }),
 
     [Parameter(ParameterSetName = 'Create')]
     [ValidateRange(4096, 65536)]
@@ -46,6 +56,12 @@ $ErrorActionPreference = 'Stop'
 $account = 'J' + [char]0xFC + 'rgen Test'
 $share = 'PyAppSetup'
 $snapshotName = 'Automated-Testing'
+# Windows 10 Enterprise 22H2, 90-day evaluation, from Microsoft's download server.
+$windows10Iso = 'https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/' +
+    '19045.2006.220908-0225.22h2_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso'
+$windows10IsoBytes = 5550497792
+# The installed system, the snapshot and one linked clone; the ISO comes on top.
+$neededGB = 35
 
 function Invoke-VirtualBox {
     & $vbox @args
@@ -148,7 +164,7 @@ function Save-TestSnapshot {
     Invoke-VirtualBox modifyvm $VmName --boot1 disk --boot2 none
     Invoke-VirtualBox sharedfolder remove $VmName --name $share
     try {
-        Invoke-VirtualBox snapshot $VmName take $snapshotName --description 'Windows 11 with Guest Additions and PyApp test startup'
+        Invoke-VirtualBox snapshot $VmName take $snapshotName --description 'Windows with Guest Additions and PyApp test startup'
     } catch {
         # Keep the provisioning share available for a retry if the snapshot could not be saved.
         $mapping = $details | Where-Object { $_ -match '^SharedFolderPathMachineMapping\d+=' } | Select-Object -First 1
@@ -164,8 +180,8 @@ function Save-TestSnapshot {
 function Set-UpGuest {
     if ($Unattended) { Wait-GuestAdditions }
     $computer = Get-CimInstance Win32_ComputerSystem
-    if ($computer.Model -ne 'VirtualBox' -or [Environment]::OSVersion.Version.Build -lt 22000) {
-        throw 'Run -Guest inside the dedicated Windows 11 VirtualBox VM.'
+    if ($computer.Model -ne 'VirtualBox' -or [Environment]::OSVersion.Version.Build -lt 17763) {
+        throw 'Run -Guest inside the dedicated Windows 10 or 11 VirtualBox VM.'
     }
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -215,6 +231,21 @@ function Set-UpGuest {
     Write-Host "Restart the VM, let $account sign in, and finish Edge's first-run prompts."
 }
 
+function Get-Windows10Iso([string] $Folder) {
+    $target = Join-Path $Folder 'Windows10-evaluation.iso'
+    if ((Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target).Length -eq $windows10IsoBytes) { return $target }
+    Write-Host "Downloading Windows 10 (5.2 GB) from Microsoft to $target"
+    # -C - continues a download that was interrupted.
+    & "$env:SystemRoot\System32\curl.exe" --fail --location --retry 5 -C - --output $target $windows10Iso | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "The download failed (curl exit $LASTEXITCODE). Run this again to continue it, or pass -WindowsIso."
+    }
+    if ((Get-Item -LiteralPath $target).Length -ne $windows10IsoBytes) {
+        throw "$target does not have the expected size. Delete it and run this again, or pass -WindowsIso."
+    }
+    return $target
+}
+
 if ($Guest) {
     Set-UpGuest
     return
@@ -234,9 +265,14 @@ if ($Snapshot) {
     return
 }
 
-$iso = (Get-Item -LiteralPath $WindowsIso).FullName
-if (!(Test-Path -LiteralPath $iso -PathType Leaf) -or [IO.Path]::GetExtension($iso) -ne '.iso') {
-    throw 'Pass the path to a Windows 11 x64 installation ISO.'
+if (!$WindowsIso -and !$Windows10) {
+    throw 'Pass -WindowsIso with a Windows 11 x64 ISO from https://www.microsoft.com/software-download/windows11'
+}
+if ($WindowsIso) {
+    $iso = (Get-Item -LiteralPath $WindowsIso).FullName
+    if (!(Test-Path -LiteralPath $iso -PathType Leaf) -or [IO.Path]::GetExtension($iso) -ne '.iso') {
+        throw 'Pass the path to a Windows x64 installation ISO.'
+    }
 }
 $additions = Join-Path (Split-Path -Parent $vbox) 'VBoxGuestAdditions.iso'
 if (!(Test-Path -LiteralPath $additions -PathType Leaf)) {
@@ -250,7 +286,21 @@ $listed = Invoke-VirtualBox list vms
 if ($listed -match ('^"' + [regex]::Escape($VmName) + '"\s')) {
     throw "A VM named $VmName already exists. Choose a new name or continue with the existing VM."
 }
-Invoke-VirtualBox createvm --name $VmName --ostype Windows11_64 --register
+if (!$VmFolder) {
+    $machineFolder = Invoke-VirtualBox list systemproperties | Where-Object { $_ -match '^Default machine folder:\s+(.+)$' }
+    if ($machineFolder -notmatch ':\s+(.+)$') { throw 'Could not read the machine folder from VirtualBox. Pass -VmFolder.' }
+    $VmFolder = $Matches[1].Trim()
+}
+$VmFolder = (New-Item -ItemType Directory -Force -Path $VmFolder).FullName
+$wantedGB = $neededGB
+if (!$WindowsIso) { $wantedGB += 5 }
+$freeGB = [math]::Floor(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($VmFolder))).AvailableFreeSpace / 1GB)
+if ($freeGB -lt $wantedGB) {
+    throw "$VmName needs about $wantedGB GB, but $VmFolder has $freeGB GB free. Free some space or pass -VmFolder for another drive."
+}
+if (!$WindowsIso) { $iso = Get-Windows10Iso $VmFolder }
+$ostype = if ($Windows10) { 'Windows10_64' } else { 'Windows11_64' }
+Invoke-VirtualBox createvm --name $VmName --ostype $ostype --basefolder $VmFolder --register
 $details = Invoke-VirtualBox showvminfo $VmName --machinereadable
 $config = $details | Where-Object { $_ -match '^CfgFile=' }
 if ($config -notmatch '^CfgFile="(.+)"$') { throw 'Could not locate the new VM configuration folder.' }
@@ -276,7 +326,7 @@ if ($Unattended) {
     }
     $index = 1
     foreach ($line in (Invoke-VirtualBox unattended detect "--iso=$iso" --machine-readable)) {
-        if ($line -match '^ImageIndex(\d+)="Windows 11 Pro \(') { $index = $Matches[1]; break }
+        if ($line -match '^ImageIndex(\d+)="Windows 1[01] Pro \(') { $index = $Matches[1]; break }
     }
     # The administrator account for maintaining the VM; its password stays in the VM's folder on this PC.
     $passwordFile = Join-Path $vmFolder 'tester-password.txt'
@@ -297,6 +347,7 @@ if ($Unattended) {
     Wait-TestAccount
     Start-Sleep -Seconds 60  # let the sign-in finish before Windows shuts down
     Save-TestSnapshot
+    if (!$WindowsIso) { Remove-Item -LiteralPath $iso }
     return
 }
 Invoke-VirtualBox storageattach $VmName --storagectl SATA --port 1 --device 0 --type dvddrive --medium $iso

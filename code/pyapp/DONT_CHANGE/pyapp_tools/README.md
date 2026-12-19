@@ -53,7 +53,7 @@ groups and files you name, `tests/run_<group>.bat` one group (`app`, `setup`, `b
 | `checks/single/check_repository.bat [--max-mb 5] [--why PATH] [--ignored]` | Finds what breaks clones, other PCs or Windows: tracked files that `.gitignore` says to ignore, `!` exceptions in `.gitignore` files that do not take effect, mixed line endings (fix: `git add --renormalize .`), paths that differ only in letter case, names Windows cannot use, paths too long for Windows, large files, tracked caches and environments, nested Git repositories. `--why PATH` shows which `.gitignore` line decides a path (also an exception that keeps it); `--ignored` lists the ignored files and folders by size, i.e. what stays on this PC. Read-only. Secrets are `check_git_leaks.bat`'s job. |
 | `checks/single/verify_launcher.bat [--fix] [--allow-warnings] [--latest]` | Runs Ruff lint (including pathlib `PTH` and security `S` checks), Ruff format and strict Pyrefly on `DONT_CHANGE`, targeting Python 3.8 with its own `ruff.toml` and `pyrefly.toml`. Pyrefly warnings are shown and fail by default. Pass `--allow-warnings` to allow a warnings-only run, including through `check_all.bat`, `check_quick.bat`, and `check_static.bat`. `--fix` applies safe Ruff fixes and formatting first; `--unsafe-fixes` also applies Ruff's unsafe ones. Needs Ruff and Pyrefly (at least 1.5.0) on PATH, or `uvx`. Use `--latest` with uv for a fresh isolated resolution. |
 | `checks/single/test_all_pythons.bat [versions] [--pattern]` | Runs the regression tests on Python 3.8, the template's configured Python and the newest stable Python, or on the versions you name. The Pythons are kept in your temporary folder. |
-| `checks/single/test_clean_windows.bat [ZIP] [--vm NAME] [--timeout SECONDS]` | Test a trusted launcher ZIP or a temporary build of the tracked launcher files in a disposable Windows 11 VM. [Setup and evidence](#clean-windows-11). |
+| `checks/single/test_clean_windows.bat [ZIP] [--vm NAME] [--timeout SECONDS]` | Test a trusted launcher ZIP or a temporary build of the tracked launcher files in a disposable Windows 11 VM, and a Windows 10 one if it is set up. [Setup and evidence](#clean-windows-11). |
 | `checks/single/test_fresh_clone.bat [--timeout] [--keep]` | Clones the current commit into a temporary folder with spaces in its path, runs Setup, starts the launcher without a terminal and runs a dev tool, which finds files missing from Git. Then smoke tests: the log without a terminal (prints and native output), a Python error (crash log), a hard interpreter crash (crash log, last output kept), a start without internet, a start after moving the folder, a start from a network path (`\\localhost\C$`, when this account may open it), and Setup updating the shortcuts for the new place. Only committed files are tested, and it lists what isn't committed. `main.py` in the clone is replaced by a probe, and Setup there leaves your Start Menu and Desktop alone. Not covered: a missing package, whose recovery menu waits for an answer. |
 | `checks/single/test_new_app.bat [--keep]` | Does what the first push of a new app does on GitHub: makes an app from the current commit in a temporary folder, runs Setup, commits with the app's Git hooks and runs the commands of the app checks workflow in a fresh checkout (environment, Ruff, Pyrefly, example tests). On Linux it runs the leak check workflow instead. GitHub runs both for the template. Only committed files are tested. |
 | `checks/single/test_update.bat [--keep]` | Installs the last released version (newest `vX.Y.Z` tag; the current commit while there is none), runs Setup, starts the app, then lets that version's own `update-launcher` install the current launcher. The user's files must stay unchanged, and Setup, the shortcuts and the app must still work. Only committed files are tested. |
@@ -81,7 +81,7 @@ logs, screenshots and `results.json`. To choose another empty directory, pass
 | App checks | Run `dev check-ruff-pyrefly` with the app's own lint, format and type rules. App Pyrefly warnings remain informational. |
 | Slow | Real downloads, supported Python checks, a fresh clone of HEAD, path lengths, Node.js browser tests, the app's tests and Linux in WSL (shell tests, fallback start and build) |
 | New app and update | The first push of a new app with its GitHub checks; an update from the last release with that version's own updater |
-| Windows | Two disposable clones of the same powered-off Windows 11 snapshot, described below |
+| Windows | Two disposable clones of the same powered-off Windows 11 snapshot, and of the Windows 10 one if it is set up, described below |
 | Compilation | Builds and launches each preset, including the example GUI and its buttons with both compilers |
 
 Full runs require every step. Exit 0 means success, 1 means a failure, and 2 means
@@ -174,6 +174,26 @@ $vmSetup = '.\code\pyapp\DONT_CHANGE\pyapp_tools\maintain\setup_windows_vm.bat'
    `Automated-Testing`. If that snapshot already exists, rename it in VirtualBox first
    to keep a backup. Pass the same `-VmName` in both host commands if you use another
    VM name, and run the test with `--vm NAME`.
+
+#### Windows 10
+
+Run `maintain\setup_windows_vm.bat` and choose 5. It downloads Windows 10 Enterprise 22H2 (evaluation, 5.2 GB)
+from Microsoft, creates the VM `PyApp-Windows10`, installs it without anyone at the VM, saves the
+`Automated-Testing` snapshot and deletes the download. This needs 40 GB of free disk space and takes about an hour.
+
+```powershell
+& $vmSetup -Windows10 -Unattended                              # everything, on VirtualBox's own drive
+& $vmSetup -Windows10 -Unattended -VmFolder 'E:\VMs'           # on another drive
+& $vmSetup -Windows10 -Unattended -WindowsIso 'D:\Windows10.iso'  # with your own ISO
+```
+
+As soon as the VM exists, `test_clean_windows.bat`, the full checks and releases test Windows 10 after
+Windows 11. Test only Windows 10 with `checks\single\test_clean_windows.bat --vm PyApp-Windows10`.
+
+The evaluation ends after 90 days; Windows then switches itself off after an hour, which is longer than a test. If it
+gets in the way, delete the VM in VirtualBox and choose 5 again, or use an ISO from
+<https://www.microsoft.com/software-download/windows10ISO>. That page offers the ISO only to browsers that do not
+report Windows; on Windows it gives the Media Creation Tool, which can also save an ISO.
 
 #### Manual setup
 
@@ -313,7 +333,7 @@ it ran with. To test another language, make a second VM:
    Choose a name the language's code page can write: `ü` cannot be written in Japanese.
 4. Take its `Automated-Testing` snapshot and run
    `checks\single\test_clean_windows.bat --vm PyApp-Windows11-ja`. `check_all` tests only
-   `PyApp-Windows11`.
+   `PyApp-Windows11` and `PyApp-Windows10`.
 
 ### What gets tested
 
@@ -323,7 +343,7 @@ Allow up to 1,800 seconds per guest. The standalone command prints its own
 `pyapp-windows-*` output directory in the same temporary location as the full report. If `online\bootstrap.log` is missing, check
 Guest Additions, automatic sign-in and the Startup copy.
 
-1. **Online** checks Windows 11, a standard user whose profile path has a space and a
+1. **Online** checks the Windows version, a standard user whose profile path has a space and a
    non-ASCII letter and a clean PATH, creates a project from the launcher
    ZIP and installs a pinned dependency. It checks crash logs, relocation to a path with
    spaces, Unicode and shell characters, real shortcuts, recovery from an interrupted

@@ -19,6 +19,14 @@ pyapp-template new "My App"
 Creates the folder `My App` with an example app named "My App" and runs Setup. Put your code in
 `code/main.py`, then start the app with its shortcut.
 
+Choose the Python version and the packages right away, so that Setup installs the right ones:
+
+```
+pyapp-template new "My App" --python 3.13 --packages pandas PySide6
+```
+
+Both can be changed later in `code/pyapp/developer_settings.py`, like everything else.
+
 ## An existing project
 
 ```
@@ -33,6 +41,8 @@ replaced. Your Python files must be in a folder named `code`.
 | --- | --- |
 | `--main code/app.py` | `add`: the file that starts the app. Needed if `code` has several Python files and no `main.py`. |
 | `--name "My App"` | `add`: the app's name. Default: the name of the project folder. |
+| `--python 3.13` | The app's Python version, 3.8 or newer. Default: the one of the template. |
+| `--packages pandas "numpy>=2"` | Packages to install. Put a package with a version limit in quotes. |
 | `--no-setup` | Only creates the files. Run the Setup file in the project folder later. |
 | `--zip PATH` | Uses a `PyApp-Template-<version>.zip` you downloaded instead of the newest release. |
 

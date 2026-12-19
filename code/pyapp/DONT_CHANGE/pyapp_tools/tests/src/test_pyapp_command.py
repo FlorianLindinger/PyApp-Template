@@ -27,6 +27,7 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "cli"), *
 SETTINGS = (
     b'program_name = "PyApp-Template"\r\nversion = 1\r\nmain_script_path = "..\\\\main.py"\r\n'
     b'user_settings_path = "..\\\\settings.py"\r\n'
+    b'python_version = "3.14"\r\npackages = """\r\n\r\n# Packages here\r\n\r\n"""\r\nlast = """x"""\r\n'
 )
 TEMPLATE = {
     "README.md": b"template",
@@ -74,6 +75,26 @@ class CommandTests(unittest.TestCase):
         changed = SETTINGS.replace(b'"PyApp-Template"', '"Größe & Co"'.encode())
         self.assertEqual(files["code/pyapp/developer_settings.py"], changed)  # line endings kept too
         self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["Größe & Co", "template.zip"])
+
+    def test_python_and_packages_are_set_before_the_first_setup(self):
+        packages = ["pandas>=2", 'tzdata; sys_platform == "win32"']
+        new = tool.new_app(self.root, "App", self.archive, "3.13", packages)
+        added = tool.add_launcher(self.project({"code/a.py": b""}), None, None, self.archive, "3.13", packages)
+        for project in (new, added):
+            data = (project / tool.SETTINGS).read_bytes()
+            self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+            settings: Dict[str, object] = {}
+            exec(data, settings)  # noqa: S102 - the test's own text
+            self.assertEqual(settings["python_version"], "3.13")
+            self.assertEqual(str(settings["packages"]).split("\n")[-3:-1], packages)
+            self.assertEqual(settings["last"], "x")
+
+    def test_unusable_python_versions_and_packages_create_nothing(self):
+        wrong = [("3.7", None), ("2.7.18", None), ('3"', None), ("", None)]
+        for python, packages in [*wrong, (None, ['x"""']), (None, ["--index-url"]), (None, ["a\nb"]), (None, [".\\x"])]:
+            with self.subTest(python=python, packages=packages), self.assertRaises(tool.UserError):
+                tool.new_app(self.root, "App", self.archive, python, packages)
+        self.assertEqual([path.name for path in self.root.iterdir()], ["template.zip"])
 
     def test_new_refuses_an_existing_folder_and_unusable_names(self):
         (self.root / "Taken").mkdir()

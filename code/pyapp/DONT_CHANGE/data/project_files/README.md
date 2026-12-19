@@ -13,6 +13,7 @@
     <img alt="PyApp Template Fresh Windows setup" src="https://img.shields.io/github/actions/workflow/status/FlorianLindinger/PyApp-Template/pyapp-template-fresh-clone.yml?branch=main&amp;label=Fresh%20Windows%20setup">
   </a>
   <a href="https://github.com/FlorianLindinger/PyApp-Template/releases/latest"><img alt="Newest release" src="https://img.shields.io/github/v/release/FlorianLindinger/PyApp-Template"></a>
+  <a href="https://pypi.org/project/pyapp-template/"><img alt="pyapp-template on PyPI" src="https://img.shields.io/pypi/v/pyapp-template?logo=pypi&amp;logoColor=white"></a>
   <a href="code/pyapp/README.md"><img alt="Python 3.8 or newer" src="https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&amp;logoColor=white"></a>
   <a href="code/pyapp/DONT_CHANGE/LICENSE.md"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <a href="https://github.com/astral-sh/uv"><img alt="uv" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json"></a>
@@ -79,6 +80,7 @@ configures the hooks and GitHub workflows selected in `developer_settings.py`.
 uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template new "My App"
 ```
 
+Add for example `--python 3.13 --packages pandas PySide6` to install the Python version and packages you need right away.
 You can also [add the launcher to an existing project](#adapt-an-existing-project).
 
 **For a new app on GitHub,** open the [repository](https://github.com/FlorianLindinger/PyApp-Template), choose **Use this template → Create a new

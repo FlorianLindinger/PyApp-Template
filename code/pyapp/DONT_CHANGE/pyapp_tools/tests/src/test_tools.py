@@ -190,6 +190,21 @@ class CleanWindowsTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 windows_tool.compare_startup(current, None)
 
+    def test_windows_10_is_tested_after_windows_11_once_its_vm_exists(self):
+        for listed, expected in (
+            ('"PyApp-Windows11" {1}\n"PyApp-Windows10" {2}\n', ["PyApp-Windows11", "PyApp-Windows10"]),
+            ('"PyApp-Windows11" {1}\n"PyApp-Windows10-old" {2}\n', ["PyApp-Windows11"]),
+        ):
+            with self.subTest(listed=listed), mock.patch.object(
+                windows_tool, "vboxmanage", return_value=Path("VBoxManage.exe")
+            ), mock.patch.object(
+                windows_tool.subprocess, "run", return_value=mock.Mock(stdout=listed)
+            ), mock.patch.object(windows_tool, "check_zip") as checked, mock.patch("builtins.print"):
+                windows_tool.check_zip_on_every_windows(Path("a.zip"), evidence=Path("evidence"))
+                self.assertEqual([call[0][1] for call in checked.call_args_list], expected)
+                folders = [call[1]["evidence"] for call in checked.call_args_list]
+                self.assertEqual(folders, [Path("evidence"), Path("evidence/windows10")][: len(expected)])
+
     def test_a_guest_that_signed_in_but_never_reported_fails_early_with_the_reason(self):
         for users, log, message in (
             ("Jürgen Test", False, "windows_guest.bat did not report"),
