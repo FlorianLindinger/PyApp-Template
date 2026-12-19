@@ -129,6 +129,12 @@ def add_launcher(
         "main_script_path": "..\\" + script.relative_to(project / "code").as_posix().replace("/", "\\"),
         "user_settings_path": "",  # the template's example settings file is left out
     }
+    package_file = find_package_file(project)
+    if package_file:
+        if packages and package_file.name == "pyproject.toml":
+            raise UserError(f'"{package_file}" lists the packages. Add yours there instead of using --packages.')
+        # Relative to code/pyapp, like every path in the settings.
+        values["requirements_path"] = "../../" + package_file.relative_to(project).as_posix()
     with tempfile.TemporaryDirectory(prefix=".pyapp-", dir=str(project)) as folder:
         files = _unpack(archive, Path(folder))
         _set_settings(files / SETTINGS, values, python, packages)
@@ -141,6 +147,8 @@ def add_launcher(
                 (files / item).rename(project / item)
         (files / "code" / "pyapp").rename(project / "code" / "pyapp")
     print(f'Added the launcher to "{project}". It starts {script.relative_to(project)}.')
+    if package_file:
+        print(f"It installs the packages of your {package_file.relative_to(project)}: keep changing them in that file.")
     for item in kept:
         rules = _missing_rules(project / item, NEEDED_RULES.get(item, ()))
         if rules:
@@ -173,6 +181,27 @@ def find_main_script(project: Path, given: Optional[str]) -> Path:
         return scripts[0]
     found = ", ".join(path.name for path in scripts) or "no Python file"
     raise UserError(f"Which file starts the app? The code folder has {found}. Name it, e.g. --main code/app.py")
+
+
+def find_package_file(project: Path) -> Optional[Path]:
+    """The project's own package list the launcher can read as it is; None leaves the choice to Setup.
+
+    Setup offers to copy the packages of the files left out here: options such as -r, and uv's sources.
+    """
+    for path in (project / "pyproject.toml", project / "code" / "pyproject.toml"):
+        text = _read_text(path)
+        table = re.search(r"(?ms)^\[project\][ \t]*(#[^\n]*)?$(.*?)(?=^\[|\Z)", text)
+        listed = table and re.search(r"(?m)^dependencies\s*=\s*\[(\s|#[^\n]*\n)*[\"']", table[2])
+        if listed and not re.search(r"(?m)^\[+tool\.uv\.(sources|index)\b", text):
+            return path
+        if listed:
+            return None
+    for path in (project / "requirements.txt", project / "code" / "requirements.txt"):
+        lines = [line.strip() for line in _read_text(path).splitlines()]
+        lines = [line for line in lines if line and not line.startswith("#")]
+        if lines:
+            return None if any(line.startswith("-") for line in lines) else path
+    return None
 
 
 def check_name(name: str) -> None:
@@ -277,6 +306,14 @@ def _set_settings(path: Path, values: Dict[str, str], python: Optional[str], pac
         lines = b"".join(package.encode() + block[1] for package in packages)
         data = data[: block.end()] + lines + data[block.end() :]
     path.write_bytes(data)
+
+
+def _read_text(path: Path) -> str:
+    """The file's text, or "" if it is missing or not UTF-8, the only encoding the launcher reads."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return ""
 
 
 def _missing_rules(path: Path, rules: Sequence[str]) -> List[str]:

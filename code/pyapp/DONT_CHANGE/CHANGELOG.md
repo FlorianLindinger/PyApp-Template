@@ -18,7 +18,7 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
   `developer_settings.py` lacks these settings.
 - New command `pyapp-template` for [uv](https://docs.astral.sh/uv/): `new "My App"` creates an app, and `add` puts the
   launcher into an existing project without changing its files. `--python 3.13` and `--packages pandas PySide6` choose
-  what the first Setup installs. See
+  what the first Setup installs, and `add` uses the project's own `requirements.txt` or `pyproject.toml`. See
   [its README](pyapp_tools/cli/README.md).
 - A missing Git gets a clear message with what it is needed for and how to install it: for packages from a
   `git+` address, `release-app`, and Setup's `git_hooks`, which were silently off before. The developer tool `add`

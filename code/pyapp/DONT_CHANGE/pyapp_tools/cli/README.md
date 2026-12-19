@@ -37,6 +37,10 @@ pyapp-template add
 Adds the launcher to the project in the current folder and runs Setup. Your files are never changed or
 replaced. Your Python files must be in a folder named `code`.
 
+It uses the packages of your `pyproject.toml` (`[project]` `dependencies`) or else your `requirements.txt`, from the
+project folder or `code`. Keep changing them in that file. If a file has something the launcher cannot read
+directly, such as `-r other.txt` or uv's `[tool.uv.sources]`, Setup asks what to do with its packages.
+
 | Option | What it does |
 | --- | --- |
 | `--main code/app.py` | `add`: the file that starts the app. Needed if `code` has several Python files and no `main.py`. |

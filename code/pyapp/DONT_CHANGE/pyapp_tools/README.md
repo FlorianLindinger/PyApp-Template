@@ -131,12 +131,31 @@ Both `checks\check_all.bat` and `checks\check_all_allow_warnings.bat` run this t
 VirtualBox, a missing snapshot or a timeout fails the check. For development on a PC without
 a VM, use `checks\check_all.bat --skip-clean-windows`. Quick checks and Git hooks never start a VM.
 
+### A new PC
+
+Double-click [setup_test_pc.bat](maintain/setup_test_pc.bat). It lists what the checks need and what is missing,
+asks once, and installs Git, uv, Node.js, VirtualBox, Linux in WSL with the programs its tests use, and the Windows 11
+and Windows 10 VMs. You still have to:
+
+- choose Yes whenever Windows asks whether a program may change the PC,
+- restart Windows once for WSL,
+- switch on virtualization in the PC's firmware if it is off.
+
+When it needs you, it stops at "YOUR TURN" with numbered steps. Afterwards open it again: it continues where it
+stopped. The VMs take about an hour each and 43 GB of disk space each.
+
+| Option | What it does |
+| --- | --- |
+| `-Check` | Only shows what is ready and what is missing. |
+| `-SkipVms` | Everything but VirtualBox and the Windows VMs. |
+| `-VmFolder "E:\VMs"` | Creates the VMs in this folder instead of VirtualBox's own. |
+
 ### Prepare the guest once
 
 On a new Windows host, double-click [setup_windows_vm.bat](maintain/setup_windows_vm.bat)
 for the setup menu or pass arguments from a terminal.
-Install VirtualBox 7.2, enable hardware virtualization and download a Windows 11 x64 ISO
-first. The script creates the VM and its storage, attaches both DVDs, and prepares a
+Install VirtualBox 7.2 and enable hardware virtualization first. The script downloads Microsoft's 90-day trial of
+Windows 11 unless you pass an ISO with `-WindowsIso`; it creates the VM and its storage, attaches both DVDs, and prepares a
 read-only share containing the guest setup files. The batch launcher runs the PowerShell
 implementation in `src/`. The three files are copied together for guest setup. Run it
 from the repository root:
@@ -177,9 +196,9 @@ $vmSetup = '.\code\pyapp\DONT_CHANGE\pyapp_tools\maintain\setup_windows_vm.bat'
 
 #### Windows 10
 
-Run `maintain\setup_windows_vm.bat` and choose 5. It downloads Windows 10 Enterprise 22H2 (evaluation, 5.2 GB)
+Run `maintain\setup_windows_vm.bat` and choose 5. It downloads Windows 10 Enterprise 22H2 (90-day trial, 5.2 GB)
 from Microsoft, creates the VM `PyApp-Windows10`, installs it without anyone at the VM, saves the
-`Automated-Testing` snapshot and deletes the download. This needs 40 GB of free disk space and takes about an hour.
+`Automated-Testing` snapshot and deletes the download. This needs 43 GB of free disk space and takes about an hour.
 
 ```powershell
 & $vmSetup -Windows10 -Unattended                              # everything, on VirtualBox's own drive
@@ -190,7 +209,7 @@ from Microsoft, creates the VM `PyApp-Windows10`, installs it without anyone at 
 As soon as the VM exists, `test_clean_windows.bat`, the full checks and releases test Windows 10 after
 Windows 11. Test only Windows 10 with `checks\single\test_clean_windows.bat --vm PyApp-Windows10`.
 
-The evaluation ends after 90 days; Windows then switches itself off after an hour, which is longer than a test. If it
+The trial ends after 90 days; Windows then switches itself off after an hour, which is longer than a test. If it
 gets in the way, delete the VM in VirtualBox and choose 5 again, or use an ISO from
 <https://www.microsoft.com/software-download/windows10ISO>. That page offers the ISO only to browsers that do not
 report Windows; on Windows it gives the Media Creation Tool, which can also save an ISO.
@@ -392,6 +411,7 @@ desktop checks in the [release checklist](../docs/RELEASE_CHECKLIST.md).
 
 | Batch | What it does |
 | --- | --- |
+| `maintain/setup_test_pc.bat` | Prepares a new PC for all checks and says what you have to do yourself. See [A new PC](#a-new-pc). |
 | `maintain/setup_windows_vm.bat` | Opens the VM setup menu. Also accepts `-WindowsIso PATH`, `-Guest` or `-Snapshot` for [clean Windows testing](#prepare-the-guest-once). |
 | `maintain/release.bat [patch\|minor\|major\|X.Y.Z]` | Checks that a release is possible, runs `check_all` (including the [clean Windows test](#clean-windows-11) on the candidate ZIP for a full release. `--quick` runs only the quick checks), sets `LAUNCHER_VERSION`, saves the `PROTECTED_*` lists of `pyapp_settings.py` in `data/protected_baseline.json` (until the next MAJOR version the tests refuse to take an entry off), turns the `## unreleased` changelog section into `## <version> - <date>` and writes a zip of the tracked `DONT_CHANGE` files to `pyapp_tools/maintain/zip_releases` (ignored by Git except its `.gitignore`). Without a version it only checks. It refuses uncommitted changes unless you pass `--allow-dirty`, and commits nothing. It does not offer to run again. Also available as `link - release.cmd` in `pyapp_tools`. |
 | `maintain/update_project_files.bat [--check]` | Makes `data/project_files` (what `Create missing project files.cmd` copies) match the files Git tracks outside `DONT_CHANGE`, without the `.ico` files: adds, replaces and removes files. Run it after changing a file outside `DONT_CHANGE` and commit both together. `--check` only lists the differences (exit code 1), as the `check_all` step "Project files copy" does. Does nothing in an app made from the template. |

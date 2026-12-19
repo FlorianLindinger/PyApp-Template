@@ -173,7 +173,8 @@ uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=
 - **Keep your entry point.** If the script lives at `code/src/app.py`, set
   `main_script_path = "../src/app.py"`. Paths in the developer settings are relative to
   `code/pyapp/`.
-- **Reuse your dependencies.** For `code/requirements.txt`, set
+- **Reuse your dependencies.** The command above finds `requirements.txt` and `pyproject.toml` by itself. Without it,
+  for `code/requirements.txt`, set
   `requirements_path = "../requirements.txt"` and leave `packages` empty. For a root
   `pyproject.toml`, use `"../../pyproject.toml"` to read `[project].dependencies`.
 - Use `code/pyproject.toml` for tool settings only (Ruff, Pyrefly, pytest). Name, version and

@@ -7,11 +7,10 @@ Create provisions the VM and starts Windows Setup from an ISO you supply.
 Guest configures the disposable Windows installation from elevated PowerShell inside the VM.
 Snapshot verifies automatic sign-in, shuts down the guest and saves the test snapshot.
 Create -Unattended does all three without anyone at the VM (about an hour).
--Windows10 -Unattended does the same with Windows 10; without -WindowsIso it downloads Microsoft's evaluation ISO.
+-Windows10 makes a Windows 10 VM instead. Without -WindowsIso it downloads Microsoft's 90-day evaluation ISO.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Create')]
 param(
-    # Required for Windows 11. Windows 10 can do without: its evaluation ISO has a fixed address.
     [Parameter(ParameterSetName = 'Create')]
     [string] $WindowsIso,
 
@@ -56,10 +55,12 @@ $ErrorActionPreference = 'Stop'
 $account = 'J' + [char]0xFC + 'rgen Test'
 $share = 'PyAppSetup'
 $snapshotName = 'Automated-Testing'
-# Windows 10 Enterprise 22H2, 90-day evaluation, from Microsoft's download server.
+# Microsoft's 90-day evaluations of Windows Enterprise. Windows 10 gets no newer one; Microsoft's link to
+# Windows 11 always leads to the current one.
+$downloadServer = 'https://software-static.download.prss.microsoft.com/'
+$windows11Link = 'https://go.microsoft.com/fwlink/?LinkId=2382600'
 $windows10Iso = 'https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/' +
     '19045.2006.220908-0225.22h2_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso'
-$windows10IsoBytes = 5550497792
 # The installed system, the snapshot and one linked clone; the ISO comes on top.
 $neededGB = 35
 
@@ -231,16 +232,29 @@ function Set-UpGuest {
     Write-Host "Restart the VM, let $account sign in, and finish Edge's first-run prompts."
 }
 
-function Get-Windows10Iso([string] $Folder) {
-    $target = Join-Path $Folder 'Windows10-evaluation.iso'
-    if ((Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target).Length -eq $windows10IsoBytes) { return $target }
-    Write-Host "Downloading Windows 10 (5.2 GB) from Microsoft to $target"
+function Get-EvaluationIso([string] $Folder) {
+    $curl = "$env:SystemRoot\System32\curl.exe"
+    $address = $windows10Iso
+    if (!$Windows10) {
+        $address = "$(& $curl --silent --max-time 60 --output NUL --write-out '%{redirect_url}' $windows11Link)"
+    }
+    if (!$address.StartsWith($downloadServer) -or !$address.EndsWith('.iso')) {
+        throw "Microsoft's link to the Windows 11 ISO does not work. Check the internet connection, or download an ISO from " +
+            'https://www.microsoft.com/software-download/windows11 and pass it with -WindowsIso.'
+    }
+    $headers = & $curl --silent --head --max-time 60 $address
+    $size = [long]($headers | Where-Object { $_ -match '^Content-Length:\s*(\d+)' } | ForEach-Object { $Matches[1] } | Select-Object -Last 1)
+    if (!$size) { throw "Microsoft's server does not answer. Check the internet connection and run this again." }
+    # Microsoft's own file name: a newer version does not continue an older download.
+    $target = Join-Path $Folder ($address.Split('/')[-1])
+    if ((Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target).Length -eq $size) { return $target }
+    Write-Host ('Downloading Windows ({0:N1} GB) from Microsoft to {1}' -f ($size / 1GB), $target)
     # -C - continues a download that was interrupted.
-    & "$env:SystemRoot\System32\curl.exe" --fail --location --retry 5 -C - --output $target $windows10Iso | Out-Host
+    & $curl --fail --retry 5 -C - --output $target $address | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "The download failed (curl exit $LASTEXITCODE). Run this again to continue it, or pass -WindowsIso."
     }
-    if ((Get-Item -LiteralPath $target).Length -ne $windows10IsoBytes) {
+    if ((Get-Item -LiteralPath $target).Length -ne $size) {
         throw "$target does not have the expected size. Delete it and run this again, or pass -WindowsIso."
     }
     return $target
@@ -265,9 +279,6 @@ if ($Snapshot) {
     return
 }
 
-if (!$WindowsIso -and !$Windows10) {
-    throw 'Pass -WindowsIso with a Windows 11 x64 ISO from https://www.microsoft.com/software-download/windows11'
-}
 if ($WindowsIso) {
     $iso = (Get-Item -LiteralPath $WindowsIso).FullName
     if (!(Test-Path -LiteralPath $iso -PathType Leaf) -or [IO.Path]::GetExtension($iso) -ne '.iso') {
@@ -293,20 +304,20 @@ if (!$VmFolder) {
 }
 $VmFolder = (New-Item -ItemType Directory -Force -Path $VmFolder).FullName
 $wantedGB = $neededGB
-if (!$WindowsIso) { $wantedGB += 5 }
+if (!$WindowsIso) { $wantedGB += 8 }
 $freeGB = [math]::Floor(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($VmFolder))).AvailableFreeSpace / 1GB)
 if ($freeGB -lt $wantedGB) {
     throw "$VmName needs about $wantedGB GB, but $VmFolder has $freeGB GB free. Free some space or pass -VmFolder for another drive."
 }
-if (!$WindowsIso) { $iso = Get-Windows10Iso $VmFolder }
+if (!$WindowsIso) { $iso = Get-EvaluationIso $VmFolder }
 $ostype = if ($Windows10) { 'Windows10_64' } else { 'Windows11_64' }
 Invoke-VirtualBox createvm --name $VmName --ostype $ostype --basefolder $VmFolder --register
 $details = Invoke-VirtualBox showvminfo $VmName --machinereadable
 $config = $details | Where-Object { $_ -match '^CfgFile=' }
 if ($config -notmatch '^CfgFile="(.+)"$') { throw 'Could not locate the new VM configuration folder.' }
-$vmFolder = Split-Path -Parent ($Matches[1].Replace('\\', '\'))
-$disk = Join-Path $vmFolder "$VmName.vdi"
-$bundle = Join-Path $vmFolder 'PyAppSetup'
+$ownFolder = Split-Path -Parent ($Matches[1].Replace('\\', '\'))
+$disk = Join-Path $ownFolder "$VmName.vdi"
+$bundle = Join-Path $ownFolder 'PyAppSetup'
 New-Item -ItemType Directory -Path $bundle | Out-Null
 $batchLauncher = Join-Path (Split-Path -Parent $PSScriptRoot) 'maintain\setup_windows_vm.bat'
 Copy-Item -LiteralPath $PSCommandPath, $batchLauncher, $guestStartup -Destination $bundle
@@ -329,7 +340,7 @@ if ($Unattended) {
         if ($line -match '^ImageIndex(\d+)="Windows 1[01] Pro \(') { $index = $Matches[1]; break }
     }
     # The administrator account for maintaining the VM; its password stays in the VM's folder on this PC.
-    $passwordFile = Join-Path $vmFolder 'tester-password.txt'
+    $passwordFile = Join-Path $ownFolder 'tester-password.txt'
     Set-Content -LiteralPath $passwordFile -Value (New-Password) -Encoding ascii -NoNewline
     # Runs at the first sign-in, right after the Guest Additions; the shares work only after a restart,
     # so a task does the guest part at the next start. No quotes or spaces in its command: Windows

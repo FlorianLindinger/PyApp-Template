@@ -27,7 +27,7 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "cli"), *
 SETTINGS = (
     b'program_name = "PyApp-Template"\r\nversion = 1\r\nmain_script_path = "..\\\\main.py"\r\n'
     b'user_settings_path = "..\\\\settings.py"\r\n'
-    b'python_version = "3.14"\r\npackages = """\r\n\r\n# Packages here\r\n\r\n"""\r\nlast = """x"""\r\n'
+    b'python_version = "3.14"\r\npackages = """\r\n\r\n# Packages here\r\n\r\n"""\r\nrequirements_path = ""\r\nlast = """x"""\r\n'
 )
 TEMPLATE = {
     "README.md": b"template",
@@ -88,6 +88,35 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(settings["python_version"], "3.13")
             self.assertEqual(str(settings["packages"]).split("\n")[-3:-1], packages)
             self.assertEqual(settings["last"], "x")
+
+    def test_add_uses_the_projects_own_package_list(self):
+        listed = b'[project]\nname = "x"\ndependencies = [\n  # the maths\n  "numpy",\n]\n'
+        tools_only = b'[project]\nname = "x"\ndependencies = []\n[tool.ruff]\nx = ["y"]\n'
+        cases = (
+            ({"requirements.txt": b"# mine\r\nnumpy\r\n"}, "../../requirements.txt"),
+            ({"code/requirements.txt": b"numpy"}, "../../code/requirements.txt"),
+            ({"pyproject.toml": listed, "requirements.txt": b"numpy==2.0"}, "../../pyproject.toml"),
+            ({"pyproject.toml": tools_only, "requirements.txt": b"numpy"}, "../../requirements.txt"),
+            # Setup offers to copy these: the launcher cannot read them directly.
+            ({"requirements.txt": b"-r other.txt\nnumpy\n"}, ""),
+            ({"requirements.txt": "numpy".encode("utf-16")}, ""),
+            ({"pyproject.toml": listed + b'[tool.uv.sources]\nnumpy = { git = "x" }\n'}, ""),
+            ({"pyproject.toml": b'[project]\nname = "x"\n[tool.x]\ndependencies = ["y"]\n'}, ""),
+            ({"requirements.txt": b"# none\n"}, ""),
+        )
+        for files, expected in cases:
+            with self.subTest(files=files), tempfile.TemporaryDirectory() as folder:
+                self.root = Path(folder).resolve()
+                project = self.project({"code/a.py": b"", **files})
+                tool.add_launcher(project, None, None, self.archive)
+                self.assertIn(f'requirements_path = "{expected}"\r\n'.encode(), (project / tool.SETTINGS).read_bytes())
+                self.assertEqual({name: (project / name).read_bytes() for name in files}, files)
+
+    def test_add_refuses_packages_in_two_places(self):
+        project = self.project({"code/a.py": b"", "pyproject.toml": b'[project]\ndependencies = ["numpy"]\n'})
+        with self.assertRaisesRegex(tool.UserError, "lists the packages"):
+            tool.add_launcher(project, None, None, self.archive, packages=["pandas"])
+        self.assertFalse((project / "code/pyapp").exists())
 
     def test_unusable_python_versions_and_packages_create_nothing(self):
         wrong = [("3.7", None), ("2.7.18", None), ('3"', None), ("", None)]
