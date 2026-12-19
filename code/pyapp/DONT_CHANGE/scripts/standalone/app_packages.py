@@ -199,14 +199,14 @@ def _install(root: Path, names: List[str]) -> Result:
         result = Result(False, "")
         # The same Python, so that its library fits; an old patch version may no longer be offered.
         for version in (platform.python_version(), folder.name):
-            found = _run([uv, "python", "install", "--no-bin", "--no-registry", version], env)
+            found = _run_uv([uv, "python", "install", "--no-bin", "--no-registry", version], env)
             if not found.ok:
                 result = found
                 continue
             python = next((work / "python").glob("*/python.exe"))
             command = [uv, "pip", "install", "--python", str(python), "--target", str(folder / "packages")]
             command += ["--only-binary", ":all:", "--constraint", str(constraints), "--", *wanted]
-            result = _run(command, env)
+            result = _run_uv(command, env)
             if result.ok:
                 _copy_library(python.parent, folder)
                 (folder / _STATE).write_text(
@@ -244,6 +244,15 @@ def _run(command: List[str], env: Dict[str, str]) -> Result:
     return Result(done.returncode == 0, done.stdout.decode("utf-8", "replace").strip())
 
 
+def _run_uv(command: List[str], env: Dict[str, str]) -> Result:
+    """Run uv; after a certificate error again with Windows' certificates, where company proxies have theirs."""
+    result = _run(command, env)
+    if not result.ok and "certificate" in result.output.lower() and "UV_SYSTEM_CERTS" not in env:
+        env["UV_SYSTEM_CERTS"] = "1"  # also for the commands after this one
+        result = _run(command, env)
+    return result
+
+
 def _download_uv(work: Path) -> str:
     """uv.exe from its GitHub releases, checked against the published checksum.
 
@@ -256,6 +265,10 @@ def _download_uv(work: Path) -> str:
         command = [str(system / "curl.exe"), "--fail", "--silent", "--show-error", "--location"]
         command += ["--output", str(work / file), UV_ADDRESS + file]
         done = _run(command, dict(os.environ))
+        if not done.ok and "curl: (35)" in done.output:
+            # The certificates of company proxies often do not name where to ask whether they were withdrawn.
+            # Only then, as older versions of Windows' curl do not know the option.
+            done = _run([*command, "--ssl-revoke-best-effort"], dict(os.environ))
         if not done.ok:
             raise OSError(f"uv, which installs the packages, could not be downloaded: {done.output}")
     expected = (work / f"{name}.sha256").read_text(encoding="utf-8").split()[0].lower()

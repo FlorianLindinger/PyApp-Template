@@ -26,7 +26,14 @@ from project_location import DONT_CHANGE
 from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
-from pyapp.DONT_CHANGE.scripts.standalone import app_logs, app_splash, app_uninstall, app_update_hint, text_dialog
+from pyapp.DONT_CHANGE.scripts.standalone import (
+    app_logs,
+    app_packages,
+    app_splash,
+    app_uninstall,
+    app_update_hint,
+    text_dialog,
+)
 
 # A program without a console: no stdout and stderr, like pythonw.exe and a compiled GUI. The
 # message box becomes a file, so a test can read it.
@@ -103,6 +110,20 @@ class ProgramLogs(unittest.TestCase):
         (self.root / "message.txt").unlink()
         self.run_program("import time; time.sleep(0.5)")
         self.assertFalse((self.root / "message.txt").exists(), "each crash is reported once")
+
+    def test_only_the_end_of_a_large_log_is_searched_for_a_crash(self):
+        logs = self.root / "logs"
+        logs.mkdir()
+        filler = "x" * 99 + "\n"
+        lines = filler * (app_logs._TAIL_BYTES // len(filler) + 1)
+        crash = "Fatal Python error: Segmentation fault\n"
+        (logs / "log_2026-01-01_00-00-00.txt").write_text(lines + crash, encoding="utf-8")
+        (logs / "log_2026-01-01_00-00-01.txt").write_text(crash + lines, encoding="utf-8")
+        (self.root / "crash logs").mkdir()
+        with mock.patch.object(app_logs.threading, "Thread") as message:
+            app_logs._report_last_crash(app_logs._App("My App", "", ""), self.root)
+        self.assertEqual(message.call_args.kwargs["args"][3], crash)
+        self.assertEqual([path.name for path in logs.iterdir()], ["log_2026-01-01_00-00-01.txt"])
 
     def test_with_a_console_prints_stay_there_and_a_crash_is_saved(self):
         body = "app_logs.start('My App', {root!r}, console=True)\nprint('shown')\nraise ValueError('wrong')"
@@ -453,6 +474,31 @@ class AddedPackages(unittest.TestCase):
         code = "import importlib.util as u; print(p.size() > 0, p.delete(), p.size(), u.find_spec('extra'), p.delete())"
         self.assertEqual(self.run_code(self.root, code), "True deleted 0 None")
         self.assertFalse(self.root.exists() or left.exists())
+
+    def test_company_proxies_get_a_second_try(self):
+        calls: List[Tuple[List[str], Dict[str, str]]] = []
+
+        def run(answers: List[app_packages.Result]) -> Any:
+            def answer(command: List[str], env: Dict[str, str]) -> app_packages.Result:
+                calls.append((command, dict(env)))
+                return answers.pop(0)
+
+            calls.clear()
+            return mock.patch.object(app_packages, "_run", side_effect=answer)
+
+        ok = app_packages.Result(True, "")
+        env: Dict[str, str] = {}
+        with run([app_packages.Result(False, "invalid peer certificate: UnknownIssuer"), ok]):
+            self.assertTrue(app_packages._run_uv(["uv"], env).ok)
+        self.assertEqual([used.get("UV_SYSTEM_CERTS") for _, used in calls], [None, "1"])
+        with run([app_packages.Result(False, "No solution found")]):
+            self.assertFalse(app_packages._run_uv(["uv"], {}).ok)
+
+        revocation = app_packages.Result(False, "curl: (35) schannel: ... unable to check revocation")
+        offline = app_packages.Result(False, "curl: (6) Could not resolve host")
+        with run([revocation, offline]), self.assertRaisesRegex(OSError, "Could not resolve host"):
+            app_packages._download_uv(self.root)
+        self.assertEqual(["--ssl-revoke-best-effort" in command for command, _ in calls], [False, True])
 
     def test_without_a_build_nothing_can_be_installed(self):
         self.assertFalse(app_api.can_add_packages())

@@ -32,6 +32,7 @@ KEEP = 50  # files in each of the two folders; older ones are deleted
 # How faulthandler starts its report of an interpreter crash.
 _FATAL = ("Fatal Python error: ", "Windows fatal exception: ")
 _ENDED = "Ended normally."
+_TAIL_BYTES = 256 * 1024  # where that report is looked for: reading large logs completely would delay each start
 
 
 def start(
@@ -197,7 +198,9 @@ def _report_last_crash(app: _App, root: Path) -> None:
     details = ""
     for log in _files(root / LOGS):
         with contextlib.suppress(OSError):
-            text = log.read_text(encoding="utf-8", errors="replace")
+            with log.open("rb") as stream:
+                stream.seek(max(0, log.stat().st_size - _TAIL_BYTES))
+                text = stream.read().decode("utf-8", "replace").replace("\r\n", "\n")
             if _ENDED in text[-100:] or not any(sign in text for sign in _FATAL):
                 continue
             target = _free_path(root / CRASH_LOGS, "crash_log")
