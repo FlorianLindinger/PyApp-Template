@@ -60,7 +60,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.packages import (
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.python_versions import cmd_change_python, cmd_update_python
 from pyapp.DONT_CHANGE.scripts.dev_tools.release_app import cmd_release_app
-from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained
+from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained, cmd_undo_self_contained
 from pyapp.DONT_CHANGE.scripts.dev_tools.update_launcher import cmd_update_launcher
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem
 
@@ -148,6 +148,7 @@ COMMANDS = {
     "change-python": cmd_change_python,
     "update-python": cmd_update_python,
     "make-self-contained": cmd_make_self_contained,
+    "undo-self-contained": cmd_undo_self_contained,
     "export": cmd_export,
     "clean": cmd_clean,
     "remove-shortcuts": cmd_remove_shortcuts,
@@ -203,6 +204,7 @@ MENU_GROUPS = (
             "clean",
             "remove-shortcuts",
             "make-self-contained",
+            "undo-self-contained",
             "update-launcher",
         ),
     ),

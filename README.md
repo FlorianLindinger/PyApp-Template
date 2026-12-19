@@ -183,7 +183,7 @@ logs and shortcuts. The recipient extracts or clones the project and runs Setup 
 **For an offline PC**, start with a clean copy on a connected machine. Open
 `code/pyapp/Open Developer Tools Menu.cmd`, choose `make-self-contained` and follow the prompts.
 Copy the entire prepared folder, including its local Python and packages, then run Setup on
-the target PC. Git normally skips those local files.
+the target PC. Git normally skips those local files. `undo-self-contained` switches back.
 
 **For the next update**, send the changed files or have your colleague pull the latest commit.
 For package changes, include the updated dependency declarations and lock file. The launcher installs

@@ -224,10 +224,9 @@ show a window.
 - `bring_to_front_on_first_print` (default `False`): on the app's first nonempty write to stdout
   or stderr, also from imported modules, once for both streams. Starting, silent logging and the
   launcher's own startup output do not count.
-- `bring_to_front_after_success` (default `False`) and `bring_to_front_after_failure` (default
-  `True`): after the report, the opened log and the sound, when the window stays open. They do not
-  override `close_after_*`: to show a finished window, combine `close_after_success = False` with
-  `bring_to_front_after_success = True`. Ctrl+C does not count as a failure here and never asks
+- `"to_front"` in `on_success` (default: not in it) and `on_failure` (default: in it): after the
+  report, the opened log and the sound, when the window stays open. It does not override `"close"`:
+  to show a finished window, use `on_success = ["to_front"]`. Ctrl+C does not count as a failure here and never asks
   for focus. Recovery that keeps the window open can also ask for focus.
 
 The wrapper records the actual exception category separately from its class name.
@@ -397,8 +396,9 @@ move, so a copied folder works offline on another PC.
   logs.
 - **Outcomes** (`process_exit.py`): `success`, `failure` (an exception, a non-zero exit, an
   interpreter crash such as an access violation, no report written, or a launcher error) and
-  `keyboard_interrupt`. Each has `close_after_*` and `open_log_file_after_*`; success and failure
-  have `play_sound_after_*`, and failure has `open_crash_log_after_failure`. Window titles are
+  `keyboard_interrupt`. The lists `on_success`, `on_failure` and `on_ctrl_c` say what happens then.
+  `config.py` turns them into one True/False attribute per action (`EVENT_ACTIONS`), which the launcher reads
+  and which apps from before the lists still set directly. Window titles are
   `title_after_*` f-strings evaluated directly in `developer_settings.py`; no later title formatting.
   `sound_after_success` / `sound_after_failure`
   select the WAV files (empty disables playback). Failures turn the window black. Every non-success
@@ -574,7 +574,7 @@ wiring lives in the module that uses them.
 | `package_files.py` | Package lists from other tools (`requirements.txt`, `pyproject.toml`, `Pipfile`, ...) in the code folder: Setup's and `package-files`' question. |
 | `pyproject_import.py` | What else `package-files` takes over: `requires-python`, name, version, dependency groups, sources, package indexes, and the tested versions from lock files. |
 | `python_versions.py` | change-python, update-python. |
-| `self_contained.py` | make-self-contained. |
+| `self_contained.py` | make-self-contained, undo-self-contained. |
 | `release_app.py` | release-app: version, changelog date, commit and tag of an app's release; never pushes. |
 | `app_checks.py`, `app_tests.py` | check-ruff, check-pyrefly, check-ruff-pyrefly, run-tests and test-preview. |
 | `suite_runner.py` | Selects pytest markers or unittest methods in the app interpreter and writes the failed tests to GitHub's summary page. |

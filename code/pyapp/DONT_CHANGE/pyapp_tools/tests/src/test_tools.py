@@ -430,8 +430,8 @@ class FreshCloneTests(unittest.TestCase):
 
     def test_no_window_can_wait_for_someone(self):
         values = assigned_values(clone_tool.TEST_SETTINGS)
-        self.assertIs(values["close_after_success"], True)
-        self.assertIs(values["close_after_failure"], True)
+        self.assertIn("close", values["on_success"])
+        self.assertIn("close", values["on_failure"])
 
     def test_main_script_value_understands_the_settings_file(self):
         text = 'main_script_path: str = "first.py"\nmain_script_path = "..\\\\main.py"\n'

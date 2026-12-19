@@ -4,6 +4,21 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working as it is.
+
+- **One list per event:** `on_success`, `on_failure` and `on_ctrl_c` say what happens when the app ends, for
+  example `on_failure = ["sound", "flash", "notify"]`. They replace 17 on/off settings such as
+  `close_after_success` and `play_sound_after_failure`. `update-launcher` lists those as removed, but they still
+  work in your file. For each event, use either the list or the old settings, not both.
+- **Shorter settings file:** the settings most apps use come first, by topic. The other ones are in one last
+  section, "Fine-tuning", which you can fold away. Only new apps get this order.
+- **Fewer times in the output:** new apps show no time before each line in the window (`print_prefix` and
+  `input_prefix` are empty). The log has the date and the time without seconds before each print, and nothing
+  before an input (`log_print_prefix`, `log_input_prefix`). An existing app only changes if its
+  `developer_settings.py` lacks these settings.
+- New developer tool `undo-self-contained`: the way back from `make-self-contained`. It restores the three
+  settings, so the app uses the uv and Python of the PC again.
+
 ## 1.1.0 - 2026-12-19
 
 Replace `DONT_CHANGE`, and then:

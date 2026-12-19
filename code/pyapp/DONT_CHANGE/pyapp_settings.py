@@ -161,6 +161,7 @@ PROTECTED_DEV_TOOL_COMMANDS = [
     "change-python",
     "update-python",
     "make-self-contained",
+    "undo-self-contained",
     "export",
     "clean",
     "remove-shortcuts",
@@ -236,6 +237,9 @@ PROTECTED_SETTING_NAMES = [
     "hide_maximize_button",
     "always_on_top",
     "main_args",
+    "on_success",
+    "on_failure",
+    "on_ctrl_c",
     "close_after_failure",
     "close_after_keyboard_interrupt",
     "close_after_success",
@@ -367,6 +371,7 @@ LOCAL_UV_EXE = LOCAL_UV_DIR + "\\uv.exe"
 # Per-user uv, not on PATH: fetched when the usual uv is too old for a Python. UPDATE scripts/bootstrap/resolve_runtime.* too.
 SHARED_UV_EXE = (os.environ.get("LOCALAPPDATA") or str(Path("~\\AppData\\Local").expanduser())) + "\\PyApp-Template\\uv\\uv.exe"
 LOCAL_PYTHONS_DIR = GENERATED_DIR + "\\pythons"       # uv-managed Pythons when python_source = "local"
+SELF_CONTAINED_UNDO_PATH = GENERATED_DIR + "\\self_contained_undo.json"  # settings before make-self-contained
 LOCAL_UV_CACHE_DIR = GENERATED_DIR + "\\uv-cache"     # only used when uv_cache = "local"
 # pyproject.toml is generated from developer_settings.py (packages, python_version);
 # uv.lock and .python-version are committed; .venv is the app environment.

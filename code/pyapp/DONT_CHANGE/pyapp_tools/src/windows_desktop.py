@@ -214,7 +214,7 @@ def exercise(project: Path, output: Path) -> None:
         raise RuntimeError("Browser launcher did not exit.")
     print("PASS Browser shortcut, keyboard input and shutdown")
     script.write_text('print("probe log")\nraise RuntimeError("probe crash")\n', encoding="utf-8")
-    settings.write_text(original + "\nwindows_notification_on_failure = True\n", encoding="utf-8")
+    settings.write_text(original + '\non_failure = ["sound", "to_front", "notify"]\n', encoding="utf-8")
     for action, folder in (("crash-log-button", "crash logs"), ("log-button", "logs")):
         _capture(project, output, action)  # starts the app and clicks the button of its notification
         logs = [path for path in (project / folder).glob("*.txt") if not path.stem.endswith("_variables")]

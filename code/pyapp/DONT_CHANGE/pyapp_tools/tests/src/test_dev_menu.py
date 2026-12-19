@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -543,6 +544,7 @@ class SelfContainedTests(unittest.TestCase):
             LOCAL_UV_DIR=str(local_uv_dir),
             LOCAL_UV_EXE=str(local_uv_dir / "uv.exe"),
             LOCAL_PYTHONS_DIR=str(pythons),
+            SELF_CONTAINED_UNDO_PATH=str(root / "undo.json"),
         ), mock.patch.dict(os.environ), mock.patch("sys.stdout", io.StringIO()):
             mocks.update(patches)
             try:
@@ -551,6 +553,7 @@ class SelfContainedTests(unittest.TestCase):
                 mocks["error"] = error
             mocks["PYAPP_UV"] = os.environ.get("PYAPP_UV")
         mocks["local_uv_dir"] = local_uv_dir
+        mocks["undo_file"] = root / "undo.json"
         return mocks
 
     def test_declining_changes_nothing(self):
@@ -572,6 +575,54 @@ class SelfContainedTests(unittest.TestCase):
         mocks["sync"].assert_not_called()
         # uv_install_if_missing is already "local": only the two others change.
         mocks["edit_settings"].assert_called_once_with({"uv_prefer": "local", "python_source": "local"})
+        saved = json.loads(mocks["undo_file"].read_text(encoding="utf-8"))
+        self.assertEqual(saved, {"uv_prefer": "global", "python_source": "uv_user"})
+
+    def undo(self, saved: Optional[str], *, confirmed: bool = True, **current: str) -> Dict[str, Any]:
+        """Run cmd_undo_self_contained with this undo file content; return its mocks."""
+        from pyapp.DONT_CHANGE.scripts.dev_tools import self_contained
+
+        patches: Dict[str, Any] = {
+            "settings": mock.Mock(
+                return_value=types.SimpleNamespace(**{**self_contained.SELF_CONTAINED_SETTINGS, **current})
+            ),
+            "confirm": mock.Mock(return_value=confirmed),
+            "refuse_mutation_while_running": mock.Mock(),
+            "invalidate_runtime_cache": mock.Mock(),
+            "edit_settings": mock.Mock(return_value=[]),
+            "print_settings_diff": mock.Mock(),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "undo.json")
+            if saved is not None:
+                file.write_text(saved, encoding="utf-8")
+            with mock.patch.multiple(self_contained, **patches), mock.patch.object(
+                self_contained.paths, "SELF_CONTAINED_UNDO_PATH", str(file)
+            ), mock.patch("builtins.print"):
+                self_contained.cmd_undo_self_contained([])
+            patches["file_left"] = file.is_file()
+        return patches
+
+    def test_undo_restores_the_saved_settings(self):
+        mocks = self.undo('{"python_source": "system", "uv_prefer": "global"}')
+        mocks["edit_settings"].assert_called_once_with({"uv_prefer": "global", "python_source": "system"})
+        mocks["invalidate_runtime_cache"].assert_called_once()
+        self.assertFalse(mocks["file_left"])
+
+    def test_undo_without_usable_saved_settings_takes_the_defaults(self):
+        for saved in (None, "broken", "[]", '{"python_source": "nonsense"}'):
+            with self.subTest(saved=saved):
+                self.undo(saved)["edit_settings"].assert_called_once_with(
+                    {"uv_prefer": "global", "uv_install_if_missing": "global", "python_source": "uv_user"}
+                )
+
+    def test_undo_changes_nothing_when_declined_or_not_self_contained(self):
+        declined = self.undo('{"python_source": "system"}', confirmed=False)
+        declined["edit_settings"].assert_not_called()
+        self.assertTrue(declined["file_left"])
+        shared = self.undo(None, uv_prefer="global", uv_install_if_missing="global", python_source="uv_user")
+        shared["edit_settings"].assert_not_called()
+        shared["confirm"].assert_not_called()
 
     def test_an_environment_already_on_the_local_python_is_only_synced(self):
         mocks = self.make(venv_is_local=True)

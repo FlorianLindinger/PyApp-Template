@@ -199,6 +199,7 @@ install that expires at the next exact sync, choose `scope="temporary"`.
 | `clean` | Deletes logs, crash logs or per-run diagnostics. |
 | `remove-shortcuts` | Removes every shortcut Setup created. Run Setup to create them again. |
 | `make-self-contained` | Copies uv and Python into `generated/` and switches the settings to them, so the folder runs on other PCs without internet. Shows what it changes and asks first. |
+| `undo-self-contained` | The way back: sets `python_source`, `uv_prefer` and `uv_install_if_missing` to what they were before `make-self-contained`, so the app uses the uv and Python of this PC again. Shows the changes and asks first. Then run Setup; it rebuilds the environment with the same package versions (with internet if uv, Python or a package is missing). The copies in `generated/uv` and `generated/pythons` can then be deleted. |
 | `update-launcher [--check] [--zip PATH] [--allow-major]` | Updates `DONT_CHANGE` to the newest PyApp-Template release (or a downloaded `.zip`). Shows the versions, the changelog, new and removed settings and the changed files, and asks first. Refuses a new major version without `--allow-major`. The swap happens in a new window after this one closes; the previous version stays in `generated/backups`. Changes to installed or prepared release files after preview cancel the swap. |
 
 ### Startup timing
@@ -241,6 +242,7 @@ The checks read the saved files, skip `app_check_exclude_folders` and change not
   `developer_settings.py`, `generated/.python-version` and `generated/uv.lock`.
 - **A folder that runs offline on another PC:** `make-self-contained` → copy the whole folder
   (a Git clone lacks the local uv, Python and packages) → run Setup there once.
+  Undo it with `undo-self-contained`, then run Setup.
 
 ## The app's tests: code/tests
 
@@ -357,6 +359,7 @@ The launcher creates and maintains this folder. Change packages and the Python v
 | `.venv/` | The app's Python environment | Ignored |
 | `uv/` | Local copy of uv when configured, for example after `make-self-contained` | Ignored |
 | `pythons/` | Python installed for this project when `python_source = "local"` | Ignored |
+| `self_contained_undo.json` | The settings from before `make-self-contained`, for `undo-self-contained` | Ignored |
 | `uv-cache/` | Local download cache when `uv_cache = "local"` | Ignored |
 | `backups/` | The previous launcher after `update-launcher` | Ignored |
 | `update/` | Temporary: the new launcher unpacked by `update-launcher` before the swap; safe to delete when no update is running | Ignored |
