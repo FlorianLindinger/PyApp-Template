@@ -54,9 +54,10 @@ jobs:
             # The compilers' work files and the build's bookkeeping are not part of the program.
             Get-ChildItem $stage -Directory | Where-Object { $_.Name -eq "build" -or $_.Name -like "*.build" } | Remove-Item -Recurse -Force
             Get-ChildItem $stage -File | Where-Object { $_.Name -like "*.spec" -or $_.Name -in "compilation-report.xml", ".pyapp-compilation" } | Remove-Item -Force
-            $top = @(Get-ChildItem $stage)
-            if ($top.Count -eq 1 -and $top[0].Extension -eq ".exe") {
-              Copy-Item $top[0].FullName "dist/$name.exe"  # a single-file build
+            $single = @(Get-ChildItem $stage -File -Filter *.exe)
+            if ($single.Count -eq 1) {
+              # A single-file build; Nuitka leaves the folder it was made from beside it.
+              Copy-Item $single[0].FullName "dist/$name.exe"
             } else {
               Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
             }

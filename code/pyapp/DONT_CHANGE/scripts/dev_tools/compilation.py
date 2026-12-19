@@ -577,7 +577,8 @@ def _build(
     executables = built_programs(target)
     print_fields([("Folder", target), *(("Program", path) for path in executables[:3])])
     print_info("Test it on a PC without Python before sharing it.")
-    return next((path for path in executables if path.stem == name), None)
+    # Nuitka leaves the folder a single file was made from beside it: the outer one is the result.
+    return min((path for path in executables if path.stem == name), key=lambda path: len(path.parts), default=None)
 
 
 def built_programs(target: Path) -> List[Path]:
