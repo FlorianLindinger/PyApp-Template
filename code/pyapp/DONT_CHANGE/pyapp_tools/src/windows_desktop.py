@@ -41,11 +41,20 @@ CONTROLS = """
     ticket.with_suffix(".tmp").replace(ticket)
     def poll():
         request = folder / "request"
-        if request.exists():
-            action = request.read_text(encoding="ascii")
-            request.unlink()
+        action = ""
+        try:
+            if request.exists():
+                action = request.read_text(encoding="ascii")
+                request.unlink()
+        except OSError as error:  # e.g. a virus scanner reads the new file: the next poll tries again
+            action = ""
+            with (folder / "desktop probe.txt").open("a", encoding="utf-8") as report:
+                report.write(f"request: {error!r}\\n")
+        if action:
             if action == "tray":
-                pyapp_api.minimize_to_tray(False)
+                done = pyapp_api.minimize_to_tray(False)
+                with (folder / "desktop probe.txt").open("a", encoding="utf-8") as report:
+                    report.write(f"minimize_to_tray: {done}\\n")
             if action == "notify":
                 ok = pyapp_api.notify("PyApp desktop probe", "Notification check", via="tray")
                 (folder / "notification").write_text(str(ok), encoding="ascii")
@@ -646,12 +655,24 @@ def _registered(window: int) -> bool:
     return ctypes.windll.shell32.Shell_NotifyIconGetRect(ctypes.byref(identity), ctypes.byref(rect)) >= 0
 
 
+def _probe_report(project: Path) -> List[str]:
+    """What the test controls in the example app noted."""
+    report = project / "code" / "desktop probe.txt"
+    return report.read_text(encoding="utf-8").splitlines() if report.exists() else []
+
+
 def _tray_cycles(project: Path, output: Path, window: int, pid: int) -> None:
     before = (0, 0)
     for count in range(6):
         _request(project / "code", "tray")
         if not fresh.wait_until(lambda: not USER.IsWindowVisible(window) and bool(_tray_window()), 10):
-            raise RuntimeError("The tray did not hide the window.")
+            report = _probe_report(project)
+            raise RuntimeError(
+                f"The tray did not hide the window in cycle {count + 1}: "
+                f"visible {USER.IsWindowVisible(window)}, minimized {USER.IsIconic(window)}, "
+                f"tray window {_tray_window()}, request waiting {(project / 'code' / 'request').exists()}, "
+                f"{len(report)} reports, the last: {report[-3:]}"
+            )
         tray = _tray_window()
         if not fresh.wait_until(lambda tray=tray: _registered(tray), 5):
             raise RuntimeError("Shell did not register the tray icon.")
@@ -664,6 +685,9 @@ def _tray_cycles(project: Path, output: Path, window: int, pid: int) -> None:
             raise RuntimeError("The tray icon remained after restore.")
         if not count:
             before = _resources(pid)
+    blocked = [line for line in _probe_report(project) if line.startswith("request: ")]
+    if blocked:
+        print(f"Requests that were blocked for a moment: {len(blocked)}, e.g. {blocked[0]}")
     after = _resources(pid)
     print("Tray cycles, handles and working set", before, after)
     if after[0] - before[0] > 20 or after[1] - before[1] > 32 * 1024 * 1024:
