@@ -58,12 +58,20 @@ def vboxmanage() -> Path:
 
 
 def check_zip_on_every_windows(archive: Path, *, timeout: int = 1800, evidence: Optional[Path] = None) -> None:
-    """check_zip on Windows 11, then on Windows 10 if its VM exists; its evidence goes to `evidence`/windows10."""
+    """check_zip on Windows 11, then on Windows 10 and a PC with company policies if their VM exists.
+
+    Their evidence goes to `evidence`/windows10 and `evidence`/company.
+    """
+    import test_company_windows  # it uses this module
+
     check_zip(archive, DEFAULT_VM, timeout=timeout, evidence=evidence)
-    if not _vm_exists(WINDOWS_10_VM):
-        _ui.warn(f"Windows 10 was not tested: no VM {WINDOWS_10_VM}. See pyapp_tools/README.md, Windows 10.")
+    if not vm_exists(WINDOWS_10_VM):
+        _ui.warn(
+            f"Windows 10 and company policies were not tested: no VM {WINDOWS_10_VM}. See pyapp_tools/README.md, Windows 10."
+        )
         return
     check_zip(archive, WINDOWS_10_VM, timeout=timeout, evidence=evidence / "windows10" if evidence else None)
+    test_company_windows.check_zip(archive, evidence=evidence / "company" if evidence else None)
 
 
 def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional[Path] = None) -> None:
@@ -128,6 +136,56 @@ def check_zip(archive: Path, vm: str, *, timeout: int = 1800, evidence: Optional
     baseline = None if vm == WINDOWS_10_VM else os.environ.get("PYAPP_STARTUP_BASELINE")
     compare_startup(folder / "online/startup.json", baseline)
     _ui.success(f"Clean Windows passed online and offline. SHA-256 {digest}")
+
+
+def vbox_runner(binary: Path, clone: str) -> Callable[..., str]:
+    """A function that runs VBoxManage with its arguments and returns the output; a failure raises."""
+
+    def run(*args: str) -> str:
+        # Only the read-only source selection uses a supplied name. All changes target our new UUID.
+        try:
+            # Direct argv to a resolved VBoxManage.exe, never a shell or guest-provided command.
+            result = subprocess.run(  # noqa: S603
+                [str(binary), *args], capture_output=True, timeout=120, check=False, encoding="utf-8", errors="replace"
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f"VBoxManage {args[0]} timed out. Check clone {clone}.") from exc
+        if result.returncode:
+            raise RuntimeError(f"VBoxManage {args[0]} failed: {result.stderr.strip() or result.stdout.strip()}")
+        return result.stdout
+
+    return run
+
+
+def clone_vm(run: Callable[..., str], vm: str, clone: str, base: Path) -> None:
+    """Register the disposable linked clone `clone` (a new UUID) of the VM's snapshot, stored in `base`."""
+    command = ["clonevm", vm, "--snapshot", SNAPSHOT, "--options", "link", "--basefolder", str(base)]
+    run(*command, "--name", f"PyApp-{clone}", "--uuid", clone, "--register")
+
+
+def share_folder(
+    run: Callable[..., str], clone: str, name: str, folder: Path, drive: str, *, readonly: bool = False
+) -> None:
+    """Share a host folder with the clone; the guest opens it as \\\\VBOXSVR\\<name>."""
+    command = ["sharedfolder", "add", clone, "--name", name, "--hostpath", str(folder)]
+    if readonly:
+        command.append("--readonly")
+    run(*command, "--automount", "--auto-mount-point", drive)
+
+
+def signed_in_user(run: Callable[..., str], clone: str) -> str:
+    """Who is signed in, as the Guest Additions report it; "" until then."""
+    value = run("guestproperty", "get", clone, "/VirtualBox/GuestInfo/OS/LoggedInUsersList")
+    return value.strip()[len("Value:") :].strip() if value.startswith("Value:") else ""
+
+
+def vm_exists(name: str) -> bool:
+    """Whether VirtualBox has a VM with exactly this name."""
+    # A fixed query to a resolved VBoxManage.exe.
+    listed = subprocess.run(  # noqa: S603
+        [str(vboxmanage()), "list", "vms"], capture_output=True, timeout=120, check=True, encoding="utf-8"
+    ).stdout
+    return any(line.startswith(f'"{name}" ') for line in listed.splitlines())
 
 
 def compare_startup(current: Path, baseline: Optional[str]) -> None:
@@ -206,31 +264,11 @@ def _registered_virtualbox_folder() -> str:
         return ""
 
 
-def _vm_exists(name: str) -> bool:
-    # A fixed query to a resolved VBoxManage.exe.
-    listed = subprocess.run(  # noqa: S603
-        [str(vboxmanage()), "list", "vms"], capture_output=True, timeout=120, check=True, encoding="utf-8"
-    ).stdout
-    return any(line.startswith(f'"{name}" ') for line in listed.splitlines())
-
-
 def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> None:
     clone = str(uuid.uuid4())
     _ui.fields([("Mode", output.name), ("Disposable VM", clone)])
 
-    def run(*args: str) -> str:
-        # Only the read-only source selection uses the supplied name. All changes target our new UUID.
-        try:
-            # Direct argv to a resolved VBoxManage.exe, never a shell or guest-provided command.
-            result = subprocess.run(  # noqa: S603
-                [str(binary), *args], capture_output=True, timeout=120, check=False, encoding="utf-8", errors="replace"
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"VBoxManage {args[0]} timed out. Check clone {clone}.") from exc
-        if result.returncode:
-            raise RuntimeError(f"VBoxManage {args[0]} failed: {result.stderr.strip() or result.stdout.strip()}")
-        return result.stdout
-
+    run = vbox_runner(binary, clone)
     base = check_temp_dir()
     _ui.info(f"Clone storage: {base} ({shutil.disk_usage(base).free / 1024**3:.1f} GiB free)")
     with tempfile.TemporaryDirectory(prefix="pyapp-input-", dir=base) as folder:
@@ -245,21 +283,7 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
             (source / "offline.txt").write_text(digest, encoding="ascii")
         else:
             _write_template_zip(package, source / "template.zip")
-        run(
-            "clonevm",
-            vm,
-            "--snapshot",
-            SNAPSHOT,
-            "--options",
-            "link",
-            "--basefolder",
-            str(base),
-            "--name",
-            f"PyApp-{clone}",
-            "--uuid",
-            clone,
-            "--register",
-        )
+        clone_vm(run, vm, clone, base)
         try:
             details = run("showvminfo", clone, "--machinereadable")
             if 'VMState="poweroff"' not in details.splitlines() or "SharedFolderPath" in details:
@@ -275,31 +299,8 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
                 if set(actual) != {num for num, _ in adapters} or set(actual.values()) != {"none"}:
                     raise RuntimeError("An offline VM network adapter is still enabled.")
             # The Windows guest can resolve the UNC shares after Guest Additions mounts them.
-            run(
-                "sharedfolder",
-                "add",
-                clone,
-                "--name",
-                "PyAppInput",
-                "--hostpath",
-                str(source),
-                "--readonly",
-                "--automount",
-                "--auto-mount-point",
-                "Y:",
-            )
-            run(
-                "sharedfolder",
-                "add",
-                clone,
-                "--name",
-                "PyAppOutput",
-                "--hostpath",
-                str(output),
-                "--automount",
-                "--auto-mount-point",
-                "Z:",
-            )
+            share_folder(run, clone, "PyAppInput", source, "Y:", readonly=True)
+            share_folder(run, clone, "PyAppOutput", output, "Z:")
 
             def save_log() -> None:
                 # Unregistering the disposable VM also deletes the log with the host's actual error.
@@ -325,13 +326,8 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
             try:
                 _ui.step("Waiting for guest sign-in, project setup and launch tests ...")
 
-                def signed_in() -> str:
-                    # Reported by the Guest Additions; "No value set!" until someone signs in.
-                    value = run("guestproperty", "get", clone, "/VirtualBox/GuestInfo/OS/LoggedInUsersList")
-                    return value.strip()[len("Value:") :].strip() if value.startswith("Value:") else ""
-
                 try:
-                    _wait_for_guest(output, digest, timeout, signed_in, screen)
+                    _wait_for_guest(output, digest, timeout, lambda: signed_in_user(run, clone), screen)
                 except GuestFrozen:
                     save_log()
                     raise

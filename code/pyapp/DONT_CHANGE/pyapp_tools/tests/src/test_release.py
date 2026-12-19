@@ -13,6 +13,7 @@ from project_location import DONT_CHANGE
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
     import release
+    import test_company_windows  # noqa: F401 - test_clean_windows imports it later, without this path
 
 CHANGELOG = "# Log\n\n## unreleased\n\n- A change.\n\n## 1.2.3 - 2026-01-01\n\n- Old.\n"
 

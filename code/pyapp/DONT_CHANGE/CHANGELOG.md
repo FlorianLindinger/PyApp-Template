@@ -30,6 +30,15 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
 - Setup names what is missing and how to get it back when the launcher folder is incomplete or
   `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
   this one by copying the Setup file from the template).
+- **PCs managed by a company**, now tested automatically with a proxy, AppLocker and restricted PowerShell:
+  - The first download works behind proxies that replace certificates with the company's own (before: "The
+    revocation function was unable to check revocation"). The first Python download respects
+    `use_system_certificates` too.
+  - Where PowerShell is restricted, a new app is still made completely. One message says that its icons must be
+    made on another PC, and a crash shows one line instead of the notification.
+  - When Windows blocks uv or Python, also if a policy changed after Setup, the message says what to do: use a
+    copy made with `make-self-contained` in a folder where the company allows programs.
+- Setup reports missing icons once instead of once per shortcut, and says how to make them.
 - Links to the crash log and other files in Windows Terminal also open when the path has characters such as "ü".
 - `developer_settings.py` says how to stop the question that newer versions of Windows Terminal ask before they open
   a code line in your editor.

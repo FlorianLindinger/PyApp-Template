@@ -168,8 +168,9 @@ def explain_start_failure(path: object, error: OSError) -> str:
     if getattr(error, "winerror", None) in POLICY_ERRORS:
         return (
             f'Windows refused to start "{path}". A company policy (AppLocker, Windows Defender Application Control) '
-            "or an antivirus program may block programs in this folder. Ask your IT department to allow it, or use a "
-            'Python they installed with python_source = "system" in developer_settings.py.'
+            "or an antivirus program may block programs in this folder. Ask your IT department to allow it or to name "
+            "a folder where programs may run: a copy of the project made with the make_self_contained dev tool works "
+            "there with its own uv and Python."
         )
     return f'"{path}" could not be started: {error}'
 

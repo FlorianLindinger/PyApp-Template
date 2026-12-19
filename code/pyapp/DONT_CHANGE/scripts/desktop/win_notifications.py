@@ -32,6 +32,10 @@ from pyapp.DONT_CHANGE.scripts.traceback_render import clickable_uri
 # never as script source. In particular $(), quotes and XML metacharacters cannot execute code.
 TOAST_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    'No Windows notification: a company policy restricts Windows PowerShell on this PC, which shows them.'
+    exit 2
+}
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 try {
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime] > $null

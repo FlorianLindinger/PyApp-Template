@@ -54,6 +54,7 @@ groups and files you name, `tests/run_<group>.bat` one group (`app`, `setup`, `b
 | `checks/single/verify_launcher.bat [--fix] [--allow-warnings] [--latest]` | Runs Ruff lint (including pathlib `PTH` and security `S` checks), Ruff format and strict Pyrefly on `DONT_CHANGE`, targeting Python 3.8 with its own `ruff.toml` and `pyrefly.toml`. Pyrefly warnings are shown and fail by default. Pass `--allow-warnings` to allow a warnings-only run, including through `check_all.bat`, `check_quick.bat`, and `check_static.bat`. `--fix` applies safe Ruff fixes and formatting first; `--unsafe-fixes` also applies Ruff's unsafe ones. Needs Ruff and Pyrefly (at least 1.5.0) on PATH, or `uvx`. Use `--latest` with uv for a fresh isolated resolution. |
 | `checks/single/test_all_pythons.bat [versions] [--pattern]` | Runs the regression tests on Python 3.8, the template's configured Python and the newest stable Python, or on the versions you name. The Pythons are kept in your temporary folder. |
 | `checks/single/test_clean_windows.bat [ZIP] [--vm NAME] [--timeout SECONDS]` | Test a trusted launcher ZIP or a temporary build of the tracked launcher files in a disposable Windows 11 VM, and a Windows 10 one if it is set up. [Setup and evidence](#clean-windows-11). |
+| `checks/single/test_company_windows.bat [ZIP] [--timeout SECONDS] [--evidence FOLDER]` | Uses the launcher in a disposable Windows 10 VM set up like a company's PC: downloads only through a proxy with the company's certificate, restricted PowerShell, blocked programs. [Details](#company-policies). |
 | `checks/single/test_fresh_clone.bat [--timeout] [--keep]` | Clones the current commit into a temporary folder with spaces in its path, runs Setup, starts the launcher without a terminal and runs a dev tool, which finds files missing from Git. Then smoke tests: the log without a terminal (prints and native output), a Python error (crash log), a hard interpreter crash (crash log, last output kept), a start without internet, a start after moving the folder, a start from a network path (`\\localhost\C$`, when this account may open it), and Setup updating the shortcuts for the new place. Only committed files are tested, and it lists what isn't committed. `main.py` in the clone is replaced by a probe, and Setup there leaves your Start Menu and Desktop alone. Not covered: a missing package, whose recovery menu waits for an answer. |
 | `checks/single/test_new_app.bat [--keep]` | Does what the first push of a new app does on GitHub: makes an app from the current commit in a temporary folder, runs Setup, commits with the app's Git hooks and runs the commands of the app checks workflow in a fresh checkout (environment, Ruff, Pyrefly, example tests). On Linux it runs the leak check workflow instead. GitHub runs both for the template. Only committed files are tested. |
 | `checks/single/test_update.bat [--keep]` | Installs the last released version (newest `vX.Y.Z` tag; the current commit while there is none), runs Setup, starts the app, then lets that version's own `update-launcher` install the current launcher. The user's files must stay unchanged, and Setup, the shortcuts and the app must still work. Only committed files are tested. |
@@ -82,7 +83,7 @@ logs, screenshots and `results.json`. To choose another empty directory, pass
 | App checks | Run `dev check-ruff-pyrefly` with the app's own lint, format and type rules. App Pyrefly warnings remain informational. |
 | Slow | Real downloads, supported Python checks, a fresh clone of HEAD, path lengths, Node.js browser tests, the app's tests and Linux in WSL (shell tests, fallback start and build) |
 | New app and update | The first push of a new app with its GitHub checks; an update from the last release with that version's own updater |
-| Windows | Two disposable clones of the same powered-off Windows 11 snapshot, and of the Windows 10 one if it is set up, described below |
+| Windows | Two disposable clones of the same powered-off Windows 11 snapshot, and of the Windows 10 one if it is set up, described below. Then a Windows 10 clone with [company policies](#company-policies) |
 | Compilation | Builds and launches each preset, including the example GUI and its buttons with both compilers; then uses what compiled apps get from the launcher (logs, crash messages, packages, uninstalling) |
 
 Full runs require every step. Exit 0 means success, 1 means a failure, and 2 means
@@ -123,8 +124,8 @@ Every check shows its usual time when it starts, and so does the report. The num
 | `check_quick`, all launcher tests in parallel | 1-2 min |
 | `check_slow` | 3-10 min |
 | `check_compile` | 5-35 min (Nuitka's cache makes repeated runs faster) |
-| Windows guests | 10-30 min |
-| `check_all` | 20-60 min, mostly the Windows guests |
+| Windows guests | 20-50 min |
+| `check_all` | 30-70 min, mostly the Windows guests |
 
 ## Clean Windows 11
 
@@ -395,6 +396,34 @@ Guest Additions, automatic sign-in and the Startup copy.
    after success. If a later desktop check fails, the offline check can still run when
    both SHA-256 hashes in `online/portable.txt` match the source and portable ZIPs.
    The desktop failure still fails the Windows stage.
+
+### Company policies
+
+`test_company_windows` uses a clone of `PyApp-Windows10` as a PC managed by a company. `check_all`, releases
+and `test_clean_windows.bat` without `--vm` run it after the Windows 10 test. It needs the VM made by
+[`setup_windows_vm.bat`, choice 5](#windows-10), with its `tester-password.txt`, Git (for OpenSSL) and the internet.
+
+Before anything is installed, an administrator's script in the guest sets these policies:
+
+- **Proxy:** Windows' firewall blocks every direct connection to the internet. `HTTPS_PROXY` leads to a proxy
+  that this PC runs only for the test. It opens every HTTPS connection with its own certificate, which the guest
+  trusts. The certificate names no address for withdrawals, like those of many companies.
+- **Scripts:** AppLocker refuses scripts outside Windows and Program Files, so Windows PowerShell runs in its
+  constrained language mode. Batch files are allowed.
+- **Programs**, in the second half: only Windows, Program Files and `C:\Company Apps` may run programs.
+
+| The standard user then does | Expected |
+| --- | --- |
+| Makes an app from the launcher ZIP | Works. The icons are missing, and one message says why. |
+| Runs Setup, starts the app from its shortcut | uv, Python and a package come through the proxy |
+| Lets the app fail | Crash log |
+| Runs `make-self-contained` in a copy | Works |
+| Runs Setup in the user folder while programs are blocked there | Fails and says what is blocked and what to do |
+| Runs Setup and the app in the allowed folder | The portable copy works |
+
+The guest's files (`results.txt`, one text per step, a screenshot) are in the printed evidence folder, in a
+report under `windows\company`. Not covered: Windows Defender Application Control, a proxy that asks for a
+password, and companies that also block batch files, where the launcher cannot start.
 
 The median of three warm GUI starts must be at most 30 seconds. Save
 `windows\online\startup.json` with each release. For comparison set

@@ -27,6 +27,7 @@ with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *
     import ignore_local_environment_pins as pins_tool
     import test_all_pythons as python_tool
     import test_clean_windows as windows_tool
+    import test_company_windows as company_tool
     import test_fresh_clone as clone_tool
     import test_linux as linux_tool
     import test_new_app as new_app_tool
@@ -199,11 +200,43 @@ class CleanWindowsTests(unittest.TestCase):
                 windows_tool, "vboxmanage", return_value=Path("VBoxManage.exe")
             ), mock.patch.object(
                 windows_tool.subprocess, "run", return_value=mock.Mock(stdout=listed)
-            ), mock.patch.object(windows_tool, "check_zip") as checked, mock.patch("builtins.print"):
+            ), mock.patch.object(windows_tool, "check_zip") as checked, mock.patch.object(
+                company_tool, "check_zip"
+            ) as company, mock.patch("builtins.print"):
                 windows_tool.check_zip_on_every_windows(Path("a.zip"), evidence=Path("evidence"))
+                self.assertEqual(company.call_count, len(expected) - 1)
                 self.assertEqual([call[0][1] for call in checked.call_args_list], expected)
                 folders = [call[1]["evidence"] for call in checked.call_args_list]
                 self.assertEqual(folders, [Path("evidence"), Path("evidence/windows10")][: len(expected)])
+
+    def test_the_company_check_needs_every_step_its_texts_and_the_proxy(self):
+        script = Path(company_tool.__file__).with_name("windows_company_user.cmd").read_text(encoding="utf-8")
+        self.assertIn(f"in ({' '.join(company_tool.EXPECTED)}) do call :check", script)
+        for step in company_tool.EXPECTED:
+            self.assertIn(f"\n:{step}\n", script)
+
+        def problems(changed: str = "", text: str = "", code: str = "", hosts: Tuple[str, ...] = company_tool.HOSTS):
+            with tempfile.TemporaryDirectory() as folder:
+                lines = []
+                for step, (_, succeeds, texts) in company_tool.EXPECTED.items():
+                    output = text if step == changed and text else "\n".join(texts)
+                    Path(folder, f"{step}.txt").write_text(output, encoding="utf-8")
+                    lines.append(f"{step} {code if step == changed and code else int(not succeeds)}")
+                Path(folder, "results.txt").write_text("\n".join(lines), encoding="utf-8")
+                results = company_tool.evaluate(Path(folder), list(hosts))
+            return [result for _, result in results if result != "passed"]
+
+        self.assertEqual(problems(), [])
+        self.assertEqual(problems("setup", code="1"), ["failed: exit code 1, see setup.txt"])
+        self.assertEqual(problems("blocked", code="0"), ["failed: exit code 0, see blocked.txt"])
+        self.assertEqual(problems("crash", text="nothing"), ['failed: no "an error on purpose" in crash.txt'])
+        self.assertEqual(
+            problems("policy", text="Traceback (most recent call last):"), ["failed: a traceback in policy.txt"]
+        )
+        self.assertEqual(problems(hosts=("github.com", "pypi.org")), ["failed: not files.pythonhosted.org"])
+        with tempfile.TemporaryDirectory() as folder:
+            results = company_tool.evaluate(Path(folder), [])
+        self.assertTrue(all(result.startswith("failed") for _, result in results))
 
     def test_a_guest_that_signed_in_but_never_reported_fails_early_with_the_reason(self):
         for users, log, message in (

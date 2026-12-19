@@ -189,7 +189,11 @@ def main() -> None:
         from pyapp.DONT_CHANGE.scripts.actions import gen_icons
 
         print_heading("Icons")
-        gen_icons.main()
+        try:
+            gen_icons.main()
+        except SetupError as error:
+            # Everything else works without them; the shortcuts show a plain Windows icon.
+            print_warn(str(error))
     from pyapp.DONT_CHANGE.scripts.config import settings
     from pyapp.DONT_CHANGE.scripts.hidden_caches import apply_root_visibility
 

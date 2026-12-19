@@ -599,7 +599,7 @@ class DurationTests(unittest.TestCase):
 
     def test_checks_that_did_not_run_show_their_usual_duration(self):
         self.assertEqual(
-            tool._not_run([tool.WINDOWS_STEP]), [[tool.WINDOWS_STEP.label, "not run", "usually 10-30 min"]]
+            tool._not_run([tool.WINDOWS_STEP]), [[tool.WINDOWS_STEP.label, "not run", "usually 20-50 min"]]
         )
 
 

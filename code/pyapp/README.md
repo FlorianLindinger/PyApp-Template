@@ -92,6 +92,10 @@ managed by a company:
   and offer Python in their software portal. Packages still need an index the PC can reach. Without one, use a portable
   folder.
 - **Proxy:** set the Windows environment variable `HTTPS_PROXY` if your company uses one.
+- **Programs blocked:** the app's Python environment is inside the project folder, so a Python from your company alone
+  does not help. Ask IT in which folder programs may run, and put a copy made with `make-self-contained` there.
+- **PowerShell restricted:** the app works. Making icons and Windows notifications need PowerShell: run
+  `regenerate icons.cmd` on another PC and copy the `.ico` files.
 
 ## Developer tools
 
