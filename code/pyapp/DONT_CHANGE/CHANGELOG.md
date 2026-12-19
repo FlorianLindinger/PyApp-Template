@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+## 1.1.0 - 2026-12-19
+
 Replace `DONT_CHANGE`, and then:
 
 1. If your `developer_settings.py` has `icon_symbol_size = 0.4`, change it to `0.6` (see below).
