@@ -50,6 +50,11 @@ KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
             "f6dfcd31729259e7c7aebed4a62c4afa0f4d8168f068d511bb9269524defe72a",
         }
     ),
+    "pyapp-template-publish-command.yml": frozenset(
+        {
+            "52dbc6032cc1a8e2b7acf7c1f8435ed664dfb23314924bd57be16a2113ed3cea",
+        }
+    ),
 }
 # The same for .github/CONTRIBUTING.md: after changing it, add the new hash.
 CONTRIBUTING = "CONTRIBUTING.md"

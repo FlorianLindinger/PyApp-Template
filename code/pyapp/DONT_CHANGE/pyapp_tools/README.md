@@ -469,6 +469,13 @@ are pinned by release tag, not by commit SHA. Changing a workflow also needs its
 `KNOWN_TEMPLATE_WORKFLOWS` (`scripts/github/template_workflows.py`), and changing
 `.github/CONTRIBUTING.md` one in `KNOWN_CONTRIBUTING`.
 
+`pyapp-template-publish-command.yml` uploads the command `pyapp-template` ([cli](cli/README.md)) to PyPI. It
+only runs when started by hand: raise `version` in `cli/pyproject.toml`, merge to `main`, then Actions >
+"Publish the command pyapp-template on PyPI" > Run workflow. Started on another branch, it builds and tries the
+package but uploads nothing. PyPI trusts this workflow file together with the GitHub environment `pypi`
+(trusted publishing), so there is no token; renaming either needs the same change in the project's settings on
+PyPI. A version on PyPI cannot be replaced, only followed by a higher one.
+
 Use the [release checklist](../docs/RELEASE_CHECKLIST.md) to record the candidate commit, automated results,
 desktop checks and artifact validation. Desktop state/attention rules are in
 [WINDOW_LIFECYCLE.md](../docs/WINDOW_LIFECYCLE.md).

@@ -498,7 +498,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `startup_profile.py` | Measures one terminal launch from bootstrap to the first observed app window. |
 | `entrypoint.py` | Runs every tool with one error, exit-code and "Press Enter" policy (`fail_message`, `pause_on_success`). |
 | `config.py` | Loads `developer_settings.py` (filling in defaults for missing settings), validates every setting (all problems at once, with allowed values), checks the `[bootstrap]` rules and edits settings in place (keeps comments and CRLF). |
-| `errors.py` | `SettingsError`, `SetupError`, `LaunchCancelled`. |
+| `errors.py` | `SettingsError`, `SetupError`, `LaunchCancelled`, and the message for a missing Git. |
 | `diagnostics.py` | Records deliberately ignored errors in `tmp/diagnostics.log`. |
 | `console_tools.py` | Message styles, prompts, console title/icon/colors/taskbar identity, minimize/foreground, opening files in the editor. |
 | `launcher_ui.py` | Launcher-level appearance (settings colors), tracebacks of tools, log paths, Stop of running instances. |

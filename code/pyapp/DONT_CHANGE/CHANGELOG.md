@@ -19,6 +19,9 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
 - New command `pyapp-template` for [uv](https://docs.astral.sh/uv/): `new "My App"` creates an app, and `add` puts the
   launcher into an existing project without changing its files. See
   [its README](pyapp_tools/cli/README.md).
+- A missing Git gets a clear message with what it is needed for and how to install it: for packages from a
+  `git+` address, `release-app`, and Setup's `git_hooks`, which were silently off before. The developer tool `add`
+  says when a package makes Git necessary on every PC.
 - Setup names what is missing and how to get it back when the launcher folder is incomplete or
   `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
   this one by copying the Setup file from the template).
