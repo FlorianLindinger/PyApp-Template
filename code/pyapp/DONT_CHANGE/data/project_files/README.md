@@ -14,6 +14,7 @@
   </a>
   <a href="https://github.com/FlorianLindinger/PyApp-Template/releases/latest"><img alt="Newest release" src="https://img.shields.io/github/v/release/FlorianLindinger/PyApp-Template"></a>
   <a href="https://pypi.org/project/pyapp-template/"><img alt="pyapp-template on PyPI" src="https://img.shields.io/pypi/v/pyapp-template?logo=pypi&amp;logoColor=white"></a>
+  <a href="#try-the-demo"><img alt="Windows 10 or newer" src="https://img.shields.io/badge/Windows-10%2B-0078D4"></a>
   <a href="code/pyapp/README.md"><img alt="Python 3.8 or newer" src="https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&amp;logoColor=white"></a>
   <a href="code/pyapp/DONT_CHANGE/LICENSE.md"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <a href="https://github.com/astral-sh/uv"><img alt="uv" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json"></a>
@@ -58,7 +59,7 @@ The template is tested every month against the newest uv and Python.
 
 ## Try the demo
 
-Start on **Windows 11 x64** with internet access for the first setup.
+Start on **Windows 10 or 11 (x64)** with internet access for the first setup.
 
 1. Download `PyApp-Template-<version>.zip` from the [latest release](https://github.com/FlorianLindinger/PyApp-Template/releases/latest) and extract it
    into the folder where you want the app to live.

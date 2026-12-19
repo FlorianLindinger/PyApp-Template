@@ -30,6 +30,9 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
 - Setup names what is missing and how to get it back when the launcher folder is incomplete or
   `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
   this one by copying the Setup file from the template).
+- Links to the crash log and other files in Windows Terminal also open when the path has characters such as "ü".
+- `developer_settings.py` says how to stop the question that newer versions of Windows Terminal ask before they open
+  a code line in your editor.
 - The app's name now also appears from left to right in the developer tools, and one empty line below it is gone.
 - **Compiled apps** (`compile-app`) get more from the launcher:
   - The `.exe` is named after `program_name` (before: after the main script, so usually `main.exe`).

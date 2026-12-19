@@ -222,7 +222,8 @@ This takes about an hour, mostly for the Windows installation. The test needs th
 `PyApp-Windows11` (the VM) and `Automated-Testing` (the snapshot); `--vm NAME` picks another VM.
 
 **Without anyone at the VM:** after step 1, run `maintain\setup_windows_vm.bat` and choose 4
-(or `setup_windows_vm.bat -WindowsIso "D:\ISO\Windows11.iso" -Unattended`). VirtualBox's unattended
+(or `setup_windows_vm.bat -WindowsIso "D:\ISO\Windows11.iso" -Unattended`). Without an ISO path it downloads
+Windows 11 Enterprise (90-day trial) from Microsoft. VirtualBox's unattended
 install creates the VM and the administrator `tester` (its password is in `tester-password.txt` in the
 VM's folder) and installs the Guest Additions. At the next start a task creates `Jürgen Test` with
 automatic sign-in, hides Edge's first-run prompts and turns off automatic updates; then the host saves
@@ -231,7 +232,8 @@ the `Automated-Testing` snapshot. Steps 2 to 6 below are then done.
 When Hyper-V is on (Memory integrity, WSL 2 or Docker), VirtualBox runs on top of it ("NEM" in the
 VM's `VBox.log`). Guests are slower then and have frozen during tests: the test reports "The guest
 froze" after three minutes without a change on the guest's screen, keeps its evidence in
-`<mode>-froze` and starts a new guest once.
+`<mode>-froze` and starts a new guest once. Windows 10 then even stops while it starts if it has two
+processors, so its VM has one (`-Processors` changes that).
 
 **1. Prepare the host**
 
@@ -381,7 +383,12 @@ Guest Additions, automatic sign-in and the Startup copy.
    from the tested launcher ZIP) from a local server, Explorer extracts it with its download
    mark, and Setup is opened like a double-click and confirmed in Windows' security warning. Setup
    must remove the marks, and the app must start and stop.
-4. **Offline** boots a second fresh clone. Before boot the host disables every virtual
+4. **More situations** opens the Settings, Edit-Code and Logs shortcuts, crashes the app in seven ways without
+   a terminal (syntax error, exception, hard crash and silent exit, with and without a window) and once
+   minimized, Ctrl+clicks the links of a crash report in Windows Terminal, clicks the announcement of a
+   newer app release, switches the Python version, and pins the app to the taskbar: a crash must stay
+   on the pinned icon, also after a move. Windows 10 has no Windows Terminal; its links are skipped there.
+5. **Offline** boots a second fresh clone. Before boot the host disables every virtual
    network adapter and checks the result. The guest runs Setup from the self-contained
    copy with uv offline, verifies local executables and launches via the recreated shortcut.
    The probe must import the pinned dependency. The host removes the temporary payload

@@ -273,7 +273,7 @@ class CleanWindowsTests(unittest.TestCase):
             if op == "sharedfolder" and "PyAppInput" in args:
                 share = Path(args[args.index("--hostpath") + 1])
                 self.assertEqual(args[-4:], ["--readonly", "--automount", "--auto-mount-point", "Y:"])
-                for script in ("windows_desktop.py", "windows_ui.ps1", "windows_probe.py"):
+                for script in ("windows_desktop.py", "windows_situations.py", "windows_ui.ps1", "windows_probe.py"):
                     self.assertTrue((share / script).is_file())
                 offline = (share / "offline.txt").exists()
                 self.assertEqual((share / "template.zip").exists(), not offline)

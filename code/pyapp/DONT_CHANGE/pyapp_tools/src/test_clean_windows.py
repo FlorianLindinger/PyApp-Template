@@ -238,7 +238,7 @@ def _boot(binary: Path, vm: str, archive: Path, output: Path, timeout: int) -> N
         package = source / "launcher.zip"
         shutil.copyfile(archive, package)
         # Keep the harness on the read-only share so a standalone test can also probe older ZIPs.
-        for name in ("windows_probe.py", "windows_desktop.py", "windows_ui.ps1"):
+        for name in ("windows_probe.py", "windows_desktop.py", "windows_situations.py", "windows_ui.ps1"):
             shutil.copyfile(Path(__file__).with_name(name), source / name)
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         if output.name == "offline":

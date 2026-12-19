@@ -497,6 +497,8 @@ log_input_postfix = ""
 # In Windows Terminal, a click on a frame's "path:line" in a crash report opens that line in:
 #   "vscode", "cursor" or "pycharm"   that editor (it must be installed; other terminals show plain text)
 #   ""                                no links
+# Newer versions of Windows Terminal ask before they open it. To stop that, add this to its settings.json:
+#   "safeUriSchemes": ["vscode", "cursor", "pycharm"]
 traceback_link_editor = "vscode"
 
 # --- Sounds ---

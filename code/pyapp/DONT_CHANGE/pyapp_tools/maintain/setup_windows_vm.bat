@@ -10,7 +10,7 @@ echo [1] Create a VM from a Windows 11 ISO
 echo [2] Configure the test account ^(run as administrator inside the VM^)
 echo [3] Save the test snapshot ^(run on the host^)
 echo [4] Do all three without anyone at the VM ^(about an hour^)
-echo [5] Windows 10: download it from Microsoft, then do all three ^(needs 40 GB^)
+echo [5] Windows 10: download it from Microsoft, then do all three ^(needs 43 GB^)
 choice.exe /C 12345Q /N /M "Choose 1, 2, 3, 4, 5 or Q to quit: "
 if errorlevel 255 exit /b 1
 if errorlevel 6 exit /b 0
@@ -29,10 +29,14 @@ goto finish
 
 :unattended
 set "iso="
-set /p "iso=Windows 11 x64 ISO path: "
-if not defined iso exit /b 1
+set /p "iso=Windows 11 x64 ISO path (empty: download it from Microsoft): "
+if not defined iso goto download
 setlocal EnableDelayedExpansion
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "!vmScript!" -WindowsIso "!iso:"=!" -Unattended
+goto finish
+
+:download
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%vmScript%" -Unattended
 goto finish
 
 :windows10

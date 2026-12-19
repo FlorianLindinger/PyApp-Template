@@ -38,8 +38,9 @@ param(
     [int] $MemoryMB = 4096,
 
     [Parameter(ParameterSetName = 'Create')]
-    [ValidateRange(2, 32)]
-    [int] $Processors = 2,
+    # Windows 10 stops while starting when it gets two processors beside Hyper-V (used by WSL).
+    [ValidateRange(1, 32)]
+    [int] $Processors = $(if ($Windows10) { 1 } else { 2 }),
 
     [Parameter(ParameterSetName = 'Create')]
     [switch] $NoStart,
@@ -52,6 +53,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# VBoxManage writes UTF-8; with the console's own code page the test account's name would not be recognized.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $account = 'J' + [char]0xFC + 'rgen Test'
 $share = 'PyAppSetup'
 $snapshotName = 'Automated-Testing'
@@ -147,7 +150,8 @@ function Save-TestSnapshot {
     if ($signedIn -ne "Value: $account") {
         throw "Boot the VM and wait for $account to sign in automatically before saving the snapshot."
     }
-    Invoke-VirtualBox controlvm $VmName acpipowerbutton
+    # Through the Guest Additions: on a laptop the VM has a battery too, and Windows 10 ignores the power button.
+    Invoke-VirtualBox controlvm $VmName shutdown --halt
     $deadline = (Get-Date).AddMinutes(3)
     do {
         Start-Sleep -Seconds 3
@@ -335,9 +339,22 @@ if ($Unattended) {
     foreach ($port in 1, 2) {
         Invoke-VirtualBox storageattach $VmName --storagectl SATA --port $port --device 0 --type dvddrive --medium emptydrive
     }
-    $index = 1
+    $index = 0
     foreach ($line in (Invoke-VirtualBox unattended detect "--iso=$iso" --machine-readable)) {
         if ($line -match '^ImageIndex(\d+)="Windows 1[01] Pro \(') { $index = $Matches[1]; break }
+    }
+    $template = @()
+    if (!$index) {
+        # An evaluation ISO has no Pro edition and stops at VirtualBox's empty product key
+        # ("cannot find the Microsoft Software License Terms"): leave the key out of the answer file.
+        $index = 1
+        $source = Join-Path (Split-Path -Parent $vbox) 'UnattendedTemplates\win_nt6_unattended.xml'
+        $text = [IO.File]::ReadAllText($source)
+        $withoutKey = $text -replace '(?s)\s*<ProductKey>.*?</ProductKey>', ''
+        if ($withoutKey -eq $text) { throw "No <ProductKey> in $source. This VirtualBox version needs a change here." }
+        $answers = Join-Path $ownFolder 'answers-without-key.xml'
+        [IO.File]::WriteAllText($answers, $withoutKey)
+        $template = @("--script-template=$answers")
     }
     # The administrator account for maintaining the VM; its password stays in the VM's folder on this PC.
     $passwordFile = Join-Path $ownFolder 'tester-password.txt'
@@ -352,7 +369,7 @@ if ($Unattended) {
         '/tr \\VBOXSVR\PyAppSetup\unattended.cmd && shutdown.exe /r /t 30'
     Invoke-VirtualBox unattended install $VmName "--iso=$iso" --user=tester "--user-password-file=$passwordFile" `
         "--admin-password-file=$passwordFile" --full-user-name=tester `
-        "--image-index=$index" --install-additions "--additions-iso=$additions" --locale=en_US --country=US `
+        "--image-index=$index" @template --install-additions "--additions-iso=$additions" --locale=en_US --country=US `
         --time-zone=UTC --hostname=pyapp-test.local "--post-install-command=$guestPart" --start-vm=headless
     Write-Host "Installing Windows in $VmName without anyone at the VM. This takes about an hour; keep this window open."
     Wait-TestAccount
