@@ -105,7 +105,8 @@ A PySide6 GUI with an assets folder would change only these fields in the shippe
 ```
 
 Keep the other fields unchanged. Do not use the PySide6 plugin unless the app uses that toolkit.
-The `.exe` is named after `program_name`. The icon comes from `pyapp/icons/icon.ico`; entry script/Python version use normal developer
+The `.exe` is named after `program_name`. The icon comes from `pyapp/icons/icon.ico`, also for the
+app's windows unless it sets one itself; entry script/Python version use normal developer
 settings. Advanced metadata/compiler options can go in `extra_args`. Mode, console,
 output/report paths and automatic execution flags are reserved by the tool.
 

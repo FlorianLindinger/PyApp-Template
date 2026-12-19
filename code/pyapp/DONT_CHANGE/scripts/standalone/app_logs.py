@@ -33,7 +33,9 @@ _FATAL = ("Fatal Python error: ", "Windows fatal exception: ")
 _ENDED = "Ended normally."
 
 
-def start(name: str, folder: str, version: str = "", console: bool = False, report_url: str = "") -> Optional[Path]:
+def start(
+    name: str, folder: str, version: str = "", console: bool = False, report_url: str = "", build: str = ""
+) -> Optional[Path]:
     """Start logging; returns the log file, None with a console or where nothing can be written.
 
     Parameters
@@ -49,14 +51,17 @@ def start(name: str, folder: str, version: str = "", console: bool = False, repo
     report_url
         Address of a new issue, e.g. https://github.com/me/app/issues/new?template=bug.yml. The message
         then offers to open it, filled in with the error. Default: not offered.
+    build
+        How the program was built, for the log and the report, e.g. "PyInstaller, single file". Default: not shown.
     """
     # multiprocessing starts the same .exe again for every worker.
     if os.name != "nt" or "--multiprocessing-fork" in sys.argv:
         return None
     root = Path(folder)
-    app = _App(name, version, report_url)
+    app = _App(name, version, report_url, build)
     header = f"{f'{name} {version}'.strip()}, started {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
-    header += f"Python {platform.python_version()}, {platform.platform()}\n\n"
+    header += f"Python {platform.python_version()}, {platform.platform()}\n"
+    header += f"Compiled: {build}\n\n" if build else "\n"
     log: Optional[Path] = None
     try:
         for part in (LOGS, CRASH_LOGS):
@@ -71,6 +76,12 @@ def start(name: str, folder: str, version: str = "", console: bool = False, repo
         log = None  # e.g. a full disk: the program still starts
     sys.excepthook = _crash_hook(app, root, header, log, sys.excepthook)
     return log
+
+
+def system_line(name: str, version: str = "", build: str = "") -> str:
+    """The program, Python, Windows and how it was built in one line, for a problem report."""
+    line = f"App: {name} {version}".strip() + f", Python: {platform.python_version()}, Windows: {platform.platform()}"
+    return f"{line}, Started: compiled .exe" + (f" ({build})" if build else "")
 
 
 def data_folder(name: str) -> Path:
@@ -105,6 +116,7 @@ class _App(NamedTuple):
     name: str
     version: str
     report_url: str
+    build: str = ""
 
 
 def _redirect(log: Path, header: str) -> None:
@@ -275,8 +287,7 @@ def _issue_address(app: _App, details: str) -> str:
     """The report page with the error filled in; the person sees and can change it before sending."""
     from .leak_patterns import clean_text
 
-    system = f"App: {app.name} {app.version}".strip()
-    system += f", Python: {platform.python_version()}, Windows: {platform.platform()}, Started: compiled .exe"
+    system = system_line(app.name, app.version, app.build)
     log = clean_text(details.strip())
     title = f"Crash: {log.splitlines()[-1][:120]}" if log.startswith("Traceback") else "Crash of the Python interpreter"
     while True:

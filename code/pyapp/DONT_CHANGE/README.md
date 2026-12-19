@@ -562,6 +562,7 @@ wiring lives in the module that uses them.
 | `app_logs.py` | Logs, crash logs and the crash message of a program without the launcher, e.g. a compiled app. |
 | `app_update_hint.py` | Tells the people using a compiled app about a newer GitHub release; also the version comparison of all update checks. |
 | `app_splash.py` | Closes the start picture of a compiled single-file app when its first window shows. |
+| `app_icon.py` | Gives the windows of a compiled app the icon of its `.exe`, unless the app sets one itself. |
 | `system_tray.py` | Minimize-to-tray for any window: tray icon, a notification on minimize until the window was restored once, Restore/Stop menu, Explorer recovery and icon cleanup. |
 | `taskbar.py` | ITaskbarList3 progress states (running animation, full green/red, clear) and FlashWindowEx attention for any window. |
 | `launcher_swap.py` | Swaps a folder for a prepared new version once a process has ended, keeping the old one as a backup (`update-launcher`). |

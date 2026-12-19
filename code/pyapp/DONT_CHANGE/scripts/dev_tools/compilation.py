@@ -540,8 +540,8 @@ def _build(
             name,
         )
 
-    parts = build_parts.parts_for(s, build.mode, build.variant, build.jump_list, build.logs)
     compiler = BACKENDS[build.backend][1]
+    parts = build_parts.parts_for(s, build.mode, build.variant, build.jump_list, build.logs, compiler)
     print_heading("Compile app")
     print_fields(
         [

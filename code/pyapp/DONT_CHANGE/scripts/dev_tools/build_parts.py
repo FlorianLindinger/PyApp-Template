@@ -17,7 +17,7 @@ from typing import Dict, List, NamedTuple, Sequence, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import DATA_FOLDER, LICENSES, menu_entries
+from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import DATA_FOLDER, LICENSES, SYSTEM, menu_entries
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
 
@@ -49,7 +49,7 @@ def start():
     from .app_logs import data_folder
 
     FOLDER = data_folder({folder!r})
-    for part in (_logs, _splash, _licenses, _menu, _updates):
+    for part in (_logs, _splash, _icon, _licenses, _menu, _updates):
         try:
             part()
         except Exception:  # an extra must not stop the program
@@ -60,7 +60,7 @@ def _logs():
     if {logs!r}:
         from .app_logs import start
 
-        start(NAME, str(FOLDER), {version!r}, console={console!r}, report_url={report_url!r})
+        start(NAME, str(FOLDER), {version!r}, console={console!r}, report_url={report_url!r}, build={build!r})
 
 
 def _updates():
@@ -77,6 +77,12 @@ def _splash():
     start()
 
 
+def _icon():
+    from .app_icon import start
+
+    start()
+
+
 def _licenses():
     # Beside the logs: a single-file program unpacks this package into a temporary folder.
     source, target = Path(__file__).with_name({licenses!r}), FOLDER / {licenses!r}
@@ -85,11 +91,17 @@ def _licenses():
 
 
 def _menu():
-    from .app_jump_list import start
+    from urllib.parse import quote
 
-    entries = [
-        (title, kind, address.replace({marker!r}, str(FOLDER)), icon) for title, kind, address, icon in {entries!r}
-    ]
+    from .app_jump_list import start
+    from .app_logs import system_line
+
+    texts = {{{marker!r}: str(FOLDER), {system!r}: quote(system_line(NAME, {version!r}, {build!r}))}}
+    entries = []
+    for title, kind, address, icon in {entries!r}:
+        for marker, text in texts.items():
+            address = address.replace(marker, text)
+        entries.append((title, kind, address, icon))
     start(entries, str(Path(__file__).parent))
 '''
 NUITKA_PLUGIN = f"""from nuitka.plugins.PluginBase import NuitkaPluginBase
@@ -129,6 +141,7 @@ class Parts(NamedTuple):
     report_url: str = ""  # where the crash message reports a problem
     update_repository: str = ""  # "owner/name" to look for newer releases
     copyright: str = ""  # for the file's details in Explorer
+    build: str = ""  # how it was built, for logs and problem reports
 
 
 def file_name(program_name: str) -> str:
@@ -137,7 +150,12 @@ def file_name(program_name: str) -> str:
 
 
 def parts_for(
-    s: Union[ModuleType, SimpleNamespace], mode: str, variant: str, jump_list: bool = True, logs: bool = True
+    s: Union[ModuleType, SimpleNamespace],
+    mode: str,
+    variant: str,
+    jump_list: bool = True,
+    logs: bool = True,
+    compiler: str = "",
 ) -> Parts:
     """What a build with these options gets, from the developer settings.
 
@@ -160,6 +178,15 @@ def parts_for(
         # A console program may run in scripts: no message that waits for a click.
         update_repository=update_repository(s) if updates and not console else "",
         copyright=_copyright(),
+        build=", ".join(
+            part
+            for part in (
+                compiler,
+                "one folder" if mode == "standalone" else "single file",
+                "with console" if console else "no console",
+            )
+            if part
+        ),
     )
 
 
@@ -188,7 +215,8 @@ def add_to_build(
     """
     package = folder / PACKAGE
     package.mkdir()
-    modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_jump_list.py", "jump_list.py", "com_tools.py"]
+    modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_icon.py"]
+    modules += ["app_jump_list.py", "jump_list.py", "com_tools.py"]
     if parts.update_repository:
         modules.append("app_update_hint.py")  # only then: it needs the network modules
     for name in modules:
@@ -204,6 +232,8 @@ def add_to_build(
         licenses=LICENSES,
         entries=list(parts.entries),
         marker=DATA_FOLDER,
+        system=SYSTEM,
+        build=parts.build,
     )
     (package / "__init__.py").write_text(code, encoding="utf-8")
     env["PYTHONPATH"] = str(folder) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")

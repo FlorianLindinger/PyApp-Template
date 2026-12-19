@@ -560,7 +560,7 @@ def report_issue(
     output = recent_output() if include_log else []
     short = issues.problem_report(kind, system=system, output=output, lines=issues.ISSUE_OUTPUT_LINES)
     fields = {issues.DESCRIPTION_FIELDS[kind]: description} if description else {}
-    if kind == "bug":
+    if kind != "either":  # its form has one field for everything
         fields[issues.VERSION_FIELD] = issues.version_line(standard)
     if kind != "feature":
         fields["log"] = short  # last: shortened first when the address gets too long

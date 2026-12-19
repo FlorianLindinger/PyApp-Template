@@ -21,7 +21,7 @@ from project_location import DONT_CHANGE
 
 # isort: split
 
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compilation, license_texts
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
 from pyapp.DONT_CHANGE.scripts.standalone import app_logs, app_splash, app_update_hint
 
 # A program without a console: no stdout and stderr, like pythonw.exe and a compiled GUI. The
@@ -127,6 +127,8 @@ class ProgramLogs(unittest.TestCase):
         self.assertTrue(fields["version"][0].startswith("App: My App 1.2, Python: "))
         self.assertTrue(fields["log"][0].endswith("ValueError: wrong"))
         self.assertNotIn("bob", address)
+        compiled = app_logs._issue_address(app._replace(build="PyInstaller, single file"), error)
+        self.assertIn("compiled .exe (PyInstaller, single file)", parse_qs(urlsplit(compiled).query)["version"][0])
         other = app_logs._issue_address(app._replace(report_url="https://example.com/new"), "ValueError: wrong")
         self.assertIn("ValueError", parse_qs(urlsplit(other).query)["body"][0])
 
@@ -189,6 +191,39 @@ class StartPicture(unittest.TestCase):
             signal.touch()
             self.wait_for(app_splash.start(longest=0.1))
             self.assertFalse(signal.exists())
+
+
+@unittest.skipUnless(os.name == "nt", "Windows programs")
+class WindowIcon(unittest.TestCase):
+    def icons(self, body: str) -> Tuple[int, int, int]:
+        """(the window's big icon, the program's icon, the app's own icon) after the first second."""
+        code = (
+            f"import sys, time, tkinter; sys.path.insert(0, {str(DONT_CHANGE / 'scripts' / 'standalone')!r})\n"
+            "import app_icon\n"
+            "icons = app_icon._program_icons(); app_icon._program_icons = lambda: icons\n"
+            "root = tkinter.Tk(); own = 0\n"
+            "def big(): return app_icon._ask(user, int(root.frame(), 16), 0x7F, 1, 0)\n"
+            f"user = app_icon._user32(); root.update()\n{body}\napp_icon.start()\n"
+            "end = time.monotonic() + 1\nwhile time.monotonic() < end: root.update(); time.sleep(0.01)\n"
+            "print(big(), icons[0], own)"
+        )
+        # Fixed code in this interpreter.
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)  # noqa: S603
+        if "TclError" in result.stderr or "No module named" in result.stderr:
+            self.skipTest("no Tk window")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown, program, own = (int(part) for part in result.stdout.split())
+        return shown, program, own
+
+    def test_a_window_gets_the_programs_icon(self):
+        shown, program, _ = self.icons("")
+        self.assertNotEqual(program, 0)
+        self.assertEqual(shown, program)
+
+    def test_a_window_with_its_own_icon_keeps_it(self):
+        body = "own = 65541\napp_icon._ask(user, int(root.frame(), 16), 0x80, 1, own)"
+        shown, program, mine = self.icons(body)
+        self.assertEqual((shown, shown != program), (mine, True))
 
 
 class UpdateHint(unittest.TestCase):
@@ -281,7 +316,9 @@ class BuildParts(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows programs")
     def test_the_package_runs_without_the_launcher(self):
         entry = ("Logs", "folder", f"{build_parts.DATA_FOLDER}\\logs", "logs")
-        options, env = self.add(build_parts.Parts("My App", "1.0", [entry], logs=True, console=True), "pyinstaller")
+        wish = ("Request a feature", "url", f"https://example.com/?version={build_jump_list.SYSTEM}", "")
+        parts = build_parts.Parts("My App", "1.0", [entry, wish], logs=True, console=True, build="Nuitka, one folder")
+        options, env = self.add(parts, "pyinstaller")
         self.assertTrue(any("licenses.txt" in option for option in options))
         data = self.folder / "data"
         data.mkdir()
@@ -297,7 +334,11 @@ class BuildParts(unittest.TestCase):
         shown = subprocess.run(  # noqa: S603
             [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
         )
-        self.assertEqual(json.loads(shown.stdout), [["Logs", "folder", f"{data}\\logs", "logs"]])
+        logs, filled = json.loads(shown.stdout)
+        self.assertEqual(logs, ["Logs", "folder", f"{data}\\logs", "logs"])
+        version = parse_qs(urlsplit(filled[2]).query)["version"][0]
+        self.assertTrue(version.startswith("App: My App 1.0, Python: "))
+        self.assertTrue(version.endswith("(Nuitka, one folder)"))
         self.assertEqual((data / "licenses.txt").read_text(encoding="utf-8"), "texts")
         self.assertTrue((data / "crash logs").is_dir(), "the logs started")
 
@@ -313,6 +354,7 @@ class BuildParts(unittest.TestCase):
         parts = build_parts.parts_for(SimpleNamespace(**values), "onefile", "no_terminal")
         self.assertEqual((parts.splash, parts.update_repository), (True, "me/app"))
         self.assertIn("github.com/me/app/issues/new?template=bug.yml", parts.report_url)
+        self.assertEqual(parts.build, "single file, no console")
         self.assertEqual([entry[0] for entry in parts.entries][-2:], ["GitHub page", "Licenses"])
         console = build_parts.parts_for(SimpleNamespace(**values), "onefile", "terminal")
         self.assertEqual((console.splash, console.update_repository), (False, ""))

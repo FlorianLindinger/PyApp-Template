@@ -49,18 +49,19 @@ jobs:
           $name = "$($env:GITHUB_REPOSITORY.Split('/')[1])-$($env:GITHUB_REF_NAME)-windows" -replace '[^\w.-]', '-'
           New-Item -ItemType Directory dist | Out-Null
           foreach ($build in $builds) {
-            $stage = Join-Path $env:RUNNER_TEMP "app-$($build.Name)"
-            Copy-Item $build.FullName $stage -Recurse
-            # The compilers' work files and the build's bookkeeping are not part of the program.
-            Get-ChildItem $stage -Directory | Where-Object { $_.Name -eq "build" -or $_.Name -like "*.build" } | Remove-Item -Recurse -Force
-            Get-ChildItem $stage -File | Where-Object { $_.Name -like "*.spec" -or $_.Name -in "compilation-report.xml", ".pyapp-compilation" } | Remove-Item -Force
-            $single = @(Get-ChildItem $stage -File -Filter *.exe)
-            if ($single.Count -eq 1) {
-              # A single-file build; Nuitka leaves the folder it was made from beside it.
+            $single = @(Get-ChildItem $build.FullName -File -Filter *.exe)
+            if ($build.Name -notlike "*standalone*" -and $single.Count -eq 1) {
+              # A single-file build; Nuitka leaves its large work folders beside it.
               Copy-Item $single[0].FullName "dist/$name.exe"
-            } else {
-              Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
+              continue
             }
+            $stage = Join-Path $env:RUNNER_TEMP "app-$($build.Name)"
+            New-Item -ItemType Directory $stage | Out-Null
+            # The compilers' work files and the build's bookkeeping are not part of the program.
+            Get-ChildItem $build.FullName | Where-Object {
+              $_.Name -notin "build", "compilation-report.xml", ".pyapp-compilation" -and $_.Name -notlike "*.build" -and $_.Name -notlike "*.spec"
+            } | Copy-Item -Destination $stage -Recurse
+            Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
           }
           Get-ChildItem dist | ForEach-Object { "$($_.Name)  $((Get-FileHash $_.FullName).Hash)" }
       - name: Attest build provenance
