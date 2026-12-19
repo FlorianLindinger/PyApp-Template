@@ -72,6 +72,15 @@ Start on **Windows 11 x64** with internet access for the first setup.
 Run Setup again if you move or rename the project folder. In a Git checkout, Setup also
 configures the hooks and GitHub workflows selected in `developer_settings.py`.
 
+**With one command instead:** if [uv](https://docs.astral.sh/uv/) and Git are installed, this creates the folder
+`My App` with an example app named "My App" and runs Setup:
+
+```
+uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template new "My App"
+```
+
+You can also [add the launcher to an existing project](#adapt-an-existing-project).
+
 **For a new app on GitHub,** open the [repository](https://github.com/FlorianLindinger/PyApp-Template), choose **Use this template → Create a new
 repository** and clone your new repository. It starts without the template's history. Clone
 PyApp-Template itself only to work on the template.
@@ -157,7 +166,7 @@ current folder and runs Setup. It never changes your files. Your Python files mu
 uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template add
 ```
 
-Use `new "My App"` instead of `add` for a new app in a new folder. [All options](code/pyapp/DONT_CHANGE/pyapp_tools/cli/README.md).
+[All options](code/pyapp/DONT_CHANGE/pyapp_tools/cli/README.md).
 
 - **Keep your entry point.** If the script lives at `code/src/app.py`, set
   `main_script_path = "../src/app.py"`. Paths in the developer settings are relative to
