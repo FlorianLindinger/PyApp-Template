@@ -30,6 +30,7 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
 - Setup names what is missing and how to get it back when the launcher folder is incomplete or
   `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
   this one by copying the Setup file from the template).
+- The app's name now also appears from left to right in the developer tools, and one empty line below it is gone.
 - **Compiled apps** (`compile-app`) get more from the launcher:
   - The `.exe` is named after `program_name` (before: after the main script, so usually `main.exe`).
   - Without a console it writes logs, and every build writes crash logs, into `Documents\<program_name>`.
@@ -37,6 +38,9 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
     `compilation/settings.json` turns this off.
   - A single `.exe` without a console shows the splash screen while it unpacks, if normal starts show it.
   - Your own modules that the code loads by name, such as `import_module("src.fitting")`, are included.
+  - It can install packages while it runs: `pyapp_api.add_packages("pypylon")` puts them into
+    `%LOCALAPPDATA%\<program_name>\packages`, also on a PC without Python. New for your buttons:
+    `can_add_packages()`, `added_packages_size()` and `delete_added_packages()`.
   - Its windows have the icon of the `.exe`, unless the app sets one itself.
   - *Report a problem* and *Request a feature* fill in the app's version, Python, Windows and how the program was
     compiled. Feature requests get the versions also without compiling; copy `feature.yml` from the template for that.

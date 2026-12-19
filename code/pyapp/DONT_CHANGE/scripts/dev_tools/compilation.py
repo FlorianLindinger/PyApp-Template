@@ -571,6 +571,9 @@ def _build(
     validate_sources(python, sources)
     reserve_output(target)
     with temporary_compiler(python, build.backend) as env, tempfile.TemporaryDirectory(prefix="pyapp_build_") as folder:
+        # Measured before the build's own packages are added to the import path.
+        versions = [f"{package}=={version}" for package, version in sorted(installed_packages(python).items())]
+        parts = parts._replace(built_with=versions)
         extra = build_parts.add_to_build(parts, Path(folder), python, build.backend, build.mode, env, build.extra_args)
         result = subprocess.run(  # noqa: S603 - configured compiler, no shell
             command_with(extra), cwd=paths.PYTHON_SCRIPTS_DIR, env=env, check=False

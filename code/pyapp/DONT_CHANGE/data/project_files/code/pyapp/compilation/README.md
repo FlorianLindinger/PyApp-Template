@@ -22,6 +22,8 @@ old file stays behind; `--keep` builds into a new folder with the date and time 
 - [Splash screen](#splash-screen)
 - [License texts](#license-texts)
 - [Where your app saves its files](#where-your-app-saves-its-files)
+- [Installing packages while the program runs](#installing-packages-while-the-program-runs)
+- [Uninstalling](#uninstalling)
 - [Prerequisites and validation limits](#prerequisites-and-validation-limits)
 - [Linux builds](LINUX.md)
 
@@ -282,6 +284,34 @@ SETTINGS.mkdir(parents=True, exist_ok=True)
 
 Files people want to find, such as measurements, fit better into Documents. Ask your GUI toolkit for that
 folder (for example Qt's `QStandardPaths`), because `Path.home() / "Documents"` is wrong when OneDrive moved it.
+
+## Installing packages while the program runs
+
+For large or rarely needed packages, for example the one for a certain camera, the program can install them
+itself. The PC needs internet access, but no Python:
+
+```python
+import pyapp_api
+
+if pyapp_api.can_add_packages():
+    ok = pyapp_api.add_packages("pypylon")  # takes a while: call it from a background thread
+```
+
+They can be imported right away and after every later start. They are in `%LOCALAPPDATA%\<program_name>\packages`,
+together with Python's standard library (about 50 MB), because the program contains only the parts it uses itself.
+Versions fit the packages the program was built with. A build with other versions ignores the folder; the next
+`add_packages` installs everything again. Only packages with ready-made wheels work.
+
+For a "Delete installed packages" button, `added_packages_size()` gives the bytes and `delete_added_packages()`
+deletes them all. It returns `"next_start"` when some are in use: the next start deletes those.
+
+## Uninstalling
+
+There is no installer, so people delete these themselves; tell them in your README:
+
+1. the `.exe`, or the folder of a folder build
+2. `%LOCALAPPDATA%\<program_name>`: installed packages, and settings if your app saves them there
+3. `Documents\<program_name>`: logs and crash logs, and whatever your app saves there
 
 ## Prerequisites and validation limits
 

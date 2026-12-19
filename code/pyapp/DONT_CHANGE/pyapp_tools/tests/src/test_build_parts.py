@@ -21,6 +21,7 @@ from project_location import DONT_CHANGE
 
 # isort: split
 
+from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
 from pyapp.DONT_CHANGE.scripts.standalone import app_logs, app_splash, app_update_hint
@@ -286,6 +287,51 @@ class NamedModules(unittest.TestCase):
         self.assertEqual(
             self.find("a = 'utils'; b = 'os.path'; c = 'see src.fitting'; d = 'src.missing'; e = 'main'"), []
         )
+
+
+class AddedPackages(unittest.TestCase):
+    """install() itself needs the internet: checked with real builds."""
+
+    def run_code(self, root: Path, code: str, built_with: str = "['a==1']") -> str:
+        script = (
+            f"import sys; sys.path.insert(0, {str(DONT_CHANGE / 'scripts' / 'standalone')!r}); import app_packages as p\n"
+            f"p.start({str(root)!r}, {built_with})\n{code}"
+        )
+        # Fixed code in this interpreter.
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)  # noqa: S603
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def setUp(self):  # pyrefly: ignore[missing-override-decorator]
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name, "packages")
+        version = self.root / f"{sys.version_info[0]}.{sys.version_info[1]}"
+        files = {"extra.py": "A = 1", "json/pyapp_extra.py": "B = 2"}  # json: a package the program has in part
+        for name, text in files.items():
+            path = version / "packages" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        (version / "installed.json").write_text(json.dumps({"built_with": ["a==1"], "requested": ["extra"]}))
+
+    def test_installed_packages_and_missing_parts_of_included_ones_are_found(self):
+        code = "import extra, json, json.pyapp_extra as part; print(extra.A, part.B, hasattr(json, 'loads'))"
+        self.assertEqual(self.run_code(self.root, code), "1 2 True")
+
+    def test_packages_of_a_build_with_other_versions_are_not_used(self):
+        code = "import importlib.util as u; print(u.find_spec('extra'))"
+        self.assertEqual(self.run_code(self.root, code, "['a==2']"), "None")
+
+    def test_delete_removes_them_now_and_leftovers_at_the_next_start(self):
+        left = self.root.with_name("packages-deleted-1")
+        left.mkdir()
+        code = "import importlib.util as u; print(p.size() > 0, p.delete(), p.size(), u.find_spec('extra'), p.delete())"
+        self.assertEqual(self.run_code(self.root, code), "True deleted 0 None")
+        self.assertFalse(self.root.exists() or left.exists())
+
+    def test_without_a_build_nothing_can_be_installed(self):
+        self.assertFalse(app_api.can_add_packages())
+        self.assertEqual((app_api.added_packages_size(), app_api.delete_added_packages()), (0, ""))
 
 
 class BuildParts(unittest.TestCase):

@@ -502,7 +502,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `diagnostics.py` | Records deliberately ignored errors in `tmp/diagnostics.log`. |
 | `console_tools.py` | Message styles, prompts, console title/icon/colors/taskbar identity, minimize/foreground, opening files in the editor. |
 | `launcher_ui.py` | Launcher-level appearance (settings colors), tracebacks of tools, log paths, Stop of running instances. |
-| `banner.py` | Reads the banner font and prints the ASCII-art program name in `BANNER_COLORS`, with `app_version` below it; Setup reveals it from left to right. |
+| `banner.py` | Reads the banner font and prints the ASCII-art program name in `BANNER_COLORS`, with `app_version` below it; Setup and the developer tools reveal it from left to right. |
 | `traceback_render.py` | Turns traceback reports into colored or plain text. |
 | `runtime_state.py` | The instance registry (one record per running copy), stop requests and graceful close, the app's clean environment, unique log names. |
 | `instance_policy.py` | What to do when the app is already running: the dialog with the choices `instance_policy` allows (show, open another one, restart). |
@@ -563,6 +563,7 @@ wiring lives in the module that uses them.
 | `app_update_hint.py` | Tells the people using a compiled app about a newer GitHub release; also the version comparison of all update checks. |
 | `app_splash.py` | Closes the start picture of a compiled single-file app when its first window shows. |
 | `app_icon.py` | Gives the windows of a compiled app the icon of its `.exe`, unless the app sets one itself. |
+| `app_packages.py` | Lets a compiled app install packages into `%LOCALAPPDATA%` while it runs and delete them again (`pyapp_api.add_packages`). |
 | `system_tray.py` | Minimize-to-tray for any window: tray icon, a notification on minimize until the window was restored once, Restore/Stop menu, Explorer recovery and icon cleanup. |
 | `taskbar.py` | ITaskbarList3 progress states (running animation, full green/red, clear) and FlashWindowEx attention for any window. |
 | `launcher_swap.py` | Swaps a folder for a prepared new version once a process has ended, keeping the old one as a backup (`update-launcher`). |

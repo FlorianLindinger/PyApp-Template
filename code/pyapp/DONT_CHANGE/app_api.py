@@ -91,12 +91,15 @@ from pyapp.DONT_CHANGE.scripts import app_api_support as support
 __all__ = [
     "RuntimeInfo",
     "add_packages",
+    "added_packages_size",
     "ask_yes_no",
     "bring_to_front",
+    "can_add_packages",
     "check_for_update",
     "close_behavior",
     "close_to_tray",
     "confirm_close",
+    "delete_added_packages",
     "flash",
     "highlight",
     "install_packages",
@@ -811,8 +814,39 @@ def add_packages(*names: str, permanent: bool = True, scope: Optional[str] = Non
 
     Runs uv, which can take a while and downloads from the package index: call it from a
     background thread in a GUI. uv's messages go to the log. Without the launcher: False.
+
+    A program made with compile-app installs into %LOCALAPPDATA%\\<program_name>\\packages instead,
+    whatever ``permanent`` and ``scope`` say, until delete_added_packages().
     """
     return _change_packages(names, add=True, scope=_package_scope(permanent, scope))
+
+
+def can_add_packages() -> bool:
+    """Whether add_packages() can work: under the launcher and in a program made with compile-app."""
+    compiled = _compiled_packages()
+    return _launched or (compiled is not None and compiled.available())
+
+
+def added_packages_size() -> int:
+    """Bytes used by the packages that a compiled program installed. Otherwise 0.
+
+    For the text of a button that calls delete_added_packages().
+    """
+    compiled = _compiled_packages()
+    return 0 if compiled is None else compiled.size()
+
+
+def delete_added_packages() -> str:
+    """Delete every package that a compiled program installed with add_packages().
+
+    Returns
+    -------
+    str
+        "deleted", or "next_start" when some are in use: the next start deletes them.
+        "" when there are none, and always outside a compiled program.
+    """
+    compiled = _compiled_packages()
+    return "" if compiled is None else compiled.delete()
 
 
 def remove_packages(*names: str, permanent: bool = True, scope: Optional[str] = None) -> bool:
@@ -892,7 +926,13 @@ def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
     if any(name.strip().startswith("-") for name in names):
         raise ValueError("package names cannot start with '-' (uv options are not accepted)")
     if not _launched:
-        return False
+        compiled = _compiled_packages()
+        if compiled is None or not add:
+            return False
+        result = compiled.install([name.strip() for name in names])
+        if result.output:
+            print(result.output)
+        return result.ok
     try:
         done = support.change_packages([name.strip() for name in names], add, scope)
     except Exception as error:
@@ -902,6 +942,19 @@ def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
 
     importlib.invalidate_caches()  # new packages can be imported right away
     return done
+
+
+def _compiled_packages() -> Any:  # the module app_packages of this program's build
+    """What installs packages in a program made with compile-app; None anywhere else."""
+    if _launched or not (getattr(sys, "frozen", False) or "__compiled__" in globals()):
+        return None
+    import importlib
+
+    try:
+        # By name: only a compiled program has this package.
+        return importlib.import_module("pyapp_build.app_packages")
+    except ImportError:
+        return None
 
 
 def _run_stop_callbacks() -> None:

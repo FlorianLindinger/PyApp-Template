@@ -265,7 +265,7 @@ def main() -> None:
     """Run the requested developer command or show the main menu."""
     global pause_on_success
     enable_ansi()
-    print_banner()
+    print_banner(animate=True, blank_after=False)
     if sys.argv[1:2] == ["dev"]:  # DONT_CHANGE\\B\\run.bat passes its own first word on
         del sys.argv[1]
     command = sys.argv[1] if len(sys.argv) > 1 else "menu"

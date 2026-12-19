@@ -44,6 +44,10 @@ FOLDER = Path()
 
 def start():
     global FOLDER
+    try:
+        _packages()  # worker processes need them too
+    except Exception:
+        pass
     if "--multiprocessing-fork" in sys.argv:
         return
     from .app_logs import data_folder
@@ -54,6 +58,12 @@ def start():
             part()
         except Exception:  # an extra must not stop the program
             pass
+
+
+def _packages():
+    from .app_packages import start
+
+    start(str(Path(os.environ["LOCALAPPDATA"], {folder!r}, "packages")), {built_with!r})
 
 
 def _logs():
@@ -142,6 +152,7 @@ class Parts(NamedTuple):
     update_repository: str = ""  # "owner/name" to look for newer releases
     copyright: str = ""  # for the file's details in Explorer
     build: str = ""  # how it was built, for logs and problem reports
+    built_with: Sequence[str] = ()  # "name==version" of the app's packages
 
 
 def file_name(program_name: str) -> str:
@@ -215,7 +226,7 @@ def add_to_build(
     """
     package = folder / PACKAGE
     package.mkdir()
-    modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_icon.py"]
+    modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_icon.py", "app_packages.py"]
     modules += ["app_jump_list.py", "jump_list.py", "com_tools.py"]
     if parts.update_repository:
         modules.append("app_update_hint.py")  # only then: it needs the network modules
@@ -234,6 +245,7 @@ def add_to_build(
         marker=DATA_FOLDER,
         system=SYSTEM,
         build=parts.build,
+        built_with=list(parts.built_with),
     )
     (package / "__init__.py").write_text(code, encoding="utf-8")
     env["PYTHONPATH"] = str(folder) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")

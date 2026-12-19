@@ -206,6 +206,9 @@ PROTECTED_APP_API_NAMES = [
     "reset_window_placement",
     "add_packages",
     "remove_packages",
+    "added_packages_size",
+    "can_add_packages",
+    "delete_added_packages",
 ]
 # Settings of developer_settings.py: a renamed or removed one silently stops working in existing
 # files (a new setting may be added: older files get its default from data/developer_settings_default.py).
