@@ -36,6 +36,7 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
     A crash shows a message with buttons that open the crash log or a filled-in GitHub issue. `"logs": false` in
     `compilation/settings.json` turns this off.
   - A single `.exe` without a console shows the splash screen while it unpacks, if normal starts show it.
+  - Your own modules that the code loads by name, such as `import_module("src.fitting")`, are included.
   - Its windows have the icon of the `.exe`, unless the app sets one itself.
   - *Report a problem* and *Request a feature* fill in the app's version, Python, Windows and how the program was
     compiled. Feature requests get the versions also without compiling; copy `feature.yml` from the template for that.

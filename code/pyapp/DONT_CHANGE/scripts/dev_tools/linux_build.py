@@ -22,6 +22,7 @@ from pyapp.DONT_CHANGE.scripts.config import (
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import print_heading, print_info
 from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
 
@@ -202,6 +203,8 @@ def cmd_compile_linux(arguments: List[str]) -> None:
                 data = Path(paths.PYTHON_SCRIPTS_DIR) / data
             mapped_argument = flag + "=" + linux_path(distribution, data) + "=" + destination
         extra.append(mapped_argument)
+    sources = compilation.app_sources(Path(paths.PYTHON_SCRIPTS_DIR))
+    extra += [OPTIONS["nuitka"] + module for module in named_modules(Path(main_script_path(app)), sources)]
     requirements = None if project_source(app) else requirements_file_path(app)
     job = {
         "python": app.python_version,

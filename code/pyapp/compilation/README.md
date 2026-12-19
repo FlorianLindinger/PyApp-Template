@@ -76,7 +76,7 @@ shared compiler caches.
 | `jobs` | `null` lets Nuitka choose parallelism; a positive integer caps build jobs (ignored by PyInstaller) |
 | `unbuffered` | `null` keeps the preset; `true` writes Python stdout/stderr immediately (Nuitka only) |
 | `plugins` | Nuitka plugins, e.g. `["pyside6"]` if the app uses PySide6; otherwise empty (PyInstaller finds its hooks itself) |
-| `include_packages` | Packages loaded dynamically, e.g. `["my_plugins"]`; normal imports are analyzed automatically |
+| `include_packages` | Packages whose modules are loaded by names put together at runtime, e.g. `["my_plugins"]`. Normal imports are found automatically, and so are your own modules whose full name is in the code, e.g. `import_module("src.fitting")`: *compile-app* lists them as "Loaded by name". |
 | `include_package_data` | Package resource data not otherwise discovered, e.g. `["my_package"]` |
 | `include_data_files` | File mappings, e.g. `["assets/defaults.json=assets/defaults.json"]` |
 | `include_data_dirs` | Whole data directories, e.g. `["assets=assets"]` |

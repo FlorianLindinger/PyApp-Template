@@ -586,6 +586,7 @@ wiring lives in the module that uses them.
 | `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
 | `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts and taskbar menu. |
+| `named_modules.py` | Finds the app's own modules that its code loads by name, which compilers miss. |
 | `build_jump_list.py` | The entries of a compiled app's taskbar menu (`jump_list` in `compilation/settings.json`). |
 | `license_texts.py` | Collects the license texts of Python and the packages for a build; runs in the app's Python. |
 | `linux_build.py`, `linux_worker.py` | Linux builds and test-linux in WSL Ubuntu; the worker runs inside Linux and imports nothing of the launcher. |

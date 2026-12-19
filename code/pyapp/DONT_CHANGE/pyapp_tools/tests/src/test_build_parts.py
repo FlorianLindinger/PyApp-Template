@@ -22,6 +22,7 @@ from project_location import DONT_CHANGE
 # isort: split
 
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
+from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
 from pyapp.DONT_CHANGE.scripts.standalone import app_logs, app_splash, app_update_hint
 
 # A program without a console: no stdout and stderr, like pythonw.exe and a compiled GUI. The
@@ -255,6 +256,36 @@ class UpdateHint(unittest.TestCase):
             shown.assert_not_called()
         self.assertIsNone(app_update_hint.start("App", "", "me/app", "state.json"))
         self.assertIsNone(app_update_hint.start("App", "1.0", "https://github.com/me/app", "state.json"))
+
+
+class NamedModules(unittest.TestCase):
+    def find(self, code: str, main: str = "main.py") -> List[str]:
+        with tempfile.TemporaryDirectory() as folder:
+            files = {
+                main: code,
+                "src/__init__.py": "",
+                "src/fitting.py": "NAME = 'src.fitting'",
+                "src/jobs/run.py": "broken syntax (",
+                "utils.py": "",
+                "tests/test_app.py": "patch('src.fitting')",
+            }
+            for name, text in files.items():
+                path = Path(folder, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            return named_modules(Path(folder, main), Path(folder).rglob("*.py"))
+
+    def test_own_modules_named_in_the_code_are_found(self):
+        self.assertEqual(
+            self.find("FIT = ('src.fitting', 'fit')\nJOB = 'src.jobs.run:start'"), ["src.fitting", "src.jobs.run"]
+        )
+        self.assertEqual(self.find("FIT = 'src.fitting.fit'"), ["src.fitting"])
+        self.assertEqual(self.find("import importlib\nimportlib.import_module('utils')"), ["utils"])
+
+    def test_other_texts_modules_and_tests_are_not(self):
+        self.assertEqual(
+            self.find("a = 'utils'; b = 'os.path'; c = 'see src.fitting'; d = 'src.missing'; e = 'main'"), []
+        )
 
 
 class BuildParts(unittest.TestCase):

@@ -29,6 +29,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized, prepare
+from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, data_folder
@@ -527,6 +528,8 @@ def _build(
     """Build once; returns the program, None for a dry run."""
     target = output_folder(build, keep=keep)
     name = build_parts.file_name(s.program_name)
+    sources = app_sources(Path(paths.PYTHON_SCRIPTS_DIR))
+    named = named_modules(Path(main_script_path(s)), sources)
 
     def command_with(extra: List[str]) -> List[str]:
         return build_command(
@@ -534,7 +537,7 @@ def _build(
             Path(main_script_path(s)),
             build.mode,
             build.variant == "terminal",
-            [*build.extra_args, *extra],
+            [*build.extra_args, *(OPTIONS[build.backend] + module for module in named), *extra],
             target,
             build.backend,
             name,
@@ -556,6 +559,7 @@ def _build(
             ("Update check", parts.update_repository or "none"),
             ("Taskbar menu", ", ".join(title for title, *_ in parts.entries if title) or "none"),
             ("Main script", main_script_path(s)),
+            ("Loaded by name", ", ".join(named) or "no own modules found"),
             ("Output", target),
             ("Replaces", "nothing (dated copy)" if keep else "the previous build of this preset"),
         ]
@@ -564,7 +568,7 @@ def _build(
     print()
     if dry_run:
         return None
-    validate_sources(python, app_sources(Path(paths.PYTHON_SCRIPTS_DIR)))
+    validate_sources(python, sources)
     reserve_output(target)
     with temporary_compiler(python, build.backend) as env, tempfile.TemporaryDirectory(prefix="pyapp_build_") as folder:
         extra = build_parts.add_to_build(parts, Path(folder), python, build.backend, build.mode, env, build.extra_args)
