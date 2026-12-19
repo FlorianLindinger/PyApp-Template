@@ -28,7 +28,7 @@ from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
 from pyapp.DONT_CHANGE.scripts import config, console_tools, instance_policy
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, compilation, linux_build, linux_worker
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, linux_build, linux_worker
 from pyapp.DONT_CHANGE.scripts.runtime import bg_watchdog
 from pyapp.DONT_CHANGE.scripts.runtime._pyapp import ExitMode
 from pyapp.DONT_CHANGE.scripts.standalone import app_jump_list, jump_list, power, processes
@@ -486,7 +486,9 @@ class CompilationTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             output = root / "compilation" / "output"
-            s = SimpleNamespace(main_script_path=str(root / "main.py"))
+            s = SimpleNamespace(
+                main_script_path=str(root / "main.py"), program_name="App", taskbar_jump_list={}, github_repository=""
+            )
             build = compilation.BuildOptions("standalone", "standalone", "terminal", [])
             with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", str(root)
@@ -501,9 +503,10 @@ class CompilationTools(unittest.TestCase):
             ) as compiler:
                 with self.assertRaisesRegex(compilation.SetupError, "Nuitka compilation failed"):
                     compilation.cmd_compile_app([])
-                imports = compiler.call_args.kwargs["env"]["PYTHONPATH"].split(os.pathsep)[0]
+                parts, imports = compiler.call_args.kwargs["env"]["PYTHONPATH"].split(os.pathsep)[:2]
                 self.assertIn(".nuitka-build-", imports)
                 self.assertFalse(Path(imports).parent.exists())
+                self.assertFalse(Path(parts).exists())
                 self.assertTrue((output / compilation.MARKER).is_file())
 
     def test_presets_and_cli_precedence_produce_distinct_expected_builds(self):
@@ -834,7 +837,7 @@ class CompiledJumpList(unittest.TestCase):
         "SEPARATOR_4": "auto",
     }
 
-    def entries(self, **changes: object) -> List[Tuple[str, str, str, str]]:
+    def entries(self, written: bool = False, **changes: object) -> List[Tuple[str, str, str, str]]:
         values: Dict[str, object] = {
             "program_name": "App",
             "app_version": "1.0",
@@ -843,7 +846,7 @@ class CompiledJumpList(unittest.TestCase):
             "taskbar_jump_list": self.MENU,
             "jump_list_labels": {"report_problem": "Tell us"},
         }
-        return build_jump_list.menu_entries(SimpleNamespace(**{**values, **changes}))
+        return build_jump_list.menu_entries(SimpleNamespace(**{**values, **changes}), written, written, written)
 
     def wait_for(self, thread: Optional[threading.Thread]) -> None:
         if thread is None:
@@ -856,6 +859,14 @@ class CompiledJumpList(unittest.TestCase):
         self.assertEqual(entries[2][0], "Tell us")
         self.assertIn("github.com/me/app/issues/new", entries[2][2])
         self.assertEqual(entries[3][2], "https://github.com/me/app/releases/latest")
+
+    def test_the_folders_the_program_writes_are_in_the_menu(self):
+        menu = {"logs": "auto", "crash_logs": "auto"}
+        self.assertEqual(self.entries(taskbar_jump_list=menu), [])
+        entries = self.entries(written=True, taskbar_jump_list=menu)
+        self.assertEqual([title for title, *_ in entries], ["Logs", "Crash Logs", "", "GitHub page", "Licenses"])
+        self.assertEqual(entries[1][2], f"{build_jump_list.DATA_FOLDER}\\crash logs")
+        self.assertEqual(self.entries(written=True, taskbar_jump_list={}), [], "{} means no menu")
 
     def test_only_a_web_address_for_help_is_built_in(self):
         menu = {"help": "on"}
@@ -876,16 +887,10 @@ class CompiledJumpList(unittest.TestCase):
         for backend, mode in (("nuitka", "standalone"), ("pyinstaller", "standalone"), ("pyinstaller", "onefile")):
             with self.subTest(backend=backend, mode=mode), tempfile.TemporaryDirectory() as folder:
                 env = {"PYTHONPATH": "compiler"}
-                options = build_jump_list.add_to_build(entries, Path(folder), backend, mode, env)
+                parts = build_parts.Parts("App", entries=entries)
+                options = build_parts.add_to_build(parts, Path(folder), sys.executable, backend, mode, env, [])
                 self.assertEqual(env["PYTHONPATH"], folder + os.pathsep + "compiler")
                 self.assertEqual(any("report_problem.ico" in option for option in options), mode == "standalone")
-                # What the build imports: the package starts without the launcher.
-                code = "import pyapp_jump_list as p; p._start = lambda *a: print(len(a[0])); p.start()"
-                # Fixed code in this interpreter.
-                shown = subprocess.run(  # noqa: S603
-                    [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
-                )
-                self.assertEqual(shown.stdout.strip(), str(len(entries)))
 
     def test_the_apps_own_pictures_are_built_in(self):
         from pyapp.DONT_CHANGE.scripts.desktop import shortcuts
@@ -894,7 +899,10 @@ class CompiledJumpList(unittest.TestCase):
             own = Path(folder, "made_from_own_picture.ico")
             own.write_bytes(b"own")
             with mock.patch.object(shortcuts, "jump_list_icon", return_value=str(own)):
-                options = build_jump_list.add_to_build(self.entries(), Path(folder), "pyinstaller", "standalone", {})
+                parts = build_parts.Parts("App", entries=self.entries())
+                options = build_parts.add_to_build(
+                    parts, Path(folder), sys.executable, "pyinstaller", "standalone", {}, []
+                )
             for name in ("project_folder", "report_problem", "check_for_updates"):
                 self.assertEqual(Path(folder, f"{name}.ico").read_bytes(), b"own")
                 self.assertTrue(any(f"{name}.ico" in option for option in options), name)

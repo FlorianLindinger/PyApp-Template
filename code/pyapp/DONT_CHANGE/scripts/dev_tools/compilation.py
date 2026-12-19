@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Dict, Generator, List, NamedTuple, Optional, Sequence
+from types import ModuleType, SimpleNamespace
+from typing import Dict, Generator, List, NamedTuple, Optional, Sequence, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
@@ -26,10 +27,12 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     styled,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized, prepare
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
+from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, data_folder
+from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 
 # The editable settings: code/pyapp/compilation.
 FOLDER = Path(paths.BACKEND_DIR) / "compilation"
@@ -41,6 +44,7 @@ DEFAULT_PRESETS = Path(paths.DATA_DIR) / "compilation_presets.json"
 # The builds: compilation/output/<platform>/<preset> (ignored by Git).
 OUTPUT = FOLDER / "output"
 MARKER = ".pyapp-compilation"
+START_TEST_SECONDS = 30.0
 BUILD_PACKAGES = ("nuitka", "ordered-set", "zstandard")
 # The compilers a preset can choose ("backend"): the packages each needs and its display name.
 BACKENDS = {"nuitka": (BUILD_PACKAGES, "Nuitka"), "pyinstaller": (("pyinstaller",), "PyInstaller")}
@@ -144,6 +148,9 @@ class BuildOptions(NamedTuple):
     extra_args: List[str]
     backend: str = "nuitka"
     jump_list: bool = False  # give the program a taskbar menu (Windows)
+    logs: bool = True  # let the program write logs and crash logs (Windows)
+    also_folder: bool = False  # --release: a single .exe also as a folder
+    start_test: bool = True  # --release: start the finished program once
 
 
 def _object(path: Path) -> Dict[str, object]:
@@ -187,6 +194,9 @@ def load_options(
         "include_data_files",
         "include_data_dirs",
         "jump_list",
+        "logs",
+        "also_folder",
+        "start_test",
     }
     unknown = set(data) - known
     if unknown:
@@ -233,7 +243,14 @@ def load_options(
             if key in ("include_data_files", "include_data_dirs") and ("=" not in item or not all(item.split("=", 1))):
                 raise SetupError(f"{key} entries must be source=destination mappings.")
             extra.append(_nuitka_option(key, item) if backend == "nuitka" else _pyinstaller_option(key, item))
-    extra += _strings(data.get("extra_args", []), "extra_args")
+    own_arguments = _strings(data.get("extra_args", []), "extra_args")
+    if backend == "pyinstaller":  # it would look for the picture in the build folder
+        code = Path(paths.PYTHON_SCRIPTS_DIR)
+        own_arguments = [
+            f"--splash={code / arg[len('--splash=') :]}" if arg.startswith("--splash=") else arg
+            for arg in own_arguments
+        ]
+    extra += own_arguments
     if any(arg.startswith(RESERVED[str(backend)]) for arg in extra):
         raise SetupError(
             f"Extra arguments must be {name} options; mode, console, name, icon and output paths are reserved."
@@ -241,12 +258,18 @@ def load_options(
     jump_list = data.get("jump_list", True)
     if not isinstance(jump_list, bool):
         raise SetupError("Compilation jump_list must be true or false.")
+    switches = {"logs": True, "also_folder": False, "start_test": True}
+    for key, default in switches.items():
+        switch = data.get(key, default)
+        if not isinstance(switch, bool):
+            raise SetupError(f"Compilation {key} must be true or false.")
+        switches[key] = switch
     # Preset names also form an output-directory component.
     if not selected or any(character not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for character in selected):
         raise SetupError("Preset names must use lowercase letters, numbers, hyphens or underscores.")
     # Nuitka's single file runs from a temporary folder: Windows would keep a new, useless menu for each start.
     jump_list = jump_list and not (backend == "nuitka" and chosen_mode == "onefile")
-    return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend), jump_list)
+    return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend), jump_list, **switches)
 
 
 def _presets() -> Dict[str, Dict[str, object]]:
@@ -374,8 +397,9 @@ def build_command(
     extra: List[str],
     output: Optional[Path] = None,
     backend: str = "nuitka",
+    name: Optional[str] = None,
 ) -> List[str]:
-    """Build the configured application directly; launcher supervision is not bundled."""
+    """The compiler's command; ``name`` is the .exe's without its ending (default: the script's)."""
     if output is None:
         output = OUTPUT / "windows" / "build"
     if backend == "pyinstaller":
@@ -389,7 +413,7 @@ def build_command(
             "--onefile" if mode == "onefile" else "--onedir",
             "--console" if terminal else "--windowed",
             f"--icon={paths.ICON_PATH}",
-            f"--name={script.stem}",
+            f"--name={name or script.stem}",
             f"--distpath={output}",
             # Its work files go into the build folder too, so a rebuild replaces them with the rest.
             f"--workpath={output / 'build'}",
@@ -405,6 +429,7 @@ def build_command(
         "--windows-console-mode=" + ("force" if terminal else "disable"),
         f"--windows-icon-from-ico={paths.ICON_PATH}",
         f"--output-dir={output}",
+        *([f"--output-filename={name}.exe"] if name else []),
         f"--report={output / 'compilation-report.xml'}",
         # In CI (the "compile" GitHub Action) nobody can answer Nuitka's download questions.
         *(["--assume-yes-for-downloads"] if os.environ.get("CI") and "--assume-yes-for-downloads" not in extra else []),
@@ -437,6 +462,9 @@ def cmd_compile_app(arguments: List[str]) -> None:
     parser.add_argument("--preset", help="preset in compilation/presets.json; overrides settings.json")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--keep", action="store_true", help="build into a new dated folder instead of replacing")
+    parser.add_argument(
+        "--release", action="store_true", help="like the GitHub build: also_folder, and start each program once"
+    )
     parser.add_argument("--choose", action="store_true", help="ask for the preset (the dev menu passes this)")
     options = parser.parse_args(arguments)
     if options.choose and not options.preset:
@@ -451,7 +479,54 @@ def cmd_compile_app(arguments: List[str]) -> None:
         python = paths.VENV_PYTHON_EXE
     else:
         python = prepare(s).exe
-    target = output_folder(build, keep=options.keep)
+    builds = [build]
+    if options.release and build.also_folder and build.mode == "onefile":
+        builds.append(load_options(options.preset, "standalone", options.variant))
+    for item in builds:
+        program = _build(item, s, python, options.keep, options.dry_run)
+        if program is not None and options.release and build.start_test:
+            start_test(program, build_parts.file_name(s.program_name))
+
+
+def start_test(program: Path, name: str, seconds: float = START_TEST_SECONDS) -> None:
+    """Start the program once; SetupError when it ends with an error or writes a crash log.
+
+    A program that still runs after ``seconds`` passed and is closed. One that asks for input waits for it.
+    """
+    print_info(f"Starting {program.name} once for up to {seconds:.0f} seconds ...")
+    crash_logs = data_folder(name) / CRASH_LOGS
+    before = set(crash_logs.glob("*.txt"))
+
+    def check(ended: Optional[int]) -> None:
+        new = sorted(set(crash_logs.glob("*.txt")) - before)
+        if new:
+            raise SetupError(
+                f"{program.name} crashed at its start:\n{new[-1].read_text(encoding='utf-8', errors='replace')}"
+            )
+        if ended:
+            raise SetupError(f"{program.name} ended with exit code {ended} at its start.")
+
+    # The program this run has just built; its own folder must not be in use afterwards.
+    process = subprocess.Popen([str(program)], stdin=subprocess.PIPE, cwd=tempfile.gettempdir())  # noqa: S603
+    try:
+        end = time.monotonic() + seconds
+        while process.poll() is None and time.monotonic() < end:
+            check(None)
+            time.sleep(0.5)
+        check(process.returncode)
+    finally:
+        if process.poll() is None:
+            terminate_tree(process.pid)
+        process.wait()
+    print_success(f"{program.name} starts.")
+
+
+def _build(
+    build: BuildOptions, s: Union[ModuleType, SimpleNamespace], python: str, keep: bool, dry_run: bool
+) -> Optional[Path]:
+    """Build once; returns the program, None for a dry run."""
+    target = output_folder(build, keep=keep)
+    name = build_parts.file_name(s.program_name)
 
     def command_with(extra: List[str]) -> List[str]:
         return build_command(
@@ -462,9 +537,10 @@ def cmd_compile_app(arguments: List[str]) -> None:
             [*build.extra_args, *extra],
             target,
             build.backend,
+            name,
         )
 
-    menu = build_jump_list.menu_entries(s) if build.jump_list else []
+    parts = build_parts.parts_for(s, build.mode, build.variant, build.jump_list, build.logs)
     compiler = BACKENDS[build.backend][1]
     print_heading("Compile app")
     print_fields(
@@ -473,22 +549,25 @@ def cmd_compile_app(arguments: List[str]) -> None:
             ("Compiler", compiler),
             ("Build", "one folder (copy all of it)" if build.mode == "standalone" else "a single .exe file"),
             ("Console", _console_text(build.variant)),
-            ("Taskbar menu", ", ".join(title for title, *_ in menu if title) or "none"),
+            ("Program name", name + ".exe"),
+            ("Splash screen", "yes" if parts.splash else "no"),
+            ("Logs", f"{'crash logs in ' if parts.console else 'in '}Documents\\{name}" if build.logs else "none"),
+            ("Version", " ".join(text for text in (parts.version, parts.copyright) if text) or "none (app_version)"),
+            ("Update check", parts.update_repository or "none"),
+            ("Taskbar menu", ", ".join(title for title, *_ in parts.entries if title) or "none"),
             ("Main script", main_script_path(s)),
             ("Output", target),
-            ("Replaces", "nothing (dated copy)" if options.keep else "the previous build of this preset"),
+            ("Replaces", "nothing (dated copy)" if keep else "the previous build of this preset"),
         ]
     )
     print(styled("  " + subprocess.list2cmdline(command_with([])), ANSI_DIM))
     print()
-    if options.dry_run:
-        return
+    if dry_run:
+        return None
     validate_sources(python, app_sources(Path(paths.PYTHON_SCRIPTS_DIR)))
     reserve_output(target)
-    with temporary_compiler(python, build.backend) as env, tempfile.TemporaryDirectory(
-        prefix="pyapp_jump_list_"
-    ) as folder:
-        extra = build_jump_list.add_to_build(menu, Path(folder), build.backend, build.mode, env) if menu else []
+    with temporary_compiler(python, build.backend) as env, tempfile.TemporaryDirectory(prefix="pyapp_build_") as folder:
+        extra = build_parts.add_to_build(parts, Path(folder), python, build.backend, build.mode, env, build.extra_args)
         result = subprocess.run(  # noqa: S603 - configured compiler, no shell
             command_with(extra), cwd=paths.PYTHON_SCRIPTS_DIR, env=env, check=False
         )
@@ -498,6 +577,7 @@ def cmd_compile_app(arguments: List[str]) -> None:
     executables = built_programs(target)
     print_fields([("Folder", target), *(("Program", path) for path in executables[:3])])
     print_info("Test it on a PC without Python before sharing it.")
+    return next((path for path in executables if path.stem == name), None)
 
 
 def built_programs(target: Path) -> List[Path]:

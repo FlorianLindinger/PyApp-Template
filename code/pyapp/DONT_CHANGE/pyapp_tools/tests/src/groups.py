@@ -28,6 +28,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "test_console_colors.py",
         "test_terminal_window.py",
         "test_runtime_options.py",
+        "test_build_parts.py",
         "test_system_tray.py",
         "test_completion.py",
         "test_banner.py",

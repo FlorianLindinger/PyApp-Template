@@ -17,7 +17,11 @@ old file stays behind; `--keep` builds into a new folder with the date and time 
 - [Taskbar menu](#taskbar-menu)
 - [Building on GitHub, with proof of origin](#building-on-github-with-proof-of-origin)
 - [Repeated builds](#repeated-builds)
-- [Prints, crashes and faulthandler in a compiled program](#prints-crashes-and-faulthandler-in-a-compiled-program)
+- [Logs and crash reports](#logs-and-crash-reports)
+- [Version details and update check](#version-details-and-update-check)
+- [Splash screen](#splash-screen)
+- [License texts](#license-texts)
+- [Where your app saves its files](#where-your-app-saves-its-files)
 - [Prerequisites and validation limits](#prerequisites-and-validation-limits)
 - [Linux builds](LINUX.md)
 
@@ -48,7 +52,7 @@ letters, numbers, hyphens or underscores.
 | `development` | Console + standalone folder; unbuffered Python output | Integrating packages/resources and diagnosing failures |
 | `standalone` | Console + standalone folder | Recommended first distribution; copy the **whole `.dist` folder** |
 | `onefile` | Console + single executable | Convenience distribution after standalone works; extracts its payload on startup |
-| `gui` | Standalone folder without a console | A GUI app that handles its own diagnostics |
+| `gui` | Standalone folder without a console | A GUI app |
 | `onefile-gui` | Single executable without a console | The usual way to hand over a GUI app |
 | `small` | Console + standalone folder without docstrings, asserts and test tools | A smaller folder |
 | `release` | Console + standalone folder, `--deployment`, LTO where the C compiler supports it | The build you ship |
@@ -77,6 +81,9 @@ shared compiler caches.
 | `include_data_files` | File mappings, e.g. `["assets/defaults.json=assets/defaults.json"]` |
 | `include_data_dirs` | Whole data directories, e.g. `["assets=assets"]` |
 | `jump_list` | `true` (default) gives the program a right-click menu in the taskbar, see [below](#taskbar-menu); `false` leaves it out |
+| `logs` | `true` (default) lets the program write logs and crash reports, see [below](#logs-and-crash-reports); `false` leaves them out |
+| `also_folder` | Only for the GitHub build (`--release`): `true` builds a single `.exe` also as a folder, published as a `.zip`. It starts faster, because nothing is unpacked, and virus scanners complain less. |
+| `start_test` | Only for the GitHub build (`--release`): `true` (default) starts the finished program once for up to 30 seconds. The build fails when it crashes or ends with an error. Use `false` if your app cannot start there, e.g. without its hardware. |
 | `extra_args` | Additional arguments for the preset's compiler; leave empty until a specific need appears |
 
 Resource source paths start at `code`; destinations are inside the distribution. With
@@ -98,7 +105,7 @@ A PySide6 GUI with an assets folder would change only these fields in the shippe
 ```
 
 Keep the other fields unchanged. Do not use the PySide6 plugin unless the app uses that toolkit.
-The icon comes from `pyapp/icons/icon.ico`; entry script/Python version use normal developer
+The `.exe` is named after `program_name`. The icon comes from `pyapp/icons/icon.ico`; entry script/Python version use normal developer
 settings. Advanced metadata/compiler options can go in `extra_args`. Mode, console,
 output/report paths and automatic execution flags are reserved by the tool.
 
@@ -112,12 +119,14 @@ From the menu, *compile-app* asks which preset to build. From a terminal in `cod
 "Open Developer Tools Menu.cmd" compile-app --dry-run
 "Open Developer Tools Menu.cmd" compile-app --preset development
 "Open Developer Tools Menu.cmd" compile-app --preset gui --keep
+"Open Developer Tools Menu.cmd" compile-app --release
 "Open Developer Tools Menu.cmd" compile-app no_terminal --preset onefile
 "Open Developer Tools Menu.cmd" clean-compilation
 ```
 
 CLI mode/variant choices override settings, which override preset defaults. Extra arguments are
 additive: preset, structured options, then the settings' extra arguments.
+`--release` does what the GitHub build does, see `also_folder` and `start_test` above.
 `--dry-run` prints the effective command without preparing/installing an environment or compiling.
 
 ## What happens
@@ -133,9 +142,10 @@ additive: preset, structured options, then the settings' extra arguments.
    Remove temporary compiler packages on completion or failure. The app is **not launched**
    automatically; test it on a clean target machine.
 
-This builds the **app entry script**, not the complete PyApp launcher. Logging, tray controls,
-the browser terminal, recovery, Stop shortcuts and developer settings are not automatically
-embedded. A compiled GUI needs its own diagnostics. Compilation does not protect embedded secrets.
+This builds the **app entry script**, not the complete PyApp launcher. From the launcher, a Windows build gets
+[logs and crash reports](#logs-and-crash-reports), the [splash screen](#splash-screen), the
+[license texts](#license-texts), [version details and the update check](#version-details-and-update-check) and the
+[taskbar menu](#taskbar-menu). Tray controls, the browser terminal, Stop shortcuts and developer settings are not part of it. Compilation does not protect embedded secrets.
 `main_args` and `main_environment` are launch settings, not compiler options:
 provide the required runtime arguments/environment when starting the executable.
 
@@ -147,10 +157,13 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 
 | Entry | In the compiled program |
 | --- | --- |
+| `logs`, `crash_logs` | Opens the folder of the program's [logs or crash logs](#logs-and-crash-reports), when it writes them |
 | `project_folder` | Opens the folder of the `.exe` |
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
 | `check_for_updates` | Opens the newest release of `github_repository` in the browser |
 | `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
+| *GitHub page* | Opens `github_repository`; always above *Licenses* |
+| *Licenses* | Always the last entry; opens the [license texts](#license-texts) |
 
 The GitHub entries need `github_repository` to be set: a repository only found through the git remote
 could be private, so it is not built into a program you share. *compile-app* prints the entries.
@@ -171,8 +184,8 @@ runs only on `main`. The original `"compile"` setting is an alias for `"compile-
 1. Add your chosen compile option to `github_actions`, run Setup, commit `.github/workflows/pyapp-app-compile.yml`
    and push.
 2. Tag a release and push the tag: `git tag v1.2.0` and `git push origin v1.2.0`.
-3. The workflow builds, packs a folder build into `<repository>-v1.2.0-windows.zip` (a single-file
-   build stays an `.exe`), signs a build provenance attestation for it, keeps it as a workflow
+3. The workflow builds, starts the finished program once (`start_test`), packs a folder build into
+   `<repository>-v1.2.0-windows.zip` (a single-file build stays an `.exe`; `also_folder` publishes both), signs a build provenance attestation for it, keeps it as a workflow
    artifact and adds it to the release of that tag (created when missing).
 
 Anyone can then check that a downloaded file was built from your repository by that workflow, and
@@ -196,29 +209,78 @@ a rebuild faster still, use `standalone` or `pyinstaller` while trying things ou
 everything again each time, and `release` uses LTO), and leave `jobs` at `null` (all CPU cores).
 If PyInstaller ever packs an outdated file, add `"--clean"` to `extra_args` once.
 
-## Prints, crashes and faulthandler in a compiled program
+## Logs and crash reports
 
-A compiled program runs without the launcher: no log, no crash log, no crash window.
+A compiled program runs without the launcher, so with `"logs": true` it writes its own files into
+`Documents\<program_name>` (into `%LOCALAPPDATA%\<program_name>` when Windows blocks Documents):
 
-- **Prints:** with a console they appear as usual; `development` adds unbuffered output, so prints
-  show at once even when the program crashes right after. Without a console (`gui`, `*-gui`) prints
-  go nowhere: write your own log file, e.g. with `logging` into `%LOCALAPPDATA%`.
-- **Hard crashes** (an access violation in a C extension): neither compiler has a documented
-  switch for Python's `faulthandler`. Turn it on at the top of your main script:
+| File | Content |
+| --- | --- |
+| `logs\log_<date>_<time>.txt` | Everything the program printed, and errors. Only for builds without a console; not kept when the program printed nothing. |
+| `crash logs\crash_log_<date>_<time>.txt` | The log with the traceback, after an error that ended the program |
+| `licenses.txt` | The [license texts](#license-texts) |
 
-  ```python
-  import faulthandler
-  import sys
+- **An error that ends the main script:** a message shows the error with a button that opens the crash log. With
+  `github_repository` set, *Report the problem* opens a new issue with the traceback filled in (without home
+  folders, names, e-mail addresses and secrets); nothing is sent before the person submits it there. With a
+  console, the traceback and the path of the crash log are printed instead.
+- **Errors in button clicks, threads etc.**, after which the program continues, are only in the log.
+- **Hard crashes** (an access violation in a C extension) end the program at once, so the next start saves
+  the crash log and shows the message.
+- The newest 50 logs and 50 crash logs are kept.
 
-  if not faulthandler.is_enabled():  # the launcher already points it at its log
-      if sys.stderr is not None:  # with a console
-          faulthandler.enable()
-      else:  # without one: into a file, kept open for the whole run
-          faulthandler.enable(open("crash.txt", "a", encoding="utf-8"))
-  ```
+If your app sets its own `sys.excepthook`, that one is used: call the previous hook in it to keep the crash
+log. In console builds, `development` adds unbuffered output, so prints show at once.
 
-  The `is_enabled()` check matters: under the launcher, enabling it again would send hard-crash
-  tracebacks away from the launcher's log and crash report.
+## Version details and update check
+
+Explorer shows the app's name, `app_version` and the first copyright line of your license file under
+*Properties → Details* of the `.exe`. With Nuitka this needs `app_version`.
+
+With `check_for_app_updates`, `app_version` and `github_repository` set, a program without a console asks GitHub
+at most once a day for the newest release. It tells about each newer version once and offers to open the
+release page; it never updates itself. Offline it shows nothing.
+
+## Splash screen
+
+A single `.exe` without a console unpacks itself at each start, which can take several seconds. Until
+its first window opens (at most 30 seconds) it shows the splash screen of a normal start, as a
+picture made during the build: icon, name, the first of your `splash_screen_messages` and
+`app_version`. Turn it off with `show_splash_screen_for_no_terminal_start = False`.
+
+With PyInstaller the loading bar moves, but there is no glow around the card; with Nuitka it is the other
+way round. For a picture of your own, add `"--splash=assets/splash.png"` (PyInstaller, the path starts at
+`code`) or `"--onefile-windows-splash-screen-image=assets/splash.png"` (Nuitka) to `extra_args`. It is
+closed in the same way.
+
+## License texts
+
+A build contains other people's software, and most licenses ask you to pass their text on. *compile-app*
+collects the texts of Python and of every package in the app's environment. The program saves them as
+`licenses.txt` beside its logs, and *Licenses* in the taskbar menu opens them. Check the result: a
+package without a text is listed with the name of its license only, and some licenses ask for more. For
+example, the LGPL of PySide6 asks you to say that you use it and to let people replace it.
+
+## Where your app saves its files
+
+A single `.exe` runs from a temporary folder that is deleted when it ends, so files saved beside
+`__file__` are lost. Use a folder of the Windows user, which also stays the same when the `.exe` is
+moved or replaced:
+
+```python
+import os
+import sys
+from pathlib import Path
+
+if getattr(sys, "frozen", False) or "__compiled__" in globals():  # PyInstaller or Nuitka
+    SETTINGS = Path(os.environ["LOCALAPPDATA"]) / "My App"
+else:
+    SETTINGS = Path(__file__).parent / "local_data"
+SETTINGS.mkdir(parents=True, exist_ok=True)
+```
+
+Files people want to find, such as measurements, fit better into Documents. Ask your GUI toolkit for that
+folder (for example Qt's `QStandardPaths`), because `Path.home() / "Documents"` is wrong when OneDrive moved it.
 
 ## Prerequisites and validation limits
 

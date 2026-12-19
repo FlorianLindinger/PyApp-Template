@@ -30,6 +30,18 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
 - Setup names what is missing and how to get it back when the launcher folder is incomplete or
   `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
   this one by copying the Setup file from the template).
+- **Compiled apps** (`compile-app`) get more from the launcher:
+  - The `.exe` is named after `program_name` (before: after the main script, so usually `main.exe`).
+  - Without a console it writes logs, and every build writes crash logs, into `Documents\<program_name>`.
+    A crash shows a message with buttons that open the crash log or a filled-in GitHub issue. `"logs": false` in
+    `compilation/settings.json` turns this off.
+  - A single `.exe` without a console shows the splash screen while it unpacks, if normal starts show it.
+  - The license texts of Python and all packages are included; *Licenses* in the taskbar menu opens them, next to
+    the new *GitHub page*.
+  - The file's details in Explorer show name, version and copyright.
+  - Programs without a console tell about a newer GitHub release once (`check_for_app_updates`).
+  - The GitHub build starts the finished program once before publishing it (`"start_test": false` turns this off).
+    With `"also_folder": true` it also publishes a single `.exe` as a folder in a `.zip`.
 - New developer tool `undo-self-contained`: the way back from `make-self-contained`. It restores the three
   settings, so the app uses the uv and Python of the PC again.
 

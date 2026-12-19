@@ -35,28 +35,31 @@ jobs:
         env:
           PYAPP_ENTRYPOINT_NO_PAUSE: "1"
         run: call code\pyapp\DONT_CHANGE\B\run.bat dev sync < NUL
+      # --release: also starts the finished program once, and adds the folder build with "also_folder".
       - name: Compile with the preset in compilation/settings.json
         shell: cmd
         env:
           PYAPP_ENTRYPOINT_NO_PAUSE: "1"
-        run: call code\pyapp\DONT_CHANGE\B\run.bat dev compile-app < NUL
+        run: call code\pyapp\DONT_CHANGE\B\run.bat dev compile-app --release < NUL
       - name: Package the build
         shell: pwsh
         run: |
-          $build = @(Get-ChildItem code/pyapp/compilation/output/windows -Directory)
-          if ($build.Count -ne 1) { throw "Expected one build folder, found $($build.Count)." }
-          $stage = Join-Path $env:RUNNER_TEMP "app"
-          Copy-Item $build[0].FullName $stage -Recurse
-          # The compilers' work files and the build's bookkeeping are not part of the program.
-          Get-ChildItem $stage -Directory | Where-Object { $_.Name -eq "build" -or $_.Name -like "*.build" } | Remove-Item -Recurse -Force
-          Get-ChildItem $stage -File | Where-Object { $_.Name -like "*.spec" -or $_.Name -in "compilation-report.xml", ".pyapp-compilation" } | Remove-Item -Force
+          $builds = @(Get-ChildItem code/pyapp/compilation/output/windows -Directory)
+          if ($builds.Count -eq 0) { throw "No build folder found." }
           $name = "$($env:GITHUB_REPOSITORY.Split('/')[1])-$($env:GITHUB_REF_NAME)-windows" -replace '[^\w.-]', '-'
           New-Item -ItemType Directory dist | Out-Null
-          $top = @(Get-ChildItem $stage)
-          if ($top.Count -eq 1 -and $top[0].Extension -eq ".exe") {
-            Copy-Item $top[0].FullName "dist/$name.exe"  # a single-file build
-          } else {
-            Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
+          foreach ($build in $builds) {
+            $stage = Join-Path $env:RUNNER_TEMP "app-$($build.Name)"
+            Copy-Item $build.FullName $stage -Recurse
+            # The compilers' work files and the build's bookkeeping are not part of the program.
+            Get-ChildItem $stage -Directory | Where-Object { $_.Name -eq "build" -or $_.Name -like "*.build" } | Remove-Item -Recurse -Force
+            Get-ChildItem $stage -File | Where-Object { $_.Name -like "*.spec" -or $_.Name -in "compilation-report.xml", ".pyapp-compilation" } | Remove-Item -Force
+            $top = @(Get-ChildItem $stage)
+            if ($top.Count -eq 1 -and $top[0].Extension -eq ".exe") {
+              Copy-Item $top[0].FullName "dist/$name.exe"  # a single-file build
+            } else {
+              Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip"
+            }
           }
           Get-ChildItem dist | ForEach-Object { "$($_.Name)  $((Get-FileHash $_.FullName).Hash)" }
       - name: Attest build provenance

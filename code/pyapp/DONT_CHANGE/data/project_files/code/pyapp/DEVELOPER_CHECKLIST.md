@@ -126,7 +126,7 @@ the formatting, [Pyrefly](https://pyrefly.org/) finds wrong types.
 | --- | --- |
 | Have internet | Share the repository or its ZIP. They run Setup once. |
 | Have no internet | Run `make-self-contained` in a copy, share the whole folder. They run Setup once. |
-| Want a single `.exe` | [Build one](compilation/README.md). Logs, crash reports and updates of the launcher are not in it. |
+| Want a single `.exe` | [Build one](compilation/README.md). It writes its own logs and crash reports; updates of the launcher are not in it. |
 
 ## 8. For each release
 

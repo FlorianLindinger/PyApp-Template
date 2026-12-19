@@ -558,7 +558,10 @@ wiring lives in the module that uses them.
 | `clipboard.py` | Puts text on the Windows clipboard (the crash window's copy, `pyapp_api.report_issue`). |
 | `leak_patterns.py` | Secrets and personal data in text, and text with them removed; shared by the leak check and issue reports. |
 | `jump_list.py` | The tasks in a taskbar button's right-click menu (jump list) for one AppUserModelID, via COM. |
-| `app_jump_list.py` | Lets a program write its own jump list when it starts; compiled apps get it through `dev_tools/build_jump_list.py`. |
+| `app_jump_list.py` | Lets a program write its own jump list when it starts; compiled apps get it through `dev_tools/build_parts.py`. |
+| `app_logs.py` | Logs, crash logs and the crash message of a program without the launcher, e.g. a compiled app. |
+| `app_update_hint.py` | Tells the people using a compiled app about a newer GitHub release; also the version comparison of all update checks. |
+| `app_splash.py` | Closes the start picture of a compiled single-file app when its first window shows. |
 | `system_tray.py` | Minimize-to-tray for any window: tray icon, a notification on minimize until the window was restored once, Restore/Stop menu, Explorer recovery and icon cleanup. |
 | `taskbar.py` | ITaskbarList3 progress states (running animation, full green/red, clear) and FlashWindowEx attention for any window. |
 | `launcher_swap.py` | Swaps a folder for a prepared new version once a process has ended, keeping the old one as a backup (`update-launcher`). |
@@ -581,7 +584,9 @@ wiring lives in the module that uses them.
 | `pytest_plugin/pyapp_test_suite.py` | The same selection in the worker processes of parallel tests. |
 | `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
-| `build_jump_list.py` | Adds the taskbar menu to a compiled app (`jump_list` in `compilation/settings.json`). |
+| `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts and taskbar menu. |
+| `build_jump_list.py` | The entries of a compiled app's taskbar menu (`jump_list` in `compilation/settings.json`). |
+| `license_texts.py` | Collects the license texts of Python and the packages for a build; runs in the app's Python. |
 | `linux_build.py`, `linux_worker.py` | Linux builds and test-linux in WSL Ubuntu; the worker runs inside Linux and imports nothing of the launcher. |
 | `update_launcher.py` | update-launcher: download, compare and swap in a newer `DONT_CHANGE`. |
 | `housekeeping.py` | clean, remove-shortcuts, status, test. |
@@ -607,6 +612,7 @@ wiring lives in the module that uses them.
 | `data/workflows/` | The GitHub Actions an app can switch on with `github_actions` or scheduled `test_runs`. |
 | `data/gitleaks.toml` | Gitleaks settings of the leak check workflow: skips three launcher files with sample keys. An app's own `.gitleaks.toml` in the project folder replaces it. |
 | `data/git_hooks/` | The app's Git hooks (`pre-commit`, `pre-push`, `run_hook.sh`): checks from `git_hooks` and `test_runs`, then `code/git_hooks/` and `.git/hooks/`. LF line endings. |
+| `data/licenses/` | GPL and LGPL texts for builds whose packages name these licenses without including them. They do not apply to the launcher. |
 | `data/fonts/` | Banner font, an original drawing made for this project (see [Licensing](#licensing)). |
 | `data/icons/` | Bundled default PNGs: the default base image (used when the project's `icon.png` in `code/pyapp/icons` is missing or unchanged) and the overlays. The standalone jump list ICOs sit alongside their source PNGs. Project shortcuts use the same pictures as overlays, on `symbol_tile.png`. How to change the icons is in `code/pyapp/icons/README.md` (`run.bat icons-help` opens it). |
 | `data/readme_resources/` | Screenshots and images used by the project README. |
