@@ -40,7 +40,7 @@ when nothing special has to be done: people often open just the newest release.
 1. Close the app and commit or back up your project.
 2. Run `update-launcher` in `code/pyapp/Open Developer Tools Menu.cmd`. Without internet, pass the
    downloaded file: `update-launcher --zip PATH`.
-3. Run `Setup - run first and after moving.cmd`.
+3. Run `Setup - run first and after folder move.cmd`.
 
 Your code, settings, packages and icons stay. The previous launcher is kept in
 `code/pyapp/generated/backups`.
@@ -67,7 +67,7 @@ Your code, settings, packages and icons stay. The previous launcher is kept in
 ## New app
 
 Download `PyApp-Template-X.Y.Z.zip`, extract it and run
-`Setup - run first and after moving.cmd`.
+`Setup - run first and after folder move.cmd`.
 ```
 
 ## Release of an app
