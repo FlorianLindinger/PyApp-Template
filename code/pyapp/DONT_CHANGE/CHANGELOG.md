@@ -16,6 +16,12 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
   `input_prefix` are empty). The log has the date and the time without seconds before each print, and nothing
   before an input (`log_print_prefix`, `log_input_prefix`). An existing app only changes if its
   `developer_settings.py` lacks these settings.
+- New command `pyapp-template` for [uv](https://docs.astral.sh/uv/): `new "My App"` creates an app, and `add` puts the
+  launcher into an existing project without changing its files. See
+  [its README](pyapp_tools/cli/README.md).
+- Setup names what is missing and how to get it back when the launcher folder is incomplete or
+  `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
+  this one by copying the Setup file from the template).
 - New developer tool `undo-self-contained`: the way back from `make-self-contained`. It restores the three
   settings, so the app uses the uv and Python of the PC again.
 

@@ -191,5 +191,51 @@ class MovingTests(unittest.TestCase):
             self.assertEqual(code, 1, output)
 
 
+@unittest.skipUnless(os.name == "nt", "batch files need Windows")
+class SetupFileTests(unittest.TestCase):
+    """Setup names what is missing, before any Python runs."""
+
+    def run_setup(self, files: Tuple[str, ...]) -> str:
+        """The output of Setup in a project folder that has only empty `files` and the real run.bat if named."""
+        setup = next(DONT_CHANGE.parents[2].glob("Setup*.cmd"))
+        with tempfile.TemporaryDirectory(prefix="setup (1) ") as folder:
+            root = write_files(Path(folder), dict.fromkeys(files, b""))
+            shutil.copyfile(setup, root / "setup.cmd")
+            if "code/pyapp/DONT_CHANGE/B/run.bat" in files:
+                shutil.copyfile(DONT_CHANGE / "B" / "run.bat", root / "code/pyapp/DONT_CHANGE/B/run.bat")
+            completed = subprocess.run(  # noqa: S603 - the fixed command line of this test
+                [os.environ["COMSPEC"], "/d", "/c", ".\\setup.cmd"],
+                cwd=folder,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=30,
+                check=False,
+            )
+        self.assertEqual(completed.returncode, 1, completed.stdout)
+        return completed.stdout
+
+    def test_smoke_setup_names_what_is_missing(self):
+        launcher = "code/pyapp/DONT_CHANGE/"
+        needed = (
+            "B/run.bat",
+            "scripts/bootstrap/run.bat",
+            "scripts/entrypoint.py",
+            "scripts/actions/setup.py",
+            "pyapp_settings.py",
+            "data/developer_settings_default.py",
+        )
+        complete = tuple(launcher + name for name in needed)
+        self.assertIn("Extract the ZIP first", self.run_setup(()))  # opened inside a ZIP, only this file is unpacked
+        self.assertIn("The launcher is missing", self.run_setup(("code/main.py",)))
+        for name in needed[1:]:
+            with self.subTest(name=name):
+                self.assertTrue((DONT_CHANGE / name).is_file())
+                output = self.run_setup(tuple(item for item in complete if item != launcher + name))
+                self.assertIn("Missing: " + name.replace("/", "\\"), output)
+        self.assertIn('developer_settings.py" is missing', self.run_setup(complete))
+
+
 if __name__ == "__main__":
     unittest.main()

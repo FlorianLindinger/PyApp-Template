@@ -19,6 +19,7 @@ including when an alias forwards to another batch.
 - [The template's Git hooks](#the-templates-git-hooks)
 - [Optional app checks on main](#optional-app-checks-on-main)
 - [GitHub Actions](#github-actions)
+- [`cli`: the command pyapp-template](cli/README.md)
 
 ## Faster development pushes
 

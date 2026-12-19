@@ -45,6 +45,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "test_settings.py",
         "test_package_files.py",
         "test_project_files.py",
+        "test_pyapp_command.py",
         "test_packages.py",
         "test_update_check.py",
         "test_resolve_runtime.py",

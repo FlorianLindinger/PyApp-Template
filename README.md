@@ -150,6 +150,15 @@ even when the console is hidden.
 
 ### Adapt an existing project
 
+With [uv](https://docs.astral.sh/uv/) and Git installed, one command adds the launcher to the project in the
+current folder and runs Setup. It never changes your files. Your Python files must be in a folder named `code`.
+
+```
+uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template add
+```
+
+Use `new "My App"` instead of `add` for a new app in a new folder. [All options](code/pyapp/DONT_CHANGE/pyapp_tools/cli/README.md).
+
 - **Keep your entry point.** If the script lives at `code/src/app.py`, set
   `main_script_path = "../src/app.py"`. Paths in the developer settings are relative to
   `code/pyapp/`.
