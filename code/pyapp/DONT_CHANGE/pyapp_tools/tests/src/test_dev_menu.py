@@ -31,6 +31,7 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(
             commands,
             [
+                "compilation-help",
                 "compilation-presets",
                 "validate-syntax",
                 "compile-app",

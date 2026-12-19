@@ -97,6 +97,12 @@ def update_repository(s: Union[ModuleType, SimpleNamespace]) -> str:
     return where if target == "github" else ""
 
 
+def github_page(s: Union[ModuleType, SimpleNamespace]) -> str:
+    """The address of the app's repository on GitHub; "" when it has none there."""
+    target, where = issue_target(s)
+    return f"https://github.com/{where}" if target == "github" else ""
+
+
 def new_issue_url(
     s: Union[ModuleType, SimpleNamespace], kind: str, title: str = "", fields: Union[Dict[str, str], None] = None
 ) -> str:

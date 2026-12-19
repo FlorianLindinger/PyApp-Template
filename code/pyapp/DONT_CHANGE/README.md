@@ -563,6 +563,8 @@ wiring lives in the module that uses them.
 | `app_update_hint.py` | Tells the people using a compiled app about a newer GitHub release; also the version comparison of all update checks. |
 | `app_splash.py` | Closes the start picture of a compiled single-file app when its first window shows. |
 | `app_icon.py` | Gives the windows of a compiled app the icon of its `.exe`, unless the app sets one itself. |
+| `app_uninstall.py` | Removes a compiled app after a question that lists its files (`pyapp_api.uninstall`): a copy of the `.exe` waits until the app is closed and uses the Recycle Bin. |
+| `text_dialog.py` | A question or message whose text can be selected and copied, without a GUI toolkit. |
 | `app_packages.py` | Lets a compiled app install packages into `%LOCALAPPDATA%` while it runs and delete them again (`pyapp_api.add_packages`). |
 | `system_tray.py` | Minimize-to-tray for any window: tray icon, a notification on minimize until the window was restored once, Restore/Stop menu, Explorer recovery and icon cleanup. |
 | `taskbar.py` | ITaskbarList3 progress states (running animation, full green/red, clear) and FlashWindowEx attention for any window. |

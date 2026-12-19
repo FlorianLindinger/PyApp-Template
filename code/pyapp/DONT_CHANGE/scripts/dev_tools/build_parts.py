@@ -39,11 +39,14 @@ import sys
 from pathlib import Path
 
 NAME = {name!r}
+INFO = {info!r}  # read by pyapp_api
 FOLDER = Path()
 
 
 def start():
     global FOLDER
+    if "PYAPP_UNINSTALL" in os.environ and "--multiprocessing-fork" not in sys.argv:
+        _finish_uninstall()
     try:
         _packages()  # worker processes need them too
     except Exception:
@@ -58,6 +61,24 @@ def start():
             part()
         except Exception:  # an extra must not stop the program
             pass
+
+
+def uninstall(places):
+    """pyapp_api.uninstall: the program's files and the given ones."""
+    from .app_uninstall import uninstall as ask
+
+    local = Path(os.environ["LOCALAPPDATA"], {folder!r})
+    own = [*local.glob("packages*"), local / "update_check.json"]
+    own += [FOLDER / name for name in ("logs", "crash logs", {licenses!r})]
+    return ask(NAME, [*own, *places], [local, FOLDER], {single_file!r})
+
+
+def _finish_uninstall():
+    from .app_splash import start as close_splash
+    from .app_uninstall import finish
+
+    close_splash(0)
+    finish(NAME)
 
 
 def _packages():
@@ -152,6 +173,8 @@ class Parts(NamedTuple):
     update_repository: str = ""  # "owner/name" to look for newer releases
     copyright: str = ""  # for the file's details in Explorer
     build: str = ""  # how it was built, for logs and problem reports
+    help_url: str = ""  # what pyapp_api.open_help opens
+    github_page: str = ""  # what pyapp_api.open_github_page opens
     built_with: Sequence[str] = ()  # "name==version" of the app's packages
 
 
@@ -172,11 +195,13 @@ def parts_for(
 
     GitHub addresses need an explicit github_repository, like in the taskbar menu (build_jump_list).
     """
-    from pyapp.DONT_CHANGE.scripts.github.issues import new_issue_url, update_repository
+    from pyapp.DONT_CHANGE.scripts.config import help_target
+    from pyapp.DONT_CHANGE.scripts.github.issues import github_page, new_issue_url, update_repository
 
     console = variant == "terminal"
     version = (getattr(s, "app_version", None) or "").strip()
     named = bool((s.github_repository or "").strip())
+    help_address = help_target(s)
     updates = named and version and getattr(s, "check_for_app_updates", False)
     return Parts(
         name=s.program_name,
@@ -189,6 +214,9 @@ def parts_for(
         # A console program may run in scripts: no message that waits for a click.
         update_repository=update_repository(s) if updates and not console else "",
         copyright=_copyright(),
+        # Only a web address: the project's files are not part of the build.
+        help_url=help_address if re.match(r"https?://", help_address) else "",
+        github_page=github_page(s) if named else "",
         build=", ".join(
             part
             for part in (
@@ -227,6 +255,7 @@ def add_to_build(
     package = folder / PACKAGE
     package.mkdir()
     modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_icon.py", "app_packages.py"]
+    modules += ["app_uninstall.py", "text_dialog.py"]
     modules += ["app_jump_list.py", "jump_list.py", "com_tools.py"]
     if parts.update_repository:
         modules.append("app_update_hint.py")  # only then: it needs the network modules
@@ -246,11 +275,22 @@ def add_to_build(
         system=SYSTEM,
         build=parts.build,
         built_with=list(parts.built_with),
+        single_file=mode == "onefile",
+        info={
+            "version": parts.version,
+            "build": parts.build,
+            "help": parts.help_url,
+            "github": parts.github_page,
+        },
     )
     (package / "__init__.py").write_text(code, encoding="utf-8")
     env["PYTHONPATH"] = str(folder) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     data: List[Path] = []
     if _write_licenses(folder / LICENSES, python):
+        # The file that people open from the taskbar menu also tells them what they have.
+        texts = (folder / LICENSES).read_text(encoding="utf-8")
+        title = f"{parts.name} {parts.version}".strip() + (f" ({parts.build})" if parts.build else "")
+        (folder / LICENSES).write_text(f"{title}\n\n{texts}", encoding="utf-8")
         data.append(folder / LICENSES)
     if mode == "standalone":
         from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import jump_list_icon

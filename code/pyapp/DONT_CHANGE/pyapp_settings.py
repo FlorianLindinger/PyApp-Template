@@ -209,6 +209,10 @@ PROTECTED_APP_API_NAMES = [
     "added_packages_size",
     "can_add_packages",
     "delete_added_packages",
+    "can_uninstall",
+    "open_github_page",
+    "open_help",
+    "uninstall",
 ]
 # Settings of developer_settings.py: a renamed or removed one silently stops working in existing
 # files (a new setting may be added: older files get its default from data/developer_settings_default.py).

@@ -45,6 +45,13 @@ class LinuxCompilation(unittest.TestCase):
             ), mock.patch("builtins.print"):
                 self.assertEqual(compilation._ask_preset(), expected)
 
+    def test_help_in_the_preset_choice_compares_them_and_asks_again(self):
+        with mock.patch.object(compilation, "ask", side_effect=["h", "1"]), mock.patch("builtins.print") as shown:
+            self.assertEqual(compilation._ask_preset(), "development")
+        text = "\n".join(str(call.args[0]) for call in shown.call_args_list if call.args)
+        for word in ("onefile", "gui", "pyinstaller", "release", "small"):
+            self.assertIn(word, text)
+
     def test_cancelled_menu_choice_builds_nothing(self):
         with mock.patch.object(compilation, "_ask_preset", return_value=None), mock.patch.object(
             compilation, "load_options"
@@ -864,7 +871,10 @@ class CompiledJumpList(unittest.TestCase):
         menu = {"logs": "auto", "crash_logs": "auto"}
         self.assertEqual(self.entries(taskbar_jump_list=menu), [])
         entries = self.entries(written=True, taskbar_jump_list=menu)
-        self.assertEqual([title for title, *_ in entries], ["Logs", "Crash Logs", "", "GitHub page", "Licenses"])
+        last = ["GitHub page", "Version 1.0 and licenses"]
+        self.assertEqual([title for title, *_ in entries], ["Logs", "Crash Logs", "", *last])
+        unversioned = self.entries(written=True, taskbar_jump_list=menu, app_version=None, check_for_app_updates=False)
+        self.assertEqual([title for title, *_ in unversioned][-2:], ["GitHub page", "Licenses"])
         self.assertEqual(entries[1][2], f"{build_jump_list.DATA_FOLDER}\\crash logs")
         self.assertEqual(self.entries(written=True, taskbar_jump_list={}), [], "{} means no menu")
 

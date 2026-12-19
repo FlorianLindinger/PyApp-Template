@@ -44,12 +44,19 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
   - Its windows have the icon of the `.exe`, unless the app sets one itself.
   - *Report a problem* and *Request a feature* fill in the app's version, Python, Windows and how the program was
     compiled. Feature requests get the versions also without compiling; copy `feature.yml` from the template for that.
-  - The license texts of Python and all packages are included; *Licenses* in the taskbar menu opens them, next to
-    the new *GitHub page*.
+  - The license texts of Python and all packages are included. The last entry of the taskbar menu opens them and
+    shows the app's version, next to the new *GitHub page*.
+  - `pyapp_api.uninstall()` for an "Uninstall…" button: it lists what will be deleted, asks, and moves it to the
+    Recycle Bin. People's own files stay. `can_uninstall()` tells whether to show the button.
+  - The text of the crash message can be selected and copied.
   - The file's details in Explorer show name, version and copyright.
   - Programs without a console tell about a newer GitHub release once (`check_for_app_updates`).
   - The GitHub build starts the finished program once before publishing it (`"start_test": false` turns this off).
     With `"also_folder": true` it also publishes a single `.exe` as a folder in a `.zip`.
+- New in `pyapp_api`: `open_github_page()` for an "Open source" button, `open_help()`, and
+  `runtime_info().build` with the compiler of a compiled app.
+- The compilation menu compares the presets' advantages and disadvantages (`compilation-help`, or `h` when
+  *compile-app* asks for the preset).
 - New developer tool `undo-self-contained`: the way back from `make-self-contained`. It restores the three
   settings, so the app uses the uv and Python of the PC again.
 

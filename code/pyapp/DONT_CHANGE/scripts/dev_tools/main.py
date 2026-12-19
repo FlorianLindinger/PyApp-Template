@@ -27,6 +27,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cm
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests, cmd_test_preview
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
     cmd_clean_compilation,
+    cmd_compilation_help,
     cmd_compilation_presets,
     cmd_compile_app,
     cmd_validate_syntax,
@@ -128,6 +129,7 @@ def cmd_check_for_updates(_arguments: List[str]) -> None:
 COMMANDS = {
     "compilation": cmd_compilation_menu,
     "compilation-presets": cmd_compilation_presets,
+    "compilation-help": cmd_compilation_help,
     "compile-app": cmd_compile_app,
     "compile-linux": cmd_compile_linux,
     "setup-linux": cmd_setup_linux,
@@ -216,7 +218,7 @@ SUBMENU_GROUPS = {
     "compilation": (
         (
             "Windows build (Nuitka, PyInstaller)",
-            ("compilation-presets", "validate-syntax", "compile-app", "clean-compilation"),
+            ("compilation-help", "compilation-presets", "validate-syntax", "compile-app", "clean-compilation"),
         ),
         ("Linux (in WSL)", ("test-linux", "setup-linux", "compile-linux")),
     ),

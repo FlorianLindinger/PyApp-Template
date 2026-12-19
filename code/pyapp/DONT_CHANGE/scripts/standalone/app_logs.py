@@ -5,8 +5,9 @@ the main script ends with an error, it saves a crash log and shows a message tha
 crash of the interpreter itself ends the program at once, so the next start reports that one.
 data_folder(name) is a good place for them: a folder in the user's Documents.
 
-Standalone: copy this file anywhere, with leak_patterns.py next to it in one package folder when
-start() gets a report_url (needs it to remove personal data). Standard library only (ctypes); Windows only.
+Standalone: copy this file anywhere, with text_dialog.py (shows the message) next to it in one package
+folder, and leak_patterns.py when start() gets a report_url (needs it to remove personal data).
+Standard library only (ctypes); Windows only.
 """
 
 from __future__ import annotations
@@ -235,52 +236,10 @@ def _show_message(app: _App, text: str, path: Optional[Path], details: str) -> N
 
 def _ask(title: str, text: str, labels: List[str]) -> Optional[int]:
     """An error message with these buttons and Close; returns the clicked one's index, None for Close."""
-    import ctypes
-    from ctypes import wintypes
+    from .text_dialog import show
 
-    class Button(ctypes.Structure):
-        _pack_ = 1
-        _fields_ = (("id", ctypes.c_int), ("text", wintypes.LPCWSTR))
-
-    class Config(ctypes.Structure):
-        _pack_ = 1
-        _fields_ = (
-            ("size", wintypes.UINT),
-            ("parent", wintypes.HWND),
-            ("instance", wintypes.HINSTANCE),
-            ("flags", ctypes.c_int),
-            ("common_buttons", ctypes.c_int),
-            ("title", wintypes.LPCWSTR),
-            ("icon", ctypes.c_void_p),
-            ("main_text", wintypes.LPCWSTR),
-            ("content", wintypes.LPCWSTR),
-            ("button_count", wintypes.UINT),
-            ("buttons", ctypes.POINTER(Button)),
-            ("default_button", ctypes.c_int),
-            ("radio_count", wintypes.UINT),
-            ("radio_buttons", ctypes.c_void_p),
-            ("default_radio", ctypes.c_int),
-            ("more", ctypes.c_void_p * 8),  # check box, expanded text, footer and callback: unused
-            ("width", wintypes.UINT),
-        )
-
-    first, close_button, allow_cancel, size_to_content, error_icon = 100, 0x20, 0x8, 0x1000000, 0xFFFE
-    buttons = (Button * max(1, len(labels)))(*[(first + index, label) for index, label in enumerate(labels)])
-    config = Config(size=ctypes.sizeof(Config), flags=allow_cancel | size_to_content, common_buttons=close_button)
-    config.title, config.content, config.icon = title, text, error_icon
-    config.button_count, config.buttons = len(labels), buttons
-    clicked = ctypes.c_int()
-    try:
-        show = ctypes.WinDLL("comctl32").TaskDialogIndirect
-        if show(ctypes.byref(config), ctypes.byref(clicked), None, None) == 0:
-            return clicked.value - first if first <= clicked.value < first + len(labels) else None
-    except AttributeError:
-        pass  # a program without the manifest for Windows' newer controls
-    error, yes_no, in_front, yes = 0x10, 0x4, 0x10000, 6
-    question = f"\n\n{labels[0]}?" if labels else ""
-    style = error | in_front | (yes_no if labels else 0)
-    answer = ctypes.WinDLL("user32").MessageBoxW(None, text + question, title, style)
-    return 0 if answer == yes and labels else None
+    answer = show(title, text, [*labels, "Close"], default=len(labels))
+    return answer if 0 <= answer < len(labels) else None
 
 
 def _issue_address(app: _App, details: str) -> str:

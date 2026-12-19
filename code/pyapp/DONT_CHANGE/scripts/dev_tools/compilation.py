@@ -306,6 +306,84 @@ def _print_preset_table(presets: Dict[str, Dict[str, object]], current: str, num
         )
 
 
+# What each choice behind a preset means: (heading, (choice, advantages, disadvantages), ...).
+CHOICES = (
+    (
+        "Folder or single .exe",
+        (
+            "Folder (standalone, gui, release, pyinstaller-gui, ...)",
+            "starts fast; fewer virus scanner false alarms",
+            "many files: people must copy or extract the whole folder",
+        ),
+        (
+            "Single .exe (names with onefile)",
+            "one file to send and to start",
+            "starts slower, because it unpacks itself each time; virus scanners complain more often",
+        ),
+    ),
+    (
+        "With or without a console",
+        (
+            "Console (names without gui)",
+            "shows prints and errors; input() works",
+            "a black window beside a GUI",
+        ),
+        (
+            "No console (names with gui)",
+            "only the app's own window",
+            "prints go only into the log; input() fails",
+        ),
+    ),
+    (
+        "Nuitka or PyInstaller",
+        (
+            "Nuitka (names without pyinstaller)",
+            "often faster code, harder to read back",
+            "builds take minutes and need a C compiler (downloaded if missing)",
+        ),
+        (
+            "PyInstaller (names with pyinstaller)",
+            "builds in seconds; works with most packages without extra settings",
+            "not faster than Python; the code is easy to extract",
+        ),
+    ),
+    (
+        "Special presets",
+        (
+            "development",
+            "prints show at once, good for finding problems",
+            "not meant for sharing",
+        ),
+        (
+            "small",
+            "a smaller folder",
+            "no docstrings and asserts: a package that needs them fails",
+        ),
+        (
+            "release, release-gui",
+            "smaller and often faster",
+            "the slowest builds; without Nuitka's hints when something is missing",
+        ),
+    ),
+)
+
+
+def cmd_compilation_help(_arguments: List[str]) -> None:
+    """Compare the build presets: advantages and disadvantages of each choice."""
+    print_heading("Which preset?")
+    for title, *choices in CHOICES:
+        print()
+        print(styled(title, ANSI_BOLD))
+        for choice, advantages, disadvantages in choices:
+            print(f"  {choice}")
+            print(f"    {styled('+', ANSI_GOOD)} {advantages}")
+            print(f"    {styled('-', ANSI_DIM)} {disadvantages}")
+    print()
+    print_info("Not sure? Try pyinstaller-gui (GUI app) or pyinstaller (console) first. They build in seconds.")
+    print_info("To hand over a GUI app as one file, use onefile-gui or pyinstaller-onefile-gui.")
+    print_fields([("More", FOLDER / "README.md")])
+
+
 def cmd_compilation_presets(_arguments: List[str]) -> None:
     """Show the build presets (folder, single file, GUI) and which one is used."""
     print_heading("Compilation presets")
@@ -446,7 +524,12 @@ def _ask_preset() -> Optional[str]:
     print_heading("Choose a build preset")
     _print_preset_table(presets, current, numbered=True)
     print()
-    answer = ask(f"Choose a number (Enter = {current}, q = cancel):").strip().lower()
+    question = f"Choose a number (Enter = {current}, h = help, q = cancel):"
+    answer = ask(question).strip().lower()
+    while answer in ("h", "help", "?"):
+        cmd_compilation_help([])
+        print()
+        answer = ask(question).strip().lower()
     if answer in ("q", "n", "no", "cancel"):
         return None
     names = list(presets)

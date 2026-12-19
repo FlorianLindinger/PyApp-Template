@@ -6,14 +6,16 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -24,7 +26,7 @@ from project_location import DONT_CHANGE
 from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
-from pyapp.DONT_CHANGE.scripts.standalone import app_logs, app_splash, app_update_hint
+from pyapp.DONT_CHANGE.scripts.standalone import app_logs, app_splash, app_uninstall, app_update_hint, text_dialog
 
 # A program without a console: no stdout and stderr, like pythonw.exe and a compiled GUI. The
 # message box becomes a file, so a test can read it.
@@ -289,6 +291,129 @@ class NamedModules(unittest.TestCase):
         )
 
 
+@unittest.skipUnless(os.name == "nt", "Windows programs")
+class Uninstall(unittest.TestCase):
+    """Deleting a running program itself is checked with real builds."""
+
+    def setUp(self):  # pyrefly: ignore[missing-override-decorator]
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve() / "App"
+        self.logs, self.captures = self.folder / "logs", self.folder / "captures"
+        for place in (self.logs, self.captures):
+            place.mkdir(parents=True)
+            (place / "file.txt").write_text("x" * 2000, encoding="utf-8")
+        self.program = Path(folder.name).resolve() / "App.exe"
+        self.program.touch()
+        for patch in (
+            mock.patch.object(app_uninstall, "program_path", return_value=self.program),
+            mock.patch.object(app_uninstall, "_others", return_value=()),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def ask(self, agreed: bool, places: List[Path], single_file: bool = True) -> Tuple[str, Dict[str, object]]:
+        """The question, and what the second start is told to do."""
+        with mock.patch.object(app_uninstall, "_ask", return_value=agreed) as asked, mock.patch.object(
+            app_uninstall.subprocess, "Popen"
+        ) as started:
+            done = app_uninstall.uninstall("App", places, [self.folder], single_file)
+        self.assertEqual((done, started.called), (agreed, agreed))
+        request = json.loads(started.call_args.kwargs["env"][app_uninstall.REQUEST]) if agreed else {}
+        return asked.call_args.args[1], request
+
+    def test_the_question_names_what_goes_and_what_stays(self):
+        text, request = self.ask(True, [self.logs, self.folder / "missing"])
+        goes, stays = text.split("This stays")
+        self.assertIn(f"{self.logs}  (2 KB)", goes)
+        self.assertIn(str(self.program), goes)
+        self.assertNotIn("missing", text)
+        self.assertIn(str(self.folder), stays)
+        self.assertEqual(request["delete"], [str(self.program), str(self.logs)])
+        self.assertEqual(self.ask(False, [self.logs])[1], {})
+
+    def test_a_program_folder_is_only_shown(self):
+        text, request = self.ask(True, [self.logs, self.captures], single_file=False)
+        self.assertNotIn("This stays", text)
+        self.assertNotIn(str(self.program), cast("List[str]", request["delete"]))
+        self.assertEqual(request["show"], str(self.program.parent))
+
+    def test_folders_of_other_programs_are_refused(self):
+        home = Path(os.environ["USERPROFILE"])
+        for place in (home, Path(os.environ["LOCALAPPDATA"]), home.parent, self.program.parent):
+            with self.subTest(place=place), self.assertRaises(ValueError):
+                self.ask(True, [place])
+
+    def test_the_second_start_deletes_it_and_ends(self):
+        def delete(place: Path) -> bool:
+            if place.is_dir():
+                shutil.rmtree(str(place))
+            else:
+                place.unlink()
+            return True
+
+        _, request = self.ask(True, [self.logs, self.captures])
+        with mock.patch.dict(os.environ, {app_uninstall.REQUEST: json.dumps(request)}), mock.patch.object(
+            app_uninstall,
+            "recycle",
+            side_effect=delete,
+        ), mock.patch.object(app_uninstall, "_message") as shown, mock.patch.object(app_uninstall.os, "_exit") as end:
+            app_uninstall.finish("App")
+            app_uninstall.finish("App")  # a normal start: nothing to do
+        end.assert_called_once_with(0)
+        self.assertIn("was uninstalled", shown.call_args.args[1])
+        self.assertFalse(self.folder.exists() or self.program.exists())
+
+    def test_nothing_is_deleted_while_the_program_stays_open(self):
+        _, request = self.ask(True, [self.logs])
+        with mock.patch.dict(os.environ, {app_uninstall.REQUEST: json.dumps(request)}), mock.patch.object(
+            app_uninstall, "_others", return_value=[1]
+        ), mock.patch.object(app_uninstall, "_wait", return_value=False), mock.patch.object(
+            app_uninstall, "_retry", return_value=False
+        ), mock.patch.object(app_uninstall, "recycle") as recycle, mock.patch.object(
+            app_uninstall.os, "_exit", side_effect=SystemExit
+        ), self.assertRaises(SystemExit):
+            app_uninstall.finish("App")
+        recycle.assert_not_called()
+
+    def test_only_a_compiled_program_can_uninstall_itself(self):
+        self.assertFalse(app_api.can_uninstall())
+        self.assertFalse(app_api.uninstall([self.logs]))
+        self.assertTrue(self.logs.exists())
+
+
+@unittest.skipUnless(os.name == "nt", "Windows programs")
+class TextDialog(unittest.TestCase):
+    def show(self, answer: int) -> Tuple[int, str]:
+        """Send the window this command; returns what show() gives and the text in the window."""
+        import ctypes
+
+        user = ctypes.WinDLL("user32")
+        user.FindWindowW.restype = user.GetDlgItem.restype = ctypes.c_void_p
+        title, read = f"PyApp test {os.getpid()}", ctypes.create_unicode_buffer(200)
+
+        def click() -> None:
+            for _ in range(200):
+                window = user.FindWindowW(None, title)
+                if window:
+                    get_text, command = 0xD, 0x111
+                    box = ctypes.c_void_p(user.GetDlgItem(ctypes.c_void_p(window), 100))
+                    user.SendMessageW(box, get_text, 200, read)
+                    user.PostMessageW(ctypes.c_void_p(window), command, answer, 0)
+                    return
+                time.sleep(0.05)
+
+        thread = threading.Thread(target=click)
+        thread.start()
+        chosen = text_dialog.show(title, "C:\\ü\nsecond line", ["&Yes", "No"], 1)
+        thread.join()
+        return chosen, read.value
+
+    def test_the_text_is_in_a_text_box_and_the_button_is_returned(self):
+        self.assertEqual(self.show(1001), (1, "C:\\ü\r\nsecond line"))
+        self.assertEqual(self.show(2)[0], -1, "Escape and the X")
+
+
 class AddedPackages(unittest.TestCase):
     """install() itself needs the internet: checked with real builds."""
 
@@ -397,6 +522,8 @@ class BuildParts(unittest.TestCase):
         parts = build_parts.Parts("My App", "1.0", [entry, wish], logs=True, console=True, build="Nuitka, one folder")
         options, env = self.add(parts, "pyinstaller")
         self.assertTrue(any("licenses.txt" in option for option in options))
+        texts = (self.folder / "licenses.txt").read_text(encoding="utf-8")
+        self.assertTrue(texts.startswith("My App 1.0 (Nuitka, one folder)\n"))
         data = self.folder / "data"
         data.mkdir()
         code = (
@@ -432,12 +559,13 @@ class BuildParts(unittest.TestCase):
         self.assertEqual((parts.splash, parts.update_repository), (True, "me/app"))
         self.assertIn("github.com/me/app/issues/new?template=bug.yml", parts.report_url)
         self.assertEqual(parts.build, "single file, no console")
-        self.assertEqual([entry[0] for entry in parts.entries][-2:], ["GitHub page", "Licenses"])
+        self.assertEqual([entry[0] for entry in parts.entries][-2:], ["GitHub page", "Version 1.2 and licenses"])
+        self.assertEqual((parts.github_page, parts.help_url), ("https://github.com/me/app", ""))
         console = build_parts.parts_for(SimpleNamespace(**values), "onefile", "terminal")
         self.assertEqual((console.splash, console.update_repository), (False, ""))
         values["github_repository"] = ""  # one found through the git remote may be private
         unnamed = build_parts.parts_for(SimpleNamespace(**values), "onefile", "no_terminal")
-        self.assertEqual((unnamed.update_repository, unnamed.report_url), ("", ""))
+        self.assertEqual((unnamed.update_repository, unnamed.report_url, unnamed.github_page), ("", "", ""))
 
     def test_the_files_details_name_the_app_and_its_version(self):
         parts = build_parts.Parts("My App", "v1.2.3rc1", copyright="Copyright (c) 2026 Me")

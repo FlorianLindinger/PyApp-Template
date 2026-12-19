@@ -30,7 +30,7 @@ def menu_entries(
     the license texts come last.
     """
     from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator
-    from pyapp.DONT_CHANGE.scripts.github.issues import VERSION_FIELD, new_issue_url, update_repository
+    from pyapp.DONT_CHANGE.scripts.github.issues import VERSION_FIELD, github_page, new_issue_url, update_repository
 
     labels: Dict[str, str] = getattr(s, "jump_list_labels", None) or {}
     modes: Dict[str, str] = s.taskbar_jump_list
@@ -78,8 +78,10 @@ def menu_entries(
         entries.pop()
     if entries and licenses:
         entries.append(("", "separator", "", ""))
-        if repository:
-            address = f"https://github.com/{repository}"
+        address = github_page(s) if named else ""
+        if address:
             entries.append((labels.get("github_page") or "GitHub page", "url", address, "open_code"))
-        entries.append((labels.get("licenses") or "Licenses", "folder", f"{DATA_FOLDER}\\{LICENSES}", ""))
+        version = (getattr(s, "app_version", None) or "").strip()
+        title = f"Version {version} and licenses" if version else "Licenses"
+        entries.append((labels.get("licenses") or title, "folder", f"{DATA_FOLDER}\\{LICENSES}", ""))
     return entries

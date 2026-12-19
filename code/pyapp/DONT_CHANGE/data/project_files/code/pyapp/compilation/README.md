@@ -24,6 +24,7 @@ old file stays behind; `--keep` builds into a new folder with the date and time 
 - [Where your app saves its files](#where-your-app-saves-its-files)
 - [Installing packages while the program runs](#installing-packages-while-the-program-runs)
 - [Uninstalling](#uninstalling)
+- [Buttons for version, source code and help](#buttons-for-version-source-code-and-help)
 - [Prerequisites and validation limits](#prerequisites-and-validation-limits)
 - [Linux builds](LINUX.md)
 
@@ -48,6 +49,22 @@ when speed or keeping the code private matters. Linux builds (*compile-linux*) u
 Edit **settings.json** to choose the default; edit **presets.json** to customize/add presets.
 Both belong to your app and survive replacing `DONT_CHANGE`. Preset names use lowercase
 letters, numbers, hyphens or underscores.
+
+What each choice means (*compilation-help* in the menu, and `h` where *compile-app* asks for the preset, show this too):
+
+| Choice | Advantages | Disadvantages |
+| --- | --- | --- |
+| Folder | Starts fast; fewer virus scanner false alarms | Many files: people must copy or extract the whole folder |
+| Single `.exe` (`onefile`) | One file to send and to start | Starts slower, because it unpacks itself each time; virus scanners complain more often |
+| Console | Shows prints and errors; `input()` works | A black window beside a GUI |
+| No console (`gui`) | Only the app's own window | Prints go only into the log; `input()` fails |
+| Nuitka | Often faster code, harder to read back | Builds take minutes and need a C compiler (downloaded if missing) |
+| PyInstaller (`pyinstaller`) | Builds in seconds; works with most packages without extra settings | Not faster than Python; the code is easy to extract |
+| `small` | A smaller folder | No docstrings and asserts: a package that needs them fails |
+| `release`, `release-gui` | Smaller and often faster | The slowest builds; without Nuitka's hints when something is missing |
+
+Not sure? Try `pyinstaller-gui` (GUI app) or `pyinstaller` (console) first, because they build in seconds. To hand
+over a GUI app as one file, use `onefile-gui` or `pyinstaller-onefile-gui`.
 
 | Preset | Result | Use |
 | --- | --- | --- |
@@ -117,6 +134,7 @@ output/report paths and automatic execution flags are reserved by the tool.
 From the menu, *compile-app* asks which preset to build. From a terminal in `code/pyapp`:
 
 ```bat
+"Open Developer Tools Menu.cmd" compilation-help
 "Open Developer Tools Menu.cmd" compilation-presets
 "Open Developer Tools Menu.cmd" validate-syntax
 "Open Developer Tools Menu.cmd" compile-app --dry-run
@@ -165,8 +183,8 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
 | `check_for_updates` | Opens the newest release of `github_repository` in the browser |
 | `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
-| *GitHub page* | Opens `github_repository`; always above *Licenses* |
-| *Licenses* | Always the last entry; opens the [license texts](#license-texts) |
+| *GitHub page* | Opens `github_repository`; always above the last entry |
+| *Version 1.2.0 and licenses* | Always the last entry; shows `app_version` and opens the [license texts](#license-texts) |
 
 The GitHub entries need `github_repository` to be set: a repository only found through the git remote
 could be private, so it is not built into a program you share. *compile-app* prints the entries.
@@ -260,7 +278,8 @@ closed in the same way.
 
 A build contains other people's software, and most licenses ask you to pass their text on. *compile-app*
 collects the texts of Python and of every package in the app's environment. The program saves them as
-`licenses.txt` beside its logs, and *Licenses* in the taskbar menu opens them. Check the result: a
+`licenses.txt` beside its logs, with the program's version and compiler at the top, and the last entry of
+the taskbar menu opens them. Check the result: a
 package without a text is listed with the name of its license only, and some licenses ask for more. For
 example, the LGPL of PySide6 asks you to say that you use it and to let people replace it.
 
@@ -307,11 +326,37 @@ deletes them all. It returns `"next_start"` when some are in use: the next start
 
 ## Uninstalling
 
-There is no installer, so people delete these themselves; tell them in your README:
+For an "Uninstall…" button:
+
+```python
+if pyapp_api.can_uninstall():  # only in a compiled program
+    if pyapp_api.uninstall(also=[SETTINGS / "settings.json"]):  # asks first
+        window.close()  # it agreed: end the app now
+```
+
+It lists everything that will be deleted and asks; *No* is the default. Then the app ends, its `.exe` starts once
+more, waits until every copy is closed, and moves the files to the Recycle Bin: the `.exe`, installed packages,
+logs and licenses, and what you name in `also`. Name your app's settings there, but not people's own files. Other files in
+`Documents\<program_name>`, such as measurements, stay, and the question says so. The folder of a folder build
+also stays, because it could hold other files; the user gets it shown. A single `.exe` leaves a copy in the PC's
+temporary folder, because Windows cannot delete a running program; people can delete it with Windows' disk cleanup.
+
+Without the button, people delete these themselves; tell them in your README:
 
 1. the `.exe`, or the folder of a folder build
 2. `%LOCALAPPDATA%\<program_name>`: installed packages, and settings if your app saves them there
 3. `Documents\<program_name>`: logs and crash logs, and whatever your app saves there
+
+## Buttons for version, source code and help
+
+```python
+version = pyapp_api.runtime_info().app_version  # "1.2.0"; .build: "PyInstaller, single file, no console"
+pyapp_api.open_github_page()  # for an "Open source" button: source code, README and license
+pyapp_api.open_help()  # help_url_or_path, when it is a web address
+```
+
+They also work without compiling. People see the version without a button, too: in the last entry of the taskbar menu and in the
+properties of the `.exe` (*Details*).
 
 ## Prerequisites and validation limits
 

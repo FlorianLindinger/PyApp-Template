@@ -583,6 +583,26 @@ def report_issue(
     return webbrowser.open(url)
 
 
+def open_page(page: str) -> bool:
+    """pyapp_api.open_help ("help") and open_github_page ("github"): open it in its usual program."""
+    from pyapp.DONT_CHANGE.scripts.config import help_target, settings
+    from pyapp.DONT_CHANGE.scripts.github.issues import github_page
+
+    return open_address(help_target(settings()) if page == "help" else github_page(settings()))
+
+
+def open_address(address: str) -> bool:
+    """Open a web address or a file of the app; False without one."""
+    if not address:
+        return False
+    if os.name != "nt":
+        import webbrowser
+
+        return webbrowser.open(address)
+    os.startfile(address)  # noqa: S606 - the app's own configured address or file
+    return True
+
+
 def recent_output() -> List[str]:
     """The recorded lines, oldest first, with the unfinished last one."""
     return [*list(_output), *([_partial_line[0]] if _partial_line[0] else [])]
