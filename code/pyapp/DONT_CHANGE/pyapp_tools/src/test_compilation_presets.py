@@ -51,12 +51,7 @@ def prepare_gui(work: Path) -> Path:
     source = (template / "main.py").read_text(encoding="utf-8")
     if source.count("    root.mainloop()") != 1:
         raise RuntimeError("Update the GUI smoke test for the example's new event loop.")
-    shutil.copyfile(template / "pyapp_api.py", gui / "pyapp_api.py")
-    launcher = CODE_DIR / "pyapp/DONT_CHANGE"
-    target = gui / "pyapp/DONT_CHANGE"
-    shutil.copytree(launcher / "scripts", target / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-    for name in ("app_api.py", "pyapp_settings.py"):
-        shutil.copyfile(launcher / name, target / name)
+    copy_launcher(gui)
     probe = gui / "probe.py"
     probe.write_text(
         source.replace(
@@ -74,6 +69,15 @@ def prepare_gui(work: Path) -> Path:
         encoding="utf-8",
     )
     return probe
+
+
+def copy_launcher(app: Path) -> None:
+    """Put pyapp_api and the parts of the launcher it needs into the code folder ``app``."""
+    launcher, target = CODE_DIR / "pyapp/DONT_CHANGE", app / "pyapp/DONT_CHANGE"
+    shutil.copytree(launcher / "scripts", target / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("app_api.py", "pyapp_settings.py"):
+        shutil.copyfile(launcher / name, target / name)
+    shutil.copyfile(launcher / "data/project_files/code/pyapp_api.py", app / "pyapp_api.py")
 
 
 def main(argv: Optional[List[str]] = None) -> int:

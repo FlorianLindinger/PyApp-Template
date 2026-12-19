@@ -37,6 +37,7 @@ USUAL: Dict[str, Seconds] = {
     "test_clean_windows.py": (600, 1800),
     "test_linux.py": (30, 120),
     "test_compilation_presets.py": (300, 2100),
+    "test_compiled_app.py": (120, 600),
 }
 
 
