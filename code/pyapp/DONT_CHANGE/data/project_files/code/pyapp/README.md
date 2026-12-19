@@ -4,8 +4,11 @@ Everything that makes your Python code a Windows app: its settings, the launcher
 environment it runs in, its icons and tools. Your own code lives one folder up, in `code/`
 (`main.py`, `settings.py` and your modules); here you mostly edit `developer_settings.py`.
 
+**New here? Follow the [developer checklist](DEVELOPER_CHECKLIST.md).**
+
 - [What is in this folder](#what-is-in-this-folder)
 - [developer_settings.py](#developer_settingspy)
+- [Settings for different PCs](#settings-for-different-pcs)
 - [Developer tools](#developer-tools)
 - [The app's tests: code/tests](#the-apps-tests-codetests)
 - [icons/](#icons)
@@ -20,6 +23,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | Item | What it is | You | Git |
 | --- | --- | --- | --- |
 | [developer_settings.py](developer_settings.py) | All settings of the app: name, version, Python, packages, shortcuts, logs, windows | edit | commit |
+| [DEVELOPER_CHECKLIST.md](DEVELOPER_CHECKLIST.md) | What to do, from the first start to a release | read | commit |
 | `package_files_seen.json` | Your answers when Setup offered the packages of a `requirements.txt`, `pyproject.toml`, ...: not asked again (on any PC) until such a file changes | leave alone | commit |
 | [Open Developer Tools Menu.cmd](Open%20Developer%20Tools%20Menu.cmd) | Menu of all developer tools | use | commit |
 | [compilation/](compilation/README.md) | Settings for building an .exe (or a Linux version) of the app; `Compilation Tools.cmd` | edit if you build | commit |
@@ -67,6 +71,27 @@ environment. `splash_screen_messages` lists lines for under the name; each start
 one. The card closes when the launcher starts `main.py`, stays at least 0.5 seconds without
 delaying the app, and does not wait for the app's GUI. Minimized starts skip it, and it needs no
 packages. Limits: [startup splash details](DONT_CHANGE/docs/RUNTIME_SETTINGS.md#startup-splash).
+
+## Settings for different PCs
+
+The defaults fit your own PC and most others. Change these only if the app has to run from its own folder or on a PC
+managed by a company:
+
+| Setting | Default | Portable folder | Managed PC, downloads allowed | Managed PC, downloads blocked |
+| --- | --- | --- | --- | --- |
+| `uv_prefer` | `"global"` | `"local"` | default | default |
+| `uv_install_if_missing` | `"global"` | `"local"` | default | `"never"` |
+| `python_source` | `"uv_user"` | `"local"` | default | `"system"` |
+| `register_python_globally` | `True` | default (not used) | `False` to leave PATH alone | default (not used) |
+| `use_system_certificates` | `False` | default | `True` if downloads fail with a certificate error | the same |
+| `package_indexes` | `[]` | default | the company's index, if there is one | the company's index |
+
+- **Portable folder:** don't edit the settings by hand. `make-self-contained` sets the first three and also copies uv,
+  Python and the packages into the folder. `undo-self-contained` is the way back.
+- **Downloads blocked:** uv and Python must already be on the PC. Many companies allow `winget install --id astral-sh.uv`
+  and offer Python in their software portal. Packages still need an index the PC can reach. Without one, use a portable
+  folder.
+- **Proxy:** set the Windows environment variable `HTTPS_PROXY` if your company uses one.
 
 ## Developer tools
 

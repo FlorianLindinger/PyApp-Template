@@ -580,7 +580,8 @@ def resolve_uv(settings: Settings) -> Path:
     if install == "never":
         detail = f" ({unusable})" if unusable else ""
         raise BootstrapError(
-            f"No usable uv found{detail} and uv_install_if_missing = 'never'. Install uv or change the uv settings in developer_settings.py."
+            f"No usable uv found{detail} and uv_install_if_missing = 'never'. Install uv "
+            "(winget install --id astral-sh.uv) and start again, or change the uv settings in developer_settings.py."
         )
     if unusable:
         step(f"The {unusable}; it is left unchanged and a local uv is installed instead.")

@@ -26,6 +26,7 @@
   <a href="#bring-your-own-code">Bring your own code</a> &nbsp;·&nbsp;
   <a href="#share-your-app">Share your app</a> &nbsp;·&nbsp;
   <a href="#release-your-app">Release your app</a> &nbsp;·&nbsp;
+  <a href="#apps-built-with-it">Apps built with it</a> &nbsp;·&nbsp;
   <a href="code/pyapp/README.md">Developer guide</a>
 </p>
 
@@ -88,6 +89,9 @@ repository** and clone your new repository. It starts without the template's his
 PyApp-Template itself only to work on the template.
 
 ## Bring your own code
+
+The [developer checklist](code/pyapp/DEVELOPER_CHECKLIST.md) lists every step, from the first start to
+Git, tests with pytest and releases. The short version:
 
 Replace [`code/main.py`](code/main.py) with your script. You can keep your existing GUI
 framework or run a console program. The launcher handles setup and logging either way.
@@ -231,10 +235,23 @@ update checks do not work.
 - If others contribute code, add a `.github/CONTRIBUTING.md` with how to run the tests and what a pull
   request needs.
 
+## Apps built with it
+
+**[Camaconda](https://github.com/FlorianLindinger/Camaconda)** is a live laser beam profiler for the lab: it shows camera
+images, fits the beam and plots its size and position over time. It uses PySide6, its own icon and settings, tests on
+GitHub and releases as a ZIP.
+
+<p align="center">
+  <a href="https://github.com/FlorianLindinger/Camaconda"><img src="https://raw.githubusercontent.com/FlorianLindinger/Camaconda/main/code/src/docs/camaconda.png" width="720" alt="Camaconda with a camera image of a laser beam, its fit, and six live plots."></a>
+</p>
+
+Did you build one too? [Tell us about it](https://github.com/FlorianLindinger/PyApp-Template/issues/new), and it can be added here.
+
 ## Help and reference
 
 For startup issues, choose `status` in the developer tools to check Python, packages and shortcuts.
 
+- [Developer checklist](code/pyapp/DEVELOPER_CHECKLIST.md) · Everything to do, from the first start to a release.
 - [Developer tools](code/pyapp/README.md#developer-tools) · Manage packages, change Python and run tests.
 - [Launcher guide](code/pyapp/DONT_CHANGE/README.md) · Follow a launch from the shortcut to the crash report.
 

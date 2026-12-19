@@ -53,7 +53,7 @@ exit /b %ERRORLEVEL%
 
 :uv_not_allowed
 if defined blocked_uv goto uv_blocked
-call :error "No usable uv found and uv_install_if_missing = 'never'. Install uv or change the uv settings in developer_settings.py."
+call :error "No usable uv found and uv_install_if_missing = 'never'. Install uv (winget install --id astral-sh.uv) and start again, or change the uv settings in developer_settings.py."
 exit /b 1
 
 :uv_blocked
@@ -162,7 +162,7 @@ set "boot_uv="
 exit /b 1
 
 :no_tools
-call :error "curl.exe or tar.exe is missing from Windows (they are part of Windows 10 version 1803 and newer). Install uv yourself, or copy a folder made with the make_self_contained dev tool to this PC."
+call :error "curl.exe or tar.exe is missing from Windows (they are part of Windows 10 version 1803 and newer). Install uv yourself (winget install --id astral-sh.uv) and start again, or copy a folder made with the make_self_contained dev tool to this PC."
 exit /b 1
 
 :unknown_architecture
@@ -174,7 +174,7 @@ call :error "Could not download uv from github.com. A firewall or proxy may bloc
 exit /b 1
 
 :cannot_check
-call :error "The uv download could not be checked: both PowerShell and certutil are blocked on this PC. Install uv yourself, or copy a folder made with the make_self_contained dev tool to this PC."
+call :error "The uv download could not be checked: both PowerShell and certutil are blocked on this PC. Install uv yourself (winget install --id astral-sh.uv) and start again, or copy a folder made with the make_self_contained dev tool to this PC."
 exit /b 1
 
 :checksum_failed

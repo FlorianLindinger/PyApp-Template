@@ -23,6 +23,10 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
 - A missing Git gets a clear message with what it is needed for and how to install it: for packages from a
   `git+` address, `release-app`, and Setup's `git_hooks`, which were silently off before. The developer tool `add`
   says when a package makes Git necessary on every PC.
+- When uv is missing and the launcher cannot or may not install it, the message shows the command that does:
+  `winget install --id astral-sh.uv`.
+- New [developer checklist](https://github.com/FlorianLindinger/PyApp-Template/blob/main/code/pyapp/DEVELOPER_CHECKLIST.md):
+  every step from the first start to Git, tests and releases.
 - Setup names what is missing and how to get it back when the launcher folder is incomplete or
   `developer_settings.py` is gone. Opened inside a ZIP, it says to extract the ZIP first (an existing app gets
   this one by copying the Setup file from the template).
