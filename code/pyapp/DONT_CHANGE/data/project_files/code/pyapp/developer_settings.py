@@ -144,6 +144,10 @@ check_for_app_updates = True
 # Choose one option per workflow. "leaks", "checks" and "compile" keep their original behavior
 # (equivalent to "leaks-main", "checks-main" and "compile-all").
 github_actions = ["leaks-main", "checks-main"]
+# Presets for GitHub Actions compilation, from compilation/presets.json or modifiable_presets.json.
+# List the presets to build in order, or leave [] to skip compilation.
+# A single name also works; "" uses the default Windows preset.
+github_compilation_preset = []
 # Git hooks for this app's repository; Setup points Git at them (core.hooksPath), when this folder
 # is a Git repository:
 #   "leaks"   before each commit: look for secrets and personal data in the staged changes

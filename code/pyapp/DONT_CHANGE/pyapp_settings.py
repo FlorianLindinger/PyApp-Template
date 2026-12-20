@@ -136,6 +136,8 @@ PROTECTED_RUN_COMMANDS = ["setup", "icons", "icons-help", "dev"]
 PROTECTED_DEV_TOOL_COMMANDS = [
     "compilation",
     "compilation-presets",
+    "compilation-rebuild",
+    "compilation-edit",
     "compile-app",
     "setup-linux",
     "test-linux",
@@ -267,6 +269,7 @@ PROTECTED_SETTING_NAMES = [
     "keep_log_without_prints",
     "main_environment",
     "github_actions",
+    "github_compilation_preset",
     "test_runs",
     "input_postfix",
     "input_prefix",

@@ -668,6 +668,18 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: isinstance(v, (list, tuple)) and all(name in APP_WORKFLOWS for name in v),
         "use a list of " + ", ".join(repr(name) for name in APP_WORKFLOWS),
     )
+    need(
+        "github_compilation_preset",
+        lambda v: (
+            (isinstance(v, str) and v == v.strip())
+            or (
+                isinstance(v, list)
+                and all(isinstance(name, str) and name and name == name.strip() for name in v)
+                and len(v) == len(set(v))
+            )
+        ),
+        'use a preset name, a list of distinct preset names (or [] to skip), or "" for the Windows default',
+    )
     workflows = get("github_actions")
     if (
         isinstance(workflows, (list, tuple))

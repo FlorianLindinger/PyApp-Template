@@ -31,6 +31,11 @@ from pyapp.DONT_CHANGE.pyapp_settings import SHORTCUT_OUTPUT_DIR
 # Each version listed has "if: endsWith(github.repository, '/PyApp-Template')" in every job.
 # After changing a workflow, add the hash that pyapp_tools/tests/src/test_template_workflows.py names.
 KNOWN_TEMPLATE_WORKFLOWS: Dict[str, FrozenSet[str]] = {
+    "pyapp-template-compile.yml": frozenset(
+        {
+            "4bd0d23bcc3e585b8887079372dd1c2bd4202189c4bb87cc9e898f13dd3b319a",
+        }
+    ),
     "pyapp-template-fresh-clone.yml": frozenset(
         {
             "c3b666298677ba0fe3c8d0db1aa146c9515b5c329f238480f60855a05b6b6e1c",

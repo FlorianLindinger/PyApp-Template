@@ -47,7 +47,7 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
   - The `.exe` is named after `program_name` (before: after the main script, so usually `main.exe`).
   - Without a console it writes logs, and every build writes crash logs, into `Documents\<program_name>`.
     A crash shows a message with buttons that open the crash log or a filled-in GitHub issue. `"logs": false` in
-    `compilation/settings.json` turns this off.
+    `compilation/modifiable_presets.json` turns this off.
   - A single `.exe` without a console shows the splash screen while it unpacks, if normal starts show it.
   - Your own modules that the code loads by name, such as `import_module("src.fitting")`, are included.
   - It can install packages while it runs: `pyapp_api.add_packages("pypylon")` puts them into
@@ -71,6 +71,44 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
   *compile-app* asks for the preset).
 - New developer tool `undo-self-contained`: the way back from `make-self-contained`. It restores the three
   settings, so the app uses the uv and Python of the PC again.
+- When a build already exists, Compilation Tools can replace it, keep a numbered copy, or cancel.
+  The rebuild prompt highlights its heading and option numbers in orange. In the build preset menu, press `r`
+  to choose what to do when a build already exists. The `h` and `r` shortcuts are listed on
+  separate lines.
+- Build replacement and missing WSL prerequisites are highlighted in orange. Clean compilation shows the
+  exact output folder and asks before deleting it.
+- Build completion highlights the Windows executable, Windows app folder, or Linux archive to share.
+- `compilation/modifiable_presets.json` has the settings for all Windows or Linux builds and your own presets. It
+  replaces `settings.json` and `linux_settings.json`, which keep working in existing apps. `presets.json` has
+  the standard values and presets; yours are used instead of them.
+- List standard or custom presets in `github_compilation_preset` in `developer_settings.py` to
+  build and publish each one on GitHub Actions. The default is `[]`, which skips compilation and
+  publishing build artifacts. Single names still work, and `""` uses the default Windows preset.
+  Run Setup to update the compile workflow in existing apps.
+- The Linux guide is now a section of the compilation README (`LINUX.md` is gone).
+- Press `e` in the build preset picker to change a preset or add your own. It opens
+  `compilation/modifiable_presets.json`, which starts with a copy of each preset. New apps already
+  have this file. Both build menus list them, and the Linux picker shows only
+  Linux-compatible choices.
+- The compilation menu lists every build preset directly: single `.exe`, app folder and your own, then the Linux
+  tools and the build settings. Enter builds the default preset. *release-build* builds the local Windows
+  preset with `start_test` and `also_folder`. `compile-app`, `compilation-presets` and `validate-syntax` are still commands.
+- The program name at the top of the developer menu and Setup appears a third faster.
+- New apps build a single `.exe` without a console by default (`pyinstaller-exe`).
+- **New preset names** say what they build: `pyinstaller-` or `nuitka-`, then `exe` or `folder`, then `-console` if it
+  has one. The old names are gone from the template: `standalone` is `nuitka-folder-console`, `gui` is `nuitka-folder`,
+  `onefile` is `nuitka-exe-console`, `onefile-gui` is `nuitka-exe`, `pyinstaller` is `pyinstaller-folder-console`,
+  `pyinstaller-gui` is `pyinstaller-folder` and `pyinstaller-onefile-gui` is `pyinstaller-exe`. `small` (it saved almost
+  nothing) and `development` (use `"unbuffered": true`) are removed. An existing app keeps the names in its own
+  `presets.json`; if you copy the new file, change `preset` in your build settings too.
+- The preset descriptions compare start and compile speed, and name the smallest builds and those with the fastest code.
+- `nuitka-exe-optimized` and `nuitka-folder-optimized` replace `release` and `release-gui` and use `--lto=yes`. LTO also
+  works with zig, the compiler Nuitka downloads. If a build with it fails, *compile-app* offers one without it.
+- If the build output is missing PyApp's marker, the error shows which folder to rename before retrying.
+  This step only needs repeating if the marker goes missing again.
+  A missing custom PyInstaller splash image is reported before the app environment or previous build is touched.
+- Failed developer tools return to the menu that launched them. Failed builds, tests and checks return to their
+  preset or suite selection, so you can change the choice and try again.
 
 ## 1.1.0 - 2026-12-19
 

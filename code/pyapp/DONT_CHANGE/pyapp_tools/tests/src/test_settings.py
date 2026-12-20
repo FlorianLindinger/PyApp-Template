@@ -33,6 +33,10 @@ class ValidationTests(unittest.TestCase):
     def test_new_launch_settings_reject_invalid_types_and_choices(self):
         for name, value in (
             ("working_directory", None),
+            ("github_compilation_preset", ["pyinstaller-exe", "pyinstaller-exe"]),
+            ("github_compilation_preset", ["pyinstaller-exe", ""]),
+            ("github_compilation_preset", ["pyinstaller-exe", False]),
+            ("github_compilation_preset", " "),
             ("after_interpreter_crash_script", None),
             ("keyboard_interrupt_action", "block"),
             ("start_with_windows", 1),
@@ -46,6 +50,11 @@ class ValidationTests(unittest.TestCase):
                 load,
             ), self.assertRaisesRegex(SettingsError, name):
                 config.validate(load())
+
+    def test_github_compilation_accepts_multiple_preset_names(self):
+        line = 'github_compilation_preset = ["nuitka-exe-optimized", "custom-pyinstaller-exe"]'
+        with support.temporary_settings(append([line])) as (_, load):
+            config.validate(load())
 
     def test_hide_root_items_requires_root_names_and_booleans(self):
         with support.temporary_settings(append(['hide_root_items = {"AGENTS.md": False, ".github": True}'])) as (

@@ -47,6 +47,13 @@ class CreateMissingFilesTests(unittest.TestCase):
             self.assertEqual((root / "code" / "main.py").read_bytes(), b"mine")
             self.assertEqual((root / "Setup.cmd").read_bytes(), b"@echo off\r\n")  # the same bytes
 
+    def test_old_build_settings_are_not_joined_by_the_file_that_replaces_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = write_files(Path(folder) / "files", {tool.BUILD_SETTINGS: b"{}"})
+            root = write_files(Path(folder) / "project", {tool.OLD_BUILD_SETTINGS: b"{}"})
+            self.assertEqual(tool.create_missing_files(source, root)[:2], ([], [tool.BUILD_SETTINGS]))
+            self.assertEqual(tool.create_missing_files(source, Path(folder) / "new").created, [tool.BUILD_SETTINGS])
+
     def test_an_existing_rule_file_reports_only_the_rules_it_lacks(self):
         template = b"# comment\n* text=auto\n*.cmd text eol=crlf\n\n"
         with tempfile.TemporaryDirectory() as folder:

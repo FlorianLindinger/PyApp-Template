@@ -21,8 +21,8 @@ _shown = False
 # The console window that shows the banner already. Child processes inherit it: one in the same
 # window does not print it again, one in a new window (the app's terminal) does.
 SHOWN_IN_CONSOLE_ENV = "PYAPP_BANNER_CONSOLE"
-REVEAL_SECONDS = 0.3
-REVEAL_FRAMES = 18
+REVEAL_SECONDS = 0.2
+REVEAL_FRAMES = 12
 HARD_BLANK = "\x7f"  # how the font marks a space that belongs to a character
 
 

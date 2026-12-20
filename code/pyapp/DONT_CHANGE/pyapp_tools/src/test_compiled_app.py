@@ -39,7 +39,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_mod
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS, data_folder
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 
-PRESETS = {"pyinstaller": "pyinstaller-onefile-gui", "nuitka": "onefile-gui"}
+PRESETS = {"pyinstaller": "pyinstaller-exe", "nuitka": "nuitka-exe"}
 VERSION = "1.2.3"
 PACKAGE = "iniconfig"  # small, without dependencies
 MAIN = f'''"""Does what PYAPP_EXE_TEST says and writes what it found into PYAPP_EXE_RESULT."""

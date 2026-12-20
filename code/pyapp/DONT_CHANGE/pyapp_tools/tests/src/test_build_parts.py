@@ -630,17 +630,17 @@ class BuildParts(unittest.TestCase):
     def test_relative_pictures_start_at_the_code_folder_like_the_data_files(self):
         settings = self.folder / "settings.json"
         settings.write_text(json.dumps({"extra_args": ["--splash=own.png"]}), encoding="utf-8")
-        build = compilation.load_options("pyinstaller-onefile-gui", None, None, settings)
+        build = compilation.load_options("pyinstaller-exe", None, None, settings)
         self.assertIn(f"--splash={Path(compilation.paths.PYTHON_SCRIPTS_DIR) / 'own.png'}", build.extra_args)
 
     def test_the_logs_setting(self):
         settings = self.folder / "settings.json"
         for content, expected in (("{}", True), ('{"logs": false}', False)):
             settings.write_text(content, encoding="utf-8")
-            self.assertIs(compilation.load_options("gui", None, None, settings).logs, expected)
+            self.assertIs(compilation.load_options("nuitka-folder", None, None, settings).logs, expected)
         settings.write_text('{"logs": "yes"}', encoding="utf-8")
         with self.assertRaisesRegex(compilation.SetupError, "logs"):
-            compilation.load_options("gui", None, None, settings)
+            compilation.load_options("nuitka-folder", None, None, settings)
 
     @unittest.skipUnless(os.name == "nt", "Windows programs")
     def test_the_start_test_notices_a_broken_program(self):

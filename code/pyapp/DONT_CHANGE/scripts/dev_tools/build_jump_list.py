@@ -1,4 +1,4 @@
-"""Give a compiled app its own right-click menu in the taskbar ("jump_list" in compilation/settings.json).
+"""Give a compiled app its own right-click menu in the taskbar ("jump_list" in compilation/modifiable_presets.json).
 
 The launcher writes the menu of the shortcuts in Setup. A compiled app has no Setup, so it writes its
 menu when it starts (scripts/standalone/app_jump_list.py, added by build_parts.py).

@@ -233,6 +233,7 @@ update checks do not work.
 - By hand: do step 2 yourself, including `github_repository`, then choose **Releases → Draft a new release** on GitHub.
 - For the text, use the [release notes template](code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md#release-of-an-app).
 - For an `.exe`, let GitHub [build it for each tag](code/pyapp/compilation/README.md#building-on-github-with-proof-of-origin).
+  Set `github_compilation_preset` in `developer_settings.py` to list the standard or custom presets for those builds.
 - If others contribute code, add a `.github/CONTRIBUTING.md` with how to run the tests and what a pull
   request needs.
 
