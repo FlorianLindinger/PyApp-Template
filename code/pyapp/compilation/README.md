@@ -265,8 +265,8 @@ or `modifiable_presets.json`. GitHub builds them in order.
 github_compilation_preset = ["nuitka-exe-optimized", "custom-pyinstaller-exe"]
 ```
 
-The default is `[]`, which skips compilation and publishing build artifacts. A single name also works.
-Set the value to `""` to use the default Windows preset. Commit custom presets with the settings that select them.
+The default is `[]`, which skips compilation and publishing build artifacts. Use a one-element list
+to build a single preset. Commit custom presets with the settings that select them.
 
 Use `"compile-main"` to build tags whose commits are in `main`'s history and allow manual branch
 runs only on `main`. The original `"compile"` setting is an alias for `"compile-all"`.

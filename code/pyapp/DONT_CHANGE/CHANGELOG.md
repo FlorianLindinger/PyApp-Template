@@ -85,8 +85,8 @@ Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working 
   the standard values and presets; yours are used instead of them.
 - List standard or custom presets in `github_compilation_preset` in `developer_settings.py` to
   build and publish each one on GitHub Actions. The default is `[]`, which skips compilation and
-  publishing build artifacts. Single names still work, and `""` uses the default Windows preset.
-  Run Setup to update the compile workflow in existing apps.
+  publishing build artifacts. Use a one-element list to build a single preset. Run Setup to update
+  the compile workflow in existing apps.
 - The Linux guide is now a section of the compilation README (`LINUX.md` is gone).
 - Press `e` in the build preset picker to change a preset or add your own. It opens
   `compilation/modifiable_presets.json`, which starts with a copy of each preset. New apps already

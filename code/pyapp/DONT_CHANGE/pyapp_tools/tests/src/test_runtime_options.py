@@ -1020,11 +1020,10 @@ class CompilationTools(unittest.TestCase):
                 )
                 self.assertEqual(start.call_count, 3)
 
-                cases: List[Tuple[List[str], str, str]] = [
-                    ([], "my-release", "pyinstaller-exe"),
-                    (["--github"], "", "pyinstaller-exe"),
-                    (["--github"], "nuitka-folder", "nuitka-folder"),
-                    (["--github", "--preset", "nuitka-folder"], "my-release", "nuitka-folder"),
+                cases: List[Tuple[List[str], List[str], str]] = [
+                    ([], ["my-release"], "pyinstaller-exe"),
+                    (["--github"], ["nuitka-folder"], "nuitka-folder"),
+                    (["--github", "--preset", "nuitka-folder"], ["my-release"], "nuitka-folder"),
                 ]
                 for flags, configured, expected in cases:
                     with self.subTest(flags=flags, configured=configured):

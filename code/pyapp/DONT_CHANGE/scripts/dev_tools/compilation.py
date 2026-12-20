@@ -931,8 +931,7 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
 def _compile_github(options: argparse.Namespace) -> None:
     s = settings()
     validate(s)
-    configured: Union[str, List[str]] = s.github_compilation_preset
-    presets: Sequence[Optional[str]] = configured if isinstance(configured, list) else [configured or None]
+    presets: List[str] = s.github_compilation_preset
     if options.preset is not None:
         presets = [options.preset]
     if not presets:
