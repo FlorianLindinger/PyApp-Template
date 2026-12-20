@@ -4,6 +4,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- `pyapp-template new` uses `App built with PyApp-Template` for the folder and app name when omitted.
+- `pyapp-template new` and `add` create files by default. Pass `--setup` to run Setup immediately on Windows.
+
 ## 1.2.0 - 2026-12-20
 
 Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working as it is.
