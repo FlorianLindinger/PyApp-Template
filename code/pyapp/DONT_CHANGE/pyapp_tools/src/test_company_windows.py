@@ -183,6 +183,10 @@ def _boot(binary: Path, password: Path, archive: Path, output: Path, timeout: in
         for name in SCRIPTS:
             shutil.copyfile(str(Path(__file__).with_name(name)), str(source / name))
         with CompanyProxy(certificates) as proxy:
+            # Give the guest clock time to move past the certificates' start times.
+            # Include the download redirects so new certificates are not needed during Setup.
+            for host in (*HOSTS, "release-assets.githubusercontent.com", "releases.astral.sh"):
+                proxy.context(host)
             shutil.copyfile(str(certificates / "ca.crt"), str(source / "ca.crt"))
             threading.Thread(target=proxy.serve_forever, daemon=True).start()
             _ui.fields([("Disposable VM", clone), ("Proxy", f"127.0.0.1:{proxy.port}")])
