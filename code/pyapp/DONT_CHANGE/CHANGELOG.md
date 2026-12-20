@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+## 1.2.0 - 2026-12-20
+
 Replace `DONT_CHANGE` and run Setup. Your `developer_settings.py` keeps working as it is.
 
 - **One list per event:** `on_success`, `on_failure` and `on_ctrl_c` say what happens when the app ends, for
