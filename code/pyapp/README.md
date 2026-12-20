@@ -99,20 +99,20 @@ managed by a company:
 
 ## Versioned user state
 
-Set these in `developer_settings.py` to opt in.
+The template derives `user_state_id` from `program_name` and converts it to a Windows-safe folder
+name. Set a fixed ID such as `"org.my-app"` before renaming a released app. Apps with the same ID
+share the per-user profile on that Windows account. Set the ID to `""` to disable user state.
 
-```python
-user_state_id = "org.my-app"
-user_state_mode = "installed"
-user_data_dirs = {"captures": "captures"}
-```
+| `user_state_mode` | How the app selects a profile |
+| --- | --- |
+| `"prompt"` (default) | Ask where to save the first profile. Open the sole existing profile automatically. Ask how to resolve differing profiles. |
+| `"installed"` | Store settings in `%LOCALAPPDATA%/PyApp/app-data/<id>/`. |
+| `"portable"` | Store settings in `code/pyapp/generated/app-data/<id>/` for source runs, or `generated/app-data/<id>/` beside the outer EXE. |
+| `"prefer_installed"` | Try the per-user location first and fall back to portable if it cannot be written. |
+| `"prefer_portable"` | Try the portable location first and fall back to per-user if it cannot be written. |
 
-Use the same ID in every release. Installed mode stores state and data under
-`%LOCALAPPDATA%/PyApp/app-data/<id>/`. Portable mode uses `app-data/<id>/` beside the source
-project or the outer EXE. For a portable upgrade into a new folder, copy `app-data/` to the
-new folder or move it after backing it up. For installed upgrades, keep the same ID and replace
-the release files wherever the executable lives. A shortcut to the same executable path keeps
-working. Run Setup for source projects that moved and update EXE shortcuts if their targets moved.
+For a portable upgrade into a new folder, carry `generated/app-data/` forward. Installed upgrades
+share a profile as long as the ID stays the same.
 
 `pyapp_api.open_user_state(1, defaults={"units": "mm"})` returns a profile with a `values`
 dictionary. Edit it and call `save()`. Increase the schema version only when the data format
@@ -120,16 +120,27 @@ changes. Pass `migrations={1: upgrade_from_schema_1}`, where each function accep
 and returns the dictionary for the next schema. Compatible profiles load automatically.
 A migration or replacement preserves the previous active profile in its `backups/` directory.
 
-When the active profile is missing and a profile exists in the other location, choose
-**Import previous settings** or **Start fresh**. A conflict dialog shows the two paths, save times, writer
-versions and differing settings. **Use local**, **Use per-user** and **Start fresh** save the choice
-to the configured location. Closing the dialog leaves both profiles intact. The same
-alternate revision is remembered. The app can supply its own dialog through `choose=`.
-If a profile file is unreadable, keep a copy and recover a snapshot from `backups/` before retrying.
+In `"prompt"` mode, a conflict shows both paths, save times, writer versions and differing
+settings. You can use either profile for the current run, overwrite the other profile, or reset
+one profile. A one-time choice writes any settings you save during that run to the selected
+profile. An overwrite or reset backs up the replaced profile and remembers the resolution until
+the other profile changes.
 
-Save captures under `pyapp_api.user_data_path("captures")`. This directory is created on demand.
-Profile imports copy settings only. Existing captures stay in their original data folder when
-you switch modes. Keep `app-data/` out of portable release ZIPs and carry it forward when updating.
+In fixed and preferred modes, PyApp offers to import an existing profile when the chosen location
+has no profile. When both differ, the chosen settings are saved in the selected location.
+Closing a dialog leaves both profiles intact and raises `pyapp_api.UserStateCancelled`.
+
+`pyapp_api.user_state_paths()` returns both candidate directories without creating them.
+`pyapp_api.open_user_state(mode="prefer_installed")` overrides the configured mode for this call.
+Pass `choose=` to supply a dialog callback that receives prompt text and button labels and returns
+the selected index. Once opened, `profile.path` gives the actual `state.json` location.
+
+Use `profile.values` for JSON-compatible preferences such as units, selected tabs, window
+geometry and the last-used capture folder. The profile includes its schema, writer version,
+save time and revision. Migrations and replacements save snapshots in `backups/`. Store
+camera snapshots and other user files in your app's chosen output folder.
+
+If a profile file is unreadable, keep a copy and recover a snapshot from `backups/` before retrying.
 
 ### PySide6 window state
 
@@ -446,6 +457,7 @@ The launcher creates and maintains this folder. Change packages and the Python v
 | Item | What it is | Git |
 | --- | --- | --- |
 | `uv.lock` | Exact package versions, with hashes | Commit |
+| `app-data/` | [Portable settings profiles](#versioned-user-state) and their backups. Keep this folder when cleaning or updating the app. | Ignored |
 | `.python-version` | The Python version the project uses | Commit |
 | `auto_generated_icons.json` | Records which icons in `icons/` the launcher generated from your own `icon.png`, so it can update them and ask before replacing other icons; absent while the default picture is used | Commit |
 | `pyproject.toml` | Generated from `developer_settings.py`. With editable settings, `uv add` changes are copied into `packages`. With a read-only project source, generated edits are discarded. | Ignored |

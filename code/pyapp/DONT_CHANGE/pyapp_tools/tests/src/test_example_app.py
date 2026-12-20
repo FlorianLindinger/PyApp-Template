@@ -34,6 +34,7 @@ except Exception as error:
     print(json.dumps({"skip": f"no usable Tk: {error}"}))
     raise SystemExit(0)
 import pyapp_api
+pyapp_api.open_user_state = lambda: None
 calls = []
 
 def record(name):

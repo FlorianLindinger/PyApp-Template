@@ -78,8 +78,8 @@ commits, tags the same number (`v1.2.0`) and shows a first release text. The ste
 [Release your app](../data/project_files/README.md#release-your-app).
 
 For apps using [versioned user state](../data/project_files/code/pyapp/README.md#versioned-user-state),
-tell readers what will carry over. Installed settings and captures stay with the stable app ID.
-Tell portable users to keep `app-data/` when replacing the release files or to copy it to a new
+tell readers what will carry over. Installed settings stay with the stable app ID.
+Tell portable users to keep `generated/app-data/` when replacing the release files or to copy it to a new
 release folder. Call out schema migrations, layout resets and shortcut paths that require action.
 
 ```markdown

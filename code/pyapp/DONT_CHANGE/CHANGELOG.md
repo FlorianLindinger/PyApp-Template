@@ -4,10 +4,11 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
-- Apps can opt into versioned user settings and declare data directories for captures. Installed
-  profiles survive release-folder changes. Portable profiles travel with `app-data/`. The
-  settings API supports imports, conflict choices, backups and Qt window layouts in source runs
-  and Windows builds.
+- The user-state API supports installed and portable settings, migrations, backups and Qt
+  layouts. The default ID follows the program name and the default `"prompt"` mode lets users
+  select a location, use either conflicting profile once, or overwrite a profile with a backup.
+  The two `prefer_` modes fall back when the preferred location cannot be written. Portable
+  profiles live under `generated/app-data/`.
 - The taskbar menu's default **Open app folder** label applies to new settings and compiled builds.
   Existing apps with a custom `jump_list_labels` entry can change it and rerun Setup.
 

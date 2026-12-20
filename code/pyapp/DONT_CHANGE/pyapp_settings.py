@@ -270,7 +270,6 @@ PROTECTED_SETTING_NAMES = [
     "main_environment",
     "user_state_id",
     "user_state_mode",
-    "user_data_dirs",
     "github_actions",
     "github_compilation_preset",
     "test_runs",

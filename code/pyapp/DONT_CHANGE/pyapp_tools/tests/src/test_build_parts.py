@@ -574,8 +574,7 @@ class BuildParts(unittest.TestCase):
             console=True,
             build="Nuitka, one folder",
             user_state_id="org.app",
-            user_state_mode="portable",
-            user_data_dirs=(("captures", "captures"),),
+            user_state_mode="prefer_portable",
         )
         options, env = self.add(parts, "pyinstaller")
         self.assertTrue(any("licenses.txt" in option for option in options))
@@ -599,8 +598,7 @@ class BuildParts(unittest.TestCase):
         logs, filled = json.loads(menu)
         metadata = json.loads(info)
         self.assertEqual(metadata["user_state_id"], "org.app")
-        self.assertEqual(metadata["user_state_mode"], "portable")
-        self.assertEqual(metadata["user_data_dirs"], {"captures": "captures"})
+        self.assertEqual(metadata["user_state_mode"], "prefer_portable")
         self.assertEqual(logs, ["Logs", "folder", f"{data}\\logs", "logs"])
         version = parse_qs(urlsplit(filled[2]).query)["version"][0]
         self.assertTrue(version.startswith("App: My App 1.0, Python: "))

@@ -23,14 +23,16 @@ program_name = "PyApp-Template"
 # None: no version is shown.
 app_version = None
 
-# --- Saved settings and captures ---
-# Stable lowercase ID shared by all releases of this app. Empty disables the user-state API.
-user_state_id = ""
-# "installed" stores profiles and data under the current user. "portable" stores them in
-# app-data beside the app. Keep the same ID across versions and copies that share a profile.
-user_state_mode = "installed"
-# Named data directories inside the active app-data folder, e.g. {"captures": "captures"}.
-user_data_dirs = {}
+# --- Saved settings ---
+# App profile ID. PyApp converts it to a lowercase, Windows-safe folder name
+# (for example "PyApp-Template" becomes "pyapp-template").
+# Use a fixed ID before renaming a released app. Empty disables user state.
+user_state_id = f"{program_name}"
+# "prompt" offers a location for a new profile and choices when existing profiles differ.
+# "installed" uses per-user storage. "portable" uses generated/app-data in the launcher
+# folder for source runs or beside the EXE for compiled apps.
+# "prefer_installed" or "prefer_portable" fall back if the preferred location cannot be written.
+user_state_mode = "prompt"
 
 # --- Python and packages ---
 # [bootstrap] Python version requested from uv:

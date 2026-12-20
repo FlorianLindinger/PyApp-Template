@@ -1,14 +1,15 @@
-"""Versioned JSON settings and data folders shared by launcher runs and compiled apps."""
+"""Versioned JSON settings shared by launcher runs and compiled apps."""
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
-import re
+import tempfile
 import uuid
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, ContextManager, Dict, Mapping, Optional, Protocol, Sequence, Tuple
@@ -19,10 +20,13 @@ Values = Dict[str, object]
 Migration = Callable[[Values], Values]
 Choose = Callable[[str, Sequence[str]], int]
 
+STATE_MODES = ("prompt", "installed", "portable", "prefer_installed", "prefer_portable")
+_PROMPT_RESOLVED = "prompt:"
+
 
 @dataclass(frozen=True)
 class StatePaths:
-    """The two profile locations and the configured destination for writes."""
+    """The two profile directories and the requested storage mode."""
 
     portable: Path
     installed: Path
@@ -30,11 +34,15 @@ class StatePaths:
 
     @property
     def active(self) -> Path:
-        return self.installed if self.mode == "installed" else self.portable
+        if self.mode == "installed":
+            return self.installed
+        if self.mode == "portable":
+            return self.portable
+        raise ValueError("Open the profile to select a location for this mode.")
 
     @property
     def alternate(self) -> Path:
-        return self.portable if self.mode == "installed" else self.installed
+        return self.portable if self.active == self.installed else self.installed
 
 
 class _QtMainWindow(Protocol):
@@ -52,6 +60,10 @@ class _Profile:
     saved_at: str
     app_version: str
     seen_alternate: str = ""
+
+
+class UserStateCancelled(RuntimeError):
+    """The user closed a profile selection dialog without choosing an action."""
 
 
 class UserState:
@@ -128,41 +140,19 @@ class UserState:
 
 
 def valid_id(value: object) -> bool:
-    """Whether a stable app ID is empty or safe as one Windows folder name."""
-    return isinstance(value, str) and (
-        not value
-        or (re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,79}", value) is not None and sanitize_filename(value) == value)
-    )
+    """Whether a setting can identify an app or explicitly disable user state."""
+    return isinstance(value, str) and (value == "" or bool(value.strip()))
 
 
-def valid_data_dirs(value: object) -> bool:
-    """Whether the data directory names and relative paths can be used on Windows."""
-    return isinstance(value, dict) and all(
-        isinstance(name, str) and bool(name.strip()) and _relative_parts(path) for name, path in value.items()
-    )
-
-
-def locations(app_id: str, mode: str, app_root: Path) -> StatePaths:
+def locations(app_id: str, mode: str, generated_dir: Path) -> StatePaths:
     """Resolve the portable and per-user profile roots for an app."""
     if not app_id or not valid_id(app_id):
-        raise ValueError("Set user_state_id to a stable, lowercase app ID before using user state.")
-    if mode not in ("installed", "portable"):
-        raise ValueError("user_state_mode must be installed or portable.")
+        raise ValueError("Set user_state_id to a stable app ID before using user state.")
+    if mode not in STATE_MODES:
+        raise ValueError("user_state_mode must be " + ", ".join(STATE_MODES) + ".")
+    folder = _folder_id(app_id)
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    return StatePaths(app_root / "app-data" / app_id, local / "PyApp" / "app-data" / app_id, mode)
-
-
-def data_path(root: Path, relative: str, *, create: bool = True) -> Path:
-    """Resolve a declared data directory under the active root."""
-    parts = _relative_parts(relative)
-    if not parts:
-        raise ValueError(f"Invalid app data directory: {relative!r}")
-    base = (root / "data").resolve()
-    path = base.joinpath(*parts).resolve()
-    path.relative_to(base)  # Reject a link inside data that would escape it.
-    if create:
-        path.mkdir(parents=True, exist_ok=True)
-    return path
+    return StatePaths(generated_dir / "app-data" / folder, local / "PyApp" / "app-data" / folder, mode)
 
 
 def open_state(
@@ -176,10 +166,29 @@ def open_state(
     """Open the configured profile, prompting for an import, reset or conflict when needed."""
     if type(schema_version) is not int or schema_version < 1:
         raise ValueError("schema_version must be a positive integer.")
+    optional_alternate = paths.mode.startswith("prefer_")
+    if paths.mode == "prompt":
+        local_file, installed_file = paths.portable / "state.json", paths.installed / "state.json"
+        local = _read(local_file)
+        same_path = local_file.resolve() == installed_file.resolve()
+        installed = local if same_path else _read(installed_file)
+        mode, selected, remember = (
+            ("installed", installed, False) if same_path else _prompt_mode(paths, local, installed, choose)
+        )
+        paths = replace(paths, mode=mode)
+        current, alternate = (installed, local) if mode == "installed" else (local, installed)
+        seen = (
+            _PROMPT_RESOLVED + alternate.revision
+            if remember and alternate is not None
+            else (current.seen_alternate if current else "")
+        )
+    else:
+        paths = _prefer_writable(paths) if optional_alternate else paths
+        same_path = (paths.active / "state.json").resolve() == (paths.alternate / "state.json").resolve()
+        current = _read(paths.active / "state.json")
+        alternate = None if same_path else _read_alternate(paths.alternate / "state.json", optional_alternate)
+        selected, seen = _select(paths, current, alternate, choose)
     path, alternate_path = paths.active / "state.json", paths.alternate / "state.json"
-    same_path = path.resolve() == alternate_path.resolve()
-    current, alternate = _read(path), None if same_path else _read(alternate_path)
-    selected, seen = _select(paths, current, alternate, choose)
     values: Values = dict(defaults or {})
     if selected is not None:
         try:
@@ -195,7 +204,7 @@ def open_state(
     if changed or seen != (current.seen_alternate if current else ""):
         with _lock(path):
             state._check_current()
-            if not same_path and _read(alternate_path) != alternate:
+            if not same_path and _read_alternate(alternate_path, optional_alternate) != alternate:
                 raise RuntimeError(
                     f"Alternate user state changed. Reopen the profile to choose again: {alternate_path}"
                 )
@@ -208,11 +217,52 @@ def open_state(
 # --- Private helpers ---
 
 
-def _relative_parts(value: object) -> Tuple[str, ...]:
-    if not isinstance(value, str):
-        return ()
-    parts = tuple(value.replace("\\", "/").split("/"))
-    return parts if all(part and part not in (".", "..") and sanitize_filename(part) == part for part in parts) else ()
+def _folder_id(app_id: str) -> str:
+    name = app_id.strip().lower()
+    safe = sanitize_filename(name, max_length=80)
+    if safe == name:
+        return safe
+    # Keep names such as "A/B" distinct from a literal "A_B" and avoid truncation collisions.
+    suffix = hashlib.sha256(name.encode("utf-8", errors="surrogatepass")).hexdigest()[:10]
+    return f"{sanitize_filename(name, max_length=69)}-{suffix}"
+
+
+def _prefer_writable(paths: StatePaths) -> StatePaths:
+    first = "installed" if paths.mode == "prefer_installed" else "portable"
+    preferred = replace(paths, mode=first)
+    fallback = replace(paths, mode="portable" if first == "installed" else "installed")
+    try:
+        _check_writable(preferred.active)
+    except OSError as first_error:
+        try:
+            _check_writable(fallback.active)
+        except OSError as second_error:
+            raise OSError(
+                f"Neither profile location is writable.\n{preferred.active}: {first_error}\n"
+                f"{fallback.active}: {second_error}"
+            ) from second_error
+        return fallback
+    return preferred
+
+
+def _check_writable(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile(dir=folder):
+        pass
+    try:
+        with (folder / "state.json").open("r+b"):
+            pass
+    except FileNotFoundError:
+        pass
+
+
+def _read_alternate(path: Path, optional: bool) -> Optional[_Profile]:
+    try:
+        return _read(path)
+    except OSError:
+        if not optional:
+            raise
+        return None
 
 
 def _lock(path: Path) -> ContextManager[object]:
@@ -266,7 +316,7 @@ def _select(
     paths: StatePaths, current: Optional[_Profile], alternate: Optional[_Profile], choose: Optional[Choose]
 ) -> Tuple[Optional[_Profile], str]:
     seen = current.seen_alternate if current is not None else ""
-    if alternate is None or alternate.revision == seen:
+    if alternate is None or seen in (alternate.revision, _PROMPT_RESOLVED + alternate.revision):
         return current, seen
 
     if current is None:
@@ -280,16 +330,63 @@ def _select(
         return current, alternate.revision
 
     local, per_user = (current, alternate) if paths.mode == "portable" else (alternate, current)
-    labels = ("Use local", "Use per-user", "Start fresh")
-    difference = _differences(local.values, per_user.values)
     description = (
+        _conflict_text(paths, local, per_user) + f"\n\nYour choice will be saved in\n{paths.active / 'state.json'}"
+    )
+    choice = _ask(description, ("Use local", "Use per-user", "Start fresh"), choose)
+    return (local, per_user, None)[choice], alternate.revision
+
+
+def _prompt_mode(
+    paths: StatePaths, local: Optional[_Profile], installed: Optional[_Profile], choose: Optional[Choose]
+) -> Tuple[str, Optional[_Profile], bool]:
+    """Return the destination, initial profile and whether to acknowledge the other revision."""
+    if local is None and installed is None:
+        choice = _ask(
+            f"Choose where to save this app's settings.\n\nPer-user: {paths.installed}\nLocal: {paths.portable}",
+            ("Use per-user", "Use local"),
+            choose,
+        )
+        return ("installed" if choice == 0 else "portable"), None, False
+    if local is None:
+        return "installed", installed, False
+    if installed is None:
+        return "portable", local, False
+    local_resolved = local.seen_alternate == _PROMPT_RESOLVED + installed.revision
+    installed_resolved = installed.seen_alternate == _PROMPT_RESOLVED + local.revision
+    if local_resolved != installed_resolved:
+        return ("portable", local, False) if local_resolved else ("installed", installed, False)
+    if local.schema == installed.schema and local.values == installed.values:
+        return "installed", installed, False
+
+    details = _conflict_text(paths, local, installed)
+    choice = _ask(details, ("Use local once", "Use per-user once", "Overwrite...", "Start fresh..."), choose)
+    if choice == 0:
+        return "portable", local, False
+    if choice == 1:
+        return "installed", installed, False
+    if choice == 2:
+        direction = _ask(
+            details + "\n\nChoose which profile to replace. The replaced profile will be backed up.",
+            ("Local overwrites per-user", "Per-user overwrites local"),
+            choose,
+        )
+        return ("installed", local, True) if direction == 0 else ("portable", installed, True)
+    reset = _ask(
+        details + "\n\nChoose which profile to reset. The old profile will be backed up.",
+        ("Reset local", "Reset per-user"),
+        choose,
+    )
+    return ("portable" if reset == 0 else "installed"), None, True
+
+
+def _conflict_text(paths: StatePaths, local: _Profile, per_user: _Profile) -> str:
+    difference = _differences(local.values, per_user.values)
+    return (
         f"Local settings\n{_describe(paths.portable, local)}\n\n"
         f"Per-user settings\n{_describe(paths.installed, per_user)}\n\n"
-        f"Different settings (local / per-user)\n{difference}\n\n"
-        f"Your choice will be saved in\n{paths.active / 'state.json'}"
+        f"Different settings (local / per-user)\n{difference}"
     )
-    choice = _ask(description, labels, choose)
-    return (local, per_user, None)[choice], alternate.revision
 
 
 def _describe(folder: Path, profile: _Profile) -> str:
@@ -319,7 +416,7 @@ def _ask(text: str, buttons: Sequence[str], choose: Optional[Choose]) -> int:
     else:
         answer = choose(text, buttons)
     if not 0 <= answer < len(buttons):
-        raise RuntimeError("The user-state choice was cancelled. No settings were changed.")
+        raise UserStateCancelled("The user-state choice was cancelled. No settings were changed.")
     return answer
 
 

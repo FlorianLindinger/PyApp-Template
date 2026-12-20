@@ -21,7 +21,11 @@ def main() -> None:
     """Show a window with one button per pyapp_api example."""
     root = tk.Tk()  # The launcher sets the window title and icon.
     root.minsize(300, 0)
-    state = pyapp_api.open_user_state()
+    try:
+        state = pyapp_api.open_user_state()
+    except pyapp_api.UserStateCancelled:
+        root.destroy()
+        return
     if state is not None and isinstance(geometry := state.values.get("geometry"), str):
         try:
             root.geometry(geometry)

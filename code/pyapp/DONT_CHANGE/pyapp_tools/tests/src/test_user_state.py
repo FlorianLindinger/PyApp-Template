@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Mapping, Optional
 from unittest import mock
@@ -19,7 +20,7 @@ class UserStateTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.local = self.root / "portable" / "app-data" / "org.app"
+        self.local = self.root / "portable" / "generated" / "app-data" / "org.app"
         self.global_ = self.root / "installed" / "org.app"
 
     def open(
@@ -47,21 +48,17 @@ class UserStateTests(unittest.TestCase):
         saved = json.loads(updated.path.read_text(encoding="utf-8"))
         self.assertEqual((saved["schema"], saved["app_version"]), (2, "3.0"))
 
-    def test_fresh_portable_copy_offers_import_without_moving_installed_data(self):
+    def test_fresh_portable_copy_offers_import_and_keeps_source_profile(self):
         installed = self.open()
         installed.values["color"] = "green"
         installed.save()
         previous = installed.path.read_bytes()
-        captures = user_state.data_path(self.global_, "measurements/captures")
-        (captures / "measurement").write_text("data", encoding="utf-8")
 
         choose = mock.Mock(return_value=0)
         portable = self.open("portable", choose=choose)
         self.assertEqual(portable.values, installed.values)
         self.assertEqual(choose.call_args.args[1], ("Import previous settings", "Start fresh"))
         self.assertEqual(installed.path.read_bytes(), previous)
-        self.assertFalse(user_state.data_path(self.local, "measurements/captures", create=False).exists())
-        self.assertEqual((captures / "measurement").read_text(encoding="utf-8"), "data")
         choose.reset_mock()
         self.assertEqual(self.open("portable", choose=choose).values, portable.values)
         choose.assert_not_called()
@@ -120,30 +117,143 @@ class UserStateTests(unittest.TestCase):
             second.save()
         self.assertEqual(self.open().values, {"size": 10})
 
-    def test_declared_folders_and_compiled_portable_root_use_the_outer_exe_directory(self):
+    def test_failed_save_keeps_the_previous_profile_and_can_be_retried(self):
+        state = self.open(defaults={"size": 10})
+        state.save()
+        previous = state.path.read_bytes()
+
+        state.values["size"] = 20
+        blocked = mock.patch.object(Path, "replace", side_effect=PermissionError("profile is busy"))
+        with blocked, self.assertRaisesRegex(PermissionError, "profile is busy"):
+            state.save()
+
+        self.assertEqual(state.path.read_bytes(), previous)
+        self.assertEqual(list(state.path.parent.glob("*.tmp")), [])
+        state.save()
+        self.assertEqual(self.open().values, {"size": 20})
+
+    def test_cancel_overwrite_leaves_both_profiles_untouched(self):
+        local = self.open("portable", defaults={"color": "green"})
+        local.save()
+        installed = self.open("installed", defaults={"color": "blue"}, choose=lambda *_: 1)
+        local_before, installed_before = local.path.read_bytes(), installed.path.read_bytes()
+
+        with self.assertRaises(app_api.UserStateCancelled):
+            self.open("prompt", choose=mock.Mock(side_effect=[2, -1]))
+
+        self.assertEqual(local.path.read_bytes(), local_before)
+        self.assertEqual(installed.path.read_bytes(), installed_before)
+        self.assertFalse((local.path.parent / "backups").exists())
+        self.assertFalse((installed.path.parent / "backups").exists())
+
+    def test_prompt_reset_backs_up_only_the_selected_profile(self):
+        local = self.open("portable", defaults={"color": "green"})
+        local.save()
+        installed = self.open("installed", defaults={"color": "blue"}, choose=lambda *_: 1)
+        installed_before = installed.path.read_bytes()
+
+        choose = mock.Mock(side_effect=[3, 0])
+        reset = self.open("prompt", defaults={"color": "white"}, choose=choose)
+
+        self.assertEqual((reset.path, reset.values), (local.path, {"color": "white"}))
+        self.assertEqual(installed.path.read_bytes(), installed_before)
+        (backup,) = tuple(local.path.parent.glob("backups/*.json"))
+        self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["values"], {"color": "green"})
+        self.assertEqual(self.open("prompt", choose=choose).values, {"color": "white"})
+        self.assertEqual(choose.call_count, 2)
+
+    def test_source_portable_profile_uses_the_launcher_generated_folder(self):
+        generated = self.root / "code" / "pyapp" / "generated"
+        settings = mock.Mock(user_state_id="org.app", user_state_mode="portable", app_version="2")
+        with ExitStack() as stack:
+            stack.enter_context(mock.patch.object(app_api, "_compiled_program", return_value=None))
+            stack.enter_context(mock.patch("pyapp.DONT_CHANGE.pyapp_settings.GENERATED_DIR", str(generated)))
+            stack.enter_context(mock.patch("pyapp.DONT_CHANGE.scripts.config.settings", return_value=settings))
+            state = app_api.open_user_state(defaults={"units": "mm"})
+            if state is None:
+                self.fail("The source app unexpectedly has no state profile.")
+            state.save()
+            self.assertEqual(state.path, generated / "app-data" / "org.app" / "state.json")
+            self.assertTrue(state.path.is_file())
+
+    def test_compiled_profile_paths_and_mode_override_use_embedded_settings(self):
         compiled = mock.Mock(
             INFO={
                 "version": "2",
                 "user_state_id": "org.app",
-                "user_state_mode": "portable",
-                "user_data_dirs": {"captures": "measurement/captures"},
+                "user_state_mode": "prefer_portable",
             },
             user_state_root=mock.Mock(return_value=self.root / "portable"),
         )
         with mock.patch.object(app_api, "_compiled_program", return_value=compiled), mock.patch.dict(
             "os.environ", {"LOCALAPPDATA": str(self.root / "user")}
         ):
-            state = app_api.open_user_state()
+            paths = app_api.user_state_paths()
+            if paths is None:
+                self.fail("The compiled app unexpectedly has no state profile.")
+            self.assertEqual((paths.portable, paths.mode), (self.local, "prefer_portable"))
+            self.assertFalse(paths.portable.exists())
+            state = app_api.open_user_state(mode="installed")
             if state is None:
                 self.fail("The compiled app unexpectedly has no state profile.")
-            self.assertEqual(state.path, self.local / "state.json")
-            self.assertEqual(app_api.user_data_path("captures"), self.local / "data" / "measurement" / "captures")
-            with self.assertRaisesRegex(ValueError, "No directory"):
-                app_api.user_data_path("../other")
-        for path in ("../outside", r"C:\capture", "CON", "nested/."):
-            self.assertFalse(user_state.valid_data_dirs({"captures": path}))
-            with self.assertRaisesRegex(ValueError, "Invalid"):
-                user_state.data_path(self.local, path)
+            self.assertEqual(state.path, paths.installed / "state.json")
+
+    def test_program_names_are_safe_without_changing_existing_ids(self):
+        def folder(name: str) -> str:
+            return user_state.locations(name, "prompt", self.root).portable.name
+
+        self.assertEqual(folder("PyApp-Template"), "pyapp-template")
+        self.assertEqual(folder("org.app"), "org.app")
+        self.assertEqual(folder("Name / II"), folder("name / ii"))
+        self.assertNotEqual(folder("Name / II"), folder("Name _ II"))
+        self.assertNotIn("/", folder("../Other"))
+        self.assertNotEqual(folder("CON"), "con")
+        self.assertLessEqual(len(folder("long-" * 40)), 80)
+
+    def test_preferred_modes_fall_back_when_the_preferred_parent_is_blocked(self):
+        for first, target, fallback in (
+            ("prefer_installed", self.global_, self.local),
+            ("prefer_portable", self.local, self.global_),
+        ):
+            with self.subTest(first=first):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("Blocks the directory", encoding="utf-8")
+                self.assertEqual(self.open(first).path, fallback / "state.json")
+                self.assertEqual(target.read_text(encoding="utf-8"), "Blocks the directory")
+                target.unlink()
+                fallback.rmdir()
+        self.assertEqual(self.open("prefer_installed").path, self.global_ / "state.json")
+
+    def test_prompt_chooses_new_location_and_reopens_a_single_existing_profile(self):
+        choose = mock.Mock(return_value=1)
+        local = self.open("prompt", choose=choose)
+        self.assertEqual(local.path, self.local / "state.json")
+        local.save()
+        self.assertEqual(self.open("prompt", choose=choose).path, local.path)
+        choose.assert_called_once()
+
+    def test_prompt_can_use_either_profile_once_then_overwrite_with_a_backup(self):
+        local = self.open("portable")
+        local.values["color"] = "green"
+        local.save()
+        installed = self.open("installed", choose=lambda *_: 1)
+        installed.values["color"] = "blue"
+        installed.save()
+
+        choose = mock.Mock(side_effect=[0, 1, 2, 0])
+        self.assertEqual(self.open("prompt", choose=choose).path, local.path)
+        self.assertEqual(self.open("prompt", choose=choose).path, installed.path)
+        self.assertEqual(
+            choose.call_args.args[1], ("Use local once", "Use per-user once", "Overwrite...", "Start fresh...")
+        )
+        replaced = self.open("prompt", choose=choose)
+        self.assertEqual((replaced.path, replaced.values), (installed.path, {"color": "green"}))
+        (backup,) = tuple(installed.path.parent.glob("backups/*.json"))
+        self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["values"], {"color": "blue"})
+        replaced.values["color"] = "yellow"
+        replaced.save()
+        self.assertEqual(self.open("prompt", choose=choose).values, {"color": "yellow"})
+        self.assertEqual(choose.call_count, 4)
 
     def test_qt_dock_version_mismatch_restores_geometry_and_preserves_original_snapshot(self):
         state = self.open()

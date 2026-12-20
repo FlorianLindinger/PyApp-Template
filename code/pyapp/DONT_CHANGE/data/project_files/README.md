@@ -203,11 +203,12 @@ the full suite on main and in GitHub Actions. Run Setup to apply hook and workfl
 Open Developer Tools → **run-tests** to run a suite yourself.
 See [test selection](code/pyapp/README.md#test-selection) for pytest and unittest examples.
 
-## Keep settings and captures across releases
+## Keep settings across releases
 
-Set a stable `user_state_id` and choose `user_state_mode` and `user_data_dirs` in
-`code/pyapp/developer_settings.py`. The [user-state guide](code/pyapp/README.md#versioned-user-state)
-shows how to save preferences, PySide6 layouts and captures in source runs and compiled EXEs.
+Choose `user_state_mode` in `code/pyapp/developer_settings.py`. The default, `"prompt"`, asks
+where to save a new profile and how to handle conflicting profiles. The
+[user-state guide](code/pyapp/README.md#versioned-user-state) covers preferences and GUI layouts
+in source runs and compiled EXEs.
 
 ## Share your app
 
