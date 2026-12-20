@@ -566,7 +566,17 @@ class BuildParts(unittest.TestCase):
     def test_the_package_runs_without_the_launcher(self):
         entry = ("Logs", "folder", f"{build_parts.DATA_FOLDER}\\logs", "logs")
         wish = ("Request a feature", "url", f"https://example.com/?version={build_jump_list.SYSTEM}", "")
-        parts = build_parts.Parts("My App", "1.0", [entry, wish], logs=True, console=True, build="Nuitka, one folder")
+        parts = build_parts.Parts(
+            "My App",
+            "1.0",
+            [entry, wish],
+            logs=True,
+            console=True,
+            build="Nuitka, one folder",
+            user_state_id="org.app",
+            user_state_mode="portable",
+            user_data_dirs=(("captures", "captures"),),
+        )
         options, env = self.add(parts, "pyinstaller")
         self.assertTrue(any("licenses.txt" in option for option in options))
         texts = (self.folder / "licenses.txt").read_text(encoding="utf-8")
@@ -578,14 +588,19 @@ class BuildParts(unittest.TestCase):
             f"from pathlib import Path\n"
             f"logs.data_folder = lambda name: Path({str(data)!r})\n"
             f"menu.start = lambda entries, icons: print(json.dumps(entries))\n"
-            f"p.start()"
+            f"p.start()\nprint(json.dumps(p.INFO))"
         )
         (self.folder / build_parts.PACKAGE / "licenses.txt").write_text("texts", encoding="utf-8")
         # Fixed code in this interpreter.
         shown = subprocess.run(  # noqa: S603
             [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
         )
-        logs, filled = json.loads(shown.stdout)
+        menu, info = shown.stdout.splitlines()
+        logs, filled = json.loads(menu)
+        metadata = json.loads(info)
+        self.assertEqual(metadata["user_state_id"], "org.app")
+        self.assertEqual(metadata["user_state_mode"], "portable")
+        self.assertEqual(metadata["user_data_dirs"], {"captures": "captures"})
         self.assertEqual(logs, ["Logs", "folder", f"{data}\\logs", "logs"])
         version = parse_qs(urlsplit(filled[2]).query)["version"][0]
         self.assertTrue(version.startswith("App: My App 1.0, Python: "))
@@ -605,6 +620,7 @@ class BuildParts(unittest.TestCase):
         parts = build_parts.parts_for(SimpleNamespace(**values), "onefile", "no_terminal")
         self.assertEqual((parts.splash, parts.update_repository), (True, "me/app"))
         self.assertIn("github.com/me/app/issues/new?template=bug.yml", parts.report_url)
+        self.assertEqual(parts.entries[0][0], "Open app folder")
         self.assertEqual(parts.build, "single file, no console")
         self.assertEqual([entry[0] for entry in parts.entries][-2:], ["GitHub page", "Version 1.2 and licenses"])
         self.assertEqual((parts.github_page, parts.help_url), ("https://github.com/me/app", ""))

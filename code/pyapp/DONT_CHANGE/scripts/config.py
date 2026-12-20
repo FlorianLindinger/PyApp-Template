@@ -41,6 +41,7 @@ CHOICES = {
     "confirm_on_close": ("prompt", "block", "close", "hide"),
     "traceback_link_editor": ("vscode", "cursor", "pycharm", ""),
     "python_source": ("local", "uv_user", "system"),
+    "user_state_mode": ("installed", "portable"),
     "uv_prefer": ("global", "local"),
     "uv_install_if_missing": ("global", "local", "never"),
     "uv_cache": ("global", "local"),
@@ -730,6 +731,12 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: isinstance(v, dict) and all(isinstance(k, str) and k and isinstance(x, str) for k, x in v.items()),
         'use a dict of text values such as {"MY_SETTING": "1"}',
     )
+    from pyapp.DONT_CHANGE.scripts.standalone.user_state import valid_data_dirs, valid_id
+
+    need("user_state_id", valid_id, "use a stable lowercase ID such as org.my-app, or an empty string")
+    need("user_data_dirs", valid_data_dirs, 'use named relative directories, e.g. {"captures": "captures"}')
+    if get("user_data_dirs") and not get("user_state_id"):
+        problems.append("user_data_dirs requires a stable user_state_id.")
     packages = get("packages")
     entries = parse_requirements(packages) if isinstance(packages, str) else []
     if isinstance(packages, str):

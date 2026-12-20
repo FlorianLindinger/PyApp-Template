@@ -93,12 +93,14 @@ import threading
 import traceback
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Generator, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Generator, List, Mapping, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE.scripts import app_api_support as support
+from pyapp.DONT_CHANGE.scripts.standalone.user_state import Choose, Migration, StatePaths, UserState
 
 __all__ = [
     "RuntimeInfo",
+    "UserState",
     "add_packages",
     "added_packages_size",
     "ask_yes_no",
@@ -128,6 +130,7 @@ __all__ = [
     "open_github_page",
     "open_help",
     "open_log",
+    "open_user_state",
     "remove_packages",
     "report_error",
     "report_issue",
@@ -140,6 +143,7 @@ __all__ = [
     "set_title",
     "shutdown_complete",
     "uninstall",
+    "user_data_path",
 ]
 
 
@@ -635,6 +639,52 @@ def reset_window_placement() -> bool:
     return True
 
 
+def open_user_state(
+    schema_version: int = 1,
+    *,
+    defaults: Optional[Mapping[str, object]] = None,
+    migrations: Optional[Mapping[int, Migration]] = None,
+    choose: Optional[Choose] = None,
+) -> Optional[UserState]:
+    """Open the app's versioned settings, or return None if user_state_id is empty.
+
+    Parameters
+    ----------
+    schema_version
+        Schema supported by the app. Increase only when the saved structure changes.
+    defaults
+        Settings to use for a fresh profile or for keys absent from the saved profile.
+    migrations
+        Functions keyed by the schema they convert to the next version.
+    choose
+        Optional callback receiving prompt text and button labels, returning a zero-based choice.
+        By default, Windows displays a dialog. Call from the GUI thread if it shows a UI.
+
+    Raises
+    ------
+    ValueError
+        A profile is unreadable or the schema version is invalid.
+    RuntimeError
+        A pending choice was cancelled or the profile changed concurrently.
+    """
+    from pyapp.DONT_CHANGE.scripts.standalone.user_state import open_state
+
+    paths, version, _ = _user_state_settings()
+    return open_state(paths, schema_version, version, defaults, migrations, choose) if paths else None
+
+
+def user_data_path(name: str, *, create: bool = True) -> Path:
+    """Get a directory declared in user_data_dirs, creating it by default."""
+    from pyapp.DONT_CHANGE.scripts.standalone.user_state import data_path
+
+    paths, _, directories = _user_state_settings()
+    if paths is None:
+        raise ValueError("Set user_state_id before using app data directories.")
+    if name not in directories:
+        raise ValueError(f"No directory named {name!r} in user_data_dirs.")
+    return data_path(paths.active, directories[name], create=create)
+
+
 def check_for_update(repository: str, current_version: str) -> Optional[Dict[str, str]]:
     """The newest release of a GitHub repository, if it is newer than ``current_version``; else None.
 
@@ -1012,6 +1062,26 @@ def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
 
     importlib.invalidate_caches()  # new packages can be imported right away
     return done
+
+
+def _user_state_settings() -> Tuple[Optional[StatePaths], str, Mapping[str, str]]:
+    from pyapp.DONT_CHANGE.scripts.standalone.user_state import locations
+
+    compiled = _compiled_program()
+    if compiled is not None:
+        info = compiled.INFO
+        app_id = info.get("user_state_id", "")
+        if not app_id:
+            return None, "", {}
+        paths = locations(app_id, info["user_state_mode"], Path(compiled.user_state_root()))
+        return paths, info["version"], info["user_data_dirs"]
+
+    from pyapp.DONT_CHANGE.pyapp_settings import BACKEND_DIR
+    from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
+
+    s = settings()
+    paths = locations(s.user_state_id, s.user_state_mode, Path(BACKEND_DIR).parents[1]) if s.user_state_id else None
+    return paths, app_version_text(s), s.user_data_dirs
 
 
 def _compiled_packages() -> Any:  # the module app_packages of this program's build

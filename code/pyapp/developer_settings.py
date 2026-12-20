@@ -23,6 +23,15 @@ program_name = "PyApp-Template"
 # None: no version is shown.
 app_version = None
 
+# --- Saved settings and captures ---
+# Stable lowercase ID shared by all releases of this app. Empty disables the user-state API.
+user_state_id = ""
+# "installed" stores profiles and data under the current user. "portable" stores them in
+# app-data beside the app. Keep the same ID across versions and copies that share a profile.
+user_state_mode = "installed"
+# Named data directories inside the active app-data folder, e.g. {"captures": "captures"}.
+user_data_dirs = {}
+
 # --- Python and packages ---
 # [bootstrap] Python version requested from uv:
 #   ""        newest stable Python, chosen once and then kept (see dev tool "update-python")
@@ -452,7 +461,7 @@ jump_list_labels = {
     "terminal": "Start with terminal",
     "no_terminal": "Start without terminal",
     "browser_terminal": "Start in browser",
-    "project_folder": "Open project folder",
+    "project_folder": "Open app folder",
     "minimize_to_tray": "Minimize to tray",
     "always_on_top": "Always on top (on/off)",
     "restart": "Restart",

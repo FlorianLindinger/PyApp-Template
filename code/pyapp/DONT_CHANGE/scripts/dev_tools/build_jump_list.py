@@ -41,7 +41,7 @@ def menu_entries(
     found: Dict[str, Entry] = {
         "logs": ("Logs", "folder", f"{DATA_FOLDER}\\{LOGS}" if logs else "", "logs"),
         "crash_logs": ("Crash Logs", "folder", f"{DATA_FOLDER}\\{CRASH_LOGS}" if crash_logs else "", "crash_logs"),
-        "project_folder": ("Open program folder", "folder", "", "project_folder"),
+        "project_folder": ("Open app folder", "folder", "", "project_folder"),
         # Only a web address: the project's files are not part of the build.
         "help": ("Help", "url", help_address if re.match(r"https?://", help_address) else "", "help"),
         "report_problem": (

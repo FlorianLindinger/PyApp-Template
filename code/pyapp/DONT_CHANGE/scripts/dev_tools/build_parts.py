@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Dict, List, NamedTuple, Sequence, Union
+from typing import Dict, List, NamedTuple, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
@@ -71,6 +71,12 @@ def uninstall(places):
     own = [*local.glob("packages*"), local / "update_check.json"]
     own += [FOLDER / name for name in ("logs", "crash logs", {licenses!r})]
     return ask(NAME, [*own, *places], [local, FOLDER], {single_file!r})
+
+
+def user_state_root():
+    from .app_uninstall import program_path
+
+    return program_path().resolve().parent
 
 
 def _finish_uninstall():
@@ -176,6 +182,9 @@ class Parts(NamedTuple):
     help_url: str = ""  # what pyapp_api.open_help opens
     github_page: str = ""  # what pyapp_api.open_github_page opens
     built_with: Sequence[str] = ()  # "name==version" of the app's packages
+    user_state_id: str = ""
+    user_state_mode: str = "installed"
+    user_data_dirs: Tuple[Tuple[str, str], ...] = ()
 
 
 def file_name(program_name: str) -> str:
@@ -214,6 +223,9 @@ def parts_for(
         # A console program may run in scripts: no message that waits for a click.
         update_repository=update_repository(s) if updates and not console else "",
         copyright=_copyright(),
+        user_state_id=getattr(s, "user_state_id", ""),
+        user_state_mode=getattr(s, "user_state_mode", "installed"),
+        user_data_dirs=tuple(getattr(s, "user_data_dirs", {}).items()),
         # Only a web address: the project's files are not part of the build.
         help_url=help_address if re.match(r"https?://", help_address) else "",
         github_page=github_page(s) if named else "",
@@ -281,6 +293,9 @@ def add_to_build(
             "build": parts.build,
             "help": parts.help_url,
             "github": parts.github_page,
+            "user_state_id": parts.user_state_id,
+            "user_state_mode": parts.user_state_mode,
+            "user_data_dirs": dict(parts.user_data_dirs),
         },
     )
     (package / "__init__.py").write_text(code, encoding="utf-8")

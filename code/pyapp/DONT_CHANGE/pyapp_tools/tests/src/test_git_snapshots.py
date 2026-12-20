@@ -69,6 +69,8 @@ class GitSnapshotTests(unittest.TestCase):
             "scripts/entrypoint.py",
             "scripts/errors.py",
             "scripts/standalone/python_request.py",
+            "scripts/standalone/file_tools.py",
+            "scripts/standalone/user_state.py",
         ):
             self.write(f"code/pyapp/DONT_CHANGE/{name}", (DONT_CHANGE / name).read_text(encoding="utf-8"))
         self.write("code/pyapp/developer_settings.py", "# Optional developer settings use defaults.\n")

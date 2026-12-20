@@ -21,6 +21,12 @@ Never hand-edit `code/pyapp/generated/`, including `pyproject.toml` and `uv.lock
   Expand only when needed, especially to diagnose failures.
 - Reuse context and results while inputs and conditions still match. Keep updates brief.
   Never skip required checks or compromise correctness or safety to save tokens.
+- If a fresh agent session would save substantial context, for example for a large unrelated
+  task in a long conversation, flag it before starting substantial work. Ask whether to
+  continue here and offer a copy-ready prompt for a fresh session. Include the goal,
+  repository, constraints and any verified progress the next agent needs.
+- If this only becomes clear after finishing, suggest a fresh session for the follow-up
+  and offer the same handoff. Keep working here when the existing context is useful.
 
 ### App files and commands
 

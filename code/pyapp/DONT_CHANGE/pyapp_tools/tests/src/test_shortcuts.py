@@ -68,7 +68,7 @@ class ShortcutTests(unittest.TestCase):
         ) as set_tasks:
             shown = shortcuts.sync_jump_lists(s, "app.1")
         lists = {call.args[0]: [task.title or "---" for task in call.args[1]] for call in set_tasks.call_args_list}
-        rest = ["---", "STOP", "Logs", "---", "Open project folder"]
+        rest = ["---", "STOP", "Logs", "---", "Open app folder"]
         self.assertEqual(
             lists,
             {"app.1": ["No-Terminal", *rest], "app.1W": ["App", *rest]},  # Windows adds a button's own

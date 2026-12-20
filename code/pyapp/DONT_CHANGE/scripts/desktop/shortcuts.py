@@ -266,7 +266,7 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 continue
             if entry == JUMP_LIST_PROJECT_FOLDER:
                 explorer = WINDOWS_DIR + "\\explorer.exe"
-                title, picture = label(entry, "Open project folder"), jump_list_icon(entry, explorer)
+                title, picture = label(entry, "Open app folder"), jump_list_icon(entry, explorer)
                 tasks.append(Task(title, explorer, f'"{SHORTCUT_OUTPUT_DIR}"', picture))
                 continue
             if entry == JUMP_LIST_HELP:

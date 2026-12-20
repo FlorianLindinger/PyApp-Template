@@ -97,6 +97,62 @@ managed by a company:
 - **PowerShell restricted:** the app works. Making icons and Windows notifications need PowerShell: run
   `regenerate icons.cmd` on another PC and copy the `.ico` files.
 
+## Versioned user state
+
+Set these in `developer_settings.py` to opt in.
+
+```python
+user_state_id = "org.my-app"
+user_state_mode = "installed"
+user_data_dirs = {"captures": "captures"}
+```
+
+Use the same ID in every release. Installed mode stores state and data under
+`%LOCALAPPDATA%/PyApp/app-data/<id>/`. Portable mode uses `app-data/<id>/` beside the source
+project or the outer EXE. For a portable upgrade into a new folder, copy `app-data/` to the
+new folder or move it after backing it up. For installed upgrades, keep the same ID and replace
+the release files wherever the executable lives. A shortcut to the same executable path keeps
+working. Run Setup for source projects that moved and update EXE shortcuts if their targets moved.
+
+`pyapp_api.open_user_state(1, defaults={"units": "mm"})` returns a profile with a `values`
+dictionary. Edit it and call `save()`. Increase the schema version only when the data format
+changes. Pass `migrations={1: upgrade_from_schema_1}`, where each function accepts a dictionary
+and returns the dictionary for the next schema. Compatible profiles load automatically.
+A migration or replacement preserves the previous active profile in its `backups/` directory.
+
+When the active profile is missing and a profile exists in the other location, choose
+**Import previous settings** or **Start fresh**. A conflict dialog shows the two paths, save times, writer
+versions and differing settings. **Use local**, **Use per-user** and **Start fresh** save the choice
+to the configured location. Closing the dialog leaves both profiles intact. The same
+alternate revision is remembered. The app can supply its own dialog through `choose=`.
+If a profile file is unreadable, keep a copy and recover a snapshot from `backups/` before retrying.
+
+Save captures under `pyapp_api.user_data_path("captures")`. This directory is created on demand.
+Profile imports copy settings only. Existing captures stay in their original data folder when
+you switch modes. Keep `app-data/` out of portable release ZIPs and carry it forward when updating.
+
+### PySide6 window state
+
+Give each dock and toolbar a stable, unique `objectName`. Set up the default layout before
+restoring it and use `remember_app_window_placement = False` when the app manages geometry.
+Then call the following on startup and during a successful close, respectively.
+
+```python
+profile = pyapp_api.open_user_state(1)
+if profile is not None:
+    restored = profile.restore_qt_window(window, layout_version=1)
+    # False leaves defaults for any incompatible parts and keeps a backup.
+
+# When the window closes:
+if profile is not None:
+    profile.save_qt_window(window, layout_version=1)
+    profile.save()
+```
+
+Qt geometry and dock state are stored separately. Increase `layout_version` when changing
+layout compatibility. A failed geometry or dock restore keeps the respective defaults.
+The Tk example saves its basic geometry when user state is enabled.
+
 ## Developer tools
 
 Double-click [`Open Developer Tools Menu.cmd`](Open%20Developer%20Tools%20Menu.cmd) for a numbered
