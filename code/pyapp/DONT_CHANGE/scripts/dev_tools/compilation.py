@@ -23,6 +23,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_DIM,
     ANSI_GOOD,
     ask,
+    finish_tool,
     open_in_editor,
     print_choices,
     print_error,
@@ -35,7 +36,14 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     wait_for_enter,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm, normalized, prepare, run_choice_menu, run_menu_action
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import (
+    confirm,
+    normalized,
+    prepare,
+    run_choice_menu,
+    run_menu_action,
+    show_tool_result,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
@@ -577,6 +585,7 @@ def select_build_output(
         if action == "prompt":
             action = _ask_rebuild_action(build.preset, target)
     if action == "cancel":
+        finish_tool("CANCELLED")
         print_info(f"Build cancelled. Existing output kept at {target}")
         return None
     if action == "number":
@@ -976,10 +985,15 @@ def _compile_build(options: argparse.Namespace, build: BuildOptions, github_grou
         python = paths.VENV_PYTHON_EXE
     else:
         python = prepare(s).exe
+    complete = True
     for item, (target, replace) in zip(builds, destinations):
         program = _build(item, s, python, target, options.dry_run, replace=replace)
+        if program is None or (item.mode == "onefile" and program.parent != target):
+            complete = False
         if program is not None and options.release and build.start_test:
             start_test(program, build_parts.file_name(s.program_name))
+    if not options.dry_run and not options.github:
+        show_tool_result("Windows build", "PASSED" if complete else "CHECK OUTPUT")
 
 
 def _base_presets() -> Dict[str, object]:

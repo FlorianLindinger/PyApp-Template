@@ -418,6 +418,12 @@ for a while (Setup, dev tools, installing Python or packages) start with the pro
 ASCII art (`scripts/banner.py`). The batch/Python bootstrap and the
 `.cmd` files use the same badges.
 
+In interactive Windows terminals, Setup and longer developer commands show an animated progress
+bar on the taskbar. Yellow means `INPUT REQUIRED` at a PyApp prompt or `CHECK OUTPUT` for a result that
+needs review. Green means success and red means failure. Cancellation clears the bar. A result stays
+visible through the closing prompt or until you return to the menu. Windows permission dialogs
+and prompts from external programs manage their own UI.
+
 ## Every file
 
 ### Root of `DONT_CHANGE`

@@ -4,7 +4,19 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- New apps keep the four issue shortcuts in `code/pyapp/bugs_and_feature_requests/`.
+  Existing apps can keep `code/pyapp/report/` or rename the folder without editing the shortcuts.
+- App tests explain skips.
+- Setup, tests, checks, builds and longer developer tools show progress in the window title
+  and on supported Windows taskbars. Yellow means PyApp needs input or the output needs review.
+  Green means success, red means failure. Cancelling clears the bar.
+- The developer checklist covers optional Windows signing with SignPath and publishing Python packages on PyPI.
+- Generated Windows build workflows allow up to three hours for slow Nuitka builds
+  and multiple presets. Run Setup to refresh a generated workflow.
+- The developer checklist walks through a first test, Ruff and Pyrefly results, Git hooks and sharing an app.
+- The README examples now use `uvx pyapp-template` from PyPI. Creating an app no longer requires Git.
 - New apps get a shorter `AGENTS.md` with separate instructions for app and launcher development.
+  It recommends focused searches, short check summaries and reusing results when inputs are unchanged.
 - `pyapp-template new` uses `App built with PyApp-Template` for the folder and app name when omitted.
 - `pyapp-template new` and `add` create files by default. Pass `--setup` to run Setup immediately on Windows.
 

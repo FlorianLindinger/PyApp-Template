@@ -19,6 +19,7 @@ from typing import Dict, List, Union
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import CHOICES, default_setting_expressions, display_path, edit_settings, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
+    finish_tool,
     print_fields,
     print_heading,
     print_info,
@@ -101,6 +102,7 @@ def cmd_make_self_contained(_arguments: List[str]) -> None:
         print("So that every start uses these copies, these settings in developer_settings.py change:")
         print_fields([(name, f'"{getattr(s, name)}"  ->  "{value}"') for name, value in changes.items()])
     if not confirm("Continue?"):
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     refuse_mutation_while_running()
@@ -171,6 +173,7 @@ def cmd_undo_self_contained(_arguments: List[str]) -> None:
     print_info("The next Setup rebuilds the environment for them with the same package versions. It needs")
     print_info("internet if something is missing on this PC. Your code, packages and other settings stay.")
     if not confirm("Continue?"):
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     refuse_mutation_while_running()

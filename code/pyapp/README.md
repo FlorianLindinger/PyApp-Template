@@ -31,7 +31,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | [icons/](icons/README.md) | The app's icons, all made from `icon.png` | replace `icon.png` | commit |
 | [generated/](#generated) | What the launcher creates: the locked packages, the Python version, the environment | leave alone | partly |
 | [fallback_start/](fallback_start/README.md) | Starts the app when the launcher itself is broken, or on Linux | use if needed | commit |
-| `report/` | Opens a new problem report or feature request in the browser, for the app (`github_repository`) or for PyApp-Template; bug reports get the versions | use | commit |
+| `bugs_and_feature_requests/` | Opens a new problem report or feature request in the browser, for the app (`github_repository`) or for PyApp-Template; bug reports get the versions | use | commit |
 | [DONT_CHANGE/](DONT_CHANGE/README.md) | The launcher; replaced as a whole to update it | don't edit | commit |
 | `.gitignore` | Keeps the environment, caches and per-PC files out of Git | rarely | commit |
 
@@ -293,6 +293,15 @@ If the app lacks pytest, uv supplies it temporarily for `run-tests` and for Pyre
 tools, Git hooks and GitHub Actions. The app's environment stays unchanged. Without a project
 pytest configuration, Pyrefly uses the app's Python directly.
 
+The test output includes skip reasons. With pytest, pass your own `-r` flags to choose the
+summary instead. A skipped test was selected but did not run. Tests outside the chosen suite
+are not selected and do not produce skip messages.
+
+Interactive app and launcher tests, app checks and local builds show the outcome first in the
+window title. On supported terminals the taskbar also highlights success or failure until you
+return to the menu or close the window. Windows Terminal can show progress in the tab too.
+The exit code still decides whether automated checks pass.
+
 ### Test selection
 
 Leave `test_runs = {}` for the original behavior. The optional `"tests"` entry in `git_hooks`
@@ -453,7 +462,7 @@ None of these is needed to run your app (paths from the project folder):
 | `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
 | `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |
 | `code/pyapp/icons/*.cmd` | Icon helpers. To regenerate without them: `code\pyapp\DONT_CHANGE\B\run.bat icons`. |
-| `code/pyapp/report` | Shortcuts to the issue forms; the jump list and `pyapp_api.report_issue()` do not need them. |
+| `code/pyapp/bugs_and_feature_requests` | Shortcuts to the issue forms; the jump list and `pyapp_api.report_issue()` do not need them. |
 | `code/pyapp/DONT_CHANGE/browser_terminal/tests` | The browser terminal's own tests. |
 | `code/pyapp/DONT_CHANGE/pyapp_tools` | Tools for maintaining the template (release, tests on all Pythons, leak check, Git hooks). It also holds the launcher's tests. Keep it for the Developer Tools app checks, `git_hooks`, or if a leak or app-check workflow is enabled in `github_actions`. |
 

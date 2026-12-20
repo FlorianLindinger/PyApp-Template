@@ -22,7 +22,8 @@ jobs:
   compile:
     name: PyApp compile
     runs-on: windows-latest
-    timeout-minutes: 120
+    # Presets build in sequence, and Nuitka C compilation can run for over an hour.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7.0.1
         with:

@@ -22,6 +22,7 @@ from pyapp.DONT_CHANGE.scripts.config import (
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_CAUTION,
+    finish_tool,
     print_fields,
     print_heading,
     print_info,
@@ -29,7 +30,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     styled,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
@@ -80,6 +81,7 @@ def cmd_setup_linux(arguments: List[str]) -> None:
         )
         if result.returncode:
             raise SetupError("WSL installation failed. Use an administrator terminal and see the Windows output above.")
+        finish_tool("CHECK OUTPUT")
         print_info("Restart Windows if requested, finish Ubuntu's first-run user setup, then run setup-linux again.")
         return
     print_info("Installing Ubuntu packages: build-essential, patchelf, python3, curl, ca-certificates, git.")
@@ -143,6 +145,7 @@ def cmd_test_linux(arguments: List[str]) -> None:
             "Installation needs administrator rights and may require a restart and a Linux user name and password."
         )
         if not _ask_yes(f"Install WSL with {distribution} now?"):
+            finish_tool("CANCELLED")
             print_info(f'Nothing was changed. Later: run "wsl --install -d {distribution}" as administrator.')
             return
         executable = shutil.which("wsl.exe")
@@ -150,6 +153,7 @@ def cmd_test_linux(arguments: List[str]) -> None:
             raise SetupError("WSL is unavailable. Turn on 'Windows Subsystem for Linux' in Windows Features first.")
         # The user asked for this installation; Windows asks for administrator rights itself.
         subprocess.run([executable, "--install", "--distribution", distribution], check=False)  # noqa: S603
+        finish_tool("CHECK OUTPUT")
         print_info("When the installation has finished (and Windows has restarted, if it asked), run test-linux again.")
         return
     # 2. Python with tkinter inside Linux (the example app is a Tkinter window).
@@ -157,6 +161,7 @@ def cmd_test_linux(arguments: List[str]) -> None:
         print(styled("Linux needs Python 3 with tkinter.", ANSI_CAUTION))
         print_info("Install command: sudo apt-get install python3 python3-tk")
         if not _ask_yes("Install them now (asks for your Linux password)?"):
+            finish_tool("CANCELLED")
             print_info("Nothing was changed.")
             return
         wsl(distribution, ["sudo", "apt-get", "update"])
@@ -266,6 +271,7 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
     archive = next((path for path in target.glob("*.tar.gz") if path.is_file()), None)
     if archive is None:
         print()
+        show_tool_result("Linux build", "CHECK OUTPUT")
         print_warn("The compiler finished, but PyApp could not find the Linux archive.")
         print_fields([("Output folder", target)])
         return
@@ -278,3 +284,4 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
         print_info("Extract the archive on Linux. Keep the whole app folder together.")
     else:
         print_info("Extract the archive on Linux and run the executable.")
+    show_tool_result("Linux build", "PASSED")

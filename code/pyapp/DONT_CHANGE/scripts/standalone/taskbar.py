@@ -4,7 +4,7 @@ Standalone: copy this file anywhere, together with com_tools.py (needs com_tools
 in one package folder). Standard library only (ctypes); Windows only.
 
 set_progress(hwnd, state): ITaskbarList3 progress (TBPF_INDETERMINATE: running animation;
-TBPF_NORMAL / TBPF_ERROR: a full green / red bar; TBPF_NOPROGRESS: clear).
+TBPF_NORMAL / TBPF_ERROR / TBPF_PAUSED: a full green / red / yellow bar; TBPF_NOPROGRESS: clear).
 flash(hwnd): FlashWindowEx, until the window comes to the foreground.
 """
 
@@ -19,6 +19,7 @@ TBPF_NOPROGRESS = 0
 TBPF_INDETERMINATE = 1
 TBPF_NORMAL = 2
 TBPF_ERROR = 4
+TBPF_PAUSED = 8
 FLASHW_TRAY = 2
 FLASHW_TIMERNOFG = 12
 
@@ -87,7 +88,7 @@ def set_progress(hwnd: int, state: int) -> None:
         interface = taskbar.contents.vtable.contents
         try:
             com.check_hresult(interface.HrInit(taskbar), "ITaskbarList3.HrInit")
-            if state in (TBPF_NORMAL, TBPF_ERROR):
+            if state in (TBPF_NORMAL, TBPF_ERROR, TBPF_PAUSED):
                 # SetProgressValue can switch away from indeterminate/error, so set the colour last.
                 com.check_hresult(interface.SetProgressValue(taskbar, hwnd, 1, 1), "SetProgressValue")
             com.check_hresult(interface.SetProgressState(taskbar, hwnd, state), "SetProgressState")

@@ -8,7 +8,15 @@ from types import ModuleType, SimpleNamespace
 from typing import Callable, List, Optional, Union
 
 from pyapp.DONT_CHANGE.scripts.config import settings, validate
-from pyapp.DONT_CHANGE.scripts.console_tools import ask, print_error, print_info, wait_for_enter
+from pyapp.DONT_CHANGE.scripts.console_tools import (
+    ask,
+    clear_tool_result,
+    finish_tool,
+    print_error,
+    print_info,
+    show_tool_result,
+    wait_for_enter,
+)
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem, normalize_exit_code, report_unexpected_problem
 from pyapp.DONT_CHANGE.scripts.env.venv import AppPython, ensure_environment
 from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled
@@ -36,7 +44,9 @@ def run_menu_action(action: Callable[[], None]) -> bool:
         else:
             print_error(message)
     print()
+    show_tool_result("Developer Tools", "FAILED", fallback=True)
     wait_for_enter("Press Enter to return to the previous menu.")
+    clear_tool_result()
     return False
 
 
@@ -46,8 +56,11 @@ def run_choice_menu(choose: Callable[[], Optional[str]], action: Callable[[str],
         try:
             choice = choose()
         except EOFError:
+            choice = None
+        if choice is None:
+            finish_tool("CANCELLED")
             return
-        if choice is None or run_menu_action(partial(action, choice)):
+        if run_menu_action(partial(action, choice)):
             return
 
 

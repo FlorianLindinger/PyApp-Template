@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -13,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import project_location  # also makes this checkout's code importable
+from pyapp.DONT_CHANGE.scripts import console_tools
 from pyapp.DONT_CHANGE.scripts.dev_tools import app_checks, app_tests, common, compilation
 from pyapp.DONT_CHANGE.scripts.dev_tools import main as dev_tools
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
@@ -192,6 +194,161 @@ class MenuTests(unittest.TestCase):
             dev_tools._set_window_title_and_icon("test")
             dev_tools._set_window_title_and_icon("menu")
         self.assertEqual(title.call_args_list, [mock.call("run_browser.bat")] * 2)
+
+    def test_tool_progress_waits_for_input_and_restores_the_menu(self):
+        def answer(_prompt):
+            title.assert_called_with("INPUT REQUIRED - Change Python")
+            self.assertTrue(output.getvalue().endswith("\033]9;4;4;100\a"))
+            return "q"
+
+        with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.dict(
+            os.environ, {"WT_SESSION": "test", "PYAPP_TERMINAL_TITLE": "Tools.cmd"}
+        ), mock.patch.object(console_tools, "set_terminal_title") as title, mock.patch(
+            "builtins.input", side_effect=answer
+        ), contextlib.redirect_stdout(io.StringIO()) as output:
+            with console_tools.tool_progress("Change Python"):
+                self.assertEqual(console_tools.ask("Choose"), "q")
+                title.assert_called_with("RUNNING - Change Python")
+                console_tools.finish_tool("CANCELLED")
+            title.assert_called_with("CANCELLED - Change Python")
+            self.assertEqual(output.getvalue().count("\033]9;4;3;0\a"), 2)
+            self.assertTrue(output.getvalue().endswith("\033]9;4;0;0\a"))
+            self.assertNotIn("1;100", output.getvalue())
+            console_tools.clear_tool_result()
+            title.assert_called_with("Tools.cmd")
+
+    def test_long_commands_report_real_outcome_and_quick_queries_stay_quiet(self):
+        with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.object(
+            console_tools, "_display_tool"
+        ) as display, mock.patch.dict(
+            dev_tools.COMMANDS,
+            {"sync": mock.Mock(), "status": mock.Mock(), "upgrade": mock.Mock(side_effect=SetupError("failed"))},
+        ), mock.patch.object(dev_tools, "print_heading"):
+            dev_tools.run_command("status", [])
+            display.assert_not_called()
+            dev_tools.run_command("sync", [])
+            with self.assertRaises(SetupError):
+                dev_tools.run_command("upgrade", [])
+            self.assertEqual(
+                display.call_args_list,
+                [
+                    mock.call("Sync packages", "RUNNING"),
+                    mock.call("Sync packages", "PASSED"),
+                    mock.call("Upgrade packages", "RUNNING"),
+                    mock.call("Upgrade packages", "FAILED"),
+                ],
+            )
+            console_tools.clear_tool_result()
+
+    def test_setup_marks_errors_and_declined_self_contained_setup_never_shows_success(self):
+        from pyapp.DONT_CHANGE.scripts.actions import setup
+        from pyapp.DONT_CHANGE.scripts.dev_tools import self_contained
+
+        with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.object(
+            console_tools, "_display_tool"
+        ) as display, mock.patch.object(setup, "_setup", side_effect=SetupError("stopped")), mock.patch.object(
+            self_contained, "settings", return_value=mock.Mock()
+        ), mock.patch.object(self_contained, "confirm", return_value=False), mock.patch("builtins.print"):
+            with self.assertRaises(SetupError):
+                setup.main()
+            display.assert_called_with("Setup", "FAILED")
+            dev_tools.run_command("make-self-contained", [])
+            display.assert_called_with("Make self-contained", "CANCELLED")
+            console_tools.clear_tool_result()
+
+    def test_terminal_result_is_visible_until_the_menu_returns(self):
+        with mock.patch.dict(
+            os.environ, {"WT_SESSION": "test", "PYAPP_TERMINAL_TITLE": "Tools.cmd"}
+        ), mock.patch.object(console_tools, "set_terminal_title") as title, mock.patch.object(
+            console_tools, "_interactive_terminal", return_value=True
+        ), contextlib.redirect_stdout(io.StringIO()) as output:
+            common.show_tool_result("App tests", "PASSED")
+            self.assertIn("\033]9;4;1;100\a", output.getvalue())
+            self.assertIn("PASSED", title.call_args.args[0])
+            common.clear_tool_result()
+            title.assert_called_with("Tools.cmd")
+            self.assertTrue(output.getvalue().endswith("\033]9;4;0;0\a"))
+
+    def test_double_clicked_tests_signal_terminal_without_wt_session(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status
+
+        env = {"PYAPP_TERMINAL_TITLE": "run_all_tests.cmd", "PYAPP_ENTRYPOINT_NO_PAUSE": "1"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(
+            taskbar_status, "terminal_window", return_value=0
+        ), mock.patch.object(console_tools, "set_terminal_title"), mock.patch.object(
+            os, "name", "nt"
+        ), contextlib.redirect_stdout(io.StringIO()) as output, mock.patch.object(output, "isatty", return_value=True):
+            os.environ.pop("WT_SESSION", None)
+            os.environ.pop("CI", None)
+            common.show_tool_result("App tests", "PASSED")
+            common.clear_tool_result()
+        self.assertEqual(output.getvalue(), "\033]9;4;1;100\a\033]9;4;0;0\a")
+
+    def test_failed_menu_command_marks_failure_during_acknowledgement(self):
+        with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.dict(
+            os.environ, {"WT_SESSION": "test"}
+        ), mock.patch.object(console_tools, "set_terminal_title") as title, contextlib.redirect_stdout(
+            io.StringIO()
+        ) as output:
+
+            def check_pause(_prompt):
+                self.assertIn("FAILED", title.call_args.args[0])
+                self.assertIn("\033]9;4;2;100\a", output.getvalue())
+
+            with mock.patch.object(common, "wait_for_enter", side_effect=check_pause) as pause:
+                self.assertFalse(common.run_menu_action(mock.Mock(side_effect=SetupError("check failed"))))
+            pause.assert_called_once()
+            self.assertTrue(output.getvalue().endswith("\033]9;4;0;0\a"))
+
+    def test_no_terminal_results_in_captured_output(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output, mock.patch.object(
+            console_tools, "set_terminal_title"
+        ) as title:
+            common.show_tool_result("App tests", "PASSED")
+        title.assert_not_called()
+        self.assertEqual(output.getvalue(), "")
+
+    def test_classic_console_uses_the_current_window_and_clears_its_progress(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status
+        from pyapp.DONT_CHANGE.scripts.standalone import taskbar
+
+        with mock.patch.dict(os.environ, {"WT_SESSION": ""}), mock.patch.object(
+            taskbar_status, "terminal_window", return_value=42
+        ), mock.patch.object(taskbar, "set_progress") as progress:
+            for state in ("RUNNING", "INPUT REQUIRED", "CHECK OUTPUT", "PASSED", "FAILED", "CANCELLED", ""):
+                console_tools._highlight(state)
+        self.assertEqual(
+            progress.call_args_list,
+            [
+                mock.call(42, state)
+                for state in (
+                    taskbar.TBPF_INDETERMINATE,
+                    taskbar.TBPF_PAUSED,
+                    taskbar.TBPF_PAUSED,
+                    taskbar.TBPF_NORMAL,
+                    taskbar.TBPF_ERROR,
+                    taskbar.TBPF_NOPROGRESS,
+                    taskbar.TBPF_NOPROGRESS,
+                )
+            ],
+        )
+
+    def test_successful_app_tests_mark_the_window_and_empty_runs_do_not_claim_success(self):
+        with mock.patch.object(app_tests, "show_tool_result") as result, mock.patch.object(
+            app_tests, "settings", return_value=types.SimpleNamespace(test_runs={})
+        ), mock.patch.object(app_tests, "pytest_config", return_value=None), mock.patch.object(
+            app_tests, "test_folders", return_value=[Path("tests")]
+        ), mock.patch.object(
+            app_tests, "prepare", return_value=types.SimpleNamespace(exe="python", flags=[])
+        ), mock.patch.object(app_tests, "has_pytest", return_value=False), mock.patch.object(
+            app_tests.subprocess, "run"
+        ) as run, contextlib.redirect_stdout(io.StringIO()):
+            run.return_value.returncode = 0
+            app_tests.cmd_run_tests([])
+            result.assert_called_once_with("App tests", "PASSED")
+            run.return_value.returncode = 5
+            app_tests.cmd_run_tests([])
+            result.assert_called_with("App tests", "NO TESTS")
 
     def test_headings_belong_to_commands(self):
         self.assertLessEqual(set(dev_tools.HEADINGS), set(dev_tools.COMMANDS))
@@ -738,7 +895,7 @@ class AppTestsTests(unittest.TestCase):
         folders = [Path("C:/code/tests"), Path("C:/code/pyapp/tests")]
         self.assertEqual(
             app_tests.test_commands(["py.exe"], ["-E"], folders, True, ["-k", "x"]),
-            [["py.exe", "-E", "-m", "pytest", str(folders[0]), str(folders[1]), "-k", "x"]],
+            [["py.exe", "-E", "-m", "pytest", "-rfEs", str(folders[0]), str(folders[1]), "-k", "x"]],
         )
         commands = app_tests.test_commands(["py.exe"], [], folders, False, [])
         self.assertEqual(len(commands), 2)
@@ -813,7 +970,7 @@ class AppTestsTests(unittest.TestCase):
         # The launcher's own tests stay out even without testpaths.
         ignore = "--ignore=" + str(Path(app_tests.paths.PYTHON_SCRIPTS_DIR) / "pyapp")
         prefix = app_tests.pytest_for_this_run("uv.exe", "app.exe")
-        self.assertEqual(command, [*prefix, "-E", "-m", "pytest", ignore, "-v"])
+        self.assertEqual(command, [*prefix, "-E", "-m", "pytest", "-rfEs", ignore, "-v"])
         self.assertEqual((options["cwd"], options["env"]), (folder, {"UV": "1"}))
 
     def test_the_migration_check_finds_what_an_existing_app_still_needs(self):
@@ -983,6 +1140,30 @@ class AppTestsTests(unittest.TestCase):
                 self.assertEqual(code, 0 if expected else 5, errors.getvalue())
                 self.assertIn(f"Ran {expected} test", errors.getvalue())
                 self.assertEqual("test_manual_hardware" in errors.getvalue(), suite == "manual")
+
+    def test_unittest_skip_reason_is_visible_once_in_discovery_and_suites(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "test_skip_reason.py").write_text(
+                "import unittest\nclass Sample(unittest.TestCase):\n"
+                "    @unittest.skip('needs a camera')\n"
+                "    def test_smoke_camera(self): pass\n"
+                "    def test_other(self): pass\n",
+                encoding="utf-8",
+            )
+            for suite, flags in ((None, ()), ("smoke", ()), ("all", ("-v",))):
+                (command,) = app_tests.test_commands([sys.executable], ["-B"], [Path(folder)], False, flags, suite)
+                result = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr.count("needs a camera"), 1, result.stderr)
+                self.assertIn("test_smoke_camera", result.stderr)
+                self.assertIn("skipped=1", result.stderr)
+
+    def test_pytest_skip_summary_respects_explicit_report_flags(self):
+        for args in (["-ra"], ["-r", "f"], ["--disable-warnings", "-rA"]):
+            (command,) = app_tests.test_commands(["python"], [], [], True, args)
+            self.assertNotIn("-rfEs", command)
+        (command,) = app_tests.test_commands(["python"], [], [], True, [], "smoke")
+        self.assertIn("-rfEs", command)
 
     def test_failed_tests_reach_the_github_summary(self):
         from pyapp.DONT_CHANGE.scripts.dev_tools import suite_runner

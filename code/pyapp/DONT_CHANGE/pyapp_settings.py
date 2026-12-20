@@ -97,7 +97,7 @@ PROTECTED_PATHS = [
     # The .cmd entry points Setup writes into batch_shortcuts\ (outside DONT_CHANGE) call it.
     "B\\batch_shortcut.bat",
     # The jump list's entries keep pointing at these until Setup runs again; the .cmd files in
-    # code\pyapp\report (outside DONT_CHANGE) call report.bat.
+    # code\pyapp\bugs_and_feature_requests (outside DONT_CHANGE) call report.bat.
     "B\\report.bat",
     "B\\minimize_to_tray.bat",
     "B\\check_for_updates.bat",

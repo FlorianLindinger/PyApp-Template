@@ -28,7 +28,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     print_warn,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm, show_tool_result
 from pyapp.DONT_CHANGE.scripts.diagnostics import diagnostics_summary, note_ignored
 from pyapp.DONT_CHANGE.scripts.env import local_packages
 from pyapp.DONT_CHANGE.scripts.env.pyproject import current_requires_python, declared_dependencies
@@ -375,6 +375,7 @@ def cmd_test(arguments: List[str]) -> None:
 
     script = paths.TEST_RUNNER_PATH
     if not Path(script).is_file():
+        show_tool_result("Launcher tests", "NO TESTS")
         print_info("The tests folder code/pyapp/DONT_CHANGE/pyapp_tools/tests was removed; nothing to run.")
         return
     print_heading("Launcher tests")
@@ -384,3 +385,4 @@ def cmd_test(arguments: List[str]) -> None:
     if code:
         raise SetupError("Some launcher tests failed (see above).")
     print_success("Launcher smoke tests passed." if "--smoke" in arguments else "All launcher tests passed.")
+    show_tool_result("Launcher tests", "PASSED")

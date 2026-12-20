@@ -186,6 +186,7 @@ class SettingTests(unittest.TestCase):
                 text.index("git merge-base --is-ancestor HEAD refs/remotes/origin/main"), text.index("dev sync")
             )
             self.assertIn('tags: ["v*"]', text)
+            self.assertIn("timeout-minutes: 180", text)
             sync_app_workflows(["compile-all"], str(source), str(target))
             self.assertEqual(path.read_bytes(), (source / "compile.yml").read_bytes())
 

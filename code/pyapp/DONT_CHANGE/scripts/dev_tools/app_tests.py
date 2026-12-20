@@ -32,7 +32,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
     print_success,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import prepare, run_choice_menu
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import prepare, run_choice_menu, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import (
     has_pytest,
     pytest_config,
@@ -66,9 +66,13 @@ def test_commands(
 
     runner is the interpreter, alone or after a prefix such as pytest_for_this_run's.
     """
-    entry = [str(Path(__file__).with_name("suite_runner.py")), suite] if suite else ["-m"]
+    script = str(Path(__file__).with_name("suite_runner.py"))
     if pytest:
-        return [[*runner, *flags, *entry, "pytest", *(str(folder) for folder in folders), *extra]]
+        entry = [script, suite] if suite else ["-m"]
+        # Keep pytest's usual failures and errors, and show skip reasons unless the caller chose a report.
+        report = [] if suite == "preview" or any(arg.startswith("-r") for arg in extra) else ["-rfEs"]
+        return [[*runner, *flags, *entry, "pytest", *report, *(str(folder) for folder in folders), *extra]]
+    entry = [script, suite or DISCOVERY]
     # Each folder is its own top-level directory, so it needs no __init__.py; the code folder is
     # the working directory and therefore on sys.path, for imports of the app's modules.
     return [
@@ -235,6 +239,7 @@ def _run_test_selection(
             "unittest.TestCase classes work as they are, or add pytest with add_packages for its style.\n"
             "Tests elsewhere: configure pytest in code/pyproject.toml ([tool.pytest.ini_options] testpaths)."
         )
+        show_tool_result("App tests", "NO TESTS")
         return
     app_python = prepare(s)
     installed = has_pytest(app_python.exe)
@@ -276,7 +281,7 @@ def _run_test_selection(
         arguments = ["--ignore=" + str(Path(paths.PYTHON_SCRIPTS_DIR) / "pyapp"), *arguments]
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     size_before = _file_size(summary_path)
-    # The suite runner writes GitHub's summary, so use it there without a named suite too.
+    # On GitHub, route plain pytest through the suite runner too for its job summary.
     run_suite = suite or (DISCOVERY if summary_path else None)
     codes = [
         # The app's interpreter runs its test runner on the app's own tests.
@@ -297,13 +302,16 @@ def _run_test_selection(
         raise SetupError("Some app tests failed (see above).")
     if outcome == "none":
         if changed:
+            show_tool_result("App tests", "NO AFFECTED TESTS")
             print_success("No test is affected by your changes. Run all tests before a release.")
             return
         if suite:
             raise SetupError(f"Suite {suite!r} selected zero tests. Check test names, markers and filters.")
+        show_tool_result("App tests", "NO TESTS")
         print_info(NO_TESTS_HINT)
         return
-    print_success("The affected app tests passed." if changed else "All app tests passed.")
+    print_success("Affected tests finished without failures." if changed else "App tests finished without failures.")
+    show_tool_result("App tests", "PASSED")
 
 
 def _choose_suite() -> Optional[str]:

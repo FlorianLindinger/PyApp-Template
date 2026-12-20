@@ -1,7 +1,6 @@
 """Console output of the development tools, with the same look as the launcher's own windows.
 
-Standalone on purpose (not scripts/console_tools.py): verify_launcher must keep working while the
-launcher code it checks is broken.
+Launcher status indicators are optional. Verification must still work when launcher imports fail.
 """
 
 from __future__ import annotations
@@ -59,6 +58,8 @@ def run(main: Callable[[], Optional[int]], failure_context: str = "") -> Optiona
 
         main = _github_summary.reporting(main, Path(sys.argv[0]).stem)
     try:
+        if interactive() and os.environ.get("PYAPP_TOOL") == Path(sys.argv[0]).name:
+            return _run_interactive(main)
         return main()
     except KeyboardInterrupt:
         warn("Stopped with Ctrl+C.")
@@ -68,6 +69,36 @@ def run(main: Callable[[], Optional[int]], failure_context: str = "") -> Optiona
             info(f'{failure_context} Click "Show Command Output" for details.')
         error(problem)
         return 1
+
+
+def _run_interactive(main: Callable[[], Optional[int]]) -> Optional[int]:
+    """Only the tool named by the batch wrapper owns the window, not its child checks."""
+    from _paths import CODE_DIR
+
+    sys.path.insert(0, str(CODE_DIR))
+    try:
+        from pyapp.DONT_CHANGE.scripts import console_tools
+    except Exception:
+        # Keep the checker usable even if the launcher being checked has a syntax error.
+        console_tools = None
+    finally:
+        sys.path.pop(0)
+    if console_tools is None:
+        return main()
+
+    name = Path(sys.argv[0]).stem
+    title = Path(os.environ.get("PYAPP_TERMINAL_TITLE") or name).stem
+    with console_tools.tool_progress(title.replace("_", " ")):
+        code = main()
+        if code == 130:
+            console_tools.finish_tool("CANCELLED")
+        elif code == 2 and name in ("check_all", "verify_launcher"):
+            console_tools.finish_tool("CHECK OUTPUT")
+        elif code:
+            console_tools.finish_tool("FAILED")
+        elif name == "release" and ("--quick" in sys.argv or "--skip-tests" in sys.argv):
+            console_tools.finish_tool("CHECK OUTPUT")
+        return code
 
 
 def _interactive() -> bool:

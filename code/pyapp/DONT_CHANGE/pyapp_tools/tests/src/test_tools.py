@@ -549,6 +549,21 @@ class FreshCloneTests(unittest.TestCase):
 
 
 class ToolOutputTests(unittest.TestCase):
+    def test_check_result_preserves_exit_code_and_distinguishes_partial_checks(self):
+        from pyapp.DONT_CHANGE.scripts import console_tools
+
+        with mock.patch.object(sys, "argv", ["check_all.py"]), mock.patch.dict(
+            os.environ, {"PYAPP_TERMINAL_TITLE": "check_quick.bat"}
+        ), mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.object(
+            console_tools, "_display_tool"
+        ) as display:
+            for code, result in ((0, "PASSED"), (1, "FAILED"), (2, "CHECK OUTPUT"), (130, "CANCELLED")):
+                self.assertEqual(_ui._run_interactive(mock.Mock(return_value=code)), code)
+                self.assertEqual(
+                    display.call_args_list[-2:], [mock.call("check quick", "RUNNING"), mock.call("check quick", result)]
+                )
+            console_tools.clear_tool_result()
+
     def test_output_to_the_nul_device_is_switched_to_utf8(self):
         # Windows reports NUL as a terminal, but Python writes to it in the legacy code page.
         nul = mock.Mock(encoding="cp1252")

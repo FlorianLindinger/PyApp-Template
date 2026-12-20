@@ -22,11 +22,12 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_heading,
     print_info,
     styled,
+    tool_progress,
     wait_for_enter,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cmd_check_ruff, cmd_check_ruff_pyrefly
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests, cmd_test_preview
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_menu_action
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import clear_tool_result, run_menu_action, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
     cmd_clean_compilation,
     cmd_compilation_edit,
@@ -69,6 +70,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.python_versions import cmd_change_pytho
 from pyapp.DONT_CHANGE.scripts.dev_tools.release_app import cmd_release_app
 from pyapp.DONT_CHANGE.scripts.dev_tools.self_contained import cmd_make_self_contained, cmd_undo_self_contained
 from pyapp.DONT_CHANGE.scripts.dev_tools.update_launcher import cmd_update_launcher
+from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled
 
 # The shared entrypoint reads these from the executed module.
 fail_message = "Dev tool failed: {e}"
@@ -278,10 +280,41 @@ HEADINGS = {
 }
 
 
+# Only operations that can leave the user waiting. Menus and quick queries stay quiet.
+PROGRESS_LABELS = {
+    **{name: HEADINGS[name] for name in ("add", "remove", "upgrade", "sync", "update-python")},
+    "clear-packages": "Clear packages",
+    "find-imports": "Find imports",
+    "reset-imports": "Reset packages",
+    "install-requirements": "Install requirements",
+    "package-files": "Package files",
+    "change-python": "Change Python",
+    "make-self-contained": "Make self-contained",
+    "undo-self-contained": "Undo self-contained",
+    "update-launcher": "Update launcher",
+    "release-app": "Prepare release",
+    "startup-profile": "Startup profile",
+    "check-ruff": "Ruff",
+    "check-pyrefly": "Pyrefly",
+    "check-ruff-pyrefly": "App checks",
+    "run-tests": "App tests",
+    "test-preview": "Test preview",
+    "test": "Launcher tests",
+    "compile-app": "Windows build",
+    "compile-linux": "Linux build",
+    "setup-linux": "Linux setup",
+    "test-linux": "Linux tests",
+}
+
+
 def run_command(name: str, arguments: List[str]) -> None:
     if name in HEADINGS:
         print_heading(HEADINGS[name])
-    return COMMANDS[name](arguments)
+    label = PROGRESS_LABELS.get(name, "")
+    if "--dry-run" in arguments or "--help" in arguments or "-h" in arguments:
+        label = ""
+    with tool_progress(label):
+        return COMMANDS[name](arguments)
 
 
 def cmd_menu(_arguments: List[str]) -> None:
@@ -318,7 +351,14 @@ def main() -> None:
         return cmd_menu(sys.argv[2:])
     if command not in COMMANDS:
         raise SystemExit("Unknown command. Use one of: menu, " + ", ".join(COMMANDS))
-    return run_command(command, sys.argv[2:])
+    try:
+        return run_command(command, sys.argv[2:])
+    except (LaunchCancelled, EOFError):
+        raise
+    except (Exception, SystemExit) as error:
+        if command not in PROGRESS_LABELS and (not isinstance(error, SystemExit) or error.code):
+            show_tool_result(command, "FAILED")
+        raise
 
 
 # --- Private helpers ---
@@ -403,6 +443,7 @@ def _run_menu(load_groups: Callable[[], List[_MenuGroup]], settings_entry: Optio
         # The menu would otherwise push the result out of sight.
         print()
         wait_for_enter("Press Enter to return to the menu.")
+        clear_tool_result()
 
 
 def _set_window_title_and_icon(command: str) -> None:

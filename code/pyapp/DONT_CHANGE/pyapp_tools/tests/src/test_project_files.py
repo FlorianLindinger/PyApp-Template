@@ -47,6 +47,17 @@ class CreateMissingFilesTests(unittest.TestCase):
             self.assertEqual((root / "code" / "main.py").read_bytes(), b"mine")
             self.assertEqual((root / "Setup.cmd").read_bytes(), b"@echo off\r\n")  # the same bytes
 
+    def test_repair_keeps_existing_issue_shortcuts_in_the_original_folder(self):
+        old = "code/pyapp/report/Report app problem.cmd"
+        new = "code/pyapp/bugs_and_feature_requests/Report app problem.cmd"
+        with tempfile.TemporaryDirectory() as folder:
+            source = write_files(Path(folder) / "files", {new: b"template"})
+            root = write_files(Path(folder) / "project", {old: b"mine"})
+            self.assertEqual(tool.create_missing_files(source, root).created, [])
+            self.assertFalse((root / new).exists())
+            self.assertEqual((root / old).read_bytes(), b"mine")
+            self.assertEqual(tool.create_missing_files(source, Path(folder) / "fresh").created, [new])
+
     def test_old_build_settings_are_not_joined_by_the_file_that_replaces_them(self):
         with tempfile.TemporaryDirectory() as folder:
             source = write_files(Path(folder) / "files", {tool.BUILD_SETTINGS: b"{}"})

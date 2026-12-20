@@ -23,6 +23,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_DIM,
     ANSI_GOOD,
     ask,
+    finish_tool,
     print_choices,
     print_heading,
     print_info,
@@ -56,6 +57,7 @@ def cmd_add(arguments: List[str]) -> None:
     require_editable_packages(s)
     names = arguments or ask_package_names("Package(s) to add, e.g. requests numpy>=2 (Enter = cancel):")
     if not names:
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     # Before prepare(), which can already sync the environment.
@@ -91,6 +93,7 @@ def cmd_remove(arguments: List[str]) -> None:
             elif item:
                 names.append(item)
     if not names:
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     # The launcher never writes the requirements file, so uv remove could not take those out for good.
@@ -186,6 +189,7 @@ def find_imports_and_add(*, reset: bool = False) -> None:
         action = "review the reset" if reset else "add the checked ones"
         answer = ask(f"Enter = {action}, numbers = toggle (e.g. 2 5), n = cancel:").strip().lower()
         if answer in ("n", "no", "q"):
+            finish_tool("CANCELLED")
             return
         if not answer:
             break
@@ -197,6 +201,7 @@ def find_imports_and_add(*, reset: bool = False) -> None:
         reset_packages_to_imports(names)
         return
     if not names:
+        finish_tool("CANCELLED")
         return
     refuse_mutation_while_running()
     add_packages(names)
@@ -228,6 +233,7 @@ def reset_packages_to_imports(names: List[str]) -> None:
     print_warn("Static imports cannot detect every plugin, command-line tool or dynamic import. Review removals.")
     print_info("The requirements_path file and its packages are kept. Dependencies still needed are kept by uv.")
     if not confirm("Replace packages with this list and sync the environment?"):
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     refuse_mutation_while_running()
@@ -260,6 +266,7 @@ def cmd_clear_packages(_arguments: List[str]) -> None:
     if requirements_file_entries(s):
         print_info("The requirements_path file and its packages are kept.")
     if not confirm(f"Remove all {len(declared)} packages and sync the environment?"):
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     refuse_mutation_while_running()
@@ -278,6 +285,7 @@ def cmd_install_requirements(arguments: List[str]) -> None:
         raise SetupError("Pass one requirements file path, quoted if it contains spaces.")
     name = arguments[0] if arguments else ask("Requirements file path (Enter = cancel):").strip().strip('"')
     if not name:
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     source = Path(name).expanduser().resolve()

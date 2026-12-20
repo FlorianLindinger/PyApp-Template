@@ -2,7 +2,7 @@
 
 **In an app** (`program_name` differs from `"PyApp-Template"` in `code/pyapp/developer_settings.py`),
 never edit this folder. Updates replace it. Follow [root AGENTS.md](../../../AGENTS.md) and report
-launcher issues via `code/pyapp/report/Report PyApp-Template problem.cmd`.
+launcher issues via `code/pyapp/bugs_and_feature_requests/Report PyApp-Template problem.cmd`.
 
 **In the template**, use these rules for launcher and template changes. Paths below are relative
 to `code/pyapp/DONT_CHANGE/` unless marked otherwise.

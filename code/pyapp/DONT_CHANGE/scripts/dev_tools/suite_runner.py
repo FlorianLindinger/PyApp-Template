@@ -256,6 +256,10 @@ def main(suite: str, framework: str, arguments: List[str]) -> int:
     started = time.monotonic()
     program = Program(module=None, argv=["unittest", *arguments], testLoader=SuiteLoader(suite), exit=False)
     result = program.result
+    # Verbose unittest already prints the reason next to each skipped test.
+    if program.verbosity < 2:
+        for test, reason in result.skipped:
+            print(f"Skipped {test}: {reason or 'no reason given'}", file=sys.stderr)
     failures = [(test.id(), _last_line(trace)) for test, trace in [*result.errors, *result.failures]]
     failures += [(test.id(), "passed, but is marked as an expected failure") for test in result.unexpectedSuccesses]
     if failures or result.testsRun:

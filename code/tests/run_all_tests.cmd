@@ -10,11 +10,10 @@ call "%~dp0..\pyapp\DONT_CHANGE\B\run.bat" dev run-tests %*
 set "tests_exit_code=%ERRORLEVEL%"
 rem Get the ESC character into the variable esc; ESC sequences such as [1;37;41m color the text.
 for /f %%e in ('echo prompt $E^| cmd /d') do set "esc=%%e"
-echo.
-if "%tests_exit_code%"=="0" (
-    echo %esc%[1;30;42m OK %esc%[0m App test command completed. See the test count above.
-) else (
-    echo %esc%[1;37;41m FAILED %esc%[0m Some app tests failed. See above.
+rem The test runner reports success, skips or an empty selection. Also cover failures before Python starts.
+if not "%tests_exit_code%"=="0" (
+    title FAILED - App tests
+    echo %esc%[1;37;41m FAILED %esc%[0m App test command failed. See above.
 )
 echo.
 echo %esc%[90mPress any key to close this window.%esc%[0m

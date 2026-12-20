@@ -75,13 +75,14 @@ Start on **Windows 10 or 11 (x64)** with internet access for the first setup.
 Run Setup again if you move or rename the project folder. In a Git checkout, Setup also
 configures the hooks and GitHub workflows selected in `developer_settings.py`.
 
-**With one command instead:** if [uv](https://docs.astral.sh/uv/) and Git are installed, this creates the folder
-`My App` with an example app named "My App":
+With [uv](https://docs.astral.sh/uv/) installed, you can create the example app in a new
+folder called `My App` with one command.
 
 ```
-uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template new "My App"
+uvx pyapp-template new "My App"
 ```
 
+Omit the name to use `App built with PyApp-Template` for both the app and its folder.
 Run the generated Setup file when ready, or pass `--setup` to run it immediately on Windows.
 Use `--python 3.13 --packages pandas PySide6` to choose what Setup installs.
 You can also [add the launcher to an existing project](#adapt-an-existing-project).
@@ -167,13 +168,14 @@ even when the console is hidden.
 
 ### Adapt an existing project
 
-With [uv](https://docs.astral.sh/uv/) and Git installed, one command adds the launcher to the project in the
-current folder. Run the generated Setup file when ready, or pass `--setup` to run it immediately.
-Your existing files are preserved. Your Python files must be in a folder named `code`.
+Install [uv](https://docs.astral.sh/uv/), then run this command from the project folder.
+Your Python files must be in a folder named `code`. The command preserves existing files.
 
 ```
-uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template add
+uvx pyapp-template add
 ```
+
+Run the generated Setup file when ready, or pass `--setup` to run it immediately on Windows.
 
 [All options](code/pyapp/DONT_CHANGE/pyapp_tools/cli/README.md).
 

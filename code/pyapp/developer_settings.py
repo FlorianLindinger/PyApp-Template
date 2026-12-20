@@ -119,7 +119,7 @@ keep_display_awake = False
 #   "https://..."   any other issue form; the report goes into its title and body (no update checks)
 github_repository = ""
 # Let the people using the app open a prefilled problem report / feature request on github_repository:
-# the crash window, the jump list entries, pyapp_api.report_issue and code/pyapp/report.
+# the crash window, the jump list entries, pyapp_api.report_issue and code/pyapp/bugs_and_feature_requests.
 # False: they are left out.
 problem_reports = True
 feature_requests = True

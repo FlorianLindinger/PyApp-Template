@@ -27,8 +27,8 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     print_warn,
     set_terminal_icon,
-    set_terminal_title,
     styled,
+    tool_progress,
 )
 from pyapp.DONT_CHANGE.scripts.desktop.download_mark import remove_download_marks
 from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import (
@@ -121,9 +121,13 @@ def start_hint(name: str, in_start_menu: bool) -> str:
 
 def main() -> None:
     """Optionally prepare the environment, then create the enabled shortcuts and remove stale ones."""
+    with tool_progress("Setup"):
+        _setup()
+
+
+def _setup() -> None:
     s = settings()
     validate(s)
-    set_terminal_title(f"Setup - {s.program_name}")  # Windows Terminal's narrow tabs cut off the end
     set_terminal_icon(ICON_PATH)
     print_banner(show_version=False, animate=True)
     app_version = app_version_text(s)
@@ -306,7 +310,6 @@ def main() -> None:
     except Exception:
         note_ignored("run_first_migration_check")
     print()
-    set_terminal_title(f"Setup completed - {s.program_name}")
     print_success(" Setup completed. ")
     hint = start_hint(names_by_kind.get(main_kind, ""), s.start_menu_shortcuts)
     if hint:

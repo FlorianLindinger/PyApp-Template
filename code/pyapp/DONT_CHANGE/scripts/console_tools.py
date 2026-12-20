@@ -6,9 +6,10 @@ import contextlib
 import os
 import sys
 from pathlib import Path
-from typing import Any, Callable, Iterable, List, Optional, TextIO, Tuple, Union
+from typing import Any, Callable, Generator, Iterable, List, Optional, TextIO, Tuple, Union
 
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
+from pyapp.DONT_CHANGE.scripts.errors import LaunchCancelled
 
 # Message styles. Every launcher window uses the same few, so they look alike:
 #   print_heading   "── Title ────"              sections
@@ -143,9 +144,73 @@ def print_error(msg: Any, file: Optional[TextIO] = None) -> None:
     print(_badge_lines("ERROR", ANSI_ERROR, msg), file=file or sys.stdout, flush=True)
 
 
+_active_tool = ""
+_result_visible = False
+
+
+@contextlib.contextmanager
+def tool_progress(label: str) -> Generator[None, None, None]:
+    """Report one interactive operation, keeping its result through the closing prompt."""
+    global _active_tool, _result_visible
+    if not label or not _interactive_terminal():
+        yield
+        return
+    _active_tool = label
+    _result_visible = False
+    enable_ansi()
+    _display_tool(label, "RUNNING")
+    try:
+        yield
+    except (KeyboardInterrupt, EOFError, LaunchCancelled):
+        show_tool_result(label, "CANCELLED")
+        raise
+    except SystemExit as error:
+        show_tool_result(label, "FAILED" if error.code else "CANCELLED")
+        raise
+    except Exception:
+        show_tool_result(label, "FAILED")
+        raise
+    else:
+        if not _result_visible:
+            finish_tool("PASSED")
+    finally:
+        _active_tool = ""
+
+
+def finish_tool(outcome: str) -> None:
+    """Override the default success for an operation that returned normally."""
+    if _active_tool:
+        show_tool_result(_active_tool, outcome)
+
+
+def show_tool_result(label: str, outcome: str, *, fallback: bool = False) -> None:
+    """Keep the result visible through the tool's existing prompt without stealing focus."""
+    global _result_visible
+    if (fallback and _result_visible) or not _interactive_terminal():
+        return
+    _result_visible = True
+    _display_tool(label, outcome)
+
+
+def clear_tool_result() -> None:
+    """Restore the menu when the user has acknowledged a result."""
+    global _result_visible
+    if _result_visible:
+        _result_visible = False
+        set_terminal_title(os.environ.get("PYAPP_TERMINAL_TITLE", "Developer Tools"))
+        _highlight("")
+
+
 def ask(question: str) -> str:
     """Ask for an answer on the same line, after the question in bold."""
-    return input(styled(question.rstrip(), ANSI_BOLD) + " ")
+    prompt = styled(question.rstrip(), ANSI_BOLD) + " "
+    if not _active_tool or _result_visible:
+        return input(prompt)
+    _display_tool(_active_tool, "INPUT REQUIRED")
+    try:
+        return input(prompt)
+    finally:
+        _display_tool(_active_tool, "RUNNING")
 
 
 def wait_for_enter(message: str = "Press Enter to close this window.") -> None:
@@ -545,3 +610,53 @@ def open_in_editor(path: str) -> None:
     else:
         # Launching the local editor or Windows color command is intentional.
         subprocess.Popen([editor, path], env=env)  # noqa: S603
+
+
+# --- Private helpers ---
+
+
+def _interactive_terminal() -> bool:
+    # These two double-click wrappers own the final pause, unlike hooks and unattended callers.
+    title = os.environ.get("PYAPP_TERMINAL_TITLE", "").lower()
+    return (
+        os.name == "nt"
+        and sys.stdout is not None
+        and sys.stdout.isatty()
+        and not os.environ.get("CI")
+        and (
+            os.environ.get("PYAPP_ENTRYPOINT_NO_PAUSE") != "1"
+            or title in ("run_all_tests.cmd", "setup - run first and after folder move.cmd")
+        )
+    )
+
+
+def _display_tool(label: str, outcome: str) -> None:
+    set_terminal_title(f"{outcome} - {label}")
+    _highlight(outcome)
+
+
+def _highlight(outcome: str) -> None:
+    """Use the current Windows Terminal tab, or the classic console's taskbar button."""
+    try:
+        from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
+
+        # Explorer can hand a double-clicked .cmd to Windows Terminal without setting WT_SESSION.
+        hwnd = 0 if os.environ.get("WT_SESSION") else terminal_window()
+        attention = outcome in ("INPUT REQUIRED", "CHECK OUTPUT", "NO TESTS", "NO AFFECTED TESTS")
+        if hwnd:
+            from pyapp.DONT_CHANGE.scripts.standalone import taskbar
+
+            state = {
+                "RUNNING": taskbar.TBPF_INDETERMINATE,
+                "PASSED": taskbar.TBPF_NORMAL,
+                "FAILED": taskbar.TBPF_ERROR,
+            }.get(outcome, taskbar.TBPF_PAUSED if attention else taskbar.TBPF_NOPROGRESS)
+            taskbar.set_progress(hwnd, state)
+        else:
+            # OSC 9;4 sets progress on the current terminal tab.
+            progress = {"RUNNING": "3;0", "PASSED": "1;100", "FAILED": "2;100"}.get(
+                outcome, "4;100" if attention else "0;0"
+            )
+            print(f"\033]9;4;{progress}\a", end="", flush=True)
+    except Exception:
+        note_ignored("developer tool taskbar result")

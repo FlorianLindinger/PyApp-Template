@@ -22,6 +22,7 @@ from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import app_version_text, edit_settings, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ask,
+    finish_tool,
     print_fields,
     print_heading,
     print_info,
@@ -85,6 +86,7 @@ def cmd_release_app(arguments: List[str]) -> None:
         f"This sets {' and '.join(changes)}, dates the entry in {CHANGELOG}, commits both files and adds the tag."
     )
     if not confirm("Nothing is uploaded. Continue?"):
+        finish_tool("CANCELLED")
         print_info("Nothing was changed.")
         return
     heading = f"## {version} - {datetime.date.today().isoformat()}"

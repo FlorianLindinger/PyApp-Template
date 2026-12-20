@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import json
-import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -223,6 +223,38 @@ class UpdateLauncherTests(unittest.TestCase):
             (launcher / name).write_text(text, encoding="utf-8")
         return launcher
 
+    def test_update_window_starts_outside_the_launcher_and_honors_skip_setup(self):
+        root = self.folder() / "App & tools"
+        current = self.launcher(root, "1.0", {})
+        new = self.launcher(root / "update", "2.0", {})
+        backup = root / "backup"
+        transaction = launcher_swap.UpdateTransaction(
+            current,
+            new,
+            backup,
+            "1.0",
+            "2.0",
+            launcher_swap.fingerprint(launcher_swap.file_hashes(current)),
+            launcher_swap.fingerprint(launcher_swap.file_hashes(new)),
+        )
+        with mock.patch.object(update_launcher.os, "getppid", return_value=0), mock.patch.object(
+            subprocess, "Popen"
+        ) as start, mock.patch("builtins.print"):
+            update_launcher._start_swap(transaction)
+        # Exercise the actual isolated interpreter command without opening a desktop window.
+        result = subprocess.run(  # noqa: S603
+            start.call_args.args[0],
+            cwd=start.call_args.kwargs["cwd"],
+            input=b"s\n\n",
+            capture_output=True,
+            check=False,
+            timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"run Setup", result.stdout)
+        self.assertEqual(update_launcher.launcher_version(current), "2.0")
+        self.assertEqual(update_launcher.launcher_version(backup), "1.0")
+
     def test_only_newer_versions_and_majors_only_when_allowed(self):
         self.assertEqual(update_launcher.update_problem("1.2.3", "1.3.0", False), "")
         self.assertIn("up to date", update_launcher.update_problem("1.2.3", "1.2.3", False))
@@ -391,11 +423,14 @@ class UpdateLauncherTests(unittest.TestCase):
         with mock.patch.object(launcher_swap.shutil, "copytree", side_effect=PermissionError("locked")), mock.patch(
             "builtins.input", return_value=""
         ), mock.patch("builtins.print") as printed, mock.patch.object(
-            launcher_swap.ctypes, "windll", create=True
-        ) as windows, mock.patch.object(launcher_swap.subprocess, "run") as setup:
-            self.assertEqual(launcher_swap.main(arguments), 0)
-        if os.name == "nt":
-            windows.kernel32.SetConsoleTitleW.assert_called_once_with("Update PyApp launcher")
+            launcher_swap.subprocess, "run", return_value=mock.Mock(returncode=0)
+        ) as setup:
+            status = mock.Mock()
+            self.assertEqual(launcher_swap.main(arguments, status=status), 0)
+        self.assertEqual(
+            [call.args[1] for call in status.call_args_list],
+            ["INPUT REQUIRED", "RUNNING", "INPUT REQUIRED", "RUNNING", "CHECK OUTPUT"],
+        )
         self.assertEqual(setup.call_args.kwargs["env"]["PYAPP_TERMINAL_TITLE"], "Update PyApp launcher")
         output = "\n".join(str(call.args[0]) for call in printed.call_args_list if call.args)
         self.assertIn("Updated", output)
