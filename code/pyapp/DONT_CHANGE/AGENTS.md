@@ -47,6 +47,20 @@ again"; closed input ends them.
 - Follow any reruns required by the release checklist. Record passed, failed and unrun checks
   explicitly, including any evidence reused from an earlier run.
 
+## Releasing the CLI on PyPI
+
+- When preparing a PyPI release alongside a template release, set `[project].version` in
+  [the CLI's pyproject.toml](pyapp_tools/cli/pyproject.toml) to the GitHub release version without
+  the `v` prefix. For tag `v1.2.0`, set `version = "1.2.0"`. The template's `release.bat`
+  updates the launcher version. The CLI version is set separately.
+- Put the version change on `main`, then manually run
+  [Publish the command pyapp-template on PyPI](https://github.com/FlorianLindinger/PyApp-Template/actions/workflows/pyapp-template-publish-command.yml)
+  on `main` when publishing is authorized. Running it on `dev` tests the package build and skips
+  the PyPI upload.
+- After publishing, smoke-test the exact package version in a temporary directory, for example
+  `uvx --from "pyapp-template==1.2.0" pyapp-template new "PyPI Smoke" --no-setup`. The command
+  downloads the latest GitHub template release, so check which launcher version it unpacked.
+
 ## Rules
 
 - Python 3.8 and the standard library only: the launcher runs before any package is installed, and
