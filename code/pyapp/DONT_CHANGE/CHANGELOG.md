@@ -4,6 +4,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- New apps get a shorter `AGENTS.md` with separate instructions for app and launcher development.
 - `pyapp-template new` uses `App built with PyApp-Template` for the folder and app name when omitted.
 - `pyapp-template new` and `add` create files by default. Pass `--setup` to run Setup immediately on Windows.
 
