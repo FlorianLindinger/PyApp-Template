@@ -78,7 +78,7 @@ class LinuxCompilation(unittest.TestCase):
         presets = compilation._base_presets()
         with contextlib.redirect_stdout(io.StringIO()) as shown:
             compilation._print_preset_table(compilation._presets(), "", numbered=True)
-        lines = shown.getvalue().splitlines()
+        lines = _ui.strip_ansi(shown.getvalue()).splitlines()
         texts = [str(value["description"]) for value in presets.values() if isinstance(value, dict)]
         columns = {line.index(text) for text in texts for line in lines if line.endswith(text)}
         self.assertEqual(len(columns), 1)

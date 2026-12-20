@@ -24,6 +24,7 @@ from project_location import DONT_CHANGE
 # isort: split
 
 from pyapp.DONT_CHANGE import app_api
+from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
 from pyapp.DONT_CHANGE.scripts.standalone import (
@@ -95,7 +96,7 @@ class ProgramLogs(unittest.TestCase):
             "    sys.excepthook(type(error), error, error.__traceback__.tb_next)\nprint('still running')"
         )
         (log,) = self.texts("logs")
-        self.assertIn("ValueError: click", log)
+        self.assertIn("ValueError: click", _ui.strip_ansi(log))
         self.assertIn("still running", log)
         self.assertEqual(self.texts("crash logs"), [])
 
