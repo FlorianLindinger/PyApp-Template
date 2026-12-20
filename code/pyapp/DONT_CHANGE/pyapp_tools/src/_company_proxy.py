@@ -104,6 +104,7 @@ class _Connection(http.server.BaseHTTPRequestHandler):
             return
         proxy.hosts.add(host)
         trusted = ssl.create_default_context()
+        trusted.minimum_version = ssl.TLSVersion.TLSv1_2
         with contextlib.suppress(OSError), client, socket.create_connection(
             (host, port), 30
         ) as connection, trusted.wrap_socket(connection, server_hostname=host) as server:
