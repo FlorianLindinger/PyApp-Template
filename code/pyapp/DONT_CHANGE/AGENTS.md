@@ -29,6 +29,24 @@ again"; closed input ends them.
 | Sync `data/project_files` with the files outside `DONT_CHANGE` | `maintain\update_project_files.bat [--check]` |
 | Regenerate the icons | `..\B\run.bat icons` |
 
+## Running release checks
+
+- Follow [the release checklist](docs/RELEASE_CHECKLIST.md). Run focused checks while fixing issues.
+  Run the full release checks on a clean, committed candidate and keep the report, job links, VM
+  evidence and artifact hashes together.
+- Keep full logs in the report directory or the CI run. Read the status summary first, then the
+  failed check's relevant excerpt. Expand the excerpt if it leaves the cause unclear. In chat,
+  report meaningful progress and link to the evidence.
+- Use a job watcher or completion event when available. Otherwise, check about once a minute for
+  long CI, compiler and VM jobs. Between checks, work on independent tasks or wait. Poll sooner
+  if the job is expected to need input or intervention.
+- After a fix, rerun failed checks and any checks whose inputs changed. Record which earlier
+  results still apply and why. A merge commit with the same Git tree can reuse source-check
+  evidence when the environment and test conditions still match. Verify the actual release
+  archive by hash, and repeat download or VM checks when their input archive changes.
+- Follow any reruns required by the release checklist. Record passed, failed and unrun checks
+  explicitly, including any evidence reused from an earlier run.
+
 ## Rules
 
 - Python 3.8 and the standard library only: the launcher runs before any package is installed, and
