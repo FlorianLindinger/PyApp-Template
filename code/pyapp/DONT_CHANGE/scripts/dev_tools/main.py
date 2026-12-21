@@ -108,22 +108,19 @@ def cmd_startup_profile(arguments: List[str]) -> None:
 
 
 def cmd_compilation_menu(_arguments: List[str]) -> None:
-    """Build an .exe or a Linux version of the app, and change the build settings."""
+    """Build for Windows or Linux, make a portable copy, and edit build settings."""
 
     def groups() -> List[_MenuGroup]:
-        options = ["--on-existing", "prompt", "--preset"]
         default = configured_preset()
-        about = f"Build local preset {default} as a single .exe with the release start test."
-        release = "release-build".ljust(22) + styled(about, ANSI_DIM)
-        portable = "Make portable".ljust(22) + styled("Bundle Python and the packages for offline use.", ANSI_DIM)
         return [
             (
-                "Local release build",
+                "GitHub release",
                 [
                     _MenuEntry(
                         "compile-app",
-                        release,
-                        ("--on-existing", "prompt", "--release"),
+                        "Build release locally".ljust(24)
+                        + styled("Use the Windows presets GitHub Actions builds for a tagged release.", ANSI_DIM),
+                        ("--on-existing", "prompt", "--github"),
                     ),
                 ],
             ),
@@ -133,20 +130,42 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
                     [
                         _MenuEntry(
                             "compile-app",
-                            line,
-                            [*options, preset],
-                            preset if preset == default else "",
+                            label.ljust(24) + styled(description, ANSI_DIM),
+                            ["--on-existing", "prompt", "--preset", preset],
+                            f"{title} / {label}" if preset == default else "",
                         )
-                        for preset, line in presets
+                        for preset, label, description in presets
                     ],
                 )
                 for title, presets in preset_menu_groups()
             ),
-            ("Portable app", [_MenuEntry("make-self-contained", portable)]),
             *_command_groups(COMPILATION_GROUPS),
         ]
 
-    _run_menu(groups)
+    portable = _MenuEntry(
+        "make-self-contained",
+        "Make portable".ljust(24) + styled("Bundle Python and packages so the app can run offline.", ANSI_DIM),
+    )
+    _run_menu(groups, zero_entry=portable)
+
+
+def cmd_linux_compilation_menu(_arguments: List[str]) -> None:
+    """Set up WSL, build a folder or executable, or run the app from source."""
+    builds = [
+        _MenuEntry(
+            "compile-linux",
+            label.ljust(24) + styled(description, ANSI_DIM),
+            ("--choose", "--on-existing", "prompt", "--mode", mode),
+        )
+        for mode, label, description in (
+            ("standalone", "Build folder", "Choose a preset or custom build. Keep the unpacked folder together."),
+            ("onefile", "Build executable", "Choose a preset or custom build. Run one file after unpacking."),
+        )
+    ]
+    _run_menu(
+        lambda: [("Build for Linux in WSL", builds), *_command_groups(LINUX_COMPILATION_GROUPS)],
+        back=True,
+    )
 
 
 def cmd_report_problem(_arguments: List[str]) -> None:
@@ -177,6 +196,7 @@ def cmd_check_for_updates(_arguments: List[str]) -> None:
 
 COMMANDS = {
     "compilation": cmd_compilation_menu,
+    "compilation-linux": cmd_linux_compilation_menu,
     "compilation-presets": cmd_compilation_presets,
     "compilation-rebuild": cmd_compilation_rebuild,
     "compilation-edit": cmd_compilation_edit,
@@ -225,9 +245,10 @@ COMMANDS = {
 
 # The compilation menu, below the presets.
 COMPILATION_GROUPS = (
-    ("Build for Linux (in WSL)", ("setup-linux", "compile-linux", "test-linux")),
+    ("Linux", ("compilation-linux",)),
     ("Build settings and help", ("compilation-edit", "compilation-rebuild", "compilation-help", "clean-compilation")),
 )
+LINUX_COMPILATION_GROUPS = (("Setup and source testing", ("setup-linux", "test-linux")),)
 # Every command except COMMAND_LINE_ONLY and those of the compilation menu, in the order and groups of the menu.
 MENU_GROUPS = (
     (
@@ -271,18 +292,27 @@ MENU_GROUPS = (
 COMMAND_LINE_ONLY = (
     "test",  # template development: run by DONT_CHANGE/pyapp_tools/tests/run_all.bat
     "compile-app",  # the compilation menu has an entry for each preset instead
+    "compile-linux",  # the Linux menu has an entry for each output format
     "compilation-presets",  # the compilation menu lists them
     "validate-syntax",  # every build does it first
 )
 # Menus, and commands that wait for Enter themselves: no pause after them.
-NO_RETURN_PAUSE = ("compilation", "compilation-edit", "compilation-rebuild")
+NO_RETURN_PAUSE = ("compilation", "compilation-linux", "compilation-edit", "compilation-rebuild")
 # Arguments a command gets when it is chosen in the menu (on the command line it gets none).
 MENU_ARGUMENTS = {
     "run-tests": ["--choose"],
-    "compile-linux": ["--choose", "--on-existing", "prompt"],
     "check-ruff": ["--choose"],
     "check-pyrefly": ["--choose"],
     "check-ruff-pyrefly": ["--choose"],
+}
+MENU_LABELS = {
+    "compilation-linux": "Linux build tools",
+    "setup-linux": "Set up Linux builds",
+    "test-linux": "Test Linux from source",
+    "compilation-edit": "Edit build settings",
+    "compilation-rebuild": "When a build exists",
+    "compilation-help": "Compare build options",
+    "clean-compilation": "Delete build output",
 }
 # For the commands that do not start with a heading of their own.
 HEADINGS = {
@@ -394,7 +424,8 @@ def _command_groups(definitions: Sequence[Tuple[str, Sequence[str]]]) -> List[_M
             [
                 _MenuEntry(
                     name,
-                    name.ljust(22) + styled((COMMANDS[name].__doc__ or "").strip().splitlines()[0], ANSI_DIM),
+                    MENU_LABELS.get(name, name).ljust(24)
+                    + styled((COMMANDS[name].__doc__ or "").strip().splitlines()[0], ANSI_DIM),
                     MENU_ARGUMENTS.get(name, ()),
                 )
                 for name in group
@@ -412,11 +443,17 @@ def _open_settings_entry(entry: _SettingsMenuEntry) -> None:
     print_info(f"Opened {entry.path}")
 
 
-def _run_menu(load_groups: Callable[[], List[_MenuGroup]], settings_entry: Optional[_SettingsMenuEntry] = None) -> None:
+def _run_menu(
+    load_groups: Callable[[], List[_MenuGroup]],
+    settings_entry: Optional[_SettingsMenuEntry] = None,
+    *,
+    zero_entry: Optional[_MenuEntry] = None,
+    back: bool = False,
+) -> None:
     """Numbered menu of the groups, loaded anew each time; runs the chosen command until Enter.
 
     With a default entry, Enter runs that one.
-    The optional settings entry opens its file when the user chooses 0.
+    Entry 0 can open a settings file or run a command.
     """
     while True:
         groups = load_groups()
@@ -427,6 +464,9 @@ def _run_menu(load_groups: Callable[[], List[_MenuGroup]], settings_entry: Optio
             label = settings_entry.label.ljust(22)
             description = styled(settings_entry.description, ANSI_DIM)
             print(f"  {styled(' 0', ANSI_HEADING)}  {label}{description}")
+        if zero_entry is not None:
+            print_heading("Portable app")
+            print_choices([zero_entry.line], start=0)
         number = 1
         for title, group in groups:
             print_heading(title)
@@ -434,7 +474,7 @@ def _run_menu(load_groups: Callable[[], List[_MenuGroup]], settings_entry: Optio
             number += len(group)
         print()
         try:
-            enter = default.default_name if default else "quit"
+            enter = default.default_name if default else "back" if back else "quit"
             answer = ask(f"Choose a number (Enter = {enter}):").strip()
         except EOFError:  # no more input: quit
             return
@@ -447,8 +487,10 @@ def _run_menu(load_groups: Callable[[], List[_MenuGroup]], settings_entry: Optio
             except OSError as error:
                 print_error(f"Could not open {settings_entry.path}: {error}")
             continue
-        lowest = 0 if settings_entry is not None else 1
-        if answer.isdecimal() and 1 <= int(answer) <= len(entries):
+        lowest = 0 if settings_entry is not None or zero_entry is not None else 1
+        if answer == "0":
+            selected = zero_entry
+        elif answer.isdecimal() and 1 <= int(answer) <= len(entries):
             selected = entries[int(answer) - 1]
         if selected is None:
             print_error(f"Please enter a number from {lowest} to {len(entries)}.")

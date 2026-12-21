@@ -124,7 +124,7 @@ class LinuxCompilation(unittest.TestCase):
             self.assertEqual(copies["custom-pyinstaller-exe"]["backend"], "pyinstaller")
             self.assertEqual(copies["custom-nuitka-exe-browser"]["variant"], "browser")
 
-    def test_shipped_custom_presets_are_copies_of_the_exe_presets(self):
+    def test_shipped_custom_presets_are_copies_of_the_standard_presets(self):
         # The launcher's copy of the starter files: an app may have changed its own.
         folder = Path(paths.DATA_DIR) / "project_files/code/pyapp/compilation"
         base = compilation._without_settings(json.loads((folder / "presets.json").read_text(encoding="utf-8")))
@@ -136,6 +136,22 @@ class LinuxCompilation(unittest.TestCase):
             windows = compilation.load_options(None, None, None, compilation.CONFIG)
             self.assertEqual((windows.mode, windows.variant), ("onefile", "no_terminal"))  # ready to hand over
             self.assertEqual(linux_build._linux_options(None, None).preset, "nuitka-folder-console")
+
+    def test_linux_pickers_list_only_presets_and_custom_builds_of_the_chosen_format(self):
+        base = compilation._base_presets()
+        with mock.patch.object(compilation, "_custom_presets", return_value=compilation._custom_copies(base)):
+            for mode, preset, other in (
+                ("standalone", "nuitka-folder-console", "nuitka-exe-console"),
+                ("onefile", "nuitka-exe-console", "nuitka-folder-console"),
+            ):
+                with self.subTest(mode=mode), mock.patch.object(
+                    compilation, "ask", side_effect=["1", "q"]
+                ), mock.patch.object(linux_build, "wsl") as wsl, contextlib.redirect_stdout(io.StringIO()) as output:
+                    linux_build.cmd_compile_linux(["--choose", "--mode", mode, "--dry-run"])
+                self.assertIn(f"preset: {preset}; mode: {mode}", output.getvalue())
+                self.assertIn(f"custom-{preset}", output.getvalue())
+                self.assertNotIn(other, output.getvalue())
+                wsl.assert_not_called()
 
     def test_settings_for_all_builds_are_in_the_custom_preset_file_unless_an_old_file_exists(self):
         with tempfile.TemporaryDirectory() as folder:

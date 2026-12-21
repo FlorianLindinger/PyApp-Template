@@ -29,7 +29,7 @@
     "extra_args": []
   },
   "pyinstaller-exe": {
-    "description": "Slowest start, fastest compile",
+    "description": "Fastest build, slowest startup.",
     "backend": "pyinstaller",
     "mode": "onefile",
     "variant": "no_terminal",
@@ -37,7 +37,7 @@
     "extra_args": []
   },
   "pyinstaller-exe-console": {
-    "description": "Slowest start, fastest compile",
+    "description": "Fastest build, slowest startup.",
     "backend": "pyinstaller",
     "mode": "onefile",
     "variant": "terminal",
@@ -45,7 +45,7 @@
     "extra_args": []
   },
   "pyinstaller-exe-browser": {
-    "description": "Opens the app in a browser terminal",
+    "description": "Fastest build, slowest startup.",
     "backend": "pyinstaller",
     "mode": "onefile",
     "variant": "browser",
@@ -53,31 +53,51 @@
     "extra_args": []
   },
   "nuitka-exe": {
-    "description": "Slow start, slow compile, smallest exe",
+    "description": "Slower build, faster startup, smallest build.",
     "mode": "onefile",
     "variant": "no_terminal",
     "unbuffered": false,
     "extra_args": []
   },
   "nuitka-exe-console": {
-    "description": "Slow start, slow compile, smallest exe",
+    "description": "Slower build, faster startup, smallest build.",
     "mode": "onefile",
     "variant": "terminal",
     "unbuffered": false,
     "extra_args": []
   },
   "nuitka-exe-browser": {
-    "description": "Opens the app in a browser terminal",
+    "description": "Slower build, faster startup, smallest build.",
     "mode": "onefile",
     "variant": "browser",
     "unbuffered": true,
     "extra_args": []
   },
   "nuitka-exe-optimized": {
-    "description": "Slow start, slowest compile, fastest code",
+    "description": "Slowest build, faster startup, fastest Python code with LTO.",
     "mode": "onefile",
     "variant": "no_terminal",
     "unbuffered": false,
+    "extra_args": [
+      "--deployment",
+      "--lto=yes"
+    ]
+  },
+  "nuitka-exe-optimized-console": {
+    "description": "Slowest build, faster startup, fastest Python code with LTO.",
+    "mode": "onefile",
+    "variant": "terminal",
+    "unbuffered": false,
+    "extra_args": [
+      "--deployment",
+      "--lto=yes"
+    ]
+  },
+  "nuitka-exe-optimized-browser": {
+    "description": "Slowest build, faster startup, fastest Python code with LTO.",
+    "mode": "onefile",
+    "variant": "browser",
+    "unbuffered": true,
     "extra_args": [
       "--deployment",
       "--lto=yes"

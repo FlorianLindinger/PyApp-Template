@@ -4,9 +4,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
-- **Compilation Tools Menu.bat** lists Windows single-file builds, including browser-terminal presets for PyInstaller
-  and Nuitka. **Make portable** bundles the regular launcher, Python and packages for offline use.
-  Windows builds now produce only a single `.exe`. Linux still supports standalone folders.
+- **Compilation Tools Menu.bat** groups Windows presets and custom builds by Console, No console, and Browser.
+  Each mode offers PyInstaller, Nuitka, and Nuitka optimized. **Make portable** is option 0.
+  **Build release locally** uses the presets configured for GitHub Actions. The Linux submenu offers
+  folder and single-executable builds, WSL setup, and testing from source.
 
 - The offline Windows check for a self-contained copy now sends input through the Browser shortcut
   and verifies that Stop ends both the app and the browser-terminal host.

@@ -377,21 +377,54 @@ def _build_kind(preset: Dict[str, object]) -> str:
     return f"{build}, {_console_text(preset.get('variant'))}"
 
 
-def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str]]]]:
-    """The presets for the compilation menu: (title, [(preset, line)]); the default preset is marked."""
+def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
+    """Group Windows builds by launch mode, with preset and custom choices in each."""
     presets = _windows_presets()
-    default = configured_preset()
-    lines = _preset_lines(presets, default)
     base = _base_presets()
-    single = sorted((name for name in presets if name in base), key=lambda name: name != default)
-    order = [f"custom-{name}" for name in single]  # the copies in the order of their originals
-    own = [name for name in presets if name not in base]
-    own.sort(key=lambda name: order.index(name) if name in order else len(order))
-    groups = (
-        ("Build a single .exe for Windows (* = default)", single),
-        (f"Your Windows builds (change them in compilation/{CUSTOM_PRESETS.name})", own),
+    labels = {
+        "pyinstaller": "PyInstaller",
+        "nuitka": "Nuitka",
+        "nuitka-optimized": "Nuitka optimized",
+    }
+    variants = {"terminal": "Console", "no_terminal": "No console", "browser": "Browser"}
+    settings: Dict[str, object]
+    try:
+        settings = _build_settings()
+    except SetupError:
+        settings = {}  # keep the edit and help options reachable
+    order = (
+        *(name for name in base if name in presets),
+        *(f"custom-{name}" for name in base if f"custom-{name}" in presets),
+        *(name for name in presets if name not in base and not (name.startswith("custom-") and name[7:] in base)),
     )
-    return [(title, [(name, lines[name]) for name in names]) for title, names in groups if names]
+    groups: Dict[Tuple[str, bool], List[Tuple[str, str, str]]] = {
+        (variant, custom): [] for variant in variants for custom in (False, True)
+    }
+    for name in order:
+        preset = presets[name]
+        original_variant = str(preset.get("variant", ""))
+        variant = str(settings.get("variant") or original_variant)
+        if variant not in variants:
+            continue
+        custom = name not in base
+        original = name[7:] if custom else name
+        compiler, _, suffix = original.partition("-exe")
+        if suffix.startswith("-optimized"):
+            compiler += "-optimized"
+        # Leave names of user-defined presets as written in the settings file.
+        label = labels.get(compiler, name) if original in base else name
+        if variant != original_variant and original_variant in variants:
+            label += f" ({variants[original_variant]})"
+        description = str(preset.get("description", ""))
+        override = settings.get("backend")
+        if isinstance(override, str) and override in BACKENDS and override != preset.get("backend", "nuitka"):
+            description = f"Uses {BACKENDS[override][1]} from the Windows build settings."
+        groups[variant, custom].append((name, label, description))
+    return [
+        (f"Windows {variants[variant]} · {'Custom' if custom else 'Presets'}", rows)
+        for (variant, custom), rows in groups.items()
+        if rows
+    ]
 
 
 def _preset_lines(presets: Dict[str, Dict[str, object]], current: str) -> Dict[str, str]:
@@ -446,12 +479,12 @@ CHOICES = (
         ),
         (
             "Nuitka (names with nuitka)",
-            "starts faster; the code is harder to read back",
+            "starts faster and gave the smallest build in the template benchmark; code is harder to read back",
             "builds take minutes and need a C compiler (downloaded if missing)",
         ),
         (
             "Nuitka optimized (names with optimized)",
-            "a little faster for calculations (LTO)",
+            "fastest Python code in the template benchmark (LTO); startup similar to regular Nuitka",
             "builds take about twice as long; a module missing in the build gives only Python's normal error",
         ),
     ),
@@ -459,7 +492,7 @@ CHOICES = (
 
 
 def cmd_compilation_help(_arguments: List[str]) -> None:
-    """Compare the build presets: advantages and disadvantages of each choice."""
+    """Compare launch modes, build times, startup, size, and runtime speed."""
     print_heading("Which preset?")
     for title, *choices in CHOICES:
         print()
@@ -469,8 +502,8 @@ def cmd_compilation_help(_arguments: List[str]) -> None:
             print(f"    {styled('+', ANSI_GOOD)} {advantages}")
             print(f"    {styled('-', ANSI_DIM)} {disadvantages}")
     print()
-    print_info("Not sure? Use a pyinstaller preset first. They build in seconds.")
-    print_info("To hand over a GUI app as one file, use pyinstaller-exe or nuitka-exe.")
+    print_info("Try PyInstaller for a quick first build. Choose No console for a GUI that has its own window.")
+    print_info("Build time, startup, size, and runtime speed vary with the app and machine.")
     print_fields([("More", FOLDER / "README.md")])
 
 
@@ -595,7 +628,7 @@ def select_build_output(
 
 
 def cmd_compilation_rebuild(_arguments: List[str]) -> None:
-    """View or change what happens when a build already exists for a preset."""
+    """Choose whether to ask, replace, or keep both when rebuilding a preset."""
     rules = _read_rebuild_rules()
     presets = list(_presets())
     print_heading("When a build already exists")
@@ -617,7 +650,7 @@ def cmd_compilation_rebuild(_arguments: List[str]) -> None:
 
 
 def cmd_compilation_edit(_arguments: List[str]) -> None:
-    """Edit your presets and the settings for all builds (default preset, data files, ...)."""
+    """Edit custom presets, platform defaults, and files to bundle."""
     path = CUSTOM_PRESETS
     if not path.is_file():
         starter = _object(Path(paths.DATA_DIR) / "project_files/code/pyapp/compilation/modifiable_presets.json")
@@ -708,7 +741,9 @@ def build_command(
 
 
 def choose_build_preset(
-    config: Optional[Path] = None, accepts: Optional[Callable[[str], bool]] = None
+    config: Optional[Path] = None,
+    accepts: Optional[Callable[[str], bool]] = None,
+    mode: Optional[str] = None,
 ) -> Optional[str]:
     """Choose a preset by number, optionally filtering to compatible presets."""
     while True:
@@ -717,7 +752,11 @@ def choose_build_preset(
         if accepts is None:
             presets = _windows_presets()
         else:
-            presets = {name: preset for name, preset in _presets().items() if accepts(name)}
+            presets = {
+                name: preset
+                for name, preset in _presets().items()
+                if (mode is None or preset.get("mode") == mode) and accepts(name)
+            }
             print_info("Linux presets use Nuitka in terminal mode.")
         if current not in presets:
             current = ""
@@ -901,7 +940,7 @@ def built_programs(target: Path) -> List[Path]:
 
 
 def cmd_clean_compilation(_arguments: List[str]) -> None:
-    """Delete every build in compilation/output and keep the compiler caches."""
+    """Review the output folder and confirm deletion of builds. Keeps compiler caches."""
     target = _resolved_output()
     if not target.exists():
         print_info("No compilation output to remove.")
@@ -1043,10 +1082,10 @@ def _custom_presets(base: Dict[str, object]) -> Dict[str, object]:
 
 
 def _custom_copies(base: Dict[str, object]) -> Dict[str, Dict[str, object]]:
-    """The editable Windows presets that a new custom preset file starts with."""
+    """The editable presets that a new custom preset file starts with."""
     copies: Dict[str, Dict[str, object]] = {}
     for preset, definition in base.items():
-        if not isinstance(definition, dict) or definition.get("mode") != "onefile":
+        if not isinstance(definition, dict):
             continue
         name = f"custom-{preset}"
         index = 2

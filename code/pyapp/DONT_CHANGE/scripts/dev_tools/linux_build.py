@@ -64,7 +64,7 @@ def linux_path(distribution: str, path: Path) -> str:
 
 
 def cmd_setup_linux(arguments: List[str]) -> None:
-    """Install what a Linux build needs in WSL Ubuntu, once (may ask for your Linux password)."""
+    """Install build tools in WSL Ubuntu (may ask for your Linux password)."""
     parser = argparse.ArgumentParser(description=cmd_setup_linux.__doc__)
     parser.add_argument("--distribution", default="Ubuntu")
     parser.add_argument(
@@ -132,7 +132,7 @@ def _ask_yes(question: str) -> bool:
 
 
 def cmd_test_linux(arguments: List[str]) -> None:
-    """Start the app on Linux in WSL (Windows' built-in Linux) to see it run; offers to set WSL up."""
+    """Run the app from source in WSL. Offers to set up Linux if needed."""
     parser = argparse.ArgumentParser(description=cmd_test_linux.__doc__)
     parser.add_argument("--distribution", default="Ubuntu")
     options = parser.parse_args(arguments)
@@ -193,7 +193,7 @@ def cmd_compile_linux(arguments: List[str]) -> None:
     if options.choose and options.preset is None:
         run_choice_menu(
             lambda: compilation.choose_build_preset(
-                compilation.LINUX_CONFIG, lambda name: _is_linux_preset(name, options.mode)
+                compilation.LINUX_CONFIG, lambda name: _is_linux_preset(name, options.mode), mode=options.mode
             ),
             lambda preset: _compile_linux(options, preset),
         )

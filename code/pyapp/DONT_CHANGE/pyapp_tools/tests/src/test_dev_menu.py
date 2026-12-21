@@ -24,38 +24,63 @@ class MenuTests(unittest.TestCase):
     def test_every_command_is_in_the_menu_once_except_template_development(self):
         names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
         names += [name for _, group in dev_tools.COMPILATION_GROUPS for name in group]
+        names += [name for _, group in dev_tools.LINUX_COMPILATION_GROUPS for name in group]
         self.assertNotIn("test", names)  # the launcher's own tests: run_all.bat
         self.assertEqual(sorted(names + list(dev_tools.COMMAND_LINE_ONLY)), sorted(dev_tools.COMMANDS))
 
-    def test_the_compilation_menu_lists_windows_executables_portable_and_linux_tools(self):
+    def test_the_compilation_menu_groups_windows_builds_and_offers_the_github_build(self):
         with mock.patch.object(dev_tools, "_run_menu") as show:
             dev_tools.cmd_compilation_menu([])
-        entries = [entry for _, group in show.call_args.args[0]() for entry in group]
+        groups = show.call_args.args[0]()
+        entries = [entry for _, group in groups for entry in group]
         release, *builds = [entry.arguments for entry in entries if entry.command == "compile-app"]
-        self.assertEqual(release, ("--on-existing", "prompt", "--release"))
+        self.assertEqual(release, ("--on-existing", "prompt", "--github"))
         names = {arguments[-1] for arguments in builds}
         self.assertEqual(names, {name for name, value in compilation._presets().items() if value["mode"] == "onefile"})
-        self.assertIn("pyinstaller-exe-browser", names)
-        self.assertIn("nuitka-exe-browser", names)
-        portable = entries[len(builds) + 1]
-        self.assertEqual(portable.command, "make-self-contained")
-        self.assertTrue(portable.line.startswith("Make portable"))
+        for variant in ("Console", "No console", "Browser"):
+            for kind in ("Presets", "Custom"):
+                rows = dict(groups)[f"Windows {variant} · {kind}"]
+                for name, row in zip(("PyInstaller", "Nuitka", "Nuitka optimized"), rows):
+                    self.assertTrue(row.line.startswith(name.ljust(24)))
+                    self.assertNotIn(".exe", row.line)
         self.assertEqual(
-            [entry.command for entry in entries[len(builds) + 2 :]],
+            [entry.command for entry in entries[len(builds) + 1 :]],
             [name for _, group in dev_tools.COMPILATION_GROUPS for name in group],
         )
 
-    def test_the_default_preset_comes_first_in_its_group(self):
-        with mock.patch.object(compilation, "configured_preset", return_value="pyinstaller-exe"):
-            title, presets = compilation.preset_menu_groups()[0]
-        self.assertIn("single .exe", title)
-        self.assertEqual(presets[0][0], "pyinstaller-exe")
+    def test_zero_runs_make_portable_from_the_top_of_the_compilation_menu(self):
+        with mock.patch.object(dev_tools, "ask", side_effect=["0", "q"]), mock.patch.object(
+            dev_tools, "run_command"
+        ) as run, mock.patch.object(dev_tools, "wait_for_enter"), contextlib.redirect_stdout(io.StringIO()) as output:
+            dev_tools.cmd_compilation_menu([])
+        run.assert_called_once_with("make-self-contained", [])
+        self.assertLess(output.getvalue().index("Make portable"), output.getvalue().index("Build release locally"))
+
+    def test_linux_build_formats_use_separate_pickers_and_return_to_the_linux_menu(self):
+        with mock.patch.object(dev_tools, "ask", side_effect=["1", "2", ""]), mock.patch.object(
+            dev_tools, "run_command"
+        ) as run, mock.patch.object(dev_tools, "wait_for_enter") as pause, mock.patch("builtins.print"):
+            dev_tools.cmd_linux_compilation_menu([])
+        self.assertEqual(
+            run.call_args_list,
+            [
+                mock.call("compile-linux", ["--choose", "--on-existing", "prompt", "--mode", mode])
+                for mode in ("standalone", "onefile")
+            ],
+        )
+        self.assertEqual(pause.call_count, 2)
 
     def test_the_copies_have_the_order_of_their_originals_and_other_presets_follow(self):
         base = compilation._base_presets()
-        own = {"mine": {"mode": "onefile"}, "old-folder": {"mode": "standalone"}, **compilation._custom_copies(base)}
+        own = {
+            "mine": {"mode": "onefile", "variant": "browser"},
+            "old-folder": {"mode": "standalone"},
+            **compilation._custom_copies(base),
+        }
         with mock.patch.object(compilation, "_custom_presets", return_value=own):
-            single, yours = ([name for name, _ in rows] for _, rows in compilation.preset_menu_groups())
+            groups = dict(compilation.preset_menu_groups())
+            single = [name for name, _, _ in groups["Windows Browser · Presets"]]
+            yours = [name for name, _, _ in groups["Windows Browser · Custom"]]
         self.assertEqual(yours, [*(f"custom-{name}" for name in single), "mine"])
 
     def test_enter_builds_the_default_preset_and_q_quits(self):
@@ -65,7 +90,7 @@ class MenuTests(unittest.TestCase):
             dev_tools, "wait_for_enter"
         ), mock.patch("builtins.print"):
             dev_tools.cmd_compilation_menu([])
-        self.assertEqual(ask.call_args.args[0], "Choose a number (Enter = nuitka-exe-browser):")
+        self.assertEqual(ask.call_args.args[0], "Choose a number (Enter = Windows Browser · Presets / Nuitka):")
         run.assert_called_once_with("compile-app", ["--on-existing", "prompt", "--preset", "nuitka-exe-browser"])
 
     def test_the_main_menu_opens_the_compilation_menu_without_an_extra_pause(self):
@@ -78,7 +103,7 @@ class MenuTests(unittest.TestCase):
         self.assertIn("compilation", dev_tools.NO_PAUSE)
 
     def test_a_failed_build_returns_to_the_compilation_menu(self):
-        groups = [("Build", [("nuitka-exe", "nuitka-exe"), ("pyinstaller-exe", "pyinstaller-exe")])]
+        groups = [("Build", [("nuitka-exe", "Nuitka", ""), ("pyinstaller-exe", "PyInstaller", "")])]
         with mock.patch.object(dev_tools, "preset_menu_groups", return_value=groups), mock.patch.object(
             dev_tools, "ask", side_effect=["2", "3", "q"]
         ), mock.patch.object(

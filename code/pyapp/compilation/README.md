@@ -8,7 +8,7 @@ Two files in this folder configure the builds. Commit them to share the same bui
 - [`modifiable_presets.json`](modifiable_presets.json) is the file to edit:
   - `all-windows-builds` and `all-linux-builds` apply to every build for that system: the default preset, data
     files, hidden packages and more.
-  - The other entries are your own presets. They start as a copy of each single-file preset.
+  - The other entries are your own presets. They start as a copy of each standard preset.
 - [`presets.json`](presets.json) has the same two entries with the standard values, and the standard presets. A value
   in `modifiable_presets.json` is used instead of the one here; remove it there to use the standard value.
 
@@ -19,7 +19,7 @@ These files keep working and are used as long as they exist. To migrate, move th
 The builds go to `code/pyapp/compilation/output/windows/<preset>/` and `code/pyapp/compilation/output/linux/<preset>/`,
 which Git ignores. When a preset's output already exists, Compilation Tools can replace it,
 build into a numbered folder (for example `nuitka-exe-2`), or cancel. Save a choice for each preset or
-change it back to **Ask each time** with *compilation-rebuild* in the menu.
+change it back to **Ask each time** under **When a build exists** in the menu.
 Saved choices are local to this checkout and apply to both Windows and Linux builds of that preset.
 
 Direct commands replace existing builds by default. Use `--on-existing prompt`, `--on-existing number`,
@@ -69,7 +69,7 @@ use `pyinstaller-exe-browser` or `nuitka-exe-browser`. To choose the default, ch
 Your own presets go into the same file. It belongs to your app and survives replacing `DONT_CHANGE`. Preset names use lowercase
 letters, numbers, hyphens or underscores.
 
-What each choice means (*compilation-help* in the menu shows this too):
+What each choice means (**Compare build options** in the menu shows this too):
 
 | Choice | Advantages | Disadvantages |
 | --- | --- | --- |
@@ -91,6 +91,8 @@ For a quick first build, use a `pyinstaller-` preset.
 | `nuitka-exe-console` | Single `.exe` with a console | The same with a console |
 | `nuitka-exe-browser` | Single `.exe` with a browser terminal | Opens the default browser |
 | `nuitka-exe-optimized` | Single `.exe` | Fastest code, slowest compile. Try `nuitka-exe` first |
+| `nuitka-exe-optimized-console` | Single `.exe` with a console | Optimized Nuitka with console input and output |
+| `nuitka-exe-optimized-browser` | Single `.exe` with a browser terminal | Optimized Nuitka with input and output in the default browser |
 
 "Smallest" and "fastest" come from building the template's small example window on one PC; other apps can differ:
 
@@ -122,10 +124,10 @@ calculations were about 5 % faster; code that mostly waits for NumPy or the disk
 
 ### Custom presets
 
-Choose *compilation-edit* in Compilation Tools to open `modifiable_presets.json`.
-It starts with an editable `custom-<name>` copy of each single-file preset. PyApp creates the file if it is missing.
-Save your changes and press Enter in Compilation Tools to reload the list. Your presets are
-listed below the standard ones; an unchanged copy builds the same as its original. Select yours by number, or use
+Choose **Edit build settings** in Compilation Tools to open `modifiable_presets.json`.
+It starts with an editable `custom-<name>` copy of each standard preset. PyApp creates the file if it is missing.
+Save your changes and press Enter in Compilation Tools to reload the list. Your Windows presets appear
+under **Custom** for each launch mode. An unchanged copy builds the same as its original. Select yours by number, or use
 `compile-app --preset custom-nuitka-exe`. The Linux picker shows compatible presets only: Nuitka with a console.
 
 Use the same fields as in `presets.json`, with a distinct name for each custom preset. The
@@ -179,10 +181,13 @@ output/report paths and automatic execution flags are reserved by the tool.
 
 ## Commands and precedence
 
-The Windows menu lists single-file presets. Enter builds the default when it appears in the list.
-*release-build* builds the configured preset as a single `.exe` and applies `start_test`. The start
-test for a browser build starts the app without opening a browser on the build PC.
-**Make portable** bundles Python, uv and the packages with the regular launcher so the project
+The Windows menu groups presets and custom builds under **Console**, **No console**, and **Browser**.
+Enter builds the configured Windows default when it appears in the list.
+**Build release locally** uses `github_compilation_preset` and the same startup test setting as the GitHub Actions
+compile workflow. An empty list skips the build. Results are saved under `output/github-windows/`.
+GitHub Actions handles uploads and attaches the executables to the tagged release.
+The startup test for a browser build runs the app without opening a browser on the build PC.
+**Make portable** (option 0) bundles Python, uv and the packages with the regular launcher so the project
 can run offline on another PC after Setup. When upgrading an app configured for a Windows folder build, choose
 a single-file preset in `all-windows-builds` and `github_compilation_preset` and remove any `also_folder` setting.
 Use `compile-app --github --dry-run` to preview the presets selected for GitHub.
@@ -475,7 +480,7 @@ tray, browser console and its supervision/settings are not embedded or ported to
 The resulting program runs on compatible Linux systems without a separately installed Python.
 Windows-only imports and dependencies in your app still need Linux alternatives or platform guards.
 
-To only see the app run on Linux (no build), use *test-linux* in the developer tools.
+To run the app from source on Linux, open **Linux build tools** in Compilation Tools and select **Test Linux from source**.
 
 1. If Ubuntu is not installed: open an **administrator** Windows terminal and run
    `"Open Developer Tools Menu.cmd" setup-linux --install-wsl` in `code\pyapp`. Restart Windows if requested; start Ubuntu once and finish
@@ -487,7 +492,8 @@ To only see the app run on Linux (no build), use *test-linux* in the developer t
    as `all-windows-builds` and is independent of it. Default: standalone folder, terminal variant. Windows-only
    options such as `--msvc`, `--mingw` and `--windows-*`, and presets without `-console`, are rejected.
    A Linux GUI app can still be built with its Qt/Tk plugins; desktop launch behavior is a separate concern.
-4. Run *compile-linux* in Compilation Tools and select a Linux-compatible preset. Press `e` to open
+4. Open **Linux build tools** in Compilation Tools and choose **Build folder** or **Build executable**.
+   The picker shows standard and custom presets for that format. Press `e` to open
    your own presets. The result goes to `code/pyapp/compilation/output/linux/<preset>/`.
 
 Examples, from a terminal in `code\pyapp`:
