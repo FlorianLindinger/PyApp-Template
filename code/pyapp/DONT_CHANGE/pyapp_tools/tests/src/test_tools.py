@@ -510,6 +510,19 @@ class FreshCloneTests(unittest.TestCase):
                 assigned_values(clone_settings.read_text(encoding="utf-8"))["main_script_path"], "..\\main.py"
             )
 
+    def test_fresh_clone_pins_installed_settings_to_its_temporary_area(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            clone = root / "clone"
+            settings = self.make_project(clone, "..\\main.py")
+            marker = root / "marker.txt"
+
+            clone_tool.prepare_clone(clone, marker, storage_mode="prompt_installed")
+
+            values = assigned_values(settings.read_text(encoding="utf-8"))
+            self.assertEqual(values["user_state_mode"], "prompt_installed")
+            self.assertEqual(Path(values["user_data_folder"]), root / "marker.data")
+
     def test_a_relative_main_script_stays_relative(self):
         with tempfile.TemporaryDirectory() as folder:
             project, clone = Path(folder) / "project", Path(folder) / "clone"

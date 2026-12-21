@@ -1066,7 +1066,12 @@ def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
 
 
 def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str]:
-    from pyapp.DONT_CHANGE.scripts.standalone.user_state import PROMPT_MODES, installed_directory, locations
+    from pyapp.DONT_CHANGE.scripts.standalone.user_state import (
+        PREFERRED_MODES,
+        PROMPT_MODES,
+        installed_directory,
+        locations,
+    )
 
     compiled = _compiled_program()
     if compiled is not None:
@@ -1077,8 +1082,11 @@ def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str
         storage = (getattr(compiled, "DATA_MODE", "") or info["user_state_mode"]) if mode is None else mode
         folder = installed_directory(info.get("name", app_id), info.get("user_data_folder", ""))
         paths = locations(app_id, storage, Path(compiled.user_state_root()) / "generated", folder)
-        selected = mode is None and info["user_state_mode"] in PROMPT_MODES and storage not in PROMPT_MODES
-        return replace(paths, prompt_selected=selected), info["version"]
+        return replace(
+            paths,
+            prompt_selected=mode is None and info["user_state_mode"] in PROMPT_MODES and storage not in PROMPT_MODES,
+            optional_alternate=mode is None and info["user_state_mode"] in PREFERRED_MODES,
+        ), info["version"]
 
     from pyapp.DONT_CHANGE.pyapp_settings import GENERATED_DIR
     from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
@@ -1094,8 +1102,11 @@ def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str
         else installed_directory(getattr(s, "program_name", s.user_state_id), getattr(s, "user_data_folder", ""))
     )
     paths = locations(s.user_state_id, storage, Path(GENERATED_DIR), folder)
-    selected = mode is None and s.user_state_mode in PROMPT_MODES and storage not in PROMPT_MODES
-    return replace(paths, prompt_selected=selected), app_version_text(s)
+    return replace(
+        paths,
+        prompt_selected=mode is None and s.user_state_mode in PROMPT_MODES and storage not in PROMPT_MODES,
+        optional_alternate=mode is None and s.user_state_mode in PREFERRED_MODES,
+    ), app_version_text(s)
 
 
 def _compiled_packages() -> Any:  # the module app_packages of this program's build

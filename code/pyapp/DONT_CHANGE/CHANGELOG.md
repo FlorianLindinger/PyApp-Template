@@ -4,6 +4,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- Preferred storage modes check the settings file and enabled log folders before picking a
+  location. If the launcher falls back, a GUI profile in the chosen location can open even
+  when the other profile is inaccessible.
+
 - Ship Python defaults in `code/pyapp/default_settings.py` and create the separate editable
   `settings.py` during Setup or launch. Existing project settings remain usable.
 - `prompt_installed` defaults to installed storage and `prompt_portable` defaults to portable

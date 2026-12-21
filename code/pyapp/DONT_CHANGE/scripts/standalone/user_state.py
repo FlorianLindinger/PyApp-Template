@@ -21,7 +21,8 @@ Migration = Callable[[Values], Values]
 Choose = Callable[[str, Sequence[str]], int]
 
 PROMPT_MODES = ("prompt_installed", "prompt_portable")
-STATE_MODES = (*PROMPT_MODES, "installed", "portable", "prefer_installed", "prefer_portable")
+PREFERRED_MODES = ("prefer_installed", "prefer_portable")
+STATE_MODES = (*PROMPT_MODES, "installed", "portable", *PREFERRED_MODES)
 _PROMPT_RESOLVED = "prompt:"
 
 
@@ -34,6 +35,7 @@ class StatePaths:
     mode: str
     legacy_installed: Optional[Path] = None
     prompt_selected: bool = False
+    optional_alternate: bool = False
 
     @property
     def portable_file(self) -> Path:
@@ -199,10 +201,11 @@ def data_storage(
     choose: Optional[Choose] = None,
     settings_files: Optional[Tuple[Path, Path]] = None,
     compare_profiles: bool = True,
+    log_folders: Tuple[Sequence[Path], Sequence[Path]] = ((), ()),
 ) -> StatePaths:
     """Select storage, prompting only when both copies of a file disagree."""
-    if paths.mode.startswith("prefer_"):
-        return _prefer_writable(paths)
+    if paths.mode in PREFERRED_MODES:
+        return _prefer_writable(paths, settings_files, log_folders, check_profile=compare_profiles)
     if paths.mode not in PROMPT_MODES:
         return paths
 
@@ -259,10 +262,15 @@ def open_state(
     """Open the configured profile, prompting for an import, reset or conflict when needed."""
     if type(schema_version) is not int or schema_version < 1:
         raise ValueError("schema_version must be a positive integer.")
-    optional_alternate = paths.mode.startswith("prefer_")
-    if optional_alternate:
+    if paths.mode in PREFERRED_MODES:
         paths = _prefer_writable(paths)
-    installed_source = _installed_profile(paths)
+    optional_alternate = paths.optional_alternate
+    try:
+        installed_source = _installed_profile(paths)
+    except OSError:
+        if not optional_alternate or paths.mode != "portable":
+            raise
+        installed_source = paths.installed_file
     if paths.mode in PROMPT_MODES:
         local_file, installed_file = paths.portable_file, installed_source
         local = _read(local_file)
@@ -284,7 +292,12 @@ def open_state(
             if paths.mode == "installed"
             else (paths.portable_file, installed_source)
         )
-        same_path = current_path.resolve() == alternate_path.resolve()
+        try:
+            same_path = current_path.resolve() == alternate_path.resolve()
+        except OSError:
+            if not optional_alternate:
+                raise
+            same_path = False
         current = _read(current_path)
         if paths.prompt_selected and current is not None:
             alternate = None
@@ -340,22 +353,30 @@ def _folder_id(app_id: str) -> str:
     return f"{sanitize_filename(name, max_length=69)}-{suffix}"
 
 
-def _prefer_writable(paths: StatePaths) -> StatePaths:
-    first = "installed" if paths.mode == "prefer_installed" else "portable"
-    preferred = replace(paths, mode=first)
-    fallback = replace(paths, mode="portable" if first == "installed" else "installed")
-    try:
-        _check_writable(preferred.active_file)
-    except OSError as first_error:
+def _prefer_writable(
+    paths: StatePaths,
+    settings_files: Optional[Tuple[Path, Path]] = None,
+    log_folders: Tuple[Sequence[Path], Sequence[Path]] = ((), ()),
+    *,
+    check_profile: bool = True,
+) -> StatePaths:
+    first = ("installed", "portable") if paths.mode == "prefer_installed" else ("portable", "installed")
+    problems = []
+    for mode in first:
+        selected = replace(paths, mode=mode, optional_alternate=True)
+        index = 0 if mode == "portable" else 1
         try:
-            _check_writable(fallback.active_file)
-        except OSError as second_error:
-            raise OSError(
-                f"Neither profile location is writable.\n{preferred.active}: {first_error}\n"
-                f"{fallback.active}: {second_error}"
-            ) from second_error
-        return fallback
-    return preferred
+            if check_profile:
+                _check_writable(selected.active_file)
+            if settings_files is not None:
+                _check_writable(settings_files[index])
+            for folder in dict.fromkeys(log_folders[index]):
+                _check_directory_writable(folder)
+        except OSError as error:
+            problems.append(f"{selected.active}: {error}")
+        else:
+            return selected
+    raise OSError("Neither user data location is writable.\n" + "\n".join(problems))
 
 
 def _installed_profile(paths: StatePaths) -> Path:
@@ -374,12 +395,16 @@ def _profile_version(path: Path) -> object:
     return (profile.schema, profile.values) if profile is not None else None
 
 
-def _check_writable(profile: Path) -> None:
-    profile.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryFile(dir=profile.parent):
+def _check_directory_writable(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile(dir=folder):
         pass
+
+
+def _check_writable(path: Path) -> None:
+    _check_directory_writable(path.parent)
     try:
-        with profile.open("r+b"):
+        with path.open("r+b"):
             pass
     except FileNotFoundError:
         pass

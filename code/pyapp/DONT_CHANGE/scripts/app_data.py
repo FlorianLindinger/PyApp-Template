@@ -5,11 +5,12 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Optional, Union
+from typing import List, Optional, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import (
+    PREFERRED_MODES,
     PROMPT_MODES,
     StatePaths,
     data_storage,
@@ -33,16 +34,18 @@ def select_storage(
     if configured:
         portable = Path(settings_file(configured, None, developer_file=developer_file))
         files = (portable, folder / portable.name)
+    mode = getattr(s, "user_state_mode", "portable")
     return data_storage(
         locations(
             getattr(s, "user_state_id", "") or name,
-            getattr(s, "user_state_mode", "portable"),
+            mode,
             Path(paths.GENERATED_DIR),
             folder,
         ),
         interactive=interactive,
         settings_files=files,
         compare_profiles=bool(getattr(s, "user_state_id", "")),
+        log_folders=_log_folders(s, folder) if mode in PREFERRED_MODES else ((), ()),
     )
 
 
@@ -96,3 +99,26 @@ def prepare_settings(
         if defaults.is_file():
             seed_file(target, defaults.read_bytes())
     return str(target)
+
+
+def _log_folders(s: Union[ModuleType, SimpleNamespace], installed: Path) -> Tuple[List[Path], List[Path]]:
+    from pyapp.DONT_CHANGE.scripts.launcher_ui import get_log_folder_path
+
+    portable_folders: List[Path] = []
+    installed_folders: List[Path] = []
+    enabled = getattr(s, "enable_log_for_terminal_start", False) or getattr(
+        s, "enable_log_for_no_terminal_start", False
+    )
+    for active, setting, subfolder in (
+        (enabled, "log_path", "logs"),
+        (getattr(s, "enable_crash_log", False), "crash_log_path", "crash logs"),
+    ):
+        if not active:
+            continue
+        path = get_log_folder_path(
+            getattr(s, setting, ""), getattr(s, setting + "_is_relative_to_start_folder_if_relative", False)
+        )
+        if path:
+            portable_folders.append(Path(path))
+            installed_folders.append(installed / subfolder)
+    return portable_folders, installed_folders

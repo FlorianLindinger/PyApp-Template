@@ -63,6 +63,10 @@ def start():
     portable = user_state_root()
     generated = portable / "generated"
     settings_files = (portable / SETTINGS_NAME, installed / SETTINGS_NAME) if SETTINGS_NAME else None
+    log_folders = (
+        (portable / "logs", portable / "crash logs"),
+        (installed / "logs", installed / "crash logs"),
+    ) if {logs!r} else ((), ())
     mode = INFO["user_state_mode"]
     worker_mode = os.environ.get("PYAPP_BUILD_DATA_MODE", "") if worker else ""
     if worker_mode in ("installed", "portable"):
@@ -71,6 +75,7 @@ def start():
         storage = data_storage(
             locations(INFO["user_state_id"] or NAME, mode, generated, installed),
             interactive=not worker, settings_files=settings_files, compare_profiles=bool(INFO["user_state_id"]),
+            log_folders=log_folders,
         )
     except UserStateCancelled:
         raise SystemExit(0) from None

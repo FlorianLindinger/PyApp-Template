@@ -32,7 +32,7 @@ user_state_id = f"{program_name}"
 # "prompt_installed" uses installed storage unless both copies differ and you choose portable.
 # "prompt_portable" uses portable storage unless both copies differ and you choose installed.
 # "installed" and "portable" always use the selected location. "prefer_installed" and "prefer_portable"
-# fall back if the preferred profile location cannot be written.
+# fall back if the preferred settings, profile or enabled log folders cannot be written.
 user_state_mode = "prompt_installed"
 # Installed data folder. {documents} uses the current user's Windows Documents location.
 # {program_name} uses a filename-safe app name. Paths such as "My Apps/Data" start in Documents.

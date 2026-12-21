@@ -112,8 +112,8 @@ on the end user's machine. Installed runs share this folder across releases.
 | `prompt_portable` | Use portable storage and ask about the same differences. |
 | `installed` | Use `user_data_folder` for settings, logs, crash logs and the GUI profile. |
 | `portable` | Use `user_settings_path`, `log_path` and `crash_log_path` in the project. GUI state stays in `code/pyapp/generated/app-data/<id>/state.json`. |
-| `prefer_installed` | Try the installed profile location first and fall back to portable if it cannot be written. |
-| `prefer_portable` | Try the portable profile location first and fall back to installed if it cannot be written. |
+| `prefer_installed` | Try installed storage first. Fall back to portable if the settings, GUI profile or enabled log folders cannot be written. |
+| `prefer_portable` | Try portable storage first. Fall back to installed if the settings, GUI profile or enabled log folders cannot be written. |
 
 Define defaults as Python assignments in the tracked `code/pyapp/default_settings.py`.
 Setup creates the editable `settings.py` if missing, using the existing copy from the other

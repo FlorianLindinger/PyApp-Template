@@ -184,6 +184,38 @@ class UserStateTests(unittest.TestCase):
             self.assertEqual(state.path, generated / "app-data" / "org.app" / "state.json")
             self.assertTrue(state.path.is_file())
 
+    def test_launcher_pinned_fallback_can_open_a_profile_with_an_unreadable_alternate(self):
+        generated = self.root / "generated"
+        paths = user_state.locations("org.app", "portable", generated, self.global_)
+        portable = user_state.open_state(paths, 1, "", {"unit": "mm"}, None, None)
+        portable.save()
+        settings = mock.Mock(
+            user_state_id="org.app",
+            user_state_mode="prefer_installed",
+            app_version="2",
+            program_name="App",
+            user_data_folder=str(self.global_),
+        )
+        read_text = Path.read_text
+
+        def read(path: Path, encoding: Optional[str] = None, errors: Optional[str] = None) -> str:
+            if path == paths.installed_file:
+                raise PermissionError("Installed profile is not readable")
+            return read_text(path, encoding=encoding, errors=errors)
+
+        with ExitStack() as stack:
+            stack.enter_context(mock.patch.object(app_api, "_launched", True))
+            stack.enter_context(mock.patch.object(app_api, "_launch", {"data_mode": "portable"}))
+            stack.enter_context(mock.patch("pyapp.DONT_CHANGE.pyapp_settings.GENERATED_DIR", str(generated)))
+            stack.enter_context(mock.patch("pyapp.DONT_CHANGE.scripts.config.settings", return_value=settings))
+            stack.enter_context(mock.patch.object(Path, "read_text", read))
+            state = app_api.open_user_state()
+            if state is None:
+                self.fail("The launcher lost the portable profile.")
+            self.assertEqual((state.path, state.values), (paths.portable_file, {"unit": "mm"}))
+            with self.assertRaises(PermissionError):
+                app_api.open_user_state(mode="portable")
+
     def test_compiled_profile_paths_and_mode_override_use_embedded_settings(self):
         compiled = mock.Mock(
             DATA_MODE="",
