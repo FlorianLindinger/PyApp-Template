@@ -194,7 +194,7 @@ def main(argv: Optional[List[str]] = None, *, status: Optional[Callable[[str, st
     if cache_problem is not None:
         print(f"\nThe local caches (tmp) were not all copied over: {cache_problem}")
         print(f"The new version works without them; they are still in {backup / 'tmp'}.")
-    result = "CHECK OUTPUT" if cache_problem is not None else "PASSED"
+    result = "CHECK OUTPUT" if cache_problem is not None else "DONE"
     if after:
         status(title, "INPUT REQUIRED")
     if after and input("\nPress Enter to run Setup with the new version now (s = skip): ").strip().lower() != "s":

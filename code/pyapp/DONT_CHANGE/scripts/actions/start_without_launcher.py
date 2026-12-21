@@ -62,6 +62,7 @@ VENV_STATES = {
     "broken": "the app's environment exists, but its Python does not start (moved or removed base Python?)",
 }
 
+_interrupted: List[bool] = []  # not empty once Ctrl+C was pressed while the app ran
 USE_COLOR = sys.stdout.isatty()
 # Windows Terminal turns these escape sequences into clickable links; the classic console would not.
 USE_LINKS = USE_COLOR and bool(os.environ.get("WT_SESSION"))
@@ -297,7 +298,7 @@ def main() -> int:
             code = process.wait()
             break
         except KeyboardInterrupt:  # Ctrl+C reaches the app too; wait for it to end
-            continue
+            _interrupted.append(True)
     seconds = time.monotonic() - started
     print(style(" " + "─" * 70, "90"))
     if code == 0:
@@ -315,8 +316,13 @@ if __name__ == "__main__":
     try:
         exit_code = main()
     finally:
-        # Double-clicked, the window would close before anything could be read.
-        if os.name == "nt" and sys.stdin.isatty() and not (exit_code != 0 and batch_pauses_on_failure):
+        # Double-clicked, the window would close before anything could be read. After Ctrl+C the batch file
+        # is too late: cmd first asks whether to terminate it, and "Y" closes the window.
+        if (
+            os.name == "nt"
+            and sys.stdin.isatty()
+            and not (exit_code != 0 and batch_pauses_on_failure and not _interrupted)
+        ):
             with contextlib.suppress(EOFError, KeyboardInterrupt):
                 input(style("\n Press Enter to close this window.", "90"))
     sys.exit(exit_code)

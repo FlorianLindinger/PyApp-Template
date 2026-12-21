@@ -44,6 +44,7 @@ from pyapp.DONT_CHANGE.scripts.config import (
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ask,
+    finish_tool,
     print_choices,
     print_heading,
     print_info,
@@ -495,6 +496,8 @@ def check_package_files(*, always: bool = False, answer: Optional[Callable[[str]
                 entries = [pinned(e, versions) if pin else e for e in missing]
                 if _apply("add" if pin else choice, found, entries, settings(), None, write_indexes):
                     dismiss(found)
+                elif always:  # the package-files tool, not Setup's offer
+                    finish_tool("CANCELLED")
             else:
                 write_indexes()
                 dismiss(found)

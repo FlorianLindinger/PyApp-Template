@@ -11,11 +11,11 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 
-def run(arguments: List[str], cwd: Optional[Path] = None) -> None:
-    subprocess.run(arguments, cwd=cwd, check=True)  # noqa: S603 - compiler/tool argv, no shell
+def run(arguments: List[str], cwd: Optional[Path] = None, env: Optional[Dict[str, str]] = None) -> None:
+    subprocess.run(arguments, cwd=cwd, env=env, check=True)  # noqa: S603 - compiler/tool argv, no shell
 
 
 def build(job_path: Path) -> None:
@@ -96,7 +96,9 @@ def build(job_path: Path) -> None:
         destination = Path(job["output"])
         shutil.copy2(constraints, destination / "linux-requirements.txt")
         try:
-            run(command, cwd=code)
+            # As in a normal start, modules in code/ can be imported from a main script in a subfolder.
+            search_path = os.pathsep.join(filter(None, (str(code), os.environ.get("PYTHONPATH"))))
+            run(command, cwd=code, env={**os.environ, "PYTHONPATH": search_path})
             executable = Path(job["script"]).stem + ".bin"
             artifact = output / (Path(job["script"]).stem + ".dist" if job["mode"] == "standalone" else executable)
             program = artifact / executable if job["mode"] == "standalone" else artifact

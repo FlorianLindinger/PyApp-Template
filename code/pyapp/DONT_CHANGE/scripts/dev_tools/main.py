@@ -14,7 +14,9 @@ from typing import Callable, List, NamedTuple, Optional, Sequence, Tuple
 
 from pyapp.DONT_CHANGE.scripts.banner import print_banner
 from pyapp.DONT_CHANGE.scripts.console_tools import (
+    ANSI_BOLD,
     ANSI_DIM,
+    ANSI_GOOD,
     ANSI_HEADING,
     ask,
     enable_ansi,
@@ -33,6 +35,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cm
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests, cmd_test_preview
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import clear_tool_result, run_menu_action, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
+    LINUX_CONFIG,
     cmd_clean_compilation,
     cmd_compilation_edit,
     cmd_compilation_help,
@@ -52,8 +55,10 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping import (
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.linux_build import (
     cmd_compile_linux,
+    cmd_run_linux_build,
     cmd_setup_linux,
     cmd_test_linux,
+    linux_menu_groups,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.migration import cmd_check_migration
 from pyapp.DONT_CHANGE.scripts.dev_tools.package_files import cmd_package_files
@@ -134,7 +139,7 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
                     [
                         _MenuEntry(
                             "compile-app",
-                            label.ljust(24) + styled(description, ANSI_DIM),
+                            _preset_line(label, description, is_default=preset == default),
                             ["--on-existing", "prompt", "--preset", preset],
                             f"{title} / {label}" if preset == default else "",
                         )
@@ -154,22 +159,28 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
 
 
 def cmd_linux_compilation_menu(_arguments: List[str]) -> None:
-    """Set up WSL, build a folder or executable, or run the app from source."""
-    builds = [
-        _MenuEntry(
-            "compile-linux",
-            label.ljust(24) + styled(description, ANSI_DIM),
-            ("--choose", "--on-existing", "prompt", "--mode", mode),
-        )
-        for mode, label, description in (
-            ("standalone", "Build folder", "Choose a preset or custom build. Keep the unpacked folder together."),
-            ("onefile", "Build executable", "Choose a preset or custom build. Run one file after unpacking."),
-        )
-    ]
-    _run_menu(
-        lambda: [("Build for Linux in WSL", builds), *_command_groups(LINUX_COMPILATION_GROUPS)],
-        back=True,
-    )
+    """Build a folder or executable in WSL, test a finished build, or set up WSL."""
+
+    def groups() -> List[_MenuGroup]:
+        default = configured_preset(LINUX_CONFIG)
+        builds = [
+            (
+                title,
+                [
+                    _MenuEntry(
+                        "compile-linux",
+                        _preset_line(label, description, is_default=preset == default),
+                        ("--on-existing", "prompt", "--preset", preset),
+                        f"{title.partition(' · ')[0]} / {label}" if preset == default else "",
+                    )
+                    for preset, label, description in presets
+                ],
+            )
+            for title, presets in linux_menu_groups()
+        ]
+        return [*builds, *_command_groups(LINUX_COMPILATION_GROUPS)]
+
+    _run_menu(groups, back=True)
 
 
 def cmd_report_problem(_arguments: List[str]) -> None:
@@ -209,6 +220,7 @@ COMMANDS = {
     "compile-linux": cmd_compile_linux,
     "setup-linux": cmd_setup_linux,
     "test-linux": cmd_test_linux,
+    "run-linux-build": cmd_run_linux_build,
     "validate-syntax": cmd_validate_syntax,
     "clean-compilation": cmd_clean_compilation,
     "list-packages": cmd_list_packages,
@@ -252,7 +264,7 @@ COMPILATION_GROUPS = (
     ("Linux", ("compilation-linux",)),
     ("Build settings and help", ("compilation-edit", "compilation-rebuild", "compilation-help", "clean-compilation")),
 )
-LINUX_COMPILATION_GROUPS = (("Setup and source testing", ("setup-linux", "test-linux")),)
+LINUX_COMPILATION_GROUPS = (("Test and setup", ("run-linux-build", "setup-linux")),)
 # Every command except COMMAND_LINE_ONLY and those of the compilation menu, in the order and groups of the menu.
 MENU_GROUPS = (
     (
@@ -298,6 +310,7 @@ COMMAND_LINE_ONLY = (
     "compile-app",  # the compilation menu has an entry for each preset instead
     "compile-linux",  # the Linux menu has an entry for each output format
     "compilation-presets",  # the compilation menu lists them
+    "test-linux",  # existing projects may call it; the Linux menu tests finished builds instead
     "validate-syntax",  # every build does it first
 )
 # Menus, and commands that wait for Enter themselves: no pause after them.
@@ -312,7 +325,7 @@ MENU_ARGUMENTS = {
 MENU_LABELS = {
     "compilation-linux": "Linux build tools",
     "setup-linux": "Set up Linux builds",
-    "test-linux": "Test Linux from source",
+    "run-linux-build": "Test a Linux build",
     "compilation-edit": "Edit build settings",
     "compilation-rebuild": "When a build exists",
     "compilation-help": "Compare build options",
@@ -355,6 +368,7 @@ PROGRESS_LABELS = {
     "clean-compilation": "Delete build output",
     "setup-linux": "Linux setup",
     "test-linux": "Linux tests",
+    "run-linux-build": "Linux build test",
 }
 
 
@@ -451,6 +465,14 @@ def _command_groups(definitions: Sequence[Tuple[str, Sequence[str]]]) -> List[_M
     ]
 
 
+def _preset_line(label: str, description: str, *, is_default: bool) -> str:
+    """A build in the menu; the one that Enter runs is green and marked."""
+    if not is_default:
+        return label.ljust(24) + styled(description, ANSI_DIM)
+    highlight = ANSI_GOOD + ANSI_BOLD
+    return styled(label.ljust(24), highlight) + styled(description, ANSI_DIM) + styled("  <- Enter", highlight)
+
+
 def _open_settings_entry(entry: _SettingsMenuEntry) -> None:
     """Open entry 0 in VS Code (else Notepad)."""
     from pyapp.DONT_CHANGE.scripts.console_tools import open_in_editor, print_info
@@ -494,7 +516,8 @@ def _run_menu(
         print()
         try:
             enter = default.default_name if default else "back" if back else "quit"
-            answer = ask(f"Choose a number (Enter = {enter}):").strip()
+            leave = ", q = back" if default and back else ""
+            answer = ask(f"Choose a number (Enter = {enter}{leave}):").strip()
         except (EOFError, KeyboardInterrupt):
             return
         selected = None if answer else default
@@ -534,7 +557,8 @@ def _offer_output_folder(folder: Path, enter: str) -> None:
         if ask(f"Open the output folder? (y = open, Enter = {enter}):").strip().lower() in ("y", "yes"):
             from pyapp.DONT_CHANGE.scripts.app_api_support import show_in_explorer
 
-            if not show_in_explorer(str(folder)):
+            parent, selected = (folder.parent, str(folder)) if folder.is_file() else (folder, "")
+            if not show_in_explorer(str(parent), selected, new_window=True):
                 print_error(f"Could not open {folder}.")
     except (EOFError, KeyboardInterrupt):
         pass

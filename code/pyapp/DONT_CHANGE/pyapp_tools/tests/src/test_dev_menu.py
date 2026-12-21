@@ -15,7 +15,7 @@ from unittest import mock
 
 import project_location  # also makes this checkout's code importable
 from pyapp.DONT_CHANGE.scripts import console_tools
-from pyapp.DONT_CHANGE.scripts.dev_tools import app_checks, app_tests, common, compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools import app_checks, app_tests, common, compilation, linux_build
 from pyapp.DONT_CHANGE.scripts.dev_tools import main as dev_tools
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
@@ -56,23 +56,44 @@ class MenuTests(unittest.TestCase):
         run.assert_called_once_with("make-self-contained", [])
         self.assertLess(output.getvalue().index("Make portable"), output.getvalue().index("Build release locally"))
 
-    def test_linux_build_formats_use_separate_pickers_and_return_to_the_linux_menu(self):
-        with mock.patch.object(dev_tools, "ask", side_effect=["1", "2", ""]), mock.patch.object(
+    def test_the_linux_menu_lists_every_build_directly_and_returns_after_each(self):
+        with mock.patch.object(dev_tools, "ask", side_effect=["", "2", "q"]) as ask, mock.patch.object(
             dev_tools, "run_command"
-        ) as run, mock.patch.object(dev_tools, "wait_for_enter") as pause, mock.patch("builtins.print"):
+        ) as run, mock.patch.object(dev_tools, "wait_for_enter") as pause, contextlib.redirect_stdout(
+            io.StringIO()
+        ) as shown:
             dev_tools.cmd_linux_compilation_menu([])
+        ask.assert_called_with("Choose a number (Enter = Linux Folder executable / Nuitka, q = back):")
+        self.assertEqual(shown.getvalue().count("<- Enter"), 3)  # one default in each of the three drawings
+        self.assertNotIn("from source", shown.getvalue())
         self.assertEqual(
             run.call_args_list,
             [
-                mock.call("compile-linux", ["--choose", "--on-existing", "prompt", "--mode", mode])
-                for mode in ("standalone", "onefile")
+                mock.call("compile-linux", ["--on-existing", "prompt", "--preset", preset])
+                for preset in ("nuitka-folder-console", "custom-nuitka-folder-console")
             ],
         )
+        titles = [title for title, _ in linux_build.linux_menu_groups()]
+        self.assertEqual(
+            titles,
+            [
+                f"Linux {kind} · {origin}"
+                for kind in ("Folder executable", "Single executable")
+                for origin in ("Presets", "Custom")
+            ],
+        )
+        offered = [row for _, rows in linux_build.linux_menu_groups() for row in rows]
+        self.assertFalse([name for name, _, _ in offered if "pyinstaller" in name or "console" not in name])
         self.assertEqual(pause.call_count, 2)
 
-    def test_quitting_the_linux_preset_picker_redraws_its_menu_without_a_pause(self):
-        with mock.patch.object(dev_tools, "ask", side_effect=["1", ""]), mock.patch.object(
-            compilation, "ask", return_value="q"
+    def test_cancelling_a_linux_build_redraws_its_menu_without_a_pause(self):
+        def cancel(*_args: object, **_kwargs: object) -> None:
+            console_tools.finish_tool("CANCELLED")
+
+        with mock.patch.object(dev_tools, "ask", side_effect=["1", "q"]), mock.patch.object(
+            compilation,
+            "select_build_output",
+            side_effect=cancel,
         ), mock.patch.object(dev_tools, "wait_for_enter") as pause, contextlib.redirect_stdout(io.StringIO()):
             dev_tools.cmd_linux_compilation_menu([])
         pause.assert_not_called()
@@ -83,14 +104,23 @@ class MenuTests(unittest.TestCase):
         def finish(_name: str, _arguments: List[str]) -> None:
             console_tools.finish_tool("DONE", folder=folder)
 
-        with mock.patch.object(dev_tools, "ask", side_effect=["1", "y", ""]), mock.patch.object(
+        with mock.patch.object(dev_tools, "ask", side_effect=["1", "y", "q"]), mock.patch.object(
             dev_tools, "run_command", side_effect=finish
         ), mock.patch.object(dev_tools, "wait_for_enter") as pause, mock.patch(
             "pyapp.DONT_CHANGE.scripts.app_api_support.show_in_explorer", return_value=True
         ) as explorer, contextlib.redirect_stdout(io.StringIO()):
             dev_tools.cmd_linux_compilation_menu([])
         pause.assert_not_called()
-        explorer.assert_called_once_with(str(folder))
+        explorer.assert_called_once_with(str(folder), "", new_window=True)
+
+    def test_a_generated_file_is_selected_in_explorer(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(dev_tools, "ask", return_value="y"), mock.patch(
+            "pyapp.DONT_CHANGE.scripts.app_api_support.show_in_explorer", return_value=True
+        ) as explorer:
+            program = Path(folder) / "app.exe"
+            program.touch()
+            dev_tools._offer_output_folder(program, "back")
+        explorer.assert_called_once_with(str(program.parent), str(program), new_window=True)
 
     def test_the_copies_have_the_order_of_their_originals_and_other_presets_follow(self):
         base = compilation._base_presets()
@@ -110,8 +140,11 @@ class MenuTests(unittest.TestCase):
             dev_tools, "ask", side_effect=["", "q"]
         ) as ask, mock.patch.object(dev_tools, "run_command") as run, mock.patch.object(
             dev_tools, "wait_for_enter"
-        ), mock.patch("builtins.print"):
+        ), contextlib.redirect_stdout(io.StringIO()) as shown:
             dev_tools.cmd_compilation_menu([])
+        marked = [line for line in shown.getvalue().splitlines() if line.endswith("<- Enter")]
+        self.assertEqual(len(marked), 2)  # one line each time the menu is shown
+        self.assertIn("Nuitka ", marked[0])
         self.assertEqual(ask.call_args.args[0], "Choose a number (Enter = Windows Browser · Presets / Nuitka):")
         run.assert_called_once_with("compile-app", ["--on-existing", "prompt", "--preset", "nuitka-exe-browser"])
 

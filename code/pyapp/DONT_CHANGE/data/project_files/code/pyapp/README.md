@@ -304,7 +304,7 @@ install that expires at the next exact sync, choose `scope="temporary"`.
 | --- | --- |
 | `change-python [version]` | Sets a new `python_version` and migrates: keep package versions, upgrade them, start with no packages, or undo. Before a switch to PyPy it lists the packages without a PyPy wheel and asks. |
 | `update-python` | Installs the newest patch release of the project's Python (with a loose `python_version` also a newer minor version) and rebuilds the environment if needed. |
-| `compilation` | Opens the compilation menu: `.exe` builds, and Linux builds and `test-linux` in WSL; see [compilation/](compilation/README.md). |
+| `compilation` | Opens the compilation menu: `.exe` builds, and Linux builds in WSL; see [compilation/](compilation/README.md). |
 | `check-ruff [--ruff-level LEVEL]` | Checks the app's lint and formatting. |
 | `check-pyrefly [--pyrefly-preset PRESET] [--fail-on-warnings]` | Type-checks the app with its Python environment. Warnings are shown and the check passes if there are no errors. Use `--fail-on-warnings` to block on warnings too. |
 | `check-ruff-pyrefly [...]` | Runs both checks with the same Pyrefly warning policy. Ruff findings still fail the check. |
@@ -514,7 +514,7 @@ to repair the launcher.
 
 On Linux, where the launcher does not run, `sh "Start without launcher --LINUX.sh"` starts the
 app with a Python you choose at the top of the file; it installs nothing. To see the app run on
-Linux from Windows, use `test-linux` in the compilation menu (WSL).
+Linux from Windows, build it and use **Test a Linux build** in the compilation menu (WSL).
 [fallback_start/README.md](fallback_start/README.md) has the details of both.
 
 ## Git

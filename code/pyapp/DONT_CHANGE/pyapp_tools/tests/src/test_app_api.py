@@ -189,7 +189,7 @@ class WithoutLauncherTests(unittest.TestCase):
             from pyapp.DONT_CHANGE.scripts.runtime import script_wrapper
         ran = threading.Event()
         with mock.patch.object(script_wrapper, "run_stop_callbacks", side_effect=ran.set):
-            script_wrapper.watch_session_end()
+            script_wrapper.app_stop.watch_session_end(script_wrapper.run_stop_callbacks)
             user = ctypes.windll.user32
             user.FindWindowExW.restype = ctypes.c_void_p
             user.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]

@@ -13,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Callable, Dict, Generator, List, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, Generator, Iterable, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
@@ -380,38 +380,23 @@ def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
     """Group Windows builds by launch mode, with preset and custom choices in each."""
     presets = _windows_presets()
     base = _base_presets()
-    labels = {
-        "pyinstaller": "PyInstaller",
-        "nuitka": "Nuitka",
-        "nuitka-optimized": "Nuitka optimized",
-    }
     variants = {"terminal": "Console", "no_terminal": "No console", "browser": "Browser"}
     settings: Dict[str, object]
     try:
         settings = _build_settings()
     except SetupError:
         settings = {}  # keep the edit and help options reachable
-    order = (
-        *(name for name in base if name in presets),
-        *(f"custom-{name}" for name in base if f"custom-{name}" in presets),
-        *(name for name in presets if name not in base and not (name.startswith("custom-") and name[7:] in base)),
-    )
     groups: Dict[Tuple[str, bool], List[Tuple[str, str, str]]] = {
         (variant, custom): [] for variant in variants for custom in (False, True)
     }
-    for name in order:
+    for name in menu_order(presets, base):
         preset = presets[name]
         original_variant = str(preset.get("variant", ""))
         variant = str(settings.get("variant") or original_variant)
         if variant not in variants:
             continue
         custom = name not in base
-        original = name[7:] if custom else name
-        compiler, _, suffix = original.partition("-exe")
-        if suffix.startswith("-optimized"):
-            compiler += "-optimized"
-        # Leave names of user-defined presets as written in the settings file.
-        label = labels.get(compiler, name) if original in base else name
+        label = menu_label(name, base)
         if variant != original_variant and original_variant in variants:
             label += f" ({variants[original_variant]})"
         description = str(preset.get("description", ""))
@@ -424,6 +409,24 @@ def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
         for (variant, custom), rows in groups.items()
         if rows
     ]
+
+
+def menu_order(presets: Iterable[str], base: Iterable[str]) -> List[str]:
+    """Standard presets first, then their editable copies in the same order, then the app's other presets."""
+    names, standard = list(presets), list(base)
+    ordered = [name for name in standard if name in names]
+    ordered += [f"custom-{name}" for name in standard if f"custom-{name}" in names]
+    return ordered + [name for name in names if name not in ordered]
+
+
+def menu_label(name: str, base: Iterable[str]) -> str:
+    """The compiler of a standard preset or its copy; other presets keep the name from the settings file."""
+    standard = set(base)
+    original = name[len("custom-") :] if name not in standard and name.startswith("custom-") else name
+    if original not in standard:
+        return name
+    compiler = "PyInstaller" if original.startswith("pyinstaller") else "Nuitka"
+    return compiler + (" optimized" if "-optimized" in original else "")
 
 
 def _preset_lines(presets: Dict[str, Dict[str, object]], current: str) -> Dict[str, str]:
@@ -1030,7 +1033,7 @@ def _compile_build(options: argparse.Namespace, build: BuildOptions, github_grou
     if program is None and not options.dry_run:
         raise SetupError(f"The Windows build did not produce an executable in {target}.")
     if program is not None and github_group is None and not options.dry_run:
-        finish_tool("DONE", folder=program.parent)
+        finish_tool("DONE", folder=program)
     return True
 
 

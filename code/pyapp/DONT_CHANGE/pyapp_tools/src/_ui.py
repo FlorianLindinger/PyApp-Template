@@ -5,6 +5,7 @@ Launcher status indicators are optional. Verification must still work when launc
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -63,6 +64,7 @@ def run(main: Callable[[], Optional[int]], failure_context: str = "") -> Optiona
         return main()
     except KeyboardInterrupt:
         warn("Stopped with Ctrl+C.")
+        _wait_after_interrupt()
         return 130
     except (OSError, RuntimeError) as problem:  # includes timeouts and missing files
         if failure_context:
@@ -98,7 +100,19 @@ def _run_interactive(main: Callable[[], Optional[int]]) -> Optional[int]:
             console_tools.finish_tool("FAILED")
         elif name == "release" and ("--quick" in sys.argv or "--skip-tests" in sys.argv):
             console_tools.finish_tool("CHECK OUTPUT")
+        elif name.startswith(("check_", "test_", "verify_")):
+            console_tools.finish_tool("PASSED")
         return code
+
+
+def _wait_after_interrupt() -> None:
+    """Keep the output readable: cmd's "Terminate batch job (Y/N)?" comes next, and "Y" closes the window."""
+    owns_window = os.environ.get("PYAPP_TOOL") == Path(sys.argv[0]).name
+    if not owns_window or os.environ.get("PYAPP_ENTRYPOINT_NO_PAUSE") == "1" or not interactive():
+        return
+    if sys.stdin is not None and sys.stdin.isatty():
+        with contextlib.suppress(EOFError, KeyboardInterrupt):
+            input("Press Enter to continue.")
 
 
 def _interactive() -> bool:

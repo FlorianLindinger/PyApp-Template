@@ -279,6 +279,73 @@ class LinuxCompilation(unittest.TestCase):
             confirm.assert_called_once()
             wsl.assert_not_called()
 
+    def test_missing_linux_packages_are_installed_with_one_sudo_call(self):
+        def only_wsl_works(_distribution: str, arguments: List[str]) -> bool:
+            return arguments == ["true"]
+
+        for command in (linux_build.cmd_setup_linux, linux_build.cmd_test_linux):
+            with self.subTest(command=command.__name__), mock.patch.object(
+                linux_build, "_wsl_succeeds", side_effect=only_wsl_works
+            ), mock.patch.object(linux_build, "_ask_yes", return_value=True), mock.patch.object(
+                linux_build, "wsl", return_value="/linux/path"
+            ) as wsl, contextlib.redirect_stdout(io.StringIO()):
+                command([])
+            with_sudo = [call.args[1] for call in wsl.call_args_list if "sudo" in call.args[1]]
+            self.assertEqual(len(with_sudo), 1)  # each WSL call would ask for the password again
+            self.assertTrue(set(linux_build.LINUX_PACKAGES) <= set(with_sudo[0]))
+
+    def test_linux_setup_asks_for_no_password_when_everything_is_installed(self):
+        with mock.patch.object(linux_build, "_wsl_succeeds", return_value=True), mock.patch.object(
+            linux_build, "wsl"
+        ) as wsl, contextlib.redirect_stdout(io.StringIO()):
+            linux_build.cmd_setup_linux([])
+        wsl.assert_not_called()
+
+    def test_a_finished_linux_build_is_started_and_several_are_offered(self):
+        def build_name(_distribution: str, path: Path) -> str:
+            return path.parent.name
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            compilation, "OUTPUT", Path(folder)
+        ), mock.patch.object(linux_build, "_wsl_succeeds", return_value=True), mock.patch.object(
+            linux_build, "linux_path", side_effect=build_name
+        ), mock.patch.object(linux_build, "wsl") as wsl, mock.patch.object(
+            compilation, "ask"
+        ) as ask, contextlib.redirect_stdout(io.StringIO()) as shown:
+            linux_build.cmd_run_linux_build([])
+            self.assertIn("There is no Linux build yet.", shown.getvalue())
+            wsl.assert_not_called()
+            for age, name in enumerate(("newer", "older")):
+                archive = Path(folder) / "linux" / name / "my-linux-app-linux-x86_64.tar.gz"
+                archive.parent.mkdir(parents=True)
+                archive.touch()
+                os.utime(archive, (1_000_000 - age, 1_000_000 - age))
+                if name == "newer":
+                    linux_build.cmd_run_linux_build([])
+                    ask.assert_not_called()
+                    self.assertEqual(wsl.call_args.args[1][-2:], ["newer", "my-linux-app"])
+            ask.return_value = "2"
+            linux_build.cmd_run_linux_build([])
+            self.assertEqual(wsl.call_args.args[1][-2:], ["older", "my-linux-app"])
+            ask.return_value = ""
+            linux_build.cmd_run_linux_build([])
+            self.assertEqual(wsl.call_count, 2)
+
+    def test_tkinter_is_found_in_every_import_form(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "app.py"
+            for text, expected in (
+                ("import tkinter as tk", True),
+                ("def f():\n    from tkinter import ttk", True),
+                ("import tkinter.ttk", True),
+                ("from . import tkinter", False),
+                ("import tkinterdnd2", False),
+                ("not python", False),
+            ):
+                with self.subTest(text=text):
+                    source.write_text(text, encoding="utf-8")
+                    self.assertEqual(linux_build._imports_tkinter([source]), expected)
+
     def test_windows_flags_and_gui_preset_rejected_before_wsl(self):
         for build in (
             compilation.BuildOptions("nuitka-exe", "onefile", "no_terminal", []),
@@ -304,8 +371,11 @@ class LinuxCompilation(unittest.TestCase):
                 root = Path(folder)
                 output = root / "compilation" / "output"
 
-                def fake_wsl(_distribution: str, arguments: List[str]) -> str:
+                def fake_wsl(_distribution: str, arguments: List[str], **_options: object) -> str:
                     job = json.loads(Path(arguments[-1]).read_text(encoding="utf-8"))
+                    # The example app is a Tkinter window that reads its settings through pyapp_api.
+                    self.assertIn("--enable-plugin=tk-inter", job["extra"])
+                    self.assertIn("--include-module=pyapp.developer_settings", job["extra"])
                     destination = Path(job["output"])
                     (destination / archive_name).touch()
                     (destination / "compilation-report.xml").touch()
@@ -348,7 +418,9 @@ class LinuxCompilation(unittest.TestCase):
             )
             commands = []
 
-            def fake_run(arguments: List[str], cwd: Optional[Path] = None) -> None:
+            def fake_run(
+                arguments: List[str], cwd: Optional[Path] = None, env: Optional[Dict[str, str]] = None
+            ) -> None:
                 commands.append(arguments)
                 if "nuitka" in arguments and "-m" in arguments:
                     build_output = Path(next(a.split("=", 1)[1] for a in arguments if a.startswith("--output-dir=")))
@@ -373,7 +445,9 @@ class LinuxCompilation(unittest.TestCase):
             self.assertFalse(any(any(a.startswith("--windows-") for a in command) for command in commands))
             self.assertEqual((output / "linux-requirements.txt").read_text(), "example==1\n")
 
-            def failing_run(arguments: List[str], cwd: Optional[Path] = None) -> None:
+            def failing_run(
+                arguments: List[str], cwd: Optional[Path] = None, env: Optional[Dict[str, str]] = None
+            ) -> None:
                 fake_run(arguments, cwd)
                 if "nuitka" in arguments and "-m" in arguments:
                     raise subprocess.CalledProcessError(1, arguments)

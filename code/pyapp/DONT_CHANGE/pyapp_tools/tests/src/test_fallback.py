@@ -155,6 +155,23 @@ class FallbackStartTests(unittest.TestCase):
         self.assertIn(str(code / "app"), output)
         self.assertIn("system Python", output)
 
+    def test_linux_shell_can_import_the_launcher_paths_and_settings(self):
+        # Part of the Linux checks (test_linux.py runs every test_linux_shell_*); the example app needs both.
+        code = (
+            "from pyapp.DONT_CHANGE import pyapp_settings as p; from pyapp.DONT_CHANGE.scripts.config import settings; "
+        )
+        code += "assert settings().program_name; print(p.GENERATED_DIR)"
+        result = subprocess.run(  # noqa: S603
+            [sys.executable, "-B", "-c", code],
+            cwd=str(DONT_CHANGE.parents[1]),
+            env={key: value for key, value in os.environ.items() if key != "LOCALAPPDATA"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(result.stdout.strip()), DONT_CHANGE.parent / "generated")
+
     @unittest.skipUnless(os.name == "posix", "Linux/POSIX shell")
     def test_linux_shell_uses_an_explicit_python_path_with_spaces(self):
         code = self.project('main_script_path = "../app/run.py"\n')

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -31,6 +32,20 @@ except Exception:  # the watchdog shows this output, also for launches without a
 
     traceback.print_exc()
     sys.exit(3)  # WrapperExit.INIT_FAILED: the protocol module itself failed to load
+
+
+def _load_app_stop() -> Any:
+    """Load the shared stop handlers by path: the app's import path may not contain the launcher."""
+    path = Path(__file__).resolve().parents[1] / "desktop" / "app_stop.py"
+    spec = importlib.util.spec_from_file_location("_pyapp_app_stop", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+app_stop = _load_app_stop()
 
 log_file = None
 # app_api_support.record_output once issue_log_lines records output (see record_recent_output).
@@ -645,15 +660,19 @@ def first_output_callback(browser_ui: str) -> Callable[[], None]:
 
 
 def confirm_keyboard_interrupt(program_name: str) -> bool:
-    from pyapp.DONT_CHANGE.scripts.desktop import app_stop
-
     return app_stop.confirm_keyboard_interrupt(program_name)
 
 
 def install_keyboard_interrupt_policy(action: str, program_name: str, stop_request: str = "") -> None:
-    from pyapp.DONT_CHANGE.scripts.desktop import app_stop
+    def confirm(name: str) -> bool:
+        return confirm_keyboard_interrupt(name)  # looked up at Ctrl+C, so tests never open the real dialog
 
-    app_stop.install_keyboard_interrupt_policy(action, program_name, stop_request, confirm=confirm_keyboard_interrupt)
+    app_stop.install_keyboard_interrupt_policy(
+        action,
+        program_name,
+        stop_request,
+        confirm=confirm,
+    )
 
 
 def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, context_lines: Tuple[int, int]) -> None:
@@ -689,9 +708,7 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
     )
     sys.modules.setdefault("pyapp_api", app_api)
     if os.name == "nt":
-        from pyapp.DONT_CHANGE.scripts.desktop.app_stop import install_windows_stop_handlers
-
-        install_windows_stop_handlers(run_stop_callbacks)
+        app_stop.install_windows_stop_handlers(run_stop_callbacks)
 
 
 def close_first_window_to_tray(program_name: str, stop_request: str, notify: bool = True) -> None:
@@ -712,12 +729,6 @@ def close_first_window_to_tray(program_name: str, stop_request: str, notify: boo
             time.sleep(0.25)
 
     threading.Thread(target=wait_and_apply, name="PyApp close to tray", daemon=True).start()
-
-
-def watch_session_end() -> None:
-    from pyapp.DONT_CHANGE.scripts.desktop import app_stop
-
-    app_stop.watch_session_end(run_stop_callbacks)
 
 
 class RecordingStream:
@@ -761,8 +772,6 @@ def finish_requested_stop(config: Dict[str, Any]) -> None:
 
 
 def run_stop_callbacks() -> None:
-    from pyapp.DONT_CHANGE.scripts.desktop import app_stop
-
     app_stop.run_stop_callbacks()
 
 

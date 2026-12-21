@@ -18,6 +18,7 @@ from pathlib import Path
 
 def make_abs(x: str) -> str:
     """Make a path absolute relative to this file when it is relative."""
+    x = x.replace("\\", os.sep)  # the app reads these paths on Linux too
     return os.path.normpath(x if Path(x).is_absolute() else Path(__file__).parent / x)
 
 # ------------------------
@@ -66,7 +67,7 @@ APP_ACTIONS_DIR = SCRIPTS_DIR + "\\actions"
 ENTRY_BATCHES_DIR = DONT_CHANGE_DIR + "\\B"          # short shortcut targets
 DATA_DIR = DONT_CHANGE_DIR + "\\data"
 # Everything the launcher creates and maintains. UPDATE scripts/bootstrap/*.bat and code/pyapp/.gitignore too.
-GENERATED_DIR = BACKEND_DIR + "\\generated"
+GENERATED_DIR = make_abs("..\\generated")
 
 # ------------------------
 # protected: what existing projects rely on
@@ -141,6 +142,7 @@ PROTECTED_DEV_TOOL_COMMANDS = [
     "compile-app",
     "setup-linux",
     "test-linux",
+    "run-linux-build",
     "compile-linux",
     "validate-syntax",
     "clean-compilation",
@@ -365,11 +367,11 @@ PROTECTED_BASELINE_PATH = make_abs("data\\protected_baseline.json")
 # ------------------------
 # settings files
 
-DEV_SETTINGS_PATH = BACKEND_DIR + "\\developer_settings.py"
+DEV_SETTINGS_PATH = make_abs("..\\developer_settings.py")
 # Answers to Setup's offers of the packages in requirements.txt, pyproject.toml, ... (committed).
 PACKAGE_FILES_SEEN_PATH = BACKEND_DIR + "\\package_files_seen.json"
 DEV_SETTINGS_DIR = BACKEND_DIR
-DEFAULT_SETTINGS_PATH = DATA_DIR + "\\developer_settings_default.py"  # defaults for missing settings
+DEFAULT_SETTINGS_PATH = make_abs("data\\developer_settings_default.py")  # defaults for missing settings
 
 # ------------------------
 # Windows programs
@@ -388,7 +390,7 @@ POWERSHELL_EXE = WINDOWS_DIR + "\\System32\\WindowsPowerShell\\v1.0\\powershell.
 LOCAL_UV_DIR = GENERATED_DIR + "\\uv"                 # uv.exe when installed locally
 LOCAL_UV_EXE = LOCAL_UV_DIR + "\\uv.exe"
 # Per-user uv, not on PATH: fetched when the usual uv is too old for a Python. UPDATE scripts/bootstrap/resolve_runtime.* too.
-SHARED_UV_EXE = (os.environ.get("LOCALAPPDATA") or str(Path("~\\AppData\\Local").expanduser())) + "\\PyApp-Template\\uv\\uv.exe"
+SHARED_UV_EXE = (os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")) + "\\PyApp-Template\\uv\\uv.exe"
 LOCAL_PYTHONS_DIR = GENERATED_DIR + "\\pythons"       # uv-managed Pythons when python_source = "local"
 SELF_CONTAINED_UNDO_PATH = GENERATED_DIR + "\\self_contained_undo.json"  # settings before make-self-contained
 LOCAL_UV_CACHE_DIR = GENERATED_DIR + "\\uv-cache"     # only used when uv_cache = "local"

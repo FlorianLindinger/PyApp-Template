@@ -11,6 +11,8 @@ rem Opened inside a ZIP, Windows unpacks only this file, so the rest of the proj
 for %%F in ("%~dp0code\pyapp\DONT_CHANGE\B\run.bat") do if not exist "%%~F" goto not_extracted
 :: This outer window owns the final prompt, even if the child shell exits.
 set "PYAPP_ENTRYPOINT_NO_PAUSE=1"
+rem After Ctrl+C the tool waits itself, before cmd asks whether to terminate this batch file.
+set "PYAPP_PAUSE_AFTER_CTRL_C=1"
 rem Run Setup in a second command interpreter (%ComSpec% is cmd.exe): even if something in it
 rem closes its shell, this window survives to show the result. The ^" marks keep the inner quotes.
 "%ComSpec%" /d /s /c ^""%~dp0code\pyapp\DONT_CHANGE\B\run.bat" setup^"

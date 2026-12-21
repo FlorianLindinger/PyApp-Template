@@ -276,6 +276,30 @@ class TaskbarTests(unittest.TestCase):
                 ]
                 self.assertEqual(send.call_args_list, expected if replaced else [])
 
+    def test_a_compiled_program_finds_tks_icon_in_its_unpacked_folder(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows
+
+        def file_icons(file: Path) -> List[int]:
+            return [7] if file.name == "tk86t.dll" else []
+
+        def render(handle: int) -> bytes:
+            return b"feather" if handle in (7, 8) else b"generic"
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            windows, "_window_icon", return_value=8
+        ), mock.patch.object(
+            windows, "_program_of_window", return_value=str(Path(folder) / "app.exe")
+        ), mock.patch.object(windows, "_file_icons", side_effect=file_icons), mock.patch.object(
+            windows, "_render", side_effect=render
+        ), mock.patch.object(windows, "_user32"):
+            unpacked = Path(folder) / "_MEI1"
+            unpacked.mkdir()
+            (unpacked / "tk86t.dll").touch()
+            self.assertFalse(windows.ProjectIcon("icon.ico").shows_default_icon(5))
+            module = unpacked / "pyapp" / "DONT_CHANGE" / "scripts" / "desktop" / "app_window_settings.pyc"
+            with mock.patch.object(windows, "__file__", str(module)):
+                self.assertTrue(windows.ProjectIcon("icon.ico").shows_default_icon(5))
+
     def test_app_windows_can_stay_on_top_whatever_framework_made_them(self):
         from pyapp.DONT_CHANGE.scripts.desktop import app_window_settings as windows
 

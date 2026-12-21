@@ -496,6 +496,8 @@ class ProjectIcon:
         program = _program_of_window(hwnd)
         if program not in self._defaults:
             files = [Path(program), *Path(program).parent.glob("DLLs/*tk*.dll"), *Path(program).parent.glob("*tk*.dll")]
+            # A compiled single .exe unpacks its modules and DLLs into a temporary folder.
+            files += Path(__file__).parents[4].glob("*tk*.dll")
             defaults = {_render(handle) for file in files for handle in _file_icons(file)}
             defaults.add(_render(_user32().LoadIconW(None, ctypes.c_void_p(IDI_APPLICATION))))
             self._defaults[program] = defaults

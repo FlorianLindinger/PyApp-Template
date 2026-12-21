@@ -4,6 +4,23 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- Starting an app from source on Linux no longer fails with "Could not determine home directory". Linux
+  builds include Tcl/Tk when the app imports tkinter, and the settings that `pyapp_api` reads.
+- The Linux submenu lists every folder and single-executable build directly. Linux setup installs all
+  packages in one step, so Linux asks for the password once, and not at all when everything is installed.
+  An app that fails in Linux is no longer reported as a missing setup.
+- Enter in the Linux submenu builds the preset of `all-linux-builds`, by default the folder built with
+  Nuitka: it starts without unpacking, and both formats are shared as one archive. `q` goes back.
+- The Linux submenu no longer offers to run the app from source. The command `test-linux` still works.
+- GUI windows of compiled single `.exe` programs show the project's icon instead of Tk's feather.
+- After Ctrl+C, developer tools, checks, tests, Setup and the fallback start keep their window open until you
+  press Enter. Before, answering "Terminate batch job (Y/N)?" with Y closed it with its output. The Setup,
+  `regenerate icons.cmd` and `run_all_tests.cmd` of an existing app need a copy from the template for this.
+- **Test a Linux build** (`run-linux-build`) starts a finished Linux build in WSL and asks which one if
+  there are several.
+- The compilation menu marks the build that Enter starts in green.
+- Opening the output folder after a build uses a new Explorer window and selects the generated file.
+- Cancelling *clean* or *package-files* returns directly to the menu, and *export* offers to open its folder.
 - Cancelling a developer tool prompt returns directly to its menu. Completed builds show **Done**,
   highlight the terminal in green, and offer to open the output folder. Failed builds show red.
 - Compiled Windows apps use the configured app name for default GUI titles, share window settings with
@@ -14,8 +31,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 - **Compilation Tools Menu.bat** groups Windows presets and custom builds by Console, No console, and Browser.
   Each mode offers PyInstaller, Nuitka, and Nuitka optimized. **Make portable** is option 0.
-  **Build release locally** uses the presets configured for GitHub Actions. The Linux submenu offers
-  folder and single-executable builds, WSL setup, and testing from source.
+  **Build release locally** uses the presets configured for GitHub Actions. The Linux submenu also
+  offers WSL setup and testing a finished build.
 
 - The offline Windows check for a self-contained copy now sends input through the Browser shortcut
   and verifies that Stop ends both the app and the browser-terminal host.

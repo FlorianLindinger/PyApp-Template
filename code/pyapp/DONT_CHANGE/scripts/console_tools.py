@@ -197,7 +197,7 @@ def tool_progress(label: str) -> Generator[None, None, None]:
 
 
 def finish_tool(outcome: str, *, folder: Optional[Path] = None) -> None:
-    """Override the default success for an operation that returned normally."""
+    """Override the default success; offer to open ``folder``, or to show it in Explorer if it is a file."""
     global _tool_outcome, _result_folder
     _tool_outcome, _result_folder = outcome, folder
     if _active_tool:

@@ -6,6 +6,8 @@ rem The launcher's tests are not included: they belong to the template, not to y
 rem Arguments go to pytest or unittest, e.g. -k name -v. Batch basics: see ../pyapp/DONT_CHANGE/B/W.bat.
 rem The window stays open at the end, so the result can be read after a double-click.
 set "PYAPP_ENTRYPOINT_NO_PAUSE=1"
+rem After Ctrl+C the tool waits itself, before cmd asks whether to terminate this batch file.
+set "PYAPP_PAUSE_AFTER_CTRL_C=1"
 call "%~dp0..\pyapp\DONT_CHANGE\B\run.bat" dev run-tests %*
 set "tests_exit_code=%ERRORLEVEL%"
 rem Get the ESC character into the variable esc; ESC sequences such as [1;37;41m color the text.

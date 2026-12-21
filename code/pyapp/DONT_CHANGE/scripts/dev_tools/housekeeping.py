@@ -21,6 +21,7 @@ from pyapp.DONT_CHANGE.scripts.config import (
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ask,
+    finish_tool,
     print_choices,
     print_fields,
     print_heading,
@@ -129,6 +130,7 @@ def cmd_clean(_arguments: List[str]) -> None:
     chosen = ask("Numbers to clean (space separated), Enter = cancel:").replace(",", " ").split()
     keys = {options[int(c) - 1][0] for c in chosen if c.isdecimal() and 1 <= int(c) <= len(options)}
     if not keys or not confirm("Delete permanently?"):
+        finish_tool("CANCELLED")
         print_info("Nothing was deleted.")
         return
     in_use = 0

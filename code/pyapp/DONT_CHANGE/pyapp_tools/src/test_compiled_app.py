@@ -94,6 +94,15 @@ def observe(window, predicate, seconds):
     return bool(predicate())
 
 
+def shows_project_icon(hwnd):
+    import pyapp_build
+    from pyapp.DONT_CHANGE.scripts.desktop.app_window_settings import _load_icon, _render, _window_icon
+
+    icon = _window_icon(hwnd)
+    project_icon = str(Path(pyapp_build.__file__).with_name("app.ico"))
+    return bool(icon) and _render(icon) == _render(_load_icon(project_icon, 11, 12))  # SM_C?ICON
+
+
 def window_probe(result, check_tray):
     import ctypes
     from ctypes import wintypes
@@ -109,6 +118,7 @@ def window_probe(result, check_tray):
 
     titled = observe(window, lambda: _window_title(hwnd) == os.environ["PROGRAM_NAME"], 4)
     window.title("Compiled window probe")
+    with_icon = observe(window, lambda: shows_project_icon(hwnd), 4)
     if check_tray:
         started = pyapp_api.minimize_to_tray(notify=False)
         hidden = started and observe(window, lambda: not user.IsWindowVisible(hwnd), 4)
@@ -139,7 +149,7 @@ def window_probe(result, check_tray):
     user.PostMessageW(hwnd, 0x0010, 0, 0)
     accepted = observe(window, lambda: closed, 4)
     window.destroy()
-    return {{"restored": restored, "vetoed": vetoed, "closed": accepted, "titled": titled, "forwarded": forwarded}}
+    return {{"restored": restored, "vetoed": vetoed, "closed": accepted, "titled": titled, "with_icon": with_icon, "forwarded": forwarded}}
 
 
 def main():
@@ -579,6 +589,7 @@ def _check_focus_and_restart(app: _App) -> None:
         found = json.loads(result.read_text(encoding="utf-8"))
         _expect("first instance restored", found["restored"], True)
         _expect("default GUI named after app", found["titled"], True)
+        _expect("default GUI has the project's icon", found["with_icon"], True)
         _expect("second start forwarded", found["forwarded"], [[["file to open"], str(app.work)]])
         _expect("first close vetoed", found["vetoed"], True)
         _expect("second close accepted", found["closed"], True)

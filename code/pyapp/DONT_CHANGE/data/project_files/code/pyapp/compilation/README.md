@@ -492,23 +492,22 @@ tray, browser console and its supervision/settings are not embedded or ported to
 The resulting program runs on compatible Linux systems without a separately installed Python.
 Windows-only imports and dependencies in your app still need Linux alternatives or platform guards.
 
-To run the app from source on Linux, open **Linux build tools** in Compilation Tools and select **Test Linux from source**.
+**Test a Linux build** (`run-linux-build`) starts a finished build from `output/linux/` in WSL, and asks which one if there are several.
 
 1. If Ubuntu is not installed: open an **administrator** Windows terminal and run
    `"Open Developer Tools Menu.cmd" setup-linux --install-wsl` in `code\pyapp`. Restart Windows if requested; start Ubuntu once and finish
    its user/password setup. This uses [Microsoft's WSL installation](https://learn.microsoft.com/en-us/windows/wsl/basic-commands).
-2. Run *setup-linux* in Compilation Tools. This installs
-   `build-essential`, `patchelf`, `python3`, `curl`, `ca-certificates`, and `git` through Ubuntu's apt;
-   sudo can ask for your Ubuntu password. These build prerequisites remain installed.
+2. Run **Set up Linux builds** in the Linux build tools. This installs
+   `build-essential`, `patchelf`, `python3`, `python3-tk`, `curl`, `ca-certificates`, and `git` through Ubuntu's apt;
+   sudo asks once for your Ubuntu password. These build prerequisites remain installed.
 3. Edit `all-linux-builds` in [`modifiable_presets.json`](modifiable_presets.json). It has the same options
    as `all-windows-builds` and is independent of it. Default: standalone folder, terminal variant. Windows-only
    options such as `--msvc`, `--mingw` and `--windows-*`, and presets without `-console`, are rejected.
    A Linux GUI app can still be built with its Qt/Tk plugins; desktop launch behavior is a separate concern.
-4. Open **Linux build tools** in Compilation Tools and choose **Build folder** or **Build executable**.
-   Start with the folder format so you can inspect bundled libraries and data. For Tkinter, enable the
-   `tk-inter` plugin in the Linux build settings so Nuitka includes the Tcl/Tk runtime files. The picker shows
-   standard and custom presets for that format. Press `e` to open
-   your own presets. The result goes to `code/pyapp/compilation/output/linux/<preset>/`.
+4. Open **Linux build tools** in Compilation Tools and choose a build under **Linux Folder executable** or
+   **Linux Single executable**; both list the standard presets and your custom ones.
+   Start with the folder format so you can inspect bundled libraries and data. Apps that import tkinter
+   get the Tcl/Tk runtime files automatically. The result goes to `code/pyapp/compilation/output/linux/<preset>/`.
 
 Examples, from a terminal in `code\pyapp`:
 

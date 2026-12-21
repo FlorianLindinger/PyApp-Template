@@ -347,8 +347,11 @@ def close_behavior() -> Dict[str, Any]:
     }
 
 
-def show_in_explorer(folder: str, select: str = "") -> bool:
-    """Open ``folder`` in Explorer (created if missing), with the file ``select`` selected if it exists."""
+def show_in_explorer(folder: str, select: str = "", *, new_window: bool = False) -> bool:
+    """Open ``folder`` in Explorer (created if missing), with the file ``select`` selected if it exists.
+
+    ``new_window``: do not reuse an open Explorer window, which can stay behind the terminal.
+    """
     explorer = os.environ.get("WINDIR", "C:\\Windows") + "\\explorer.exe"
     if select and Path(select).is_file():
         # Explorer reads "/select," and the path as one argument, so the command line is built here;
@@ -360,6 +363,11 @@ def show_in_explorer(folder: str, select: str = "") -> bool:
     if not folder:
         return False
     Path(folder).mkdir(parents=True, exist_ok=True)
+    if new_window:
+        import subprocess
+
+        subprocess.Popen(f'"{explorer}" /n,"{folder}"')  # noqa: S603 - one argument, as for /select above
+        return True
     os.startfile(folder)  # noqa: S606 - the launcher's own log folder
     return True
 

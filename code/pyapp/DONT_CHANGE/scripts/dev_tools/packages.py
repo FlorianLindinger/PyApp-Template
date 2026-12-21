@@ -335,3 +335,4 @@ def cmd_export(_arguments: List[str]) -> None:
         ]
     )
     print_success(f'Wrote "{display_path(paths.EXPORTED_REQUIREMENTS_PATH)}".')
+    finish_tool("DONE", folder=Path(paths.EXPORTED_REQUIREMENTS_PATH))
