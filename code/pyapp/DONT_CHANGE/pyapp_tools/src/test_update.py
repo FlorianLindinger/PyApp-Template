@@ -25,7 +25,7 @@ from typing import Dict, List
 import _git
 import _ui
 import test_fresh_clone as fresh
-from _paths import PROJECT_ROOT
+from _paths import CODE_DIR, PROJECT_ROOT
 
 # Newer than any release, so the update is offered whatever version this commit has.
 NEW_VERSION = "999.0.0"
@@ -153,6 +153,7 @@ def check_app_update(app: Path, root: Path, marker: Path, shipped: List[str]) ->
 
     ``shipped`` are the files of the app's release.
     """
+    sys.path.insert(0, str(CODE_DIR))
     from pyapp.DONT_CHANGE.scripts.standalone import app_files
 
     env, log = fresh.clean_environment(), root / "log.txt"
