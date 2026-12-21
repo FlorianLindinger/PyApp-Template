@@ -62,6 +62,9 @@ nuitka-crash-report.xml
 
 # User profiles and captures in portable mode.
 /app-data/
+# Editable settings generated from code/pyapp/default_settings.py.
+/code/settings.py
+/code/settings.lock
 
 # Optional Setup-generated command-line entry points.
 /batch_shortcuts/

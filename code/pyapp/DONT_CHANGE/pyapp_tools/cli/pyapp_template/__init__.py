@@ -145,6 +145,7 @@ def add_launcher(
     with tempfile.TemporaryDirectory(prefix=".pyapp-", dir=str(project)) as folder:
         files = _unpack(archive, Path(folder))
         _set_settings(files / SETTINGS, values, python, packages)
+        (files / "code" / "pyapp" / "default_settings.py").unlink(missing_ok=True)
         wanted = [path.relative_to(files).as_posix() for path in files.rglob("*") if path.is_file()]
         wanted = [item for item in wanted if ADDED.fullmatch(item)]
         kept = [item for item in wanted if (project / item).exists()]

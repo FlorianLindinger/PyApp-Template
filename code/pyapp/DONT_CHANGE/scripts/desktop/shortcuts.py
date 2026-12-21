@@ -49,7 +49,6 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import print_warn
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import (
-    make_abs_path_relative_to_file,
     sanitize_filename,
 )
 from pyapp.DONT_CHANGE.scripts.standalone.shortcut_files import create_shortcut
@@ -451,13 +450,14 @@ def remove_shortcuts(paths: Iterable[str], keep: Iterable[str] = ()) -> List[str
     return removed
 
 
-def shortcut_targets(s: Union[ModuleType, SimpleNamespace]) -> Dict[str, str]:
+def shortcut_targets(s: Union[ModuleType, SimpleNamespace], *, installed: Optional[Path] = None) -> Dict[str, str]:
     """The file or folder each "open" shortcut opens with the current settings (for Setup and the browser page).
 
     The shortcuts themselves carry no path: their B\\*.bat resolves it from the settings on every
     click. "" means the folder can only be resolved at click time (a path relative to the start
     folder, or with date codes in its folder part) or there is no settings file.
     """
+    from pyapp.DONT_CHANGE.scripts.app_data import settings_file
     from pyapp.DONT_CHANGE.scripts.config import main_script_path
     from pyapp.DONT_CHANGE.scripts.launcher_ui import get_log_folder_path
 
@@ -467,9 +467,12 @@ def shortcut_targets(s: Union[ModuleType, SimpleNamespace]) -> Dict[str, str]:
         ("crash_logs", s.crash_log_path, s.crash_log_path_is_relative_to_start_folder_if_relative),
     ):
         fixed_folder = path and not relative and "%" not in str(Path(path).parent)
-        targets[kind] = (get_log_folder_path(path, False) or "") if fixed_folder else ""
-    if s.user_settings_path:
-        targets["settings"] = make_abs_path_relative_to_file(s.user_settings_path, DEV_SETTINGS_PATH)
+        if installed is not None:
+            subfolder = "logs" if kind == "logs" else "crash logs"
+            targets[kind] = get_log_folder_path(path, False, folder=installed / subfolder) or ""
+        else:
+            targets[kind] = (get_log_folder_path(path, False) or "") if fixed_folder else ""
+    targets["settings"] = settings_file(s.user_settings_path, installed, developer_file=DEV_SETTINGS_PATH)
     return targets
 
 

@@ -1324,6 +1324,9 @@ class PrestartedWatchdog(unittest.TestCase):
 
         settings = config.settings()
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
+            installed = Path(folder) / "data"
+            stack.enter_context(mock.patch.object(settings, "user_state_mode", "installed"))
+            stack.enter_context(mock.patch.object(settings, "user_data_folder", str(installed)))
             stack.enter_context(mock.patch.dict(os.environ))
             stack.enter_context(mock.patch.object(start_program, "settings", return_value=settings))
             stack.enter_context(mock.patch.object(start_program, "validate"))
@@ -1352,6 +1355,8 @@ class PrestartedWatchdog(unittest.TestCase):
             ensure.assert_called_once_with(interactive=True, fast_only=True)
             hide.assert_called_once_with(settings.hide_root_items)
             env = prestarted.release.call_args.args[0]
+            self.assertEqual((env["PYAPP_DATA_MODE"], env["PYAPP_DATA_DIR"]), ("installed", str(installed)))
+            self.assertTrue((installed / "settings.py").is_file())
             self.assertFalse({"PYAPP_HIDDEN_START", "PYAPP_VISIBLE_RESTART"} & set(env))
             self.assertEqual(env["PYAPP_RUN_DIR"], folder)
             self.assertEqual(json.loads(env["PYAPP_APP_PYTHON"])["exe"], "app-python.exe")
@@ -1514,6 +1519,7 @@ class StartupSplash(unittest.TestCase):
 
         settings = config.settings()
         with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(settings, "user_state_mode", "portable"))
             stack.enter_context(mock.patch.object(start_program, "settings", return_value=settings))
             stack.enter_context(mock.patch.object(start_program, "resolve_mode", return_value="no_terminal"))
             stack.enter_context(mock.patch.object(start_program, "set_terminal_appearance_once"))

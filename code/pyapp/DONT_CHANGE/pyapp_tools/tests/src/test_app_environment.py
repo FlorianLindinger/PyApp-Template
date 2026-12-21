@@ -16,6 +16,17 @@ from pyapp.DONT_CHANGE.scripts.runtime import bg_watchdog as watchdog
 
 
 class AppEnvironmentTests(unittest.TestCase):
+    def test_installed_settings_and_crash_paths_follow_the_run_folder(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(
+            os.environ, {"PYAPP_DATA_MODE": "installed", "PYAPP_DATA_DIR": folder}
+        ):
+            root = Path(folder)
+            env = watchdog.app_environment(self.settings(), False, str(root / "logs" / "run.log"), "")
+            self.assertEqual(env["USER_SETTINGS_PATH"], str(root / "settings.py"))
+            self.assertEqual(env["LOG_DIR"], str(root / "logs"))
+            self.assertEqual(env["CRASH_LOG_DIR"], str(root / "crash logs"))
+            self.assertFalse((root / "settings.py").exists())
+
     def test_explicit_working_directory_accepts_absolute_and_settings_relative_paths(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

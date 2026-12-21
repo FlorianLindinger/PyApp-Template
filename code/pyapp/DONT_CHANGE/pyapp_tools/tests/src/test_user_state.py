@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from typing import Mapping, Optional
 from unittest import mock
 
 import project_location  # noqa: F401 - makes the launcher importable
 from pyapp.DONT_CHANGE import app_api
-from pyapp.DONT_CHANGE.scripts.standalone import user_state
+from pyapp.DONT_CHANGE.scripts.standalone import app_logs, user_state
 
 
 class UserStateTests(unittest.TestCase):
@@ -139,7 +141,7 @@ class UserStateTests(unittest.TestCase):
         local_before, installed_before = local.path.read_bytes(), installed.path.read_bytes()
 
         with self.assertRaises(app_api.UserStateCancelled):
-            self.open("prompt", choose=mock.Mock(side_effect=[2, -1]))
+            self.open("prompt_installed", choose=mock.Mock(side_effect=[2, -1]))
 
         self.assertEqual(local.path.read_bytes(), local_before)
         self.assertEqual(installed.path.read_bytes(), installed_before)
@@ -153,18 +155,24 @@ class UserStateTests(unittest.TestCase):
         installed_before = installed.path.read_bytes()
 
         choose = mock.Mock(side_effect=[3, 0])
-        reset = self.open("prompt", defaults={"color": "white"}, choose=choose)
+        reset = self.open("prompt_installed", defaults={"color": "white"}, choose=choose)
 
         self.assertEqual((reset.path, reset.values), (local.path, {"color": "white"}))
         self.assertEqual(installed.path.read_bytes(), installed_before)
         (backup,) = tuple(local.path.parent.glob("backups/*.json"))
         self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["values"], {"color": "green"})
-        self.assertEqual(self.open("prompt", choose=choose).values, {"color": "white"})
+        self.assertEqual(self.open("prompt_installed", choose=choose).values, {"color": "white"})
         self.assertEqual(choose.call_count, 2)
 
     def test_source_portable_profile_uses_the_launcher_generated_folder(self):
         generated = self.root / "code" / "pyapp" / "generated"
-        settings = mock.Mock(user_state_id="org.app", user_state_mode="portable", app_version="2")
+        settings = mock.Mock(
+            user_state_id="org.app",
+            user_state_mode="portable",
+            app_version="2",
+            program_name="App",
+            user_data_folder=str(self.global_),
+        )
         with ExitStack() as stack:
             stack.enter_context(mock.patch.object(app_api, "_compiled_program", return_value=None))
             stack.enter_context(mock.patch("pyapp.DONT_CHANGE.pyapp_settings.GENERATED_DIR", str(generated)))
@@ -178,10 +186,12 @@ class UserStateTests(unittest.TestCase):
 
     def test_compiled_profile_paths_and_mode_override_use_embedded_settings(self):
         compiled = mock.Mock(
+            DATA_MODE="",
             INFO={
                 "version": "2",
                 "user_state_id": "org.app",
                 "user_state_mode": "prefer_portable",
+                "user_data_folder": str(self.global_),
             },
             user_state_root=mock.Mock(return_value=self.root / "portable"),
         )
@@ -196,11 +206,123 @@ class UserStateTests(unittest.TestCase):
             state = app_api.open_user_state(mode="installed")
             if state is None:
                 self.fail("The compiled app unexpectedly has no state profile.")
-            self.assertEqual(state.path, paths.installed / "state.json")
+            self.assertEqual(state.path, paths.installed / "gui-profile.json")
+
+    def test_default_and_configured_installed_folder_use_documents(self):
+        documents = self.root / "OneDrive" / "Documents"
+        with mock.patch("pyapp.DONT_CHANGE.scripts.standalone.app_logs.documents_folder", return_value=documents):
+            self.assertEqual(user_state.installed_directory("My App"), documents / "My App")
+            self.assertEqual(user_state.installed_directory("My App", "Profiles/Custom"), documents / "Profiles/Custom")
+            self.assertEqual(user_state.installed_directory("My App", str(self.global_)), self.global_)
+        self.assertFalse(documents.exists())
+
+    def test_default_template_and_custom_subfolder_use_the_current_documents_folder(self):
+        old_documents = self.root / "Old" / "Documents"
+        documents = self.root / "OneDrive" / "My Documents"
+        template = "{documents}/{program_name}"
+        with mock.patch.object(app_logs, "documents_folder", side_effect=[old_documents, documents, documents]):
+            self.assertEqual(user_state.installed_directory("My App", template), old_documents / "My App")
+            self.assertEqual(user_state.installed_directory("My App", template), documents / "My App")
+            custom = user_state.installed_directory("My App", "{documents}/Profiles/{program_name}")
+            self.assertEqual(custom, documents / "Profiles" / "My App")
+        self.assertFalse(documents.exists())
+
+    def test_template_sanitizes_the_app_name_and_accepts_absolute_overrides(self):
+        with mock.patch.object(app_logs, "documents_folder", return_value=self.root) as documents:
+            self.assertEqual(
+                user_state.installed_directory("App / Lab", "{documents}/{program_name}"), self.root / "App _ Lab"
+            )
+            documents.assert_called_once()
+            self.assertEqual(user_state.installed_directory("App / Lab", str(self.global_)), self.global_)
+            documents.assert_called_once()
+
+    @unittest.skipUnless(os.name == "nt", "Windows Documents lookup")
+    def test_documents_folder_passes_the_current_user_to_the_windows_shell(self):
+        import ctypes
+
+        redirected = self.root / "OneDrive" / "Documents"
+
+        def get_folder(_window, _folder, _token, _flags, buffer: ctypes.Array[ctypes.c_wchar]) -> int:
+            buffer.value = str(redirected)
+            return 0
+
+        with mock.patch.object(ctypes, "WinDLL") as dll:
+            get = dll.return_value.SHGetFolderPathW
+            get.side_effect = get_folder
+            self.assertEqual(app_logs.documents_folder(), redirected)
+            dll.assert_called_once_with("shell32")
+            self.assertEqual(get.call_args.args[:4], (None, 5, None, 0))
+
+    def test_documents_folder_uses_home_when_the_platform_lookup_fails(self):
+        with mock.patch.object(app_logs, "_windows_documents", return_value=None), mock.patch.object(
+            Path, "home", return_value=self.root
+        ):
+            self.assertEqual(app_logs.documents_folder(), self.root / "Documents")
+
+    def test_storage_defaults_per_mode_and_asks_again_when_profiles_disagree(self):
+        choose = mock.Mock(return_value=1)
+        for mode, expected in (
+            ("prompt_installed", "installed"),
+            ("prompt_portable", "portable"),
+        ):
+            paths = user_state.StatePaths(self.local, self.global_, mode)
+            self.assertEqual(user_state.data_storage(paths, interactive=True, choose=choose).mode, expected)
+
+        portable = self.open("portable", defaults={"width": 10})
+        portable.save()
+        installed = self.open("installed", choose=lambda *_: 0)
+        installed.save()
+        paths = user_state.StatePaths(self.local, self.global_, "prompt_portable")
+        self.assertEqual(user_state.data_storage(paths, interactive=True, choose=choose).mode, "portable")
+        choose.assert_not_called()
+
+        installed.values["width"] = 20
+        installed.save()
+        self.assertEqual(user_state.data_storage(paths).mode, "prompt_portable")
+        self.assertEqual(user_state.data_storage(paths, interactive=True, choose=choose).mode, "portable")
+        choose.return_value = 0
+        self.assertEqual(user_state.data_storage(paths, interactive=True, choose=choose).mode, "installed")
+        self.assertEqual(choose.call_count, 2)
+
+    def test_launch_choice_is_used_for_the_profile_without_asking_again(self):
+        local = self.open("portable", defaults={"width": 10})
+        local.save()
+        installed = self.open("installed", defaults={"width": 20}, choose=lambda *_: 1)
+        installed.save()
+
+        choose = mock.Mock()
+        paths = user_state.StatePaths(self.local, self.global_, "portable", prompt_selected=True)
+        selected = user_state.open_state(paths, 1, "", None, None, choose)
+        self.assertEqual((selected.path, selected.values), (local.path, {"width": 10}))
+        choose.assert_not_called()
+
+    def test_old_localappdata_profile_is_copied_once(self):
+        paths = user_state.StatePaths(self.local, self.global_, "installed")
+        legacy = self.root / "legacy" / "state.json"
+        original = self.open(defaults={"width": 10})
+        original.save()
+        legacy.parent.mkdir()
+        original.path.replace(legacy)
+        previous = legacy.read_bytes()
+        paths = replace(paths, legacy_installed=legacy)
+        portable = user_state.open_state(replace(paths, mode="portable"), 1, "", None, None, lambda *_: 0)
+        self.assertEqual(portable.values, {"width": 10})
+        self.assertFalse(paths.installed_file.exists())
+        # The portable profile is an alternate when opening installed mode.
+        state = user_state.open_state(paths, 1, "", None, None, lambda *_: 0)
+        self.assertEqual((state.path, state.values), (paths.installed_file, {"width": 10}))
+        state.values["width"] = 20
+        state.save()
+        self.assertEqual(legacy.read_bytes(), previous)
+        self.assertEqual(user_state.open_state(paths, 1, "", None, None, lambda *_: 1).values, {"width": 20})
+
+    def test_bare_prompt_is_not_a_storage_mode(self):
+        with self.assertRaisesRegex(ValueError, "user_state_mode must be"):
+            user_state.locations("example", "prompt", self.root)
 
     def test_program_names_are_safe_without_changing_existing_ids(self):
         def folder(name: str) -> str:
-            return user_state.locations(name, "prompt", self.root).portable.name
+            return user_state.locations(name, "prompt_installed", self.root).portable.name
 
         self.assertEqual(folder("PyApp-Template"), "pyapp-template")
         self.assertEqual(folder("org.app"), "org.app")
@@ -218,19 +340,23 @@ class UserStateTests(unittest.TestCase):
             with self.subTest(first=first):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("Blocks the directory", encoding="utf-8")
-                self.assertEqual(self.open(first).path, fallback / "state.json")
+                filename = "state.json" if fallback == self.local else "gui-profile.json"
+                self.assertEqual(self.open(first).path, fallback / filename)
                 self.assertEqual(target.read_text(encoding="utf-8"), "Blocks the directory")
                 target.unlink()
                 fallback.rmdir()
-        self.assertEqual(self.open("prefer_installed").path, self.global_ / "state.json")
+        self.assertEqual(self.open("prefer_installed").path, self.global_ / "gui-profile.json")
 
-    def test_prompt_chooses_new_location_and_reopens_a_single_existing_profile(self):
-        choose = mock.Mock(return_value=1)
-        local = self.open("prompt", choose=choose)
+    def test_prompt_copies_a_single_existing_profile_to_the_preferred_location(self):
+        choose = mock.Mock()
+        local = self.open("prompt_portable", defaults={"width": 10}, choose=choose)
         self.assertEqual(local.path, self.local / "state.json")
         local.save()
-        self.assertEqual(self.open("prompt", choose=choose).path, local.path)
-        choose.assert_called_once()
+
+        installed = self.open("prompt_installed", choose=choose)
+        self.assertEqual((installed.path, installed.values), (self.global_ / "gui-profile.json", {"width": 10}))
+        self.assertTrue(local.path.is_file())
+        choose.assert_not_called()
 
     def test_prompt_can_use_either_profile_once_then_overwrite_with_a_backup(self):
         local = self.open("portable")
@@ -241,18 +367,18 @@ class UserStateTests(unittest.TestCase):
         installed.save()
 
         choose = mock.Mock(side_effect=[0, 1, 2, 0])
-        self.assertEqual(self.open("prompt", choose=choose).path, local.path)
-        self.assertEqual(self.open("prompt", choose=choose).path, installed.path)
+        self.assertEqual(self.open("prompt_installed", choose=choose).path, local.path)
+        self.assertEqual(self.open("prompt_installed", choose=choose).path, installed.path)
         self.assertEqual(
             choose.call_args.args[1], ("Use local once", "Use per-user once", "Overwrite...", "Start fresh...")
         )
-        replaced = self.open("prompt", choose=choose)
+        replaced = self.open("prompt_installed", choose=choose)
         self.assertEqual((replaced.path, replaced.values), (installed.path, {"color": "green"}))
         (backup,) = tuple(installed.path.parent.glob("backups/*.json"))
         self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["values"], {"color": "blue"})
         replaced.values["color"] = "yellow"
         replaced.save()
-        self.assertEqual(self.open("prompt", choose=choose).values, {"color": "yellow"})
+        self.assertEqual(self.open("prompt_installed", choose=choose).values, {"color": "yellow"})
         self.assertEqual(choose.call_count, 4)
 
     def test_qt_dock_version_mismatch_restores_geometry_and_preserves_original_snapshot(self):

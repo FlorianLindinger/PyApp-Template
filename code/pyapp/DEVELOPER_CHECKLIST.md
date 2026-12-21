@@ -69,8 +69,8 @@ in the developer tools for Python, packages and shortcut problems.
 ## 2. Make it yours
 
 - [ ] **Icon:** replace `code/pyapp/icons/icon.png`, run `code/pyapp/icons/regenerate icons.cmd`, then Setup.
-- [ ] **Example settings:** put options for your users into `code/settings.py`, or delete the file and set
-      `user_settings_path = ""`.
+- [ ] **Example settings:** put defaults into `code/pyapp/default_settings.py`. Read the editable copy with
+      `import settings`. Set `user_settings_path = ""` if the app does not use a settings file.
 - [ ] **README.** Replace the template instructions with what your app does, what users need,
       how to start it and one example with an expected result.
 - [ ] **License:** replace the placeholder in the project's `LICENSE.md` with your chosen license.

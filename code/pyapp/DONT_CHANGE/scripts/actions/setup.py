@@ -6,9 +6,10 @@ Run by "Setup - run first and after folder move.cmd".
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
     DEV_SETTINGS_PATH,
@@ -17,11 +18,13 @@ from pyapp.DONT_CHANGE.pyapp_settings import (
     LAUNCHER_VERSION,
     SHORTCUT_OUTPUT_DIR,
 )
+from pyapp.DONT_CHANGE.scripts.app_data import prepare_settings, select_storage, settings_defaults, settings_file
 from pyapp.DONT_CHANGE.scripts.banner import print_banner, version_label
 from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings, validate
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_DIM,
     ANSI_GOOD,
+    finish_tool,
     print_heading,
     print_info,
     print_success,
@@ -58,7 +61,8 @@ from pyapp.DONT_CHANGE.scripts.github.app_hooks import HOOKS_PATH, sync_git_hook
 from pyapp.DONT_CHANGE.scripts.github.app_workflows import sync_app_workflows, wanted_workflows
 from pyapp.DONT_CHANGE.scripts.github.template_workflows import remove_template_contributing, remove_template_workflows
 from pyapp.DONT_CHANGE.scripts.launcher_ui import delete_finished_run_folders
-from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file, sanitize_filename
+from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
+from pyapp.DONT_CHANGE.scripts.standalone.user_state import PROMPT_MODES, UserStateCancelled
 
 pause_on_success = True
 
@@ -122,7 +126,11 @@ def start_hint(name: str, in_start_menu: bool) -> str:
 def main() -> None:
     """Optionally prepare the environment, then create the enabled shortcuts and remove stale ones."""
     with tool_progress("Setup"):
-        _setup()
+        try:
+            _setup()
+        except UserStateCancelled:
+            finish_tool("CANCELLED")
+            print_info("Setup cancelled.")
 
 
 def _setup() -> None:
@@ -135,7 +143,6 @@ def _setup() -> None:
         print(f"App {version_label(app_version)}")
     print(f"Launcher {version_label(LAUNCHER_VERSION)}")
     app_id = project_app_id(s.program_name)
-    targets_by_kind = shortcut_targets(s)
     definitions = shortcut_definitions(s, app_id)
     filenames = [shortcut_filename(d[1]).casefold() for d in definitions]
     if len(filenames) != len(set(filenames)):
@@ -150,15 +157,8 @@ def _setup() -> None:
         print(
             f"  {styled('ready', ANSI_GOOD)}  Python {version_text(interpreter_version(app.exe))}  {styled(where, ANSI_DIM)}"
         )
-    if s.user_settings_path:
-        settings_file = make_abs_path_relative_to_file(s.user_settings_path, DEV_SETTINGS_PATH)
-        if not Path(settings_file).exists():
-            print()
-            print_warn(
-                f'The user settings file does not exist: "{settings_file}". '
-                "Change user_settings_path in developer_settings.py, or make sure the file exists at this path. "
-                'Set user_settings_path = "" to disable the Settings shortcut.'
-            )
+    installed = _prepare_user_settings(s)
+    targets_by_kind = shortcut_targets(s, installed=installed)
     from pyapp.DONT_CHANGE.scripts.desktop.splash import warn_about_long_messages
 
     warn_about_long_messages(s)
@@ -167,7 +167,7 @@ def _setup() -> None:
     if unblocked:
         print_info(f"Removed the download mark from {unblocked} script files, so Windows no longer warns before them.")
     for kind in ("logs", "crash_logs"):
-        if targets_by_kind[kind]:
+        if installed is None and targets_by_kind[kind]:
             Path(targets_by_kind[kind]).mkdir(parents=True, exist_ok=True)  # so the shortcut can open it right away
 
     template_files_removed = 0
@@ -314,3 +314,25 @@ def _setup() -> None:
     hint = start_hint(names_by_kind.get(main_kind, ""), s.start_menu_shortcuts)
     if hint:
         print_info(hint)
+
+
+def _prepare_user_settings(s: Union[ModuleType, SimpleNamespace]) -> Optional[Path]:
+    """Seed editable settings and return the installed folder for Setup's shortcuts."""
+    configured = s.user_settings_path
+    interactive = sys.stdin is not None and sys.stdin.isatty()
+    storage = select_storage(s, interactive=interactive, developer_file=DEV_SETTINGS_PATH)
+    installed = None if storage.mode in ("portable", "prompt_portable") else storage.installed
+    if not configured or storage.mode in PROMPT_MODES:
+        return installed
+    active = prepare_settings(s, installed, developer_file=DEV_SETTINGS_PATH)
+    if Path(active).is_file():
+        print_info(f'User settings: "{_short(active)}"')
+    else:
+        portable = Path(settings_file(configured, None, developer_file=DEV_SETTINGS_PATH))
+        source = settings_defaults(portable, DEV_SETTINGS_PATH)
+        print_warn(
+            f'The default user settings file does not exist: "{source}". '
+            "Add it to the project or change user_settings_path in developer_settings.py. "
+            'Set user_settings_path = "" to disable the Settings shortcut.'
+        )
+    return installed

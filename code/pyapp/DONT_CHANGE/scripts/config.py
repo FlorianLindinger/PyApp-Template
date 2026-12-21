@@ -359,6 +359,8 @@ def settings() -> ModuleType:
             raise
         raise SettingsError(problem) from None
     fill_missing_settings(module)
+    if getattr(module, "user_state_mode", "") == "prompt":
+        vars(module)["user_state_mode"] = "prompt_installed"  # Keep older projects working.
     for name in SHORTCUT_NAME_SETTINGS:
         value = getattr(module, name, "")
         if isinstance(value, str) and FOLDER_PLACEHOLDER in value:
@@ -734,6 +736,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
 
     need("user_state_id", valid_id, "use a stable text ID such as org.my-app, or an empty string")
     need("user_state_mode", lambda value: value in STATE_MODES, "use " + ", ".join(STATE_MODES))
+    need("user_data_folder", lambda v: isinstance(v, str), 'use a path such as "{documents}/{program_name}"')
     packages = get("packages")
     entries = parse_requirements(packages) if isinstance(packages, str) else []
     if isinstance(packages, str):

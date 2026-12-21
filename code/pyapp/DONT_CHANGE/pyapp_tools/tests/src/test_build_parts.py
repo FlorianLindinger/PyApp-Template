@@ -566,6 +566,11 @@ class BuildParts(unittest.TestCase):
     def test_the_package_runs_without_the_launcher(self):
         entry = ("Logs", "folder", f"{build_parts.DATA_FOLDER}\\logs", "logs")
         wish = ("Request a feature", "url", f"https://example.com/?version={build_jump_list.SYSTEM}", "")
+        documents = self.folder / "OneDrive" / "Documents"
+        data = documents / "My App"
+        folder_setting = "{documents}/{program_name}"
+        settings_seed = self.folder / "default_settings.py"
+        settings_seed.write_text("answer = 42\n", encoding="utf-8")
         parts = build_parts.Parts(
             "My App",
             "1.0",
@@ -574,20 +579,22 @@ class BuildParts(unittest.TestCase):
             console=True,
             build="Nuitka, one folder",
             user_state_id="org.app",
-            user_state_mode="prefer_portable",
+            user_state_mode="prompt_installed",
+            user_data_folder=folder_setting,
+            user_settings_file=self.folder / "settings.py",
+            user_settings_defaults=settings_seed,
         )
         options, env = self.add(parts, "pyinstaller")
         self.assertTrue(any("licenses.txt" in option for option in options))
         texts = (self.folder / "licenses.txt").read_text(encoding="utf-8")
         self.assertTrue(texts.startswith("My App 1.0 (Nuitka, one folder)\n"))
-        data = self.folder / "data"
-        data.mkdir()
         code = (
-            f"import json, pyapp_build as p, pyapp_build.app_logs as logs, pyapp_build.app_jump_list as menu\n"
-            f"from pathlib import Path\n"
-            f"logs.data_folder = lambda name: Path({str(data)!r})\n"
-            f"menu.start = lambda entries, icons: print(json.dumps(entries))\n"
-            f"p.start()\nprint(json.dumps(p.INFO))"
+            "import json, pyapp_build as p, pyapp_build.app_jump_list as menu\n"
+            "from pathlib import Path\n"
+            "from pyapp_build import app_logs\n"
+            f"app_logs.documents_folder = lambda: Path({str(documents)!r})\n"
+            "menu.start = lambda entries, icons: print(json.dumps(entries))\n"
+            "p.start()\nimport settings\nassert settings.answer == 42\nprint(json.dumps(p.INFO))"
         )
         (self.folder / build_parts.PACKAGE / "licenses.txt").write_text("texts", encoding="utf-8")
         # Fixed code in this interpreter.
@@ -598,7 +605,9 @@ class BuildParts(unittest.TestCase):
         logs, filled = json.loads(menu)
         metadata = json.loads(info)
         self.assertEqual(metadata["user_state_id"], "org.app")
-        self.assertEqual(metadata["user_state_mode"], "prefer_portable")
+        self.assertEqual(metadata["user_state_mode"], "prompt_installed")
+        self.assertEqual(metadata["user_data_folder"], folder_setting)
+        self.assertEqual((data / "settings.py").read_bytes(), settings_seed.read_bytes())
         self.assertEqual(logs, ["Logs", "folder", f"{data}\\logs", "logs"])
         version = parse_qs(urlsplit(filled[2]).query)["version"][0]
         self.assertTrue(version.startswith("App: My App 1.0, Python: "))

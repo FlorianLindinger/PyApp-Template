@@ -2,7 +2,7 @@
 
 Everything that makes your Python code a Windows app: its settings, the launcher, the
 environment it runs in, its icons and tools. Your own code lives one folder up, in `code/`
-(`main.py`, `settings.py` and your modules); here you mostly edit `developer_settings.py`.
+(`main.py` and your modules); here you mostly edit `developer_settings.py` and `default_settings.py`.
 
 **New here? Follow the [developer checklist](DEVELOPER_CHECKLIST.md).**
 
@@ -99,41 +99,60 @@ managed by a company:
 
 ## Versioned user state
 
-The template derives `user_state_id` from `program_name` and converts it to a Windows-safe folder
-name. Set a fixed ID such as `"org.my-app"` before renaming a released app. Apps with the same ID
-share the per-user profile on that Windows account. Set the ID to `""` to disable user state.
+Set `user_data_folder` in `developer_settings.py` to choose where installed app data lives.
+The default is `{documents}/{program_name}`. PyApp resolves `{documents}` to the current
+user's Documents folder, including locations redirected to OneDrive or a network drive.
+`{program_name}` uses a filename-safe version of the app name. Relative paths start in
+Documents, and an empty string also selects the default. Compiled apps resolve the setting
+on the end user's machine. Installed runs share this folder across releases.
 
-| `user_state_mode` | How the app selects a profile |
+| `user_state_mode` | How the app selects where to store its data |
 | --- | --- |
-| `"prompt"` (default) | Ask where to save the first profile. Open the sole existing profile automatically. Ask how to resolve differing profiles. |
-| `"installed"` | Store settings in `%LOCALAPPDATA%/PyApp/app-data/<id>/`. |
-| `"portable"` | Store settings in `code/pyapp/generated/app-data/<id>/` for source runs, or `generated/app-data/<id>/` beside the outer EXE. |
-| `"prefer_installed"` | Try the per-user location first and fall back to portable if it cannot be written. |
-| `"prefer_portable"` | Try the portable location first and fall back to per-user if it cannot be written. |
+| `prompt_installed` (default) | Use installed storage. Ask which location to use for this run when the two copies of a settings file or profile differ. |
+| `prompt_portable` | Use portable storage and ask about the same differences. |
+| `installed` | Use `user_data_folder` for settings, logs, crash logs and the GUI profile. |
+| `portable` | Use `user_settings_path`, `log_path` and `crash_log_path` in the project. GUI state stays in `code/pyapp/generated/app-data/<id>/state.json`. |
+| `prefer_installed` | Try the installed profile location first and fall back to portable if it cannot be written. |
+| `prefer_portable` | Try the portable profile location first and fall back to installed if it cannot be written. |
 
-For a portable upgrade into a new folder, carry `generated/app-data/` forward. Installed upgrades
-share a profile as long as the ID stays the same.
+Define defaults as Python assignments in the tracked `code/pyapp/default_settings.py`.
+Setup creates the editable `settings.py` if missing, using the existing copy from the other
+location when a prompt mode finds only one. Otherwise, the default settings path is seeded
+from the shipped defaults. Portable mode defaults to `code/settings.py`. Installed mode puts a
+file with the same name in `user_data_folder`. The Settings shortcut opens the selected copy,
+and `import settings` loads it in the launched main script and its spawned multiprocessing
+workers. Setup and app startup preserve edits
+to existing files. Existing apps without `default_settings.py` can continue using their project
+settings file as the source for a new installed copy.
+
+Prompt modes compare settings file contents and GUI profile data. Choosing a location leaves
+both copies in place. Setup with redirected input defers a conflict until an interactive start
+or until the Settings shortcut is opened. Installed logs use the configured filenames under
+`logs/` and `crash logs/`.
+
+The installed GUI profile is named `gui-profile.json`. PyApp copies a legacy profile from
+`%LOCALAPPDATA%/PyApp/app-data/<id>/state.json` when absent. Set a fixed `user_state_id` before
+renaming a released app to keep its portable and legacy profile paths stable. Set the ID to `""`
+to disable the GUI profile API. When renaming an installed app, keep using the old folder
+by setting `user_data_folder` explicitly. For portable upgrades, carry forward
+the settings file and `generated/app-data/`.
+
+Compiled apps use the same installed folder. Portable builds keep settings and logs beside the
+outer EXE and the GUI profile in `generated/app-data/<id>/state.json`. `python main.py` uses
+Python's normal import paths.
 
 `pyapp_api.open_user_state(1, defaults={"units": "mm"})` returns a profile with a `values`
 dictionary. Edit it and call `save()`. Increase the schema version only when the data format
 changes. Pass `migrations={1: upgrade_from_schema_1}`, where each function accepts a dictionary
-and returns the dictionary for the next schema. Compatible profiles load automatically.
-A migration or replacement preserves the previous active profile in its `backups/` directory.
+and returns the dictionary for the next schema. A migration or replacement preserves the previous
+active profile in its `backups/` directory.
 
-In `"prompt"` mode, a conflict shows both paths, save times, writer versions and differing
-settings. You can use either profile for the current run, overwrite the other profile, or reset
-one profile. A one-time choice writes any settings you save during that run to the selected
-profile. An overwrite or reset backs up the replaced profile and remembers the resolution until
-the other profile changes.
-
-In fixed and preferred modes, PyApp offers to import an existing profile when the chosen location
-has no profile. When both differ, the chosen settings are saved in the selected location.
-Closing a dialog leaves both profiles intact and raises `pyapp_api.UserStateCancelled`.
-
-`pyapp_api.user_state_paths()` returns both candidate directories without creating them.
-`pyapp_api.open_user_state(mode="prefer_installed")` overrides the configured mode for this call.
-Pass `choose=` to supply a dialog callback that receives prompt text and button labels and returns
-the selected index. Once opened, `profile.path` gives the actual `state.json` location.
+PyApp offers to import an existing profile when the selected location has none. When both differ,
+choose which settings to save in the active location. Closing a dialog raises
+`pyapp_api.UserStateCancelled`. `pyapp_api.user_state_paths()` returns both candidate directories
+without creating them. `pyapp_api.open_user_state(mode="prefer_installed")` overrides the run's
+storage choice for the profile alone. Pass `choose=` to supply a callback that receives prompt text
+and button labels and returns the selected index. `profile.path` gives the actual file location.
 
 Use `profile.values` for JSON-compatible preferences such as units, selected tabs, window
 geometry and the last-used capture folder. The profile includes its schema, writer version,
@@ -527,7 +546,7 @@ None of these is needed to run your app (paths from the project folder):
 | `AGENTS.md` | Instructions for AI coding agents. Keep it if you use one. |
 | `code/pyproject.toml` | Ruff, Pyrefly and pytest settings. Without it, the checks use the tools' defaults. |
 | `code/pyapp_api.py` | Only needed if your code uses `import pyapp_api` and also runs without the launcher. |
-| `code/main.py`, `code/settings.py` | The example app and its settings. Point `main_script_path` at your main file; set `user_settings_path = ""` without a settings file. |
+| `code/main.py`, `code/pyapp/default_settings.py` | The example app and shipped settings defaults. Point `main_script_path` at your main file. Set `user_settings_path = ""` to disable the Settings shortcut. |
 | `code/pyapp/compilation` | Only needed to build an `.exe`. The compilation tools then use the shipped presets. |
 | `code/pyapp/icons/*.cmd` | Icon helpers. To regenerate without them: `code\pyapp\DONT_CHANGE\B\run.bat icons`. |
 | `code/pyapp/bugs_and_feature_requests` | Shortcuts to the issue forms; the jump list and `pyapp_api.report_issue()` do not need them. |

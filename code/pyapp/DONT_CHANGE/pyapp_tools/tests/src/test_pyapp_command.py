@@ -36,7 +36,7 @@ TEMPLATE = {
     ".gitignore": b"/*.lnk\n",
     ".gitattributes": b"*.cmd text eol=crlf\n",
     "code/main.py": b"example",
-    "code/settings.py": b"example",
+    "code/pyapp/default_settings.py": b"example",
     "code/pyapp_api.py": b"api",
     "code/pyapp/developer_settings.py": SETTINGS,
     "code/pyapp/DONT_CHANGE/B/run.bat": b"@exit /b 0\r\n",
@@ -146,7 +146,9 @@ class CommandTests(unittest.TestCase):
         tool.add_launcher(project, None, None, self.archive)
         files = files_in(project)
         self.assertEqual({name: files[name] for name in mine}, mine)
-        added = {name for name in TEMPLATE if name.startswith("code/pyapp/")} | {
+        added = {
+            name for name in TEMPLATE if name.startswith("code/pyapp/") and name != "code/pyapp/default_settings.py"
+        } | {
             "Setup - run first.cmd",
             ".gitattributes",
         }

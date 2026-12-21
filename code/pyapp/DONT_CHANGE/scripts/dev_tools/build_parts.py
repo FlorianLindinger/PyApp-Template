@@ -13,9 +13,10 @@ import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Dict, List, NamedTuple, Sequence, Union
+from typing import Dict, List, NamedTuple, Optional, Sequence, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
+from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
 from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import DATA_FOLDER, LICENSES, SYSTEM, menu_entries
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
@@ -40,22 +41,53 @@ from pathlib import Path
 
 NAME = {name!r}
 INFO = {info!r}  # read by pyapp_api
+SETTINGS_NAME = {settings_name!r}
+SETTINGS_CONTENTS = {settings_contents!r}
 FOLDER = Path()
+DATA_MODE = ""
 
 
 def start():
-    global FOLDER
+    global FOLDER, DATA_MODE
     if "PYAPP_UNINSTALL" in os.environ and "--multiprocessing-fork" not in sys.argv:
         _finish_uninstall()
     try:
         _packages()  # worker processes need them too
     except Exception:
         pass
-    if "--multiprocessing-fork" in sys.argv:
-        return
-    from .app_logs import data_folder
+    from .settings_module import use_settings_file
+    from .user_state import PROMPT_MODES, UserStateCancelled, data_storage, installed_directory, locations, seed_file
 
-    FOLDER = data_folder({folder!r})
+    worker = "--multiprocessing-fork" in sys.argv
+    installed = installed_directory(NAME, INFO["user_data_folder"])
+    portable = user_state_root()
+    generated = portable / "generated"
+    settings_files = (portable / SETTINGS_NAME, installed / SETTINGS_NAME) if SETTINGS_NAME else None
+    mode = INFO["user_state_mode"]
+    worker_mode = os.environ.get("PYAPP_BUILD_DATA_MODE", "") if worker else ""
+    if worker_mode in ("installed", "portable"):
+        mode = worker_mode
+    try:
+        storage = data_storage(
+            locations(INFO["user_state_id"] or NAME, mode, generated, installed),
+            interactive=not worker, settings_files=settings_files, compare_profiles=bool(INFO["user_state_id"]),
+        )
+    except UserStateCancelled:
+        raise SystemExit(0) from None
+    DATA_MODE = storage.mode
+    if DATA_MODE in PROMPT_MODES:
+        DATA_MODE = "portable" if DATA_MODE == "prompt_portable" else "installed"
+    os.environ["PYAPP_BUILD_DATA_MODE"] = DATA_MODE
+    FOLDER = installed if DATA_MODE == "installed" else portable
+    if settings_files is not None:
+        settings, other = settings_files if DATA_MODE == "portable" else tuple(reversed(settings_files))
+        if not settings.exists():
+            contents = other.read_bytes() if INFO["user_state_mode"] in PROMPT_MODES and other.is_file() else SETTINGS_CONTENTS
+            if contents is not None:
+                seed_file(settings, contents)
+        use_settings_file(settings)
+    if worker:
+        return
     for part in (_logs, _splash, _icon, _licenses, _menu, _updates):
         try:
             part()
@@ -124,6 +156,7 @@ def _licenses():
     # Beside the logs: a single-file program unpacks this package into a temporary folder.
     source, target = Path(__file__).with_name({licenses!r}), FOLDER / {licenses!r}
     if source.is_file() and (not target.is_file() or source.read_bytes() != target.read_bytes()):
+        target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
 
 
@@ -183,7 +216,10 @@ class Parts(NamedTuple):
     github_page: str = ""  # what pyapp_api.open_github_page opens
     built_with: Sequence[str] = ()  # "name==version" of the app's packages
     user_state_id: str = ""
-    user_state_mode: str = "prompt"
+    user_state_mode: str = "prompt_installed"
+    user_data_folder: str = ""
+    user_settings_file: Optional[Path] = None
+    user_settings_defaults: Optional[Path] = None
 
 
 def file_name(program_name: str) -> str:
@@ -211,6 +247,8 @@ def parts_for(
     named = bool((s.github_repository or "").strip())
     help_address = help_target(s)
     updates = named and version and getattr(s, "check_for_app_updates", False)
+    configured = getattr(s, "user_settings_path", "")
+    portable = Path(settings_file(configured, None)) if configured else None
     return Parts(
         name=s.program_name,
         version=version,
@@ -223,7 +261,10 @@ def parts_for(
         update_repository=update_repository(s) if updates and not console else "",
         copyright=_copyright(),
         user_state_id=getattr(s, "user_state_id", ""),
-        user_state_mode=getattr(s, "user_state_mode", "prompt"),
+        user_state_mode=getattr(s, "user_state_mode", "prompt_installed"),
+        user_data_folder=getattr(s, "user_data_folder", ""),
+        user_settings_file=portable,
+        user_settings_defaults=settings_defaults(portable) if portable is not None else None,
         # Only a web address: the project's files are not part of the build.
         help_url=help_address if re.match(r"https?://", help_address) else "",
         github_page=github_page(s) if named else "",
@@ -265,13 +306,17 @@ def add_to_build(
     package = folder / PACKAGE
     package.mkdir()
     modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_icon.py", "app_packages.py"]
-    modules += ["app_uninstall.py", "text_dialog.py"]
+    modules += ["app_uninstall.py", "text_dialog.py", "user_state.py", "file_tools.py", "settings_module.py"]
     modules += ["app_jump_list.py", "jump_list.py", "com_tools.py"]
     if parts.update_repository:
         modules.append("app_update_hint.py")  # only then: it needs the network modules
     for name in modules:
         shutil.copyfile(Path(paths.SCRIPTS_DIR) / "standalone" / name, package / name)
+    settings_target = parts.user_settings_file
+    defaults = parts.user_settings_defaults or settings_target
     code = PACKAGE_CODE.format(
+        settings_name=settings_target.name if settings_target is not None else "",
+        settings_contents=defaults.read_bytes() if defaults is not None and defaults.is_file() else None,
         name=parts.name,
         folder=file_name(parts.name),
         logs=parts.logs,
@@ -293,6 +338,8 @@ def add_to_build(
             "github": parts.github_page,
             "user_state_id": parts.user_state_id,
             "user_state_mode": parts.user_state_mode,
+            "user_data_folder": parts.user_data_folder,
+            "name": parts.name,
         },
     )
     (package / "__init__.py").write_text(code, encoding="utf-8")

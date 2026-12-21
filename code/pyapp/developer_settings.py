@@ -1,7 +1,7 @@
 """Developer settings: the program's identity, Python and packages, logging, and what happens when it ends.
 
 Most apps only need the Quick start section; the last one, Fine-tuning, can stay folded.
-Relative paths in this file are interpreted as relative to this file.
+Relative paths start at this file unless a setting documents another base.
 
 Settings marked [bootstrap] are also read by the Windows bootstrap before any Python
 exists. Keep each of them on ONE line as a plain literal ("text", True, False):
@@ -28,11 +28,15 @@ app_version = None
 # (for example "PyApp-Template" becomes "pyapp-template").
 # Use a fixed ID before renaming a released app. Empty disables user state.
 user_state_id = f"{program_name}"
-# "prompt" offers a location for a new profile and choices when existing profiles differ.
-# "installed" uses per-user storage. "portable" uses generated/app-data in the launcher
-# folder for source runs or beside the EXE for compiled apps.
-# "prefer_installed" or "prefer_portable" fall back if the preferred location cannot be written.
-user_state_mode = "prompt"
+# One storage choice for user settings, logs, crash logs and the GUI profile.
+# "prompt_installed" uses installed storage unless both copies differ and you choose portable.
+# "prompt_portable" uses portable storage unless both copies differ and you choose installed.
+# "installed" and "portable" always use the selected location. "prefer_installed" and "prefer_portable"
+# fall back if the preferred profile location cannot be written.
+user_state_mode = "prompt_installed"
+# Installed data folder. {documents} uses the current user's Windows Documents location.
+# {program_name} uses a filename-safe app name. Paths such as "My Apps/Data" start in Documents.
+user_data_folder = "{documents}/{program_name}"
 
 # --- Python and packages ---
 # [bootstrap] Python version requested from uv:
@@ -191,8 +195,9 @@ open_folder_shortcut_name = f"{program_name} (<folder>)"
 open_help_shortcut_name = f"{program_name} (Help)"
 
 # --- What the Settings, Folder and Help shortcuts open ---
-# File that the Settings shortcut opens, for the people using the app (any file type; "" to disable).
-# This does not change Python imports or sys.path. Keep importable Python settings beside your app.
+# Editable portable settings file (any file type; "" disables the shortcut).
+# The installed copy is in user_data_folder. For the default path below, Setup seeds a missing
+# settings.py from default_settings.py next to this file. The app can use import settings.
 # The shortcut follows a changed path; run Setup only after switching it on or off (""):
 user_settings_path = "..\\settings.py"
 # Folder that the Folder shortcut opens, e.g. where the app saves captures or exports, relative to
@@ -230,14 +235,14 @@ input_prefix = ""
 
 # --- Log files ---
 # Accepts strftime codes, e.g. "log_%Y-%m-%d_%H-%M-%S.txt". "" to disable.
-# After changing the folder, run Setup again (the Logs shortcut opens it) and update the root .gitignore's /logs/* rule.
+# Installed mode uses the filename in user_data_folder/logs. Portable mode uses this full path.
 log_path = "..\\..\\logs\\log_%Y-%m-%d_%H-%M-%S.txt"
 
 # --- Crash logs ---
 # A text file with the error report, written after every failure and after Ctrl+C. It also has everything the app printed, if logging is on.
 enable_crash_log = True
 # Accepts strftime codes, e.g. "crash_log_%Y-%m-%d_%H-%M-%S.txt". "" to disable.
-# After changing the folder, run Setup again (the Crash Logs shortcut opens it) and update the root .gitignore's /crash logs/* rule.
+# Installed mode uses the filename in user_data_folder/crash logs. Portable mode uses this full path.
 crash_log_path = "..\\..\\crash logs\\crash_log_%Y-%m-%d_%H-%M-%S.txt"
 
 # endregion

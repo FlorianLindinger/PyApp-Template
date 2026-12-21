@@ -204,7 +204,7 @@ strings in `os.environ`, not Python variables.
 | `SUCCESS_ICON_PATH`, `FAILURE_ICON_PATH` | The completion icons, for a GUI |
 | `SETTINGS_ICON_PATH`, `LOG_ICON_PATH`, `CRASH_LOG_ICON_PATH`, `OPEN_CODE_ICON_PATH` | Icons for matching GUI buttons |
 | `JUMP_LIST_*_ICON_PATH` | The bundled standalone ICOs, also when the app has its own pictures in `icons/`. Replace `*` with `CHECK_FOR_UPDATES`, `CRASH_LOGS`, `FOLDER`, `LOGS`, `MINIMIZE_TO_TRAY`, `OPEN_CODE`, `REPORT_PROBLEM`, `REQUEST_FEATURE`, `RESTART`, `SETTINGS` or `STOP`. |
-| `USER_SETTINGS_PATH` | The user settings file, resolved relative to `developer_settings.py`; empty when disabled |
+| `USER_SETTINGS_PATH` | The active user settings file, resolved using the storage mode in `developer_settings.py`; empty when disabled |
 | `PROJECT_DIR` | The project folder that contains `code/`, whatever the working folder. Not uv's project folder in `pyapp/generated/`. |
 | `START_DIR` | The folder the app was started from, also when it runs from its script's folder |
 

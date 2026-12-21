@@ -189,7 +189,8 @@ Run the generated Setup file when ready, or pass `--setup` to run it immediately
 - Use `code/pyproject.toml` for tool settings only (Ruff, Pyrefly, pytest). Name, version and
   packages belong in `developer_settings.py`.
 - **Give users their own settings.** Put options such as the report directory in
-  [`code/settings.py`](code/settings.py). Read them with `import settings`. The **(Settings)**
+  [`code/pyapp/default_settings.py`](code/pyapp/default_settings.py). Read the editable copy with
+  `import settings`. The **(Settings)**
   shortcut opens that file.
 - **Add your icon.** Replace `code/pyapp/icons/icon.png`, run `regenerate icons.cmd` in the
   same folder, then run Setup. See the [icon guide](code/pyapp/icons/README.md).
@@ -205,10 +206,12 @@ See [test selection](code/pyapp/README.md#test-selection) for pytest and unittes
 
 ## Keep settings across releases
 
-Choose `user_state_mode` in `code/pyapp/developer_settings.py`. The default, `"prompt"`, asks
-where to save a new profile and how to handle conflicting profiles. The
-[user-state guide](code/pyapp/README.md#versioned-user-state) covers preferences and GUI layouts
-in source runs and compiled EXEs.
+Choose `user_state_mode` in `code/pyapp/developer_settings.py`. The default, `"prompt_installed"`, uses
+installed storage unless the installed and portable settings or GUI profiles differ.
+`"prompt_portable"` defaults to portable storage and asks about the same differences.
+Setup creates an editable `settings.py` from the shipped `code/pyapp/default_settings.py`.
+Installed mode uses `Documents/<program_name>` by default. Change `user_data_folder` to choose
+another folder. See the [user-state guide](code/pyapp/README.md#versioned-user-state) for all modes.
 
 ## Share your app
 

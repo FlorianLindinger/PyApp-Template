@@ -11,6 +11,7 @@ import re
 import tempfile
 import types
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Callable, Iterable, List, Set
 from unittest import mock
@@ -30,6 +31,14 @@ def append(lines: Iterable[str]) -> Callable[[str], str]:
 
 
 class ValidationTests(unittest.TestCase):
+    def test_existing_prompt_mode_is_loaded_as_prompt_installed(self):
+        load_config = config.settings
+        with support.temporary_settings(append(['user_state_mode = "prompt"'])) as (_, load):
+            module = load()
+            with mock.patch.object(config.importlib, "import_module", return_value=module):
+                self.assertEqual(load_config().user_state_mode, "prompt_installed")
+            config.validate(module)
+
     def test_new_launch_settings_reject_invalid_types_and_choices(self):
         for name, value in (
             ("working_directory", None),
@@ -239,6 +248,34 @@ class ValidationTests(unittest.TestCase):
             open_file.main()
         self.assertIn('user_settings_path is ""', str(raised.exception))
 
+    def test_settings_shortcut_seeds_and_preserves_the_installed_file(self):
+        from pyapp.DONT_CHANGE.scripts.actions import open_file
+
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "settings.py"
+            source.write_bytes(b"color = 'blue'\r\n")
+            installed = Path(folder) / "installed"
+            configured = append(
+                [
+                    'user_state_mode = "installed"',
+                    f"user_data_folder = {str(installed)!r}",
+                    f"user_settings_path = {str(source)!r}",
+                ]
+            )
+            with support.temporary_settings(configured) as (_, load), mock.patch.object(
+                open_file, "settings", load
+            ), mock.patch.object(open_file.sys, "argv", ["open_file.py", "settings"]), mock.patch.object(
+                open_file, "open_in_editor"
+            ) as editor:
+                open_file.main()
+                target = installed / "settings.py"
+                editor.assert_called_once_with(str(target))
+                self.assertEqual(target.read_bytes(), source.read_bytes())
+                target.write_bytes(b"color = 'green'\r\n")
+                open_file.main()
+                self.assertEqual(target.read_bytes(), b"color = 'green'\r\n")
+                self.assertEqual(source.read_bytes(), b"color = 'blue'\r\n")
+
     def test_the_folder_shortcut_opens_open_folder_path_and_creates_it(self):
         from pyapp.DONT_CHANGE.scripts.actions import open_folder
 
@@ -413,6 +450,94 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNone(entrypoint.settings_file_problem(ValueError("x")))
 
 
+class SetupUserSettingsTests(unittest.TestCase):
+    def setUp(self):  # pyrefly: ignore[missing-override-decorator]
+        from pyapp.DONT_CHANGE.scripts import app_data
+        from pyapp.DONT_CHANGE.scripts.actions import setup
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        self.installed = root / "installed"
+        self.generated = root / "code" / "pyapp" / "generated"
+        self.portable = self.generated.parents[1] / "settings.py"
+        self.source = self.generated.parent / "default_settings.py"
+        self.source.parent.mkdir(parents=True)
+        self.source.write_bytes(b"color = 'blue'\r\n")
+        self.target = self.installed / "settings.py"
+        self.settings = types.SimpleNamespace(
+            program_name="Example",
+            user_state_id="example.setup",
+            user_data_folder=str(self.installed),
+            user_settings_path="../settings.py",
+            user_state_mode="prompt_installed",
+        )
+        self.setup = setup
+        context = ExitStack()
+        self.addCleanup(context.close)
+        context.enter_context(mock.patch.dict(os.environ, {"LOCALAPPDATA": str(root / "local")}))
+        context.enter_context(
+            mock.patch.object(setup, "DEV_SETTINGS_PATH", str(self.generated.parent / "developer_settings.py"))
+        )
+        context.enter_context(mock.patch.object(app_data.paths, "GENERATED_DIR", str(self.generated)))
+        self.stdin = context.enter_context(mock.patch.object(setup.sys, "stdin"))
+        self.stdin.isatty.return_value = True
+        self.choose = context.enter_context(mock.patch("pyapp.DONT_CHANGE.scripts.standalone.user_state._ask"))
+        context.enter_context(mock.patch.object(setup, "print_info"))
+
+    def test_setup_seeds_shipped_defaults_and_keeps_user_edits_on_rerun(self):
+        self.assertEqual(self.setup._prepare_user_settings(self.settings), self.installed)
+        self.assertEqual(self.target.read_bytes(), self.source.read_bytes())
+        self.target.write_bytes(b"color = 'green'\r\n")
+        self.assertEqual(self.setup._prepare_user_settings(self.settings), self.installed)
+        self.assertEqual(self.target.read_bytes(), b"color = 'green'\r\n")
+        self.assertEqual(self.source.read_bytes(), b"color = 'blue'\r\n")
+        self.assertFalse(self.portable.exists())
+        self.choose.assert_not_called()
+
+    def test_prompt_portable_setup_creates_the_editable_project_file(self):
+        self.settings.user_state_mode = "prompt_portable"
+        self.assertIsNone(self.setup._prepare_user_settings(self.settings))
+        self.assertEqual(self.portable.read_bytes(), self.source.read_bytes())
+        self.assertFalse(self.installed.exists())
+        self.choose.assert_not_called()
+
+    def test_prompt_copies_a_sole_edited_file_to_the_preferred_location(self):
+        for mode, existing, missing in (
+            ("prompt_installed", self.portable, self.target),
+            ("prompt_portable", self.target, self.portable),
+        ):
+            with self.subTest(mode=mode):
+                self.settings.user_state_mode = mode
+                existing.parent.mkdir(parents=True, exist_ok=True)
+                existing.write_bytes(b"color = 'green'\r\n")
+                self.setup._prepare_user_settings(self.settings)
+                self.assertEqual(missing.read_bytes(), existing.read_bytes())
+                missing.unlink()
+                existing.unlink()
+        self.choose.assert_not_called()
+
+    def test_setup_prompts_when_user_copies_differ_and_preserves_both(self):
+        self.installed.mkdir()
+        self.target.write_bytes(b"color = 'green'\n")
+        self.portable.write_bytes(b"color = 'yellow'\n")
+        self.choose.return_value = 1
+        self.assertIsNone(self.setup._prepare_user_settings(self.settings))
+        self.choose.assert_called_once()
+        self.assertEqual(self.portable.read_bytes(), b"color = 'yellow'\n")
+        self.assertEqual(self.target.read_bytes(), b"color = 'green'\n")
+
+        self.stdin.isatty.return_value = False
+        self.setup._prepare_user_settings(self.settings)
+        self.choose.assert_called_once()
+        self.assertFalse(self.generated.exists())
+
+        self.target.write_bytes(b"color = 'yellow'\r\n")
+        self.stdin.isatty.return_value = True
+        self.assertEqual(self.setup._prepare_user_settings(self.settings), self.installed)
+        self.choose.assert_called_once()
+
+
 class FolderShortcutNameTests(unittest.TestCase):
     def test_the_folder_token_names_the_shortcut_after_open_folder_path(self):
         self.assertEqual(config.with_folder_name("App (<folder>)", "..\\..\\captures"), "App (Captures)")
@@ -553,12 +678,12 @@ class MainScriptTests(unittest.TestCase):
 
         for kind, setting_name in (("settings", "user_settings_path"), ("open_code", "main_script_path")):
             with self.subTest(kind=kind), support.temporary_settings(
-                append([f'{setting_name} = "..\\\\no_such_file.py"'])
+                append([f'{setting_name} = "..\\\\no_such_file.py"', 'user_state_mode = "portable"'])
             ) as (_, load), mock.patch.object(open_file, "settings", load), mock.patch.object(
                 open_file, "main_script_path", return_value="no_such_file.py"
-            ), mock.patch.object(open_file.sys, "argv", ["open_file.py", kind]), self.assertRaises(
-                SettingsError
-            ) as raised:
+            ), mock.patch.object(open_file.sys, "argv", ["open_file.py", kind]), mock.patch.object(
+                open_file, "open_in_editor"
+            ), self.assertRaises(SettingsError) as raised:
                 open_file.main()
             self.assertIn(f"Change {setting_name}", str(raised.exception))
             self.assertIn("make sure the file exists at this path", str(raised.exception))

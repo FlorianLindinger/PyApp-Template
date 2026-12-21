@@ -722,6 +722,8 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
         context_lines=list(context_lines),
         stop_request=config.get("stop_request", ""),
         confirm_on_close=config.get("confirm_on_close", ""),
+        data_mode=config.get("data_mode", ""),
+        data_folder=config.get("data_folder", ""),
     )
     sys.modules.setdefault("pyapp_api", app_api)
     if os.name == "nt":
@@ -974,7 +976,7 @@ def main() -> None:
     if input_prefix or log_input_prefix or browser_ui or hasattr(sys.stdout, "complete_input_line"):
         install_input_prefix(input_prefix, browser_ui, postfixes["input_postfix"])
 
-    # --- 3. Import paths: main.py's own folder first, then the code folder (for "import settings").
+    # --- 3. Import paths: main.py's own folder first, then the code folder.
     # Keep script-local imports first; code-root modules remain importable from nested entry scripts.
     sys.path[0] = str(Path(os.path.normpath(str(Path(script_path).absolute()))).parent)
     code_folder = os.path.normpath(str(Path(app_root).absolute()))
@@ -1005,6 +1007,10 @@ def main() -> None:
             if isinstance(stream, PipeSplitter):
                 stream.on_output = on_output
     try:
+        if os.environ.get("USER_SETTINGS_PATH"):
+            from pyapp.DONT_CHANGE.scripts.standalone.settings_module import use_settings_file
+
+            use_settings_file(Path(os.environ["USER_SETTINGS_PATH"]), spawn_workers=True)
         install_keyboard_interrupt_policy(
             config.get("keyboard_interrupt_action", "interrupt"),
             config.get("program_name", Path(script_path).stem),

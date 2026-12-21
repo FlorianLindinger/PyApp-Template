@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Un
 # Last, so app modules named like standard-library modules (code/random.py, ...) cannot shadow them.
 sys.path.append(str(Path(__file__).resolve().parents[4]))
 from pyapp.DONT_CHANGE import pyapp_settings as paths
+from pyapp.DONT_CHANGE.scripts.app_data import installed_data, settings_file
 from pyapp.DONT_CHANGE.scripts.config import app_version_text, main_script_path
 from pyapp.DONT_CHANGE.scripts.config import settings as load_settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
@@ -125,6 +126,7 @@ def app_environment(
         script_directory = os.path.normcase(app_working_folder(settings, main_script)) == os.path.normcase(
             str(Path(main_script).parent)
         )
+    installed = installed_data(settings)
     env["APP_VERSION"] = app_version_text(settings) or ""
     env.update(
         PROGRAM_NAME=settings.program_name,
@@ -137,15 +139,15 @@ def app_environment(
         OPEN_CODE_ICON_PATH=paths.OPEN_CODE_ICON_PATH,
         TITLE_AFTER_SUCCESS=settings.title_after_success,
         TITLE_AFTER_FAILURE=settings.title_after_failure,
-        USER_SETTINGS_PATH=(
-            make_abs_path_relative_to_file(settings.user_settings_path, paths.DEV_SETTINGS_PATH)
-            if settings.user_settings_path
-            else ""
+        USER_SETTINGS_PATH=settings_file(
+            settings.user_settings_path, installed, developer_file=paths.DEV_SETTINGS_PATH
         ),
         LOG_DIR=str(Path(log_path).parent) if log_path else "",
         CRASH_LOG_DIR=(
             get_log_folder_path(
-                settings.crash_log_path, settings.crash_log_path_is_relative_to_start_folder_if_relative
+                settings.crash_log_path,
+                settings.crash_log_path_is_relative_to_start_folder_if_relative,
+                folder=installed / "crash logs" if installed is not None else None,
             )
             or ""
         )
@@ -806,6 +808,7 @@ def main() -> None:
         app_python = json.loads(os.environ.pop("PYAPP_APP_PYTHON"))
         if not Path(script).is_file():
             raise FileNotFoundError(script)
+        installed = installed_data(settings)
         if (has_terminal and settings.enable_log_for_terminal_start) or (
             not has_terminal and settings.enable_log_for_no_terminal_start
         ):
@@ -813,6 +816,7 @@ def main() -> None:
                 get_log_path(
                     settings.log_path,
                     settings.log_path_is_relative_to_start_folder_if_relative,
+                    folder=installed / "logs" if installed is not None else None,
                 ),
                 run_dir.name,
             )
@@ -872,6 +876,8 @@ def main() -> None:
             "log_print_postfix": settings.log_print_postfix,
             "log_input_postfix": settings.log_input_postfix,
             "log_path": log_path,
+            "data_mode": "installed" if installed is not None else "portable",
+            "data_folder": str(installed) if installed is not None else "",
             # Output that bypasses Python's streams is captured here and merged into the log.
             "native_output": raw_path,
             "traceback": str(run_dir / "traceback.json"),

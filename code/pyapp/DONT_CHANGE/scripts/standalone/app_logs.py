@@ -91,15 +91,9 @@ def data_folder(name: str) -> Path:
 
     Windows' "Controlled folder access" can block Documents for programs it does not know.
     """
-    import ctypes
-    from ctypes import wintypes
-
-    get = ctypes.WinDLL("shell32").SHGetFolderPathW
-    get.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR]
-    found = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
-    personal = 5  # Documents, wherever it is, e.g. in OneDrive
-    if get(None, personal, None, 0, found) == 0 and found.value:
-        folder = Path(found.value, name)
+    documents = _windows_documents()
+    if documents is not None:
+        folder = documents / name
         with contextlib.suppress(OSError):
             folder.mkdir(parents=True, exist_ok=True)
             return folder
@@ -108,7 +102,28 @@ def data_folder(name: str) -> Path:
     return folder
 
 
+def documents_folder() -> Path:
+    """Find Documents, including when Windows redirects it."""
+    return _windows_documents() or Path.home() / "Documents"
+
+
 # --- Private helpers ---
+
+
+def _windows_documents() -> Optional[Path]:
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    get = ctypes.WinDLL("shell32").SHGetFolderPathW
+    get.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR]
+    found = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+    personal = 5  # Documents, wherever it is, e.g. in OneDrive
+    if get(None, personal, None, 0, found) == 0 and found.value:
+        return Path(found.value)
+    return None
+
 
 _Hook = Callable[[Type[BaseException], BaseException, Optional[TracebackType]], object]
 _URL_LIMIT = 7500  # GitHub refuses longer addresses

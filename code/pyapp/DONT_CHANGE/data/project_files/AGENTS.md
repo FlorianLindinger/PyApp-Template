@@ -33,7 +33,8 @@ Never hand-edit `code/pyapp/generated/`, including `pyproject.toml` and `uv.lock
 - App code lives in `code/`. `main_script_path` in `code/pyapp/developer_settings.py`
   selects the entry point (normally `code/main.py`). Set app metadata, Python, packages
   and launcher behavior there. `code/pyproject.toml` configures checks and tests.
-- Reserve `code/settings.py` (`import settings`) for settings users can change.
+- Define shipped defaults in `code/pyapp/default_settings.py`. The editable file is `code/settings.py` in
+  portable mode. App code reads the active file with `import settings`.
 - Keep Windows `.bat` and `.cmd` files CRLF.
 
 From the repo root in PowerShell, set the following once per session. Pass required arguments
@@ -94,5 +95,8 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
   `auto_generated_icons.json` with the change that generated them.
   Never commit `.venv/`, `browser_terminal_key.txt`,
   `logs/`, `crash logs/` or `compilation/output/`.
-- Put user-visible changes under `## unreleased` atop the app's `CHANGELOG.md`.
+- Record user-visible app changes under `## unreleased` in the root `CHANGELOG.md`.
+  In PyApp-Template itself, the root changelog covers the example app. When maintaining
+  PyApp-Template, use [the launcher changelog](code/pyapp/DONT_CHANGE/CHANGELOG.md) for
+  launcher changes, including changes to launcher behavior in `code/pyapp/developer_settings.py`.
   Follow [app release notes](code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md#release-of-an-app).
