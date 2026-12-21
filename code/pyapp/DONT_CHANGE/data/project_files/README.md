@@ -211,7 +211,8 @@ installed storage unless the installed and portable settings or GUI profiles dif
 `"prompt_portable"` defaults to portable storage and asks about the same differences.
 Setup creates an editable `settings.py` from the shipped `code/pyapp/default_settings.py`.
 Installed mode uses `Documents/<program_name>` by default. Change `user_data_folder` to choose
-another folder. See the [user-state guide](code/pyapp/README.md#versioned-user-state) for all modes.
+another folder. On Linux the default is `~/.local/share/<program_name>`.
+For files your app saves, use `pyapp_api.data_folder()`. See the [user-state guide](code/pyapp/README.md#versioned-user-state) for all modes.
 
 ## Share your app
 
@@ -243,6 +244,11 @@ committed files as **Source code (zip)**. Your local `.venv`, logs and uncommitt
 People download the ZIP, extract it and run Setup. The app tells them about newer releases
 (`check_for_app_updates`). In a private repository, only people with access can download the ZIP, and
 update checks do not work.
+
+**Updates.** The taskbar menu has *Check for updates (v1.2.0)*, which shows a new release and installs it after `i`, and
+*Change version (v1.2.0)*, which lists all releases, also older ones. Both show the installed version. Only files your releases contain are replaced or removed. Settings, saved
+data, logs and added files stay in installed and portable mode, and the previous version can be restored.
+See [update-app](code/pyapp/README.md#update-the-app).
 
 - By hand: do step 2 yourself, including `github_repository`, then choose **Releases → Draft a new release** on GitHub.
 - For the text, use the [release notes template](code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md#release-of-an-app).

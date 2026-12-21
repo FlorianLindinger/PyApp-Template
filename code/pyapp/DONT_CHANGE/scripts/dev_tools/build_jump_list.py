@@ -31,7 +31,7 @@ def menu_entries(
     say which files the program makes available; the app's GitHub page and
     the license texts come last.
     """
-    from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator
+    from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator, title_with_version
     from pyapp.DONT_CHANGE.scripts.github.issues import VERSION_FIELD, github_page, new_issue_url, update_repository
 
     labels: Dict[str, str] = getattr(s, "jump_list_labels", None) or {}
@@ -70,6 +70,13 @@ def menu_entries(
             f"https://github.com/{repository}/releases/latest" if repository else "",
             "check_for_updates",
         ),
+        # A compiled program cannot replace itself: the page has the downloads of every version.
+        "change_version": (
+            "Change version",
+            "url",
+            f"https://github.com/{repository}/releases" if repository else "",
+            "change_version",
+        ),
     }
     entries: List[Entry] = []
     for name, mode in modes.items():
@@ -81,7 +88,10 @@ def menu_entries(
         elif name in found:
             title, kind, address, icon = found[name]
             if name == "project_folder" or address:
-                entries.append((labels.get(name) or title, kind, address, icon))
+                title = labels.get(name) or title
+                if name in ("check_for_updates", "change_version"):
+                    title = title_with_version(title, s)
+                entries.append((title, kind, address, icon))
     while entries and entries[-1][1] == "separator":
         entries.pop()
     if entries and licenses:

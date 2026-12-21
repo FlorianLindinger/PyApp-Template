@@ -150,9 +150,13 @@ feature_requests = True
 # --- Updates ---
 # Tell the people using the app when a newer release of it is on github_repository: its latest release
 # tag (e.g. "v1.3.0") is compared with app_version; a Windows notification (a click opens the release
-# page) once per new version. Asks GitHub at most once a day, in the background; never downloads or
-# updates anything. Also the jump list's "check_for_updates". Only with a GitHub repository and app_version.
+# page) once per new version. Asks GitHub at most once a day, in the background; installs nothing by
+# itself. Also for the jump list's "check_for_updates" and "change_version". Only with a GitHub repository and app_version.
 check_for_app_updates = True
+# Files and folders of the app that an update or downgrade (dev tool "update-app", also in "Check for
+# updates") must not replace even though the app ships them, relative to the project folder, e.g.
+# ["code/presets", "code/calibration*.json"]. Files the app does not ship are always kept.
+keep_on_update: List[str] = []
 
 # --- GitHub Actions and Git hooks ---
 # GitHub Actions for this app; Setup creates or removes their files in .github/workflows (not in
@@ -440,8 +444,8 @@ icon_symbol_tile_fill = 0.9
 # Taskbar right-click menu, in dictionary order. Use "on" or "off" for menu actions.
 # Shortcut entries also accept "auto" to follow the shortcut setting. "on" shows an available
 # action even without a named shortcut. Report and feature-request entries require their switches and
-# github_repository; the update entry requires check_for_app_updates and a GitHub repository; help
-# requires help_url_or_path.
+# github_repository. The entries check_for_updates and change_version (another release, newer or older)
+# require check_for_app_updates, app_version (shown in the title) and a GitHub repository. Help requires help_url_or_path.
 # Minimize to tray and Always on top apply to desktop windows. Restart uses this button's mode.
 # Each button's own launch mode is supplied by Windows below the menu. Keep the other launch modes
 # last to group them with it. For each separator, use a unique key like "SEPARATOR_1".
@@ -462,6 +466,7 @@ taskbar_jump_list: Dict[str, str] = {
     "report_problem": "on",
     "request_feature": "on",
     "check_for_updates": "on",
+    "change_version": "on",
     "SEPARATOR_3": "auto",
     "restart": "on",
     "stop": "auto",
@@ -485,6 +490,7 @@ jump_list_labels: Dict[str, str] = {
     "report_problem": "Report a problem",
     "request_feature": "Request a feature",
     "check_for_updates": "Check for updates",
+    "change_version": "Change version",
 }
 
 # --- Batch shortcuts and hidden files ---

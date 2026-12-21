@@ -9,9 +9,9 @@ import base64
 import hashlib
 import json
 import os
+import sys
 import tempfile
 import uuid
-from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +29,7 @@ STATE_MODES = (*PROMPT_MODES, "installed", "portable", *PREFERRED_MODES)
 _PROMPT_RESOLVED = "prompt:"
 _GUI_STATE_FILENAME = "gui-state.json"
 _LOCK_FOLDER = ".pyapp-locks"
+_DEFAULT_FOLDER = "{documents}/{program_name}"
 
 
 @dataclass(frozen=True)
@@ -172,10 +173,20 @@ def valid_id(value: object) -> bool:
 
 
 def installed_directory(program_name: str, configured: str = "") -> Path:
-    """Resolve the installed data folder relative to Documents."""
+    """Resolve the installed data folder relative to Documents.
+
+    Outside Windows, the default is the folder that system uses for app data.
+    """
     from .app_logs import documents_folder
 
-    configured = configured or "{documents}/{program_name}"
+    configured = configured or _DEFAULT_FOLDER
+    if os.name != "nt" and configured == _DEFAULT_FOLDER:
+        name = sanitize_filename(program_name, max_length=100)
+        previous = documents_folder() / name
+        # XDG: a relative value must be ignored.
+        base = os.environ.get("XDG_DATA_HOME", "")
+        folder = (Path(base) if base.startswith("/") else Path.home() / ".local" / "share") / name
+        return previous if previous.is_dir() and not folder.exists() else folder
     folder = Path(os.path.expandvars(configured))
     if folder.parts[:1] == ("{documents}",):
         folder = Path(*folder.parts[1:])
@@ -244,6 +255,14 @@ def data_storage(
     return replace(paths, mode=("installed", "portable")[option])
 
 
+def active_storage(paths: StatePaths) -> StatePaths:
+    """Resolve the storage mode to "installed" or "portable" without asking anything."""
+    selected = data_storage(paths)
+    if selected.mode in PROMPT_MODES:
+        return replace(selected, mode=_preferred_mode(selected))
+    return selected
+
+
 def seed_file(path: Path, contents: bytes) -> None:
     """Create a file atomically, preserving a copy that already exists."""
     with _lock(path):
@@ -268,7 +287,10 @@ def open_state(
     migrations: Optional[Mapping[int, Migration]],
     choose: Optional[Choose],
 ) -> UserState:
-    """Open the configured profile, prompting for an import, reset or conflict when needed."""
+    """Open the configured profile, prompting for an import, reset or conflict when needed.
+
+    Where no dialog can be shown, a conflict keeps the profile of the preferred location.
+    """
     if type(schema_version) is not int or schema_version < 1:
         raise ValueError("schema_version must be a positive integer.")
     if paths.mode in PREFERRED_MODES:
@@ -423,8 +445,7 @@ def _check_directory_writable(folder: Path) -> None:
 
 
 def _check_writable(path: Path) -> None:
-    files = (path, _lock_path(path)) if os.name == "nt" else (path,)
-    for file in files:
+    for file in (path, _lock_path(path)):
         _check_directory_writable(file.parent)
         try:
             with file.open("r+b"):
@@ -447,8 +468,7 @@ def _lock_path(path: Path) -> Path:
 
 
 def _lock(path: Path) -> ContextManager[object]:
-    # The launcher, its GUI prompt and its EXE builds target Windows.
-    return FileLock(_lock_path(path), timeout=5) if os.name == "nt" else nullcontext()
+    return FileLock(_lock_path(path), timeout=5)
 
 
 def _decode(data: object) -> _Profile:
@@ -504,6 +524,15 @@ def _select(
     if alternate is None or seen in (alternate.revision, _PROMPT_RESOLVED + alternate.revision):
         return current, seen
 
+    if choose is None and os.name != "nt":
+        # Nobody can be asked. Neither choice changes the other profile.
+        if current is None:
+            print(f"Copied the previous settings from {alternate_path}.", file=sys.stderr)
+            return alternate, alternate.revision
+        if (current.schema, current.values) != (alternate.schema, alternate.values):
+            print(f"Two settings profiles differ. Using {paths.active}, not {alternate_path}.", file=sys.stderr)
+        return current, alternate.revision
+
     if current is None:
         description = _describe(alternate_path, alternate)
         choice = _ask(
@@ -527,7 +556,7 @@ def _prompt_mode(
     paths: StatePaths, local: Optional[_Profile], installed: Optional[_Profile], choose: Optional[Choose]
 ) -> Tuple[str, Optional[_Profile], bool]:
     """Return the destination, initial profile and whether to acknowledge the other revision."""
-    preferred = "portable" if paths.mode == "prompt_portable" else "installed"
+    preferred = _preferred_mode(paths)
     if local is None or installed is None:
         return preferred, installed if local is None else local, False
     if local.schema == installed.schema and local.values == installed.values:
@@ -536,6 +565,11 @@ def _prompt_mode(
     installed_resolved = installed.seen_alternate == _PROMPT_RESOLVED + local.revision
     if local_resolved != installed_resolved:
         return ("portable", local, False) if local_resolved else ("installed", installed, False)
+
+    if choose is None and os.name != "nt":
+        active, other = replace(paths, mode=preferred).active, replace(paths, mode=preferred).alternate
+        print(f"Two settings profiles differ. Using {active}, not {other}.", file=sys.stderr)
+        return preferred, local if preferred == "portable" else installed, False
 
     details = _conflict_text(paths, local, installed)
     choice = _ask(paths, details, ("Use local once", "Use per-user once", "Overwrite...", "Start fresh..."), choose)
@@ -558,6 +592,10 @@ def _prompt_mode(
         choose,
     )
     return ("portable" if reset == 0 else "installed"), None, True
+
+
+def _preferred_mode(paths: StatePaths) -> str:
+    return "portable" if paths.mode == "prompt_portable" else "installed"
 
 
 def _conflict_text(paths: StatePaths, local: _Profile, per_user: _Profile) -> str:

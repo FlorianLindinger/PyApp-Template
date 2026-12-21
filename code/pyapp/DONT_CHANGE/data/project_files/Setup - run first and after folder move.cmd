@@ -47,6 +47,11 @@ goto failed_end
 :no_launcher
 echo  ERROR  The launcher is missing: "%~dp0code\pyapp\DONT_CHANGE"
 echo.
+if exist "%~dp0code\pyapp\generated\backups\" (
+    echo An interrupted launcher update leaves the previous version in code\pyapp\generated\backups.
+    echo Move the newest DONT_CHANGE-... folder to code\pyapp and rename it to DONT_CHANGE.
+    echo.
+)
 echo Download PyApp-Template-launcher-X.zip and put its DONT_CHANGE folder into code\pyapp:
 echo https://github.com/FlorianLindinger/PyApp-Template/releases/latest
 

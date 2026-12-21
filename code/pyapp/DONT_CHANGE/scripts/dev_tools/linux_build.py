@@ -374,6 +374,10 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
         "--include-module=pyapp.developer_settings",
         f"--include-data-files={linux_path(distribution, defaults)}=pyapp/DONT_CHANGE/data/{defaults.name}",
     ]
+    # Without Setup's editable copy in code/, "import settings" gets the shipped defaults.
+    user_defaults = Path(paths.BACKEND_DIR) / "default_settings.py"
+    own_settings = Path(paths.PYTHON_SCRIPTS_DIR) / "settings.py"
+    seed_settings = user_defaults.is_file() and not own_settings.exists()
     requirements = None if project_source(app) else requirements_file_path(app)
     job = {
         "python": app.python_version,
@@ -384,6 +388,7 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
         "packages": all_packages(app) if project_source(app) else package_entries(app),
         "requirements": linux_path(distribution, Path(requirements)) if requirements else "",
         "extra": extra,
+        "settings": linux_path(distribution, user_defaults) if seed_settings else "",
     }
     worker = Path(__file__).with_name("linux_worker.py")
     # WSL cannot access Windows TEMP reliably on all installations; use marked project output.

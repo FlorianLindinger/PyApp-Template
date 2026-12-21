@@ -52,6 +52,63 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(sorted(name for name in app_api.__all__ if hasattr(module, name)), sorted(app_api.__all__))
 
 
+@unittest.skipUnless(os.name == "posix", "Linux")
+class LinuxApiTests(unittest.TestCase):
+    """Every function returns on Linux instead of raising. test_linux.py runs this class."""
+
+    def test_every_function_can_be_called(self):
+        code = """
+import contextlib, json, sys, webbrowser
+import pyapp_api as p
+webbrowser.open = lambda *_args, **_options: True
+def state():
+    profile = p.open_user_state(1, defaults={"a": 1})
+    profile.values["a"] = 2
+    profile.save()
+    return p.open_user_state(1).values["a"] == 2
+def awake():
+    with p.keep_awake(display=True):
+        return True
+special = {
+    "on_stop": lambda: p.on_stop(lambda: None), "on_close": lambda: p.on_close(lambda: True),
+    "on_shutdown_requested": lambda: p.on_shutdown_requested(lambda: None),
+    "on_settings_changed": lambda: p.on_settings_changed(lambda: None),
+    "on_new_start": lambda: p.on_new_start(lambda *_: None),
+    "keep_awake": awake, "open_user_state": state, "set_title": lambda: p.set_title("x"),
+    "set_progress": lambda: p.set_progress(0.5), "set_overlay": lambda: p.set_overlay(None),
+    "set_shutdown_status": lambda: p.set_shutdown_status("x"), "notify": lambda: p.notify("a", "b"),
+    "message_box": lambda: p.message_box("x"), "ask_yes_no": lambda: p.ask_yes_no("x?") is False,
+    "report_error": lambda: p.report_error(ValueError("x")), "report_issue": lambda: p.report_issue("bug", title="t"),
+    "check_for_update": lambda: p.check_for_update("no repository", "1.0"),
+    "add_packages": lambda: p.add_packages("six"), "install_packages": lambda: p.install_packages("six"),
+    "remove_packages": lambda: p.remove_packages("six"),
+}
+failed = {}
+for name in p.__all__:
+    if name[0].isupper():
+        continue
+    try:
+        if special.get(name, getattr(p, name))() is False and name in ("open_user_state", "ask_yes_no"):
+            failed[name] = "wrong result"
+    except Exception as error:
+        failed[name] = repr(error)
+print("FAILED " + json.dumps(failed))
+"""
+        with tempfile.TemporaryDirectory() as home:
+            result = subprocess.run(  # noqa: S603
+                [sys.executable, "-B", "-c", code],
+                cwd=str(CODE),
+                env={**os.environ, "HOME": home, "XDG_DATA_HOME": ""},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            self.assertIn("FAILED {}", result.stdout, result.stderr)
+            self.assertTrue((Path(home) / ".local" / "share").is_dir())
+
+
 class WithoutLauncherTests(unittest.TestCase):
     """python main.py: every launcher feature does nothing and returns a neutral value."""
 
@@ -102,6 +159,30 @@ class WithoutLauncherTests(unittest.TestCase):
         data = info.as_dict()
         self.assertEqual(json.loads(json.dumps(data))["packages"], {"camera-sdk": "3.1"})
         self.assertIsNot(data["packages"], info.packages)
+
+    def test_data_folder_follows_the_storage_mode_and_stays_inside(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            s = types.SimpleNamespace(
+                program_name="Lab", app_version="1", user_state_id="", user_data_folder=str(root / "mine")
+            )
+            with mock.patch("pyapp.DONT_CHANGE.scripts.config.settings", return_value=s), mock.patch.object(
+                pyapp_settings, "GENERATED_DIR", str(root / "generated")
+            ):
+                for mode, base in (
+                    ("installed", root / "mine"),
+                    ("prompt_installed", root / "mine"),
+                    ("portable", root / "generated" / "app-data"),
+                ):
+                    with self.subTest(mode=mode):
+                        s.user_state_mode = mode
+                        exports = app_api.data_folder("exports")
+                        self.assertTrue(exports.is_dir())
+                        self.assertEqual(exports, app_api.data_folder() / "exports")
+                        self.assertIn(base, exports.parents)
+                for outside in ("..", "../other", str(root)):
+                    with self.subTest(outside=outside), self.assertRaises(ValueError):
+                        app_api.data_folder(outside)
 
     def test_launcher_features_do_nothing(self):
         self.assertFalse(app_api.launched())

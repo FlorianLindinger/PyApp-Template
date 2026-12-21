@@ -452,7 +452,7 @@ The shortcut targets (short names keep the shortcut command line short) and `run
 | `W.bat` | the main shortcut | `start_program.py` with a terminal |
 | `minimize_to_tray.bat` | the jump list's "Minimize to tray" | `tray_program.py`: hides the running app's window into the tray, or a notification when it is not running |
 | `restart.bat` | the jump list's "Restart" | `restart_program.py`: stops the running app, then starts the clicked button's shortcut target again |
-| `check_for_updates.bat` | the jump list's "Check for updates" | `check_for_updates.py`: asks GitHub now for a newer release of the app; a notification answers |
+| `check_for_updates.bat` | the jump list's "Check for updates" | `check_for_updates.py`: asks GitHub now for a newer release of the app, shows the answer and offers to install it; with `choose` ("Change version") lists all releases |
 | `N.bat` | `(no Terminal)` shortcut | `start_program.py` without a terminal |
 | `B.bat` | Browser terminal | `start_program.py` in mode `browser` |
 | `Q.bat` | `Stop` shortcut | `stop_program.py` |
@@ -554,7 +554,8 @@ wiring lives in the module that uses them.
 | File | Purpose |
 | --- | --- |
 | `com_tools.py` | Minimal COM helpers with `ctypes` (GUIDs, property store, AppUserModelID). |
-| `file_tools.py` | Cross-process `FileLock` (released by Windows after a crash), atomic JSON writes, safe folder removal (junction-aware), path helpers, file-name sanitizing. |
+| `app_files.py` | Replaces the files of one app release with those of another, with a backup, rollback and restore (`update-app`). Each backup has a copy. |
+| `file_tools.py` | Cross-process `FileLock` (released by the system after a crash), atomic JSON writes, safe folder removal (junction-aware), path helpers, file-name sanitizing. |
 | `find_imports.py` | Offline import finder: scans a folder with `ast`, drops the standard library and local modules, maps imports to PyPI names (installed metadata, then a mapping, else a guess); imports guarded by `try/except ImportError` are optional. |
 | `image_tools.py` | PNG checks and multi-size ICO generation through Windows' own WPF (no Pillow). |
 | `processes.py` | Process identities safe against reused PIDs, process trees, job objects (Stop ends a whole job), tree termination without a job, interpreter-crash exit codes. |
@@ -600,6 +601,7 @@ wiring lives in the module that uses them.
 | `build_jump_list.py` | The entries of a compiled app's taskbar menu (`jump_list` in `compilation/modifiable_presets.json`). |
 | `license_texts.py` | Collects the license texts of Python and the packages for a build; runs in the app's Python. |
 | `linux_build.py`, `linux_worker.py` | Linux builds and test-linux in WSL Ubuntu; the worker runs inside Linux and imports nothing of the launcher. |
+| `update_app.py` | update-app: another release of the app, newer or older, and undo. |
 | `update_launcher.py` | update-launcher: download, compare and swap in a newer `DONT_CHANGE`. |
 | `housekeeping.py` | clean, remove-shortcuts, status, test. |
 

@@ -4,6 +4,22 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **update-app** installs another release of your app in a downloaded copy, newer or older, and `--undo` goes back.
+  *Check for updates* in the taskbar menu offers it to users, and the new entry *Change version* lists all releases.
+  Both show the installed version. Existing apps add `"change_version": "on"` to `taskbar_jump_list`. Only files your releases contain change; settings, data
+  and logs stay, also in portable mode. The new setting `keep_on_update` protects shipped files that users edit.
+- `pyapp_api.data_folder()` returns the folder for files the app saves. It follows `user_state_mode`.
+- The developer menu starts with the common tools. **All tools** lists the rest, and typing a name or a part of it
+  works everywhere in it. Entries have readable names, and the ones that remove packages or shortcuts are orange.
+- The compilation menu asks for Console, No console or Browser first. Enter still builds the default preset. Copies of
+  standard presets are hidden until you change them.
+- Test runs and release builds with several presets show their progress on the taskbar. A tool that ran for more than
+  30 seconds sends a notification if another window is in front. Its last line shows result, duration and output path.
+- Linux: `import settings` works when starting without the launcher and in Linux builds. Data goes to
+  `~/.local/share/<program_name>`; an existing `~/Documents/<program_name>` stays in use. Differing profiles and
+  `ask_yes_no()` without a terminal no longer raise an error. Saved state is protected by a file lock.
+- The suggested release text no longer tells users to replace the app folder, which lost portable window layouts and logs.
+- Setup names the backup folder when an interrupted `update-launcher` left no launcher.
 - Starting an app from source on Linux no longer fails with "Could not determine home directory". Linux
   builds include Tcl/Tk when the app imports tkinter, and the settings that `pyapp_api` reads.
 - The Linux submenu lists every folder and single-executable build directly. Linux setup installs all

@@ -68,6 +68,7 @@ TEST_SETTINGS = """
 # Added by test_fresh_clone: no shortcuts outside the clone, and no window that waits for someone.
 start_menu_shortcuts = False
 desktop_shortcuts = []
+browser_terminal_shortcut_name = ""  # its start link is shared by all copies of the program on this PC
 on_success = ["close"]
 on_failure = ["close"]
 """

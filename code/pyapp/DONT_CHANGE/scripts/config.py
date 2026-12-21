@@ -65,6 +65,7 @@ JUMP_LIST_EXTRAS = (
     "report_problem",
     "request_feature",
     "check_for_updates",
+    "change_version",
     "restart",
     "always_on_top",
 )
@@ -706,6 +707,14 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         lambda v: isinstance(v, (list, tuple)) and all(package_index_problem(i) is None for i in v),
         _first_index_problem(getattr(s, "package_indexes", None)),
     )
+    need(
+        "keep_on_update",
+        lambda v: (
+            isinstance(v, (list, tuple))
+            and all(isinstance(p, str) and p.strip("/\\ ") and ":" not in p and ".." not in p for p in v)
+        ),
+        'use a list of paths relative to the project folder, such as ["code/presets", "code/calibration*.json"]',
+    )
     need("app_check_exclude_folders", lambda v: app_check_excludes(v) is not None, APP_CHECK_EXCLUDES_HELP)
     need(
         "splash_screen_messages",
@@ -1126,6 +1135,12 @@ def app_version_text(s: Union[ModuleType, SimpleNamespace]) -> str:
     """app_version for display, e.g. "1.2.0" ("" when it is None or empty)."""
     value = getattr(s, "app_version", None)
     return value.strip() if isinstance(value, str) else ""
+
+
+def title_with_version(title: str, s: Union[ModuleType, SimpleNamespace]) -> str:
+    """The title followed by the app's version, e.g. "Change version (v1.2.0)"; just the title without app_version."""
+    version = app_version_text(s).lstrip("v")
+    return f"{title} (v{version})" if version else title
 
 
 def describe_python_request(value: str) -> str:

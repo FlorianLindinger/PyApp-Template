@@ -79,13 +79,18 @@ commits, tags the same number (`v1.2.0`) and shows a first release text. The ste
 
 For apps using [versioned user state](../data/project_files/code/pyapp/README.md#versioned-user-state),
 tell readers what will carry over. Installed settings stay with the stable app ID.
-Tell portable users to keep `generated/app-data/` when replacing the release files or to copy it to a new
-release folder. Call out schema migrations, layout resets and shortcut paths that require action.
+Portable users have their data in the app folder: `code/settings.py`, `code/pyapp/generated/app-data/`, `logs/`,
+`crash logs/` and any folder of your own. `update-app` keeps all of it. By hand, they extract the ZIP over the
+old folder and never delete that folder first. Call out schema migrations, layout resets and shortcut paths that require action.
 
 ```markdown
 <One sentence: the most important change.>
 
-**Update:** <e.g. "Download the .zip, close the app and replace the old folder. Keep `code/settings.py`.">
+**Update:** Right-click the app's taskbar button, choose **Check for updates** and answer `i` to install.
+Your settings and files stay.
+
+By hand: close the app, download **Source code (zip)** below, extract it over the old folder and run its Setup
+file. Do not delete the old folder first: in portable mode it holds your settings, window layout and logs.
 
 ## New
 

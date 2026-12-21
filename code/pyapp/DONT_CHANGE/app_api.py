@@ -45,6 +45,10 @@ Function overview (see each function's docstring for details)
                                             Show an OK dialog.
         ask_yes_no(question, title=None)    Show a Yes/No dialog and return True for Yes.
 
+    Saved files
+        data_folder(subfolder="")           Get the folder for files the app saves. App updates keep it.
+        open_user_state(...)                Load and save preferences such as the window layout.
+
     Logs, issue reports and updates
         report_error(error=None, note="")   Write a crash report for a caught error.
         open_settings()                      Open this run's editable settings file.
@@ -114,6 +118,7 @@ __all__ = [
     "close_behavior",
     "close_to_tray",
     "confirm_close",
+    "data_folder",
     "delete_added_packages",
     "flash",
     "highlight",
@@ -732,6 +737,38 @@ def open_user_state(
     return open_state(paths, schema_version, version, defaults, migrations, choose) if paths else None
 
 
+def data_folder(subfolder: Union[str, Path] = "") -> Path:
+    """The folder for files the app saves, created if missing. App updates keep it.
+
+    Parameters
+    ----------
+    subfolder
+        A folder inside it, such as "exports". The default is the data folder itself.
+
+    Raises
+    ------
+    ValueError
+        ``subfolder`` is outside the data folder.
+    OSError
+        The folder cannot be created.
+
+    Notes
+    -----
+    It follows user_state_mode: user_data_folder when installed, the app's own data folder in
+    code/pyapp/generated/app-data when portable. It never asks which one to use.
+    """
+    from pyapp.DONT_CHANGE.scripts.standalone.user_state import active_storage
+
+    paths, _ = _user_state_settings(None, need_id=False)
+    assert paths is not None  # noqa: S101 - only a missing ID gives None
+    root = active_storage(paths).active
+    folder = root / subfolder
+    if ".." in Path(subfolder).parts or not (folder == root or root in folder.parents):
+        raise ValueError(f"The subfolder must be inside the data folder: {subfolder}")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def user_state_paths(*, mode: Optional[str] = None) -> Optional[StatePaths]:
     """Get the per-user and portable profile directories without creating them."""
     paths, _ = _user_state_settings(mode)
@@ -796,10 +833,14 @@ def message_box(text: str, title: Optional[str] = None, *, kind: str = "info") -
 def ask_yes_no(question: str, title: Optional[str] = None) -> bool:
     """A Windows Yes/No question; True for Yes. Works with and without the launcher.
 
-    Elsewhere than Windows it asks in the terminal.
+    Elsewhere than Windows it asks in the terminal; without one the answer is False.
     """
     if os.name != "nt":
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        try:
+            return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+        except (EOFError, RuntimeError):  # no input, or no stdin at all
+            print()
+            return False
     import ctypes
 
     answer = ctypes.windll.user32.MessageBoxW(None, question, title or support.program_name(), 0x04 | 0x20 | 0x10000)
@@ -1136,7 +1177,8 @@ def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
     return done
 
 
-def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str]:
+def _user_state_settings(mode: Optional[str], *, need_id: bool = True) -> Tuple[Optional[StatePaths], str]:
+    """The profile locations and app version; no locations without user_state_id, unless ``need_id`` is off."""
     from pyapp.DONT_CHANGE.scripts.standalone.user_state import (
         PREFERRED_MODES,
         PROMPT_MODES,
@@ -1147,7 +1189,7 @@ def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str
     compiled = _compiled_program()
     if compiled is not None:
         info = compiled.INFO
-        app_id = info.get("user_state_id", "")
+        app_id = info.get("user_state_id", "") or ("" if need_id else info.get("name", ""))
         if not app_id:
             return None, ""
         storage = (getattr(compiled, "DATA_MODE", "") or info["user_state_mode"]) if mode is None else mode
@@ -1167,14 +1209,15 @@ def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str
     s = settings()
     storage = ((_launch.get("data_mode") if _launched else "") or s.user_state_mode) if mode is None else mode
     pinned = _launch.get("data_folder") if _launched else ""
-    if not s.user_state_id:
+    app_id = s.user_state_id or ("" if need_id else s.program_name)
+    if not app_id:
         return None, app_version_text(s)
     folder = (
         Path(pinned)
         if pinned
-        else installed_directory(getattr(s, "program_name", s.user_state_id), getattr(s, "user_data_folder", ""))
+        else installed_directory(getattr(s, "program_name", app_id), getattr(s, "user_data_folder", ""))
     )
-    paths = locations(s.user_state_id, storage, Path(GENERATED_DIR), folder, app_name=getattr(s, "program_name", ""))
+    paths = locations(app_id, storage, Path(GENERATED_DIR), folder, app_name=getattr(s, "program_name", ""))
     return replace(
         paths,
         prompt_selected=mode is None and s.user_state_mode in PROMPT_MODES and storage not in PROMPT_MODES,

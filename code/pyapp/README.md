@@ -130,6 +130,10 @@ both copies in place. Setup with redirected input defers a conflict until an int
 or until the Settings shortcut is opened. Installed logs use the configured filenames under
 `logs/` and `crash logs/`.
 
+On Linux, the default `user_data_folder` is `$XDG_DATA_HOME/<program_name>` or
+`~/.local/share/<program_name>`. An existing `~/Documents/<program_name>` stays in use. There is no dialog there: if two
+profiles differ, the app uses the one of the preferred location, prints a message and leaves the other unchanged.
+
 The saved GUI state is named `gui-state.json` in both modes. When the new file is missing,
 PyApp can copy an earlier installed `gui-profile.json`, portable `state.json`, or installed
 `%LOCALAPPDATA%/PyApp/app-data/<id>/state.json` into its place. Set a fixed `user_state_id` before
@@ -159,8 +163,9 @@ and button labels and returns the selected index. `profile.path` gives the actua
 Use `profile.values` for JSON-compatible preferences such as units, selected tabs, window
 geometry and the last-used capture folder. The profile includes its schema, writer version,
 save time and revision. Migrations and replacements save snapshots in `backups/`. Store
-camera snapshots and other user files in your app's chosen output folder. PyApp keeps the
-Windows locks for settings and GUI state in a `.pyapp-locks/` subfolder of each data folder.
+camera snapshots and other user files in `pyapp_api.data_folder("snapshots")`, which creates the
+folder, follows `user_state_mode` and never asks, or in a folder the user chooses. PyApp keeps the
+locks for settings and GUI state in a `.pyapp-locks/` subfolder of each data folder.
 
 If a profile file is unreadable, keep a copy and recover a snapshot from `backups/` before retrying.
 
@@ -188,8 +193,9 @@ The Tk example saves its basic geometry when user state is enabled.
 
 ## Developer tools
 
-Double-click [`Open Developer Tools Menu.cmd`](Open%20Developer%20Tools%20Menu.cmd) for a numbered
-menu of every tool, or give it a command in a terminal opened in `code/pyapp`:
+Double-click [`Open Developer Tools Menu.cmd`](Open%20Developer%20Tools%20Menu.cmd) for the common tools. Choose
+**All tools** for the rest, or type a name or a part of it, such as `sync` or `ruff`. Orange tools remove packages or
+shortcuts. Or give it a command in a terminal opened in `code/pyapp`:
 
 ```bat
 "Open Developer Tools Menu.cmd" add requests "numpy>=2"
@@ -320,9 +326,37 @@ install that expires at the next exact sync, choose `scope="temporary"`.
 | `undo-self-contained` | The way back: sets `python_source`, `uv_prefer` and `uv_install_if_missing` to what they were before `make-self-contained`, so the app uses the uv and Python of this PC again. Shows the changes and asks first. Then run Setup; it rebuilds the environment with the same package versions (with internet if uv, Python or a package is missing). The copies in `generated/uv` and `generated/pythons` can then be deleted. |
 | `update-launcher [--check] [--zip PATH] [--allow-major]` | Updates `DONT_CHANGE` to the newest PyApp-Template release (or a downloaded `.zip`). Shows the versions, the changelog, new and removed settings and the changed files, and asks first. Refuses a new major version without `--allow-major`. The swap happens in a new window after this one closes; the previous version stays in `generated/backups`. Changes to installed or prepared release files after preview cancel the swap. |
 
+### Update the app
+
+`update-app` installs another release of your app in a downloaded copy of it. Users reach it through *Check for
+updates* and *Change version* in the taskbar menu. Both titles show the installed version. Run Setup after changing
+`app_version` yourself. In a Git checkout, use `git pull`. A compiled `.exe` only opens the release page.
+
+| Command | What it does |
+| --- | --- |
+| `update-app` | Installs the newest release. Shows the release notes and the files that change, and asks first. |
+| `update-app 1.2.0` | Installs that release, newer or older. |
+| `update-app --choose` | Lists the releases to choose from. `--list` only shows them. |
+| `update-app --check` | Shows what would change. |
+| `update-app --undo` | Goes back to the version before the last update. |
+| `update-app --zip PATH` | Uses a downloaded **Source code (zip)**, for example without internet. |
+
+It compares the files of the installed release with those of the new one, so no folder has to be declared:
+
+- Files your app shipped are added, replaced or removed. Everything else in the folder stays: settings, window
+  layout, logs, saved files and packages for one PC.
+- A shipped file that was changed on this PC is listed, saved in the backup and replaced. List files that users are
+  meant to edit in `keep_on_update`, for example `["code/presets"]`. If a new version no longer has a changed file, it stays.
+- If the files of the installed release cannot be found on GitHub, nothing is removed.
+
+A new window changes the files after this one closes, then runs Setup. If a file cannot be written, all files are put
+back. Each update keeps `generated/backups/app-<time>/` with the previous files, a copy of the settings and window
+layout, and `Restore this version.cmd`, which also works after a power cut or when the new version does not start. The
+folder can be deleted. An older version may not read settings saved by a newer one.
+
 ### Startup timing
 
-Choose **Project > startup-profile** or run `code\pyapp\DONT_CHANGE\B\run.bat dev startup-profile`.
+Type `startup-profile` in the menu or run `code\pyapp\DONT_CHANGE\B\run.bat dev startup-profile`.
 This starts the real app. Close it before repeating for a warm launch. The report includes
 bootstrap (including approximate uv/Python lookup), environment cache status, watchdog,
 wrapper readiness and window detection. The last interval includes app imports, initialization
@@ -489,8 +523,9 @@ The launcher creates and maintains this folder. Change packages and the Python v
 | `pythons/` | Python installed for this project when `python_source = "local"` | Ignored |
 | `self_contained_undo.json` | The settings from before `make-self-contained`, for `undo-self-contained` | Ignored |
 | `uv-cache/` | Local download cache when `uv_cache = "local"` | Ignored |
-| `backups/` | The previous launcher after `update-launcher` | Ignored |
-| `update/` | Temporary: the new launcher unpacked by `update-launcher` before the swap; safe to delete when no update is running | Ignored |
+| `backups/` | The previous launcher after `update-launcher` and the previous app files after `update-app` | Ignored |
+| `app_files.json` | The files of the installed release after `update-app` | Ignored |
+| `update/` | Temporary: what `update-launcher` or `update-app` downloaded; safe to delete when no update is running | Ignored |
 | `shortcuts_created_by_setup.json` | Shortcuts Setup created on this PC, so it can remove old ones | Ignored |
 | `browser_terminal_key.txt` | The secret part of the browser terminal address on this PC. Keeping it preserves bookmarks. | Ignored |
 | `registered_app_ids.json` | The taskbar identities Setup registered with Windows for notifications on this PC, so it can remove old ones | Ignored |

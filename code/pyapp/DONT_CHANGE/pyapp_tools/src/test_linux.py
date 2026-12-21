@@ -44,16 +44,21 @@ BUILD_TIMEOUT_SECONDS = 1800
 
 
 def check_linux_shell_tests(distribution: str) -> None:
-    """Run the fallback shell tests that need a POSIX host."""
-    tests = Path(__file__).resolve().parents[1] / "tests" / "src" / "test_fallback.py"
-    output = _wsl(
-        distribution,
-        ["python3", "-B", _linux_path(distribution, tests), "-v", "-k", "test_linux_shell_"],
-        include_stderr=True,  # unittest writes its report to stderr even on success.
-    )
-    _ui.info(output)
-    if not re.search(r"^Ran [1-9]\d* tests? ", output, re.MULTILINE) or "skipped=" in output:
-        raise RuntimeError("The Linux shell tests did not all run.")
+    """Run the tests that need a POSIX host: the fallback start, pyapp_api and the user's data folder."""
+    folder = Path(__file__).resolve().parents[1] / "tests" / "src"
+    for name, selected in (
+        ("test_fallback.py", "test_linux_shell_"),
+        ("test_app_api.py", "LinuxApiTests"),
+        ("test_user_state.py", "test_linux_"),
+    ):
+        output = _wsl(
+            distribution,
+            ["python3", "-B", _linux_path(distribution, folder / name), "-v", "-k", selected],
+            include_stderr=True,  # unittest writes its report to stderr even on success.
+        )
+        _ui.info(output)
+        if not re.search(r"^Ran [1-9]\d* tests? ", output, re.MULTILINE) or "skipped=" in output:
+            raise RuntimeError(f"The Linux tests of {name} did not all run.")
 
 
 def check_fallback_start(distribution: str, linux_temp: str) -> None:

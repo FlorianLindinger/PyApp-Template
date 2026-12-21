@@ -33,6 +33,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_success,
     print_warn,
     styled,
+    tool_step,
     wait_for_enter,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts
@@ -377,7 +378,10 @@ def _build_kind(preset: Dict[str, object]) -> str:
 
 
 def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
-    """Group Windows builds by launch mode, with preset and custom choices in each."""
+    """Group Windows builds by launch mode, with preset and custom choices in each.
+
+    A copy the app has not changed is left out: it builds the same as the preset next to it.
+    """
     presets = _windows_presets()
     base = _base_presets()
     variants = {"terminal": "Console", "no_terminal": "No console", "browser": "Browser"}
@@ -389,7 +393,9 @@ def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
     groups: Dict[Tuple[str, bool], List[Tuple[str, str, str]]] = {
         (variant, custom): [] for variant in variants for custom in (False, True)
     }
-    for name in menu_order(presets, base):
+    configured = configured_preset()
+    unchanged = {name for name, copy in _custom_copies(base).items() if presets.get(name) == copy} - {configured}
+    for name in menu_order((name for name in presets if name not in unchanged), base):
         preset = presets[name]
         original_variant = str(preset.get("variant", ""))
         variant = str(settings.get("variant") or original_variant)
@@ -983,6 +989,8 @@ def _compile_github(options: argparse.Namespace) -> None:
     builds = [_windows_options(preset, options.mode, options.variant) for preset in presets]
     for index, build in enumerate(builds, start=1):
         label = re.sub(r"[^a-zA-Z0-9._-]", "-", build.preset).rstrip(".")
+        if len(builds) > 1:
+            tool_step(index - 1, len(builds))
         if not _compile_build(options, build, github_group=f"{index}-{label}"):
             return
     if not options.dry_run:

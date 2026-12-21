@@ -41,8 +41,10 @@ SETTINGS_FILE = "code/pyapp/developer_settings.py"
 VERSION = re.compile(r"\d+\.\d+(?:\.\d+)?")
 COMMITS_SHOWN = 20
 UPDATE_STEPS = (
-    "**Update:** Close the app, download **Source code (zip)** below and extract it to a new folder. "
-    "Copy `code/settings.py` from the old folder if you changed it, then run the Setup file in the new folder."
+    "**Update:** Right-click the app's taskbar button, choose **Check for updates** and answer `i` to install. "
+    "Your settings and files stay.\n\n"
+    "By hand: close the app, download **Source code (zip)** below, extract it over the old folder and run its Setup file. "
+    "Do not delete the old folder first: in portable mode it holds your settings, window layout and logs."
 )
 
 

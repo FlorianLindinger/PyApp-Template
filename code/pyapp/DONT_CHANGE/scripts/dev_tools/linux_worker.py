@@ -97,7 +97,14 @@ def build(job_path: Path) -> None:
         shutil.copy2(constraints, destination / "linux-requirements.txt")
         try:
             # As in a normal start, modules in code/ can be imported from a main script in a subfolder.
-            search_path = os.pathsep.join(filter(None, (str(code), os.environ.get("PYTHONPATH"))))
+            folders = [str(code), os.environ.get("PYTHONPATH")]
+            if job.get("settings"):
+                # The app's shipped defaults, under the name it imports them by.
+                modules = scratch / "modules"
+                modules.mkdir()
+                shutil.copyfile(job["settings"], modules / "settings.py")
+                folders.append(str(modules))
+            search_path = os.pathsep.join(filter(None, folders))
             run(command, cwd=code, env={**os.environ, "PYTHONPATH": search_path})
             executable = Path(job["script"]).stem + ".bin"
             artifact = output / (Path(job["script"]).stem + ".dist" if job["mode"] == "standalone" else executable)

@@ -135,6 +135,7 @@ PROTECTED_RUN_COMMANDS = ["setup", "icons", "icons-help", "dev"]
 # ... and to "run.bat dev" (Open Developer Tools Menu.cmd, Compilation Tools Menu.bat); "menu" is the
 # dev menu itself.
 PROTECTED_DEV_TOOL_COMMANDS = [
+    "update-app",
     "compilation",
     "compilation-presets",
     "compilation-rebuild",
@@ -181,6 +182,7 @@ PROTECTED_APP_API_NAMES = [
     "UserStateCancelled",
     "open_user_state",
     "user_state_paths",
+    "data_folder",
     "runtime_info",
     "launched",
     "notify",
@@ -227,6 +229,7 @@ PROTECTED_APP_API_NAMES = [
 # Settings of developer_settings.py: a renamed or removed one silently stops working in existing
 # files (a new setting may be added: older files get its default from data/developer_settings_default.py).
 PROTECTED_SETTING_NAMES = [
+    "keep_on_update",
     "start_maximized",
     "prevent_sleep",
     "keep_display_awake",
@@ -529,6 +532,7 @@ DEFAULT_ICON_DIR = DATA_DIR + "\\icons"  # bundled placeholder PNGs, used when t
 # show the same pictures on a tile (symbol_tile.png, gen_icons.py).
 JUMP_LIST_ICON_SOURCES = {
     "check_for_updates": "check_for_updates.png",
+    "change_version": "change_version.png",
     "help": "help.png",
     "crash_logs": "crash_logs.png",
     "folder": "folder.png",

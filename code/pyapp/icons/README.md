@@ -71,6 +71,7 @@ it the same way and run Setup; `regenerate icons.cmd` is not needed, no shortcut
 | `report_problem_symbol.png` | Report a problem |
 | `request_feature_symbol.png` | Request a feature |
 | `check_for_updates_symbol.png` | Check for updates |
+| `change_version_symbol.png` | Change version |
 
 The launch modes show `icon.ico`; add `terminal_symbol.png`, `no_terminal_symbol.png` or
 `browser_terminal_symbol.png` to give one its own picture. Delete a replacement and run Setup to

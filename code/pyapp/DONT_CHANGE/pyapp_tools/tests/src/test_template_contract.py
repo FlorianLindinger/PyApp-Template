@@ -194,7 +194,19 @@ class ExistingProjectTests(unittest.TestCase):
     def test_the_fallback_start_needs_nothing_else_from_the_launcher(self):
         path = DONT_CHANGE / pyapp_settings.FALLBACK_START_PATH.replace("\\", "/")
         imported = set()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        # A guarded import is optional. test_fallback.py starts an app without the launcher's modules.
+        optional = {
+            child
+            for guard in ast.walk(tree)
+            if isinstance(guard, ast.Try)
+            and any(isinstance(handler.type, ast.Name) and handler.type.id == "Exception" for handler in guard.handlers)
+            for statement in guard.body
+            for child in ast.walk(statement)
+        }
+        for node in ast.walk(tree):
+            if node in optional:
+                continue
             if isinstance(node, ast.Import):
                 imported.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom):

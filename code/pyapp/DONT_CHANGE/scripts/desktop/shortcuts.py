@@ -135,7 +135,11 @@ JUMP_LIST_ON_TOP = "always_on_top"
 # help_url_or_path (a web address or a file) through Explorer, which opens it with the user's browser or program.
 JUMP_LIST_HELP = "help"
 # Asks GitHub now for a newer release of the app, through B\check_for_updates.bat (left out when check_for_app_updates is off).
-JUMP_LIST_UPDATES = "check_for_updates"
+# The second one lists all releases there, newer and older ones.
+JUMP_LIST_UPDATES = {
+    "check_for_updates": ("Check for updates", ""),
+    "change_version": ("Change version", " choose"),
+}
 
 
 def project_app_id(program_name: str, project_dir: str = SHORTCUT_OUTPUT_DIR) -> str:
@@ -309,16 +313,18 @@ def sync_jump_lists(s: Union[ModuleType, SimpleNamespace], app_id: str) -> List[
                 )
                 tasks.append(Task(label(entry, "Restart"), CONHOST_EXE, restart, jump_list_icon(entry), minimized=True))
                 continue
-            if entry == JUMP_LIST_UPDATES:
+            if entry in JUMP_LIST_UPDATES:
+                from pyapp.DONT_CHANGE.scripts.config import title_with_version
                 from pyapp.DONT_CHANGE.scripts.github.issues import update_repository
 
                 if update_repository(s):
+                    title, argument = JUMP_LIST_UPDATES[entry]
                     # A visible window: it shows the answer, or why GitHub could not be asked.
                     tasks.append(
                         Task(
-                            label(entry, "Check for updates"),
+                            title_with_version(label(entry, title), s),
                             CONHOST_EXE,
-                            f'"{Path(ENTRY_BATCHES_DIR) / "check_for_updates.bat"}"',
+                            f'"{Path(ENTRY_BATCHES_DIR) / "check_for_updates.bat"}"{argument}',
                             jump_list_icon(entry),
                         )
                     )

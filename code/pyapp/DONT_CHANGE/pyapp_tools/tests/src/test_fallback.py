@@ -137,6 +137,30 @@ class FallbackStartTests(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertIn("root local script first extra", output)
 
+    def test_linux_shell_import_settings_works_in_a_fresh_copy(self):
+        """Also part of the Linux checks. Each storage mode finds the file it uses with the launcher, too."""
+        for mode, damaged in (("portable", False), ("installed", False), ("installed", True)):
+            with self.subTest(mode=mode, damaged=damaged):
+                code = self.project(f'main_script_path = "..\\\\app\\\\run.py"\nuser_state_mode = "{mode}"\n')
+                data = code.parent / "user data"
+                with (code / "pyapp" / "developer_settings.py").open("a", encoding="utf-8") as file:
+                    file.write(f"user_data_folder = {str(data)!r}\n")
+                (code / "pyapp" / "default_settings.py").write_text("volume = 3\n", encoding="utf-8")
+                (code / "app" / "run.py").write_text("import settings\nprint('volume', settings.volume)\n", "utf-8")
+                if not damaged:
+                    helpers = code / "pyapp" / "DONT_CHANGE" / "scripts" / "standalone"
+                    shutil.copytree(DONT_CHANGE / "scripts" / "standalone", helpers)
+                status, output = self.start(code)
+                if damaged:
+                    self.assertIn("cannot find the user settings", output)
+                    self.assertNotEqual(status, 0)
+                    continue
+                self.assertEqual(status, 0, output)
+                self.assertIn("volume 3", output)
+                file = (code if mode == "portable" else data) / "settings.py"
+                file.write_text("volume = 70\n", encoding="utf-8")
+                self.assertIn("volume 70", self.start(code)[1])
+
     def test_requirement_names(self):
         requirement_names = runpy.run_path(str(SCRIPT))["requirement_names"]
         names = requirement_names(

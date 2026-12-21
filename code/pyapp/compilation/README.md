@@ -8,7 +8,8 @@ Two files in this folder configure the builds. Commit them to share the same bui
 - [`modifiable_presets.json`](modifiable_presets.json) is the file to edit:
   - `all-windows-builds` and `all-linux-builds` apply to every build for that system: the default preset, data
     files, hidden packages and more.
-  - The other entries are your own presets. They start as a copy of each standard preset.
+  - The other entries are your own presets. They start as a copy of each standard preset. The menu shows a copy once
+    you have changed it or made it the default.
 - [`presets.json`](presets.json) has the same two entries with the standard values, and the standard presets. A value
   in `modifiable_presets.json` is used instead of the one here; remove it there to use the standard value.
 
@@ -258,7 +259,8 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | `project_folder` | Opens the folder of the `.exe` |
 | `settings` | Opens this run's editable settings file in Notepad, if configured |
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
-| `check_for_updates` | Opens the newest release of `github_repository` in the browser |
+| `check_for_updates` | Opens the newest release of `github_repository` in the browser. The title shows the program's version. |
+| `change_version` | Opens the list of all releases in the browser, with the program's version in the title |
 | `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
 | *GitHub page* | Opens `github_repository`; always above the last entry |
 | *Version 1.2.0 and licenses* | Always the last entry; shows `app_version` and opens the [license texts](#license-texts) |

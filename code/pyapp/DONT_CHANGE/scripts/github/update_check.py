@@ -19,7 +19,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
@@ -27,6 +27,7 @@ from pyapp.DONT_CHANGE.scripts.standalone.app_update_hint import version_key
 
 STATE_PATH = Path(paths.TEMPORARY_DIR) / "update_check.json"
 LATEST_RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
+RELEASES_URL = "https://api.github.com/repos/{repository}/releases?per_page=100"
 CHECK_INTERVAL_SECONDS = 24 * 3600
 TIMEOUT_SECONDS = 4
 
@@ -90,6 +91,41 @@ def fetch_release(repository: str) -> Tuple[Optional[Dict[str, str]], str]:
         "zip": zips[0] if zips else str(data.get("zipball_url") or ""),
         "notes": str(data.get("body") or ""),
     }, ""
+
+
+def fetch_releases(repository: str) -> Tuple[List[Dict[str, Any]], str]:
+    """The published releases, newest version first, and why there are none: (releases, "") or ([], a sentence).
+
+    Each has "version", "tag", "date", "url", "notes" and "prerelease". Tags that are no version are left out.
+    """
+    import urllib.request
+
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        return [], f'"{repository}" is not a GitHub repository such as "owner/name".'
+    request = urllib.request.Request(  # noqa: S310 - a fixed https address, as in fetch_release
+        RELEASES_URL.format(repository=repository),
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "PyApp-Template-update-check"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception as error:
+        return [], _request_problem(error, repository)
+    releases = [
+        {
+            "version": str(item["tag_name"]).lstrip("v"),
+            "tag": str(item["tag_name"]),
+            "date": str(item.get("published_at") or "")[:10],
+            "url": str(item.get("html_url") or f"https://github.com/{repository}/releases"),
+            "notes": str(item.get("body") or ""),
+            "prerelease": bool(item.get("prerelease")),
+        }
+        for item in (data if isinstance(data, list) else [])
+        if isinstance(item, dict) and not item.get("draft") and version_key(str(item.get("tag_name") or ""))
+    ]
+    if not releases:
+        return [], f"{repository} has no published release with a version such as v1.2.0."
+    return sorted(releases, key=lambda release: version_key(release["version"]), reverse=True), ""
 
 
 def current_release_date() -> str:

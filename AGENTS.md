@@ -55,12 +55,16 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
   `& $run dev sync` restores locked versions and removes temporary installs.
   Never use `pip install` or `uv pip install` in the app environment.
 - **Only on request** change `python_version` or run `dev change-python`, `dev make-self-contained`,
-  `dev update-launcher`, `dev remove-shortcuts`, `dev release-app` or `compile-app`.
+  `dev update-launcher`, `dev update-app`, `dev remove-shortcuts`, `dev release-app` or `compile-app`.
   These can replace files or environments, remove shortcuts, commit or tag.
   See [developer tools](code/pyapp/README.md#developer-tools) or `code/pyapp/Open Developer Tools Menu.cmd`.
 
 ### Verify app changes
 
+- Do not revert, stage or commit changes you did not make.
+- Fix type and lint findings properly. Do not add `Any`, casts, ignores or `noqa` only to silence them.
+- Tests write files to `tmp_path` or `tempfile`, never into the repository.
+- Report only checks that ran. Separate existing failures from new ones.
 - Append pytest or unittest selectors to `& $run dev run-tests -v` for focused checks.
   For bug fixes add or extend `test_*.py` in `code/tests/` or the configured pytest location.
   Test GUI logic without opening a blocking window.
@@ -84,7 +88,7 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
   [launcher variables](code/pyapp/DONT_CHANGE/README.md#what-the-app-gets) with fallbacks
   like `os.environ.get("PROGRAM_NAME", "My App")`.
 - Prefer `import pyapp_api` for Windows integration, shutdown (`on_stop`), dialogs, tray,
-  progress, feedback and updates. [Helpers](code/pyapp/DONT_CHANGE/app_api.py) are safe
+  progress, feedback, updates and the folder for saved files (`data_folder()`). [Helpers](code/pyapp/DONT_CHANGE/app_api.py) are safe
   without the launcher. In GUIs run `notify` and package operations on a background thread.
 - Print or log to stdout/stderr. Avoid duplicate log files. Never hide exceptions to avoid crash reports.
 - For missing build data or dynamic imports set `include_data_files` or `include_packages`

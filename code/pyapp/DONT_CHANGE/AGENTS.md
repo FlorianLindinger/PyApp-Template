@@ -14,6 +14,7 @@ See [startup](README.md#what-happens-when-you-start-the-app) and [file map](READ
   installation. `scripts/app_api_support.py` also runs under the app's Python.
 - Limit `scripts/config.py` top-level imports to modules available in the snapshot fixture
   (`copy_app_checker` in `pyapp_tools/tests/src/test_git_snapshots.py`).
+- Put private helpers below `# --- Private helpers ---` unless needed at import. Use NumPy docstrings.
 - Preserve line endings per file (`.bat` and `.cmd` require CRLF). Prefer byte edits.
   Windows files hidden by `hide_root_items` can reject `"w"`. Use `"r+b"` and truncate.
 
@@ -31,6 +32,7 @@ From the repository root in PowerShell, set `$env:PYAPP_ENTRYPOINT_NO_PAUSE='1'`
 - For direct runs use `PYAPP_PYTHON` from `tmp\runtime.cmd` after Setup or first launch,
   e.g. `& $python -B -X utf8 "$tools\tests\src\run_regressions.py" -q -j 0 test_settings.py`
   with `$python` set to that path.
+- Reproduce CI failures with that job's Python and dependency versions before changing code.
 
 After editing tracked files outside `DONT_CHANGE` (except `.ico`), run
 `& "$tools\maintain\update_project_files.bat"`.

@@ -299,7 +299,7 @@ def cmd_status(_arguments: List[str]) -> None:
     self_contained = (
         "yes (uv, Python and packages are inside the folder)"
         if is_self_contained(s)
-        else "no (uses the shared uv and Python; make_self_contained changes that)"
+        else "no (uses the shared uv and Python; make-self-contained changes that)"
     )
     ignored = diagnostics_summary()
     # status is what the README says to run when something is wrong: a requirements_path file

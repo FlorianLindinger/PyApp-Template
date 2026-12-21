@@ -14,12 +14,15 @@ runs only the tests affected by changed Python code with pytest-testmon. uv adds
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 from types import ModuleType
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Generator, List, Optional, Sequence, Tuple
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import AUTO_SUITES, display_path, event_suite, settings
@@ -31,6 +34,8 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_heading,
     print_info,
     print_success,
+    progress_visible,
+    tool_step,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import prepare, run_choice_menu, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import (
@@ -39,7 +44,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.pytest_support import (
     pytest_for_this_run,
     pytest_requirement,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.suite_runner import DISCOVERY
+from pyapp.DONT_CHANGE.scripts.dev_tools.suite_runner import DISCOVERY, PROGRESS_SECONDS, PROGRESS_VARIABLE
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
 # Where an app keeps its tests, in this order.
@@ -135,6 +140,35 @@ def _report_crash(outcome: str, size_before: int) -> None:
     if target and outcome == "failed" and _file_size(target) == size_before:
         with Path(target).open("a", encoding="utf-8") as file:
             file.write("**App tests: stopped before they finished.** See the log of the App tests step.\n")
+
+
+@contextlib.contextmanager
+def _progress(env: Optional[Dict[str, str]]) -> Generator[Optional[Dict[str, str]], None, None]:
+    """The environment for the test process, whose progress is shown on the taskbar meanwhile."""
+    if not progress_visible():
+        yield env
+        return
+    ended = threading.Event()
+    with tempfile.TemporaryDirectory(prefix="pyapp_tests_") as folder:
+        file = Path(folder) / "progress"
+
+        def follow() -> None:
+            shown = ""
+            while not ended.wait(PROGRESS_SECONDS):
+                with contextlib.suppress(OSError, ValueError):
+                    text = file.read_text(encoding="utf-8")
+                    done, total = map(int, text.split())
+                    if text != shown:
+                        shown = text
+                        tool_step(done, total)
+
+        thread = threading.Thread(target=follow, name="test progress", daemon=True)
+        thread.start()
+        try:
+            yield {**(env or os.environ), PROGRESS_VARIABLE: str(file)}
+        finally:
+            ended.set()
+            thread.join()
 
 
 def _file_size(path: Optional[str]) -> int:
@@ -283,13 +317,15 @@ def _run_test_selection(
     size_before = _file_size(summary_path)
     # On GitHub, route plain pytest through the suite runner too for its job summary.
     run_suite = suite or (DISCOVERY if summary_path else None)
-    codes = [
-        # The app's interpreter runs its test runner on the app's own tests.
-        subprocess.run(  # noqa: S603
-            command, cwd=str(config.parent) if config else paths.PYTHON_SCRIPTS_DIR, env=env, check=False
-        ).returncode
-        for command in test_commands(runner, app_python.flags, folders, installed or bool(config), arguments, run_suite)
-    ]
+    commands = test_commands(runner, app_python.flags, folders, installed or bool(config), arguments, run_suite)
+    with _progress(env) as env:
+        codes = [
+            # The app's interpreter runs its test runner on the app's own tests.
+            subprocess.run(  # noqa: S603
+                command, cwd=str(config.parent) if config else paths.PYTHON_SCRIPTS_DIR, env=env, check=False
+            ).returncode
+            for command in commands
+        ]
     print()
     outcome = summary(codes)
     _report_crash(outcome, size_before)

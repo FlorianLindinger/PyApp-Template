@@ -413,10 +413,13 @@ class LinuxCompilation(unittest.TestCase):
                         "mode": "standalone",
                         "script": str(root / "hello.py"),
                         "extra": [],
+                        "settings": str(root / "default_settings.py"),
                     }
                 )
             )
+            (root / "default_settings.py").write_text("volume = 3\n")
             commands = []
+            importable = []
 
             def fake_run(
                 arguments: List[str], cwd: Optional[Path] = None, env: Optional[Dict[str, str]] = None
@@ -428,6 +431,8 @@ class LinuxCompilation(unittest.TestCase):
                     artifact.mkdir()
                     (artifact / "hello.bin").write_bytes(b"fixture")
                     (build_output / "compilation-report.xml").write_text("report")
+                    folders = (env or {}).get("PYTHONPATH", "").split(os.pathsep)
+                    importable.extend(p.read_text() for p in (Path(f) / "settings.py" for f in folders) if p.is_file())
 
             with mock.patch.object(linux_worker.sys, "platform", "linux"), mock.patch.object(
                 linux_worker.Path, "home", return_value=root
@@ -440,6 +445,7 @@ class LinuxCompilation(unittest.TestCase):
             with tarfile.open(next(output.glob("*.tar.gz"))) as archive:
                 self.assertIn("hello.dist/hello.bin", archive.getnames())
             self.assertEqual((output / "compilation-report.xml").read_text(), "report")
+            self.assertEqual(importable, ["volume = 3\n"])  # the shipped defaults, as "import settings"
             self.assertEqual(list((root / ".cache/pyapp-compilation").glob("build-*")), [])
             self.assertTrue(any("--constraint" in command for command in commands))
             self.assertFalse(any(any(a.startswith("--windows-") for a in command) for command in commands))
@@ -1493,6 +1499,18 @@ class CompiledJumpList(unittest.TestCase):
         self.assertEqual(entries[2][0], "Tell us")
         self.assertIn("github.com/me/app/issues/new", entries[2][2])
         self.assertEqual(entries[3][2], "https://github.com/me/app/releases/latest")
+
+    def test_the_update_entries_show_the_version_and_open_the_release_pages(self):
+        menu = {"check_for_updates": "on", "change_version": "on"}
+        entries = self.entries(taskbar_jump_list=menu, app_version="v1.2.0")
+        self.assertEqual(
+            [(title, address) for title, _, address, _ in entries],
+            [
+                ("Check for updates (v1.2.0)", "https://github.com/me/app/releases/latest"),
+                ("Change version (v1.2.0)", "https://github.com/me/app/releases"),
+            ],
+        )
+        self.assertEqual(self.entries(taskbar_jump_list=menu, app_version=None), [])
 
     def test_the_folders_the_program_writes_are_in_the_menu(self):
         menu = {"logs": "auto", "crash_logs": "auto"}

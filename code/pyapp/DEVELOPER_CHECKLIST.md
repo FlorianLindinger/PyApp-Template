@@ -91,7 +91,8 @@ Every setting has a default that works, so change only what bothers you.
       to wait for Enter. Use `on_failure` for crashes and `on_ctrl_c` for a keyboard interrupt.
 - [ ] **Clean stop:** if the app must save data or release a device, use `pyapp_api.on_stop(...)`, then try the
       STOP shortcut.
-- [ ] **Saved files:** write them outside `code/pyapp/DONT_CHANGE`, which updates replace. Set `open_folder_path` to
+- [ ] **Saved files:** write them to `pyapp_api.data_folder()`. If users are meant to edit files that your app ships,
+      list them in `keep_on_update`, or an update replaces them. Set `open_folder_path` to
       give users a shortcut to the folder, and add the folder to `.gitignore`.
 - [ ] **Help:** set `help_url_or_path` to your README or manual.
 - [ ] Run Setup again. `settings-diff` lists everything you changed.

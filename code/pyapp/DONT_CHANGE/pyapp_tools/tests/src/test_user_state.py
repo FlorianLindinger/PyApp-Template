@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack
@@ -252,6 +256,47 @@ class UserStateTests(unittest.TestCase):
             if state is None:
                 self.fail("The compiled app unexpectedly has no state profile.")
             self.assertEqual(state.path, paths.installed / "gui-state.json")
+
+    @unittest.skipIf(os.name == "nt", "XDG folders")
+    def test_linux_default_folder_is_xdg_and_keeps_an_existing_documents_folder(self):
+        home = {"HOME": str(self.root), "XDG_DATA_HOME": ""}
+        with mock.patch.dict(os.environ, home), mock.patch.object(
+            app_logs, "documents_folder", return_value=self.root / "Documents"
+        ):
+            self.assertEqual(user_state.installed_directory("App"), self.root / ".local/share/App")
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root / "xdg")}):
+                self.assertEqual(user_state.installed_directory("App"), self.root / "xdg/App")
+            (self.root / "Documents/App").mkdir(parents=True)
+            self.assertEqual(user_state.installed_directory("App"), self.root / "Documents/App")
+
+    @unittest.skipIf(os.name == "nt", "no dialogs")
+    def test_linux_differing_profiles_use_the_preferred_one_with_a_message(self):
+        for mode, color in (("portable", "red"), ("installed", "blue")):
+            profile = self.open(mode, choose=lambda *_: 0)
+            profile.values["color"] = color
+            profile.save()
+        before = self.local.joinpath("gui-state.json").read_bytes()
+        with contextlib.redirect_stderr(io.StringIO()) as warned:
+            self.assertEqual(self.open("prompt_installed").values, {"color": "blue"})
+        self.assertIn("Two settings profiles differ", warned.getvalue())
+        self.assertEqual(self.local.joinpath("gui-state.json").read_bytes(), before)
+
+    def test_only_one_process_holds_the_profile_lock(self):
+        path = self.root / "gui-state.json"
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); from file_tools import FileLock\n"
+            "try:\n"
+            "    with FileLock(sys.argv[2], timeout=0.2): print('free')\n"
+            "except (OSError, TimeoutError): print('locked')\n"
+        )
+        lock = user_state._lock_path(path)
+        command = [sys.executable, "-B", "-c", code, str(Path(user_state.__file__).parent), str(lock)]
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        answers = []
+        with user_state._lock(path):
+            answers.append(subprocess.run(command, capture_output=True, text=True, check=False).stdout)  # noqa: S603
+        answers.append(subprocess.run(command, capture_output=True, text=True, check=False).stdout)  # noqa: S603
+        self.assertEqual([answer.strip() for answer in answers], ["locked", "free"])
 
     def test_default_and_configured_installed_folder_use_documents(self):
         documents = self.root / "OneDrive" / "Documents"
@@ -516,3 +561,7 @@ class _ExampleWindow:
     def restoreState(self, state: bytes, version: int) -> bool:
         self.docks = state[1:]
         return state[0] == version
+
+
+if __name__ == "__main__":
+    unittest.main()

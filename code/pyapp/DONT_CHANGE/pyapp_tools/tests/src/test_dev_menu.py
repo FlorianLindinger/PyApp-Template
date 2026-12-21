@@ -1,6 +1,7 @@
 """The dev tools menu offers every command exactly once."""
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -31,22 +32,42 @@ class MenuTests(unittest.TestCase):
     def test_the_compilation_menu_groups_windows_builds_and_offers_the_github_build(self):
         with mock.patch.object(dev_tools, "_run_menu") as show:
             dev_tools.cmd_compilation_menu([])
-        groups = show.call_args.args[0]()
-        entries = [entry for _, group in groups for entry in group]
-        release, *builds = [entry.arguments for entry in entries if entry.command == "compile-app"]
-        self.assertEqual(release, ("--on-existing", "prompt", "--github"))
-        names = {arguments[-1] for arguments in builds}
-        self.assertEqual(names, {name for name, value in compilation._presets().items() if value["mode"] == "onefile"})
-        for variant in ("Console", "No console", "Browser"):
-            for kind in ("Presets", "Custom"):
-                rows = dict(groups)[f"Windows {variant} · {kind}"]
+            groups = dict(show.call_args.args[0]())
+            default, release = groups["Build"]
+            self.assertTrue(default.default_name)
+            self.assertEqual(release.arguments, ("--on-existing", "prompt", "--github"))
+            names = set()
+            for entry, variant in zip(groups["Windows builds"], ("Console", "No console", "Browser")):
+                self.assertTrue(entry.line.startswith(f"Windows {variant}"))
+                entry.submenu()
+                (rows,) = [rows for _, rows in show.call_args.args[0]()]
                 for name, row in zip(("PyInstaller", "Nuitka", "Nuitka optimized"), rows):
-                    self.assertTrue(row.line.startswith(name.ljust(24)))
+                    self.assertIn(name.ljust(24), row.line)
                     self.assertNotIn(".exe", row.line)
+                names |= {row.arguments[-1] for row in rows}
+        base = compilation._base_presets()
+        self.assertEqual(names, {name for name, value in compilation._windows_presets().items() if name in base})
         self.assertEqual(
-            [entry.command for entry in entries[len(builds) + 1 :]],
+            [entry.command for title, _ in dev_tools.COMPILATION_GROUPS for entry in groups[title]],
             [name for _, group in dev_tools.COMPILATION_GROUPS for name in group],
         )
+
+    def test_the_first_menu_is_short_and_typed_names_reach_every_tool(self):
+        listed = [name for _, group in dev_tools.MENU_GROUPS for name in group]
+        self.assertLessEqual(set(dev_tools.COMMON_COMMANDS) | set(dev_tools.RISKY_COMMANDS), set(listed))
+        self.assertLessEqual(set(listed), set(dev_tools.MENU_LABELS))
+        # An exact name, a unique part, one of several matches, the full menu, nothing found.
+        answers = ["sync", "startup-p", "ruff", "1", "q", str(len(dev_tools.COMMON_COMMANDS) + 1), "1", "q", "xyz", "q"]
+        with mock.patch.object(dev_tools, "ask", side_effect=answers), mock.patch.object(
+            dev_tools, "run_command"
+        ) as run, mock.patch.object(dev_tools, "wait_for_enter"), contextlib.redirect_stdout(
+            io.StringIO()
+        ) as output, contextlib.redirect_stderr(io.StringIO()) as errors:
+            dev_tools.cmd_menu([])
+        self.assertEqual(
+            [call.args[0] for call in run.call_args_list], ["sync", "startup-profile", "check-ruff", listed[0]]
+        )
+        self.assertIn("the name of a tool", output.getvalue() + errors.getvalue())
 
     def test_zero_runs_make_portable_from_the_top_of_the_compilation_menu(self):
         with mock.patch.object(dev_tools, "ask", side_effect=["0", "q"]), mock.patch.object(
@@ -127,13 +148,24 @@ class MenuTests(unittest.TestCase):
         own = {
             "mine": {"mode": "onefile", "variant": "browser"},
             "old-folder": {"mode": "standalone"},
-            **compilation._custom_copies(base),
+            **{name: {**copy, "lto": "changed"} for name, copy in compilation._custom_copies(base).items()},
         }
         with mock.patch.object(compilation, "_custom_presets", return_value=own):
             groups = dict(compilation.preset_menu_groups())
             single = [name for name, _, _ in groups["Windows Browser · Presets"]]
             yours = [name for name, _, _ in groups["Windows Browser · Custom"]]
         self.assertEqual(yours, [*(f"custom-{name}" for name in single), "mine"])
+
+    def test_unchanged_copies_are_hidden_unless_one_is_the_default(self):
+        copies = compilation._custom_copies(compilation._base_presets())
+        with mock.patch.object(compilation, "_custom_presets", return_value=copies):
+            for default in ("nuitka-exe", "custom-nuitka-exe"):
+                with self.subTest(default=default), mock.patch.object(
+                    compilation, "configured_preset", return_value=default
+                ):
+                    groups = compilation.preset_menu_groups()
+                    shown = [row[0] for title, rows in groups if "Custom" in title for row in rows]
+                    self.assertEqual(shown, [default] if default in copies else [])
 
     def test_enter_builds_the_default_preset_and_q_quits(self):
         with mock.patch.object(dev_tools, "configured_preset", return_value="nuitka-exe-browser"), mock.patch.object(
@@ -144,23 +176,22 @@ class MenuTests(unittest.TestCase):
             dev_tools.cmd_compilation_menu([])
         marked = [line for line in shown.getvalue().splitlines() if line.endswith("<- Enter")]
         self.assertEqual(len(marked), 2)  # one line each time the menu is shown
-        self.assertIn("Nuitka ", marked[0])
+        self.assertIn("/ Nuitka", marked[0])
         self.assertEqual(ask.call_args.args[0], "Choose a number (Enter = Windows Browser · Presets / Nuitka):")
         run.assert_called_once_with("compile-app", ["--on-existing", "prompt", "--preset", "nuitka-exe-browser"])
 
     def test_the_main_menu_opens_the_compilation_menu_without_an_extra_pause(self):
-        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
-        with mock.patch.object(
-            dev_tools, "ask", side_effect=[str(names.index("compilation") + 1), "q", ""]
-        ), mock.patch.object(dev_tools, "wait_for_enter") as pause, mock.patch("builtins.print"):
+        with mock.patch.object(dev_tools, "ask", side_effect=["compilation", "q", ""]), mock.patch.object(
+            dev_tools, "wait_for_enter"
+        ) as pause, mock.patch("builtins.print"):
             dev_tools.cmd_menu([])
         pause.assert_not_called()
         self.assertIn("compilation", dev_tools.NO_PAUSE)
 
     def test_a_failed_build_returns_to_the_compilation_menu(self):
-        groups = [("Build", [("nuitka-exe", "Nuitka", ""), ("pyinstaller-exe", "PyInstaller", "")])]
+        groups = [("Windows Console · Presets", [("nuitka-exe", "Nuitka", ""), ("pyinstaller-exe", "PyInstaller", "")])]
         with mock.patch.object(dev_tools, "preset_menu_groups", return_value=groups), mock.patch.object(
-            dev_tools, "ask", side_effect=["2", "3", "q"]
+            dev_tools, "ask", side_effect=["3", "1", "2", "q", "q"]
         ), mock.patch.object(
             compilation, "_compile_selected", side_effect=[SetupError("Build failed"), None]
         ) as build, mock.patch.object(common, "wait_for_enter") as failure_pause, mock.patch.object(
@@ -242,12 +273,10 @@ class MenuTests(unittest.TestCase):
     def test_github_report_menu_entries_open_the_matching_app_forms(self):
         from pyapp.DONT_CHANGE.scripts.actions import report_issue
 
-        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
         for command, kind in (("report-problem", "bug"), ("request-feature", "feature")):
             url = f"https://github.com/owner/app/issues/new?template={kind}.yml"
-            selection = str(names.index(command) + 1)
             with self.subTest(command=command), mock.patch.object(
-                dev_tools, "ask", side_effect=[selection, ""]
+                dev_tools, "ask", side_effect=[command, ""]
             ), mock.patch.object(dev_tools, "wait_for_enter"), mock.patch("builtins.print"), mock.patch.object(
                 report_issue, "report_url", return_value=url
             ) as resolve, mock.patch("os.startfile", create=True) as open_browser:
@@ -258,11 +287,9 @@ class MenuTests(unittest.TestCase):
     def test_github_update_menu_entry_prints_the_app_release_result(self):
         from pyapp.DONT_CHANGE.scripts.actions import check_for_updates
 
-        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
-        selection = str(names.index("check-for-updates") + 1)
         settings = types.SimpleNamespace(program_name="App")
         url = "https://github.com/owner/app/releases/tag/v2.0"
-        with mock.patch.object(dev_tools, "ask", side_effect=[selection, ""]), mock.patch.object(
+        with mock.patch.object(dev_tools, "ask", side_effect=["check-for-updates", ""]), mock.patch.object(
             dev_tools, "wait_for_enter"
         ), mock.patch("builtins.print"), mock.patch(
             "pyapp.DONT_CHANGE.scripts.config.settings", return_value=settings
@@ -302,6 +329,65 @@ class MenuTests(unittest.TestCase):
             self.assertNotIn("1;100", output.getvalue())
             console_tools.clear_tool_result()
             title.assert_called_with("Tools.cmd")
+
+    def test_steps_show_on_the_taskbar_and_the_last_line_names_result_time_and_place(self):
+        with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.dict(
+            os.environ, {"WT_SESSION": "test"}
+        ), mock.patch.object(console_tools, "set_terminal_title") as title, mock.patch.object(
+            console_tools, "_notify_in_background"
+        ) as notify, contextlib.redirect_stdout(io.StringIO()) as output:
+            console_tools.tool_step(1, 4)  # no tool runs: nothing to show
+            self.assertEqual(output.getvalue(), "")
+            with console_tools.tool_progress("Windows build"):
+                console_tools.tool_step(1, 4)
+                title.assert_called_with("RUNNING 1/4 - Windows build")
+                self.assertTrue(output.getvalue().endswith("\033]9;4;1;25\a"))
+                console_tools.finish_tool("DONE", folder=Path("app.exe"))
+            notify.assert_called_once_with("Windows build", "DONE")
+            self.assertIn("Windows build · 0 s · app.exe", output.getvalue())
+            console_tools.clear_tool_result()
+
+    def test_only_long_operations_behind_another_window_notify(self):
+        from pyapp.DONT_CHANGE.scripts.desktop import win_notifications
+
+        for seconds, behind, outcome, shown in (
+            (40, True, "DONE", True),
+            (40, True, "FAILED", True),
+            (40, True, "CANCELLED", False),
+            (40, False, "DONE", False),
+            (10, True, "DONE", False),
+        ):
+            with self.subTest(seconds=seconds, behind=behind, outcome=outcome), mock.patch.object(
+                console_tools, "_busy_since", 100
+            ), mock.patch.object(console_tools.time, "monotonic", return_value=100 + seconds), mock.patch.object(
+                console_tools, "_terminal_in_background", return_value=behind
+            ), mock.patch.object(win_notifications, "show") as show:
+                console_tools._notify_in_background("App tests", outcome)
+                self.assertEqual(show.called, shown)
+
+    def test_a_test_run_reports_its_progress(self):
+        for framework in ("unittest", "pytest"):
+            if framework == "pytest" and importlib.util.find_spec("pytest") is None:
+                continue
+            with self.subTest(framework=framework), tempfile.TemporaryDirectory() as folder:
+                tests, target = Path(folder), Path(folder) / "progress"
+                (tests / "test_two.py").write_text(
+                    "import os, unittest\nclass T(unittest.TestCase):\n"
+                    "    def test_a(self): self.assertNotIn('PYAPP_TEST_PROGRESS', os.environ)\n"
+                    "    def test_b(self): pass\n",
+                    encoding="utf-8",
+                )
+                script = str(Path(app_tests.__file__).with_name("suite_runner.py"))
+                extra = ["discover", "-s", folder] if framework == "unittest" else ["-p", "no:cacheprovider", folder]
+                result = subprocess.run(  # noqa: S603
+                    [sys.executable, "-B", script, "all", framework, *extra],
+                    env={**os.environ, "PYAPP_TEST_PROGRESS": str(target)},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(target.read_text(encoding="utf-8"), "1 2")  # the next one is too soon to write
 
     def test_long_commands_report_real_outcome_and_quick_queries_stay_quiet(self):
         with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.object(
@@ -458,9 +544,7 @@ class MenuTests(unittest.TestCase):
 
 class AppCheckMenuTests(unittest.TestCase):
     def test_combined_menu_choice_passes_both_levels_to_the_checker(self):
-        names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
-        selection = str(names.index("check-ruff-pyrefly") + 1)
-        with mock.patch.object(dev_tools, "ask", side_effect=[selection, ""]), mock.patch.object(
+        with mock.patch.object(dev_tools, "ask", side_effect=["check-ruff-pyrefly", ""]), mock.patch.object(
             app_checks, "ask", side_effect=["3", "4"]
         ), mock.patch.object(
             app_checks, "prepare", return_value=types.SimpleNamespace(exe="app-python")

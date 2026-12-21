@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -13,7 +16,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from unittest import mock
 
-from project_location import DONT_CHANGE  # noqa: F401 - puts the code folder on sys.path
+from project_location import PROJECT_ROOT  # also puts the code folder on sys.path
 
 # isort: split
 
@@ -396,6 +399,40 @@ class UpdateLauncherTests(unittest.TestCase):
         self.assertEqual(update_launcher.launcher_version(backup), "1.2.3")
         self.assertEqual((current / "tmp" / "cache.txt").read_text(encoding="utf-8"), "local")
         self.assertFalse(new.exists())
+
+    def test_a_swap_cut_off_between_its_renames_leaves_a_complete_backup_that_setup_names(self):
+        root = self.folder()
+        launcher = root / "code" / "pyapp"
+        current = self.launcher(launcher, "1.2.3", {})
+        new = self.launcher(launcher / "generated" / "update", "1.3.0", {})
+        backup = launcher / "generated" / "backups" / "DONT_CHANGE-1.2.3"
+        code = (
+            "import os, sys; sys.path.insert(0, sys.argv[1]); from pathlib import Path; import launcher_swap\n"
+            "rename = Path.rename\n"
+            "def stop(path, target):\n"
+            "    rename(path, target); os._exit(9)\n"
+            "Path.rename = stop; launcher_swap.swap(*map(Path, sys.argv[2:]))\n"
+        )
+        folders = [Path(launcher_swap.__file__).parent, current, new, backup]
+        ended = subprocess.run([sys.executable, "-B", "-c", code, *map(str, folders)], check=False)  # noqa: S603
+        self.assertEqual(ended.returncode, 9)
+        self.assertFalse(current.exists())
+        self.assertEqual(update_launcher.launcher_version(backup), "1.2.3")
+        self.assertEqual(update_launcher.launcher_version(new), "1.3.0")
+
+        setup = next(PROJECT_ROOT.glob("Setup*.cmd"))
+        shutil.copyfile(setup, root / setup.name)
+        shown = subprocess.run(  # noqa: S603
+            [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", str(root / setup.name)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        self.assertIn("generated\\backups", shown.stdout)
+        self.assertEqual(shown.returncode, 1)
 
     def test_a_failed_swap_puts_the_old_folder_back(self):
         root = self.folder()
