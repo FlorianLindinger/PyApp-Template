@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- The compiled-app check verifies that it dismisses the uninstall confirmation.
+
 - Check summaries mark passes in green and failures in red. Compiled-app checks clear their
   temporary storage conflicts, and local release archives are checked against the Windows path
   limit without reducing the headroom required for the shipped launcher.

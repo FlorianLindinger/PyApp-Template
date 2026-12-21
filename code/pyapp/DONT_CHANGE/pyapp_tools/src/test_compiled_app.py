@@ -234,7 +234,7 @@ def wait(child, run_dir, mode, until_window=False):
 start_program.wait_for_watchdog = wait
 raise SystemExit(start_program.main())
 """
-FIRST_BUTTON, MESSAGE_BOX_OK = 1000, 2  # control numbers of text_dialog.py and of Windows
+FIRST_BUTTON = 1000  # first button in text_dialog.py
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -303,12 +303,12 @@ class _App:
     def run(
         self,
         task: str,
-        dialogs: Sequence[Tuple[str, int]] = (),
+        dialogs: Sequence[Tuple[str, Optional[int]]] = (),
         *,
         repository: bool = False,
         arguments: Sequence[str] = (),
     ) -> Tuple[int, Dict[str, object], List[str]]:
-        """Start it and answer its dialogs, given as (title, button number), in this order.
+        """Start it and answer the given dialogs in order. None dismisses a notification window.
 
         Returns the exit code, what the program found and the texts of the dialogs.
         """
@@ -615,8 +615,9 @@ def _check_uninstall(app: _App) -> None:
     _, found, _ = app.run("uninstall", [(title, refuse)])
     _expect("answer after Cancel", found, {"agreed": False})
     _expect("the program is still there", app.program.exists(), True)
-    _, found, texts = app.run("uninstall", [(title, agree), (title, MESSAGE_BOX_OK)])
+    _, found, texts = app.run("uninstall", [(title, agree), (title, None)])
     _expect("answer after Uninstall", found, {"agreed": True})
+    _expect("uninstall completion message", f"{app.name} was uninstalled." in texts[1], True)
     for path in (app.program, app.settings, app.documents / LOGS):
         _expect(f"the question names {path.name}", str(path) in texts[0], True)
         _expect(f"{path.name} still exists", path.exists(), False)
@@ -655,12 +656,24 @@ def _window_text(window: int) -> str:
     return "\n".join(texts)
 
 
-def _click(window: int, button: int) -> None:
-    user, command = ctypes.WinDLL("user32"), 0x111
-    user.PostMessageW(wintypes.HWND(window), command, button, 0)
+def _click(window: int, button: Optional[int]) -> None:
+    user = ctypes.WinDLL("user32")
+    handle = wintypes.HWND(window)
+    if button is None:
+        message, value, action = 0x10, 0, "dismissing the notification"  # WM_CLOSE
+    else:
+        user.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+        user.GetDlgItem.restype = wintypes.HWND
+        if not user.GetDlgItem(handle, button):
+            raise RuntimeError(f"The dialog does not have button {button}.")
+        message, value, action = 0x111, button, f"clicking button {button}"  # WM_COMMAND
+    if not user.PostMessageW(handle, message, value, 0):
+        raise RuntimeError(f"Windows rejected the request for {action}.")
     end = time.monotonic() + 10
-    while user.IsWindow(wintypes.HWND(window)) and time.monotonic() < end:
+    while user.IsWindow(handle) and time.monotonic() < end:
         time.sleep(0.1)  # the next dialog can have the same title
+    if user.IsWindow(handle):
+        raise RuntimeError(f"The dialog stayed open after {action}.")
 
 
 def _empty_recycle_bin(drive: str, name: str) -> None:
