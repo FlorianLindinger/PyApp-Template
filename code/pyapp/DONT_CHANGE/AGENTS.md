@@ -69,3 +69,11 @@ Follow the [release checklist](docs/RELEASE_CHECKLIST.md) for evidence, reruns a
 on a clean commit. Follow [release notes](docs/RELEASE_NOTES.md) when writing them.
 The [PyPI CLI](docs/RELEASE_CHECKLIST.md#publishing-the-cli-on-pypi) has a separate version
 and publication step. Publish only when authorized.
+
+### Publishing the CLI
+
+The PyPI CLI has its own version. If publishing it alongside a launcher release,
+match the GitHub tag without the v prefix in
+[the CLI's pyproject.toml](pyapp_tools/cli/pyproject.toml). Follow the
+[PyPI section of the release checklist](docs/RELEASE_CHECKLIST.md#publishing-the-cli-on-pypi)
+to publish on `main` and smoke-test the exact package version.

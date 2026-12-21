@@ -8,6 +8,12 @@ These examples use CLI 1.2.0 or later. If you previously used 0.1.0, use
 `uvx --from "pyapp-template==1.2.0" pyapp-template` in place of `uvx pyapp-template`
 to avoid running Setup automatically.
 
+To run the CLI from the GitHub repository, install Git and replace `pyapp-template` below with:
+
+```
+uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template
+```
+
 ## A new app
 
 ```
