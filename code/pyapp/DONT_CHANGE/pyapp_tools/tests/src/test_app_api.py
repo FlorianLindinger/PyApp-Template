@@ -882,8 +882,89 @@ class WindowsTests(unittest.TestCase):
         # The name registers the ID with Windows where Setup has not.
         show.assert_called_once_with("Done", "12 files", "my-app", open_path="C:\\out", display_name="My App")
 
+    def test_compiled_app_can_confirm_close_with_its_configured_name(self):
+        compiled = mock.Mock(NAME="My App")
+        with mock.patch.object(app_api, "_launched", False), mock.patch.object(
+            app_api, "_compiled_program", return_value=compiled
+        ), mock.patch.object(app_api_support, "own_gui_window", return_value=42), mock.patch.object(
+            app_api_support, "confirm_close"
+        ) as confirm:
+            self.assertTrue(app_api.confirm_close())
+            app_api.confirm_close(None)
+        self.assertEqual(
+            confirm.call_args_list,
+            [
+                mock.call(42, "Do you really want to close My App?", "My App", ""),
+                mock.call(42, None, "My App", ""),
+            ],
+        )
+
+    def test_compiled_notifications_use_the_embedded_identity_and_executable(self):
+        compiled = mock.Mock(NAME="My App", INFO={"user_state_id": "org.example"}, program_file=lambda: "renamed.exe")
+        with mock.patch.object(app_api, "_launched", False), mock.patch.object(
+            app_api, "_compiled_program", return_value=compiled
+        ), mock.patch(
+            "pyapp.DONT_CHANGE.scripts.desktop.win_notifications.show", return_value=None
+        ) as show, mock.patch(
+            "pyapp.DONT_CHANGE.scripts.standalone.system_tray.show_balloon", return_value=True
+        ) as tray:
+            self.assertTrue(app_api.notify("Done", open_path="C:\\out"))
+            self.assertTrue(app_api.notify("Done", via="tray"))
+        self.assertTrue(show.call_args.args[2].startswith("PyApp.Compiled."))
+        self.assertEqual(show.call_args.kwargs, {"open_path": "C:\\out", "display_name": "My App", "compiled": True})
+        tray.assert_called_once_with("My App", "Done", "", "renamed.exe", None)
+
+    def test_open_settings_edits_the_selected_file_in_either_distribution(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "settings.py"
+            target.touch()
+            compiled = mock.Mock(SETTINGS_PATH=str(target))
+            with mock.patch.dict(os.environ, {"USER_SETTINGS_PATH": str(target)}), mock.patch(
+                "pyapp.DONT_CHANGE.scripts.console_tools.open_in_editor"
+            ) as editor:
+                for launched, build in ((True, None), (False, compiled)):
+                    with mock.patch.object(app_api, "_launched", launched), mock.patch.object(
+                        app_api, "_compiled_program", return_value=build
+                    ):
+                        self.assertTrue(app_api.open_settings())
+            self.assertEqual(editor.call_args_list, [mock.call(str(target)), mock.call(str(target))])
+
+    def test_compiled_log_actions_and_window_controls_use_the_current_run(self):
+        compiled = mock.Mock(
+            NAME="My App",
+            LOG_DIR="logs",
+            LOG_FILE="logs/current.txt",
+            CRASH_LOG_DIR="crash logs",
+            program_file=lambda: "app.exe",
+        )
+        callback = mock.Mock(return_value=False)
+        with mock.patch.object(app_api, "_launched", False), mock.patch.object(
+            app_api, "_compiled_program", return_value=compiled
+        ), mock.patch.object(app_api_support, "show_in_explorer", return_value=True) as explorer, mock.patch.object(
+            app_api_support, "own_gui_window", return_value=42
+        ), mock.patch.object(app_api_support, "on_close") as close, mock.patch.object(
+            app_api_support, "tray_controller"
+        ) as tray, mock.patch("pyapp.DONT_CHANGE.scripts.desktop.windows_focus.mark_shown") as mark, mock.patch(
+            "ctypes.windll.user32.ShowWindow"
+        ) as show:
+            self.assertTrue(app_api.open_log())
+            self.assertTrue(app_api.open_crash_logs())
+            self.assertTrue(app_api.on_close(callback))
+            self.assertTrue(app_api.minimize_to_tray(notify=False))
+            compiled.LOG_FILE = ""
+            self.assertTrue(app_api.open_log())
+        self.assertEqual(
+            explorer.call_args_list,
+            [mock.call("logs", "logs/current.txt"), mock.call("crash logs"), mock.call("logs", "")],
+        )
+        close.assert_called_once_with(42, callback, "")
+        mark.assert_called_once_with(42)
+        tray.assert_called_once_with(42, "My App", "app.exe", False)
+        show.assert_called_once_with(42, 6)
+
     def test_restart_starts_the_same_shortcut_target_after_this_run(self):
-        launch = {"launch_mode": "no_terminal", "app_id": "my-app"}
+        extra_args = ("", "two words", '"quoted"')
+        launch = {"launch_mode": "no_terminal", "app_id": "my-app", "extra_args": extra_args}
         with mock.patch.object(app_api, "_launched", True), mock.patch.dict(app_api._launch, launch), mock.patch.object(
             subprocess, "Popen"
         ) as start, self.assertRaises(SystemExit) as ended:
@@ -892,6 +973,7 @@ class WindowsTests(unittest.TestCase):
         arguments = start.call_args.args[0]
         self.assertEqual(arguments[4], str(os.getpid()))
         self.assertTrue(arguments[5].endswith('N.bat" my-app"'), arguments[5])
+        self.assertEqual(json.loads(start.call_args.kwargs["env"]["PYAPP_RESTART_ARGS"]), list(extra_args))
 
     def test_a_slow_start_is_not_mistaken_for_a_dead_listener(self):
         self.assertTrue(app_api_support.alive(os.getpid()))

@@ -47,6 +47,7 @@ Function overview (see each function's docstring for details)
 
     Logs, issue reports and updates
         report_error(error=None, note="")   Write a crash report for a caught error.
+        open_settings()                      Open this run's editable settings file.
         open_log()                          Open this run's log in Explorer.
         open_crash_logs()                   Open the crash log folder in Explorer.
         report_issue(kind="either", *, title="", description="", include_log=True,
@@ -132,6 +133,7 @@ __all__ = [
     "open_github_page",
     "open_help",
     "open_log",
+    "open_settings",
     "open_user_state",
     "remove_packages",
     "report_error",
@@ -254,13 +256,15 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
     the icon instead of staying in the notification center. Use it for short-lived news
     ("Connected", "Copied to clipboard").
 
-    Windows settings and Do not disturb can hide either. Without the launcher: False.
+    Works in Windows launcher runs and compiled EXEs. Windows settings can hide either.
     """
     if via not in ("toast", "tray"):
         raise ValueError('via must be "toast" or "tray"')
-    if not _launched or os.name != "nt":
+    compiled = _compiled_program()
+    if os.name != "nt" or (not _launched and compiled is None):
         return False
     try:
+        name = support.program_name() if compiled is None else compiled.NAME
         if via == "tray":
             from pyapp.DONT_CHANGE import pyapp_settings as paths
             from pyapp.DONT_CHANGE.scripts.standalone.system_tray import show_balloon
@@ -269,13 +273,22 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
                 if open_path:
                     os.startfile(open_path)  # noqa: S606 - the app's own file, opened as the user clicked it
 
-            return show_balloon(support.program_name(), title, message, paths.ICON_PATH, open_it if open_path else None)
+            icon = paths.ICON_PATH if compiled is None else str(compiled.program_file())
+            return show_balloon(name, title, message, icon, open_it if open_path else None)
         from pyapp.DONT_CHANGE.scripts.desktop import win_notifications
 
-        app_id = os.environ.get("APP_ID", "")
-        problem = win_notifications.show(
-            title, message, app_id, open_path=open_path, display_name=support.program_name()
-        )
+        if compiled is None:
+            app_id = os.environ.get("APP_ID", "")
+            problem = win_notifications.show(title, message, app_id, open_path=open_path, display_name=name)
+        else:
+            problem = win_notifications.show(
+                title,
+                message,
+                _compiled_notification_id(compiled),
+                open_path=open_path,
+                display_name=name,
+                compiled=True,
+            )
         return problem is None
     except Exception:
         return False
@@ -421,9 +434,10 @@ def minimize_to_tray(notify: bool = True) -> bool:
     From then on, minimizing the window also moves it to the tray. Right-click on the icon offers
     Restore and Stop (Stop closes the window as its X would). Works for the app's own window and the
     classic console. ``notify=False`` hides it without the Windows notification that explains the
-    tray icon. Without the launcher or a window: False.
+    tray icon. Works in Windows launcher runs and compiled EXEs with a window.
     """
-    hwnd = support.own_window() if _launched else 0
+    compiled = _compiled_program()
+    hwnd = support.own_window() if _launched or compiled is not None else 0
     if not hwnd:
         return False
     try:
@@ -431,7 +445,14 @@ def minimize_to_tray(notify: bool = True) -> bool:
 
         from pyapp.DONT_CHANGE import pyapp_settings as paths
 
-        support.tray_controller(hwnd, support.program_name(), paths.ICON_PATH, notify)
+        if compiled is None:
+            name, icon = support.program_name(), paths.ICON_PATH
+        else:
+            from pyapp.DONT_CHANGE.scripts.desktop.windows_focus import mark_shown
+
+            mark_shown(hwnd)
+            name, icon = compiled.NAME, str(compiled.program_file())
+        support.tray_controller(hwnd, name, icon, notify)
         ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE: the controller then moves it to the tray
         return True
     except Exception:
@@ -466,12 +487,13 @@ def confirm_close(question: Optional[str] = "Do you really want to close {app}?"
     E.g. while there is unsaved work: confirm_close() after a change, confirm_close(None) after
     saving. ``{app}`` in the question becomes the program name. For the app's own GUI window, any
     framework; the Stop shortcut never asks. With close_to_tray on, the X hides the window and
-    nothing is asked. Without the launcher or a window: False.
+    nothing is asked. Works in Windows launcher runs and compiled EXEs with a GUI window.
     """
-    hwnd = support.own_gui_window() if _launched else 0
+    compiled = _compiled_program()
+    hwnd = support.own_gui_window() if _launched or compiled is not None else 0
     if not hwnd:
         return False
-    name = support.program_name()
+    name = support.program_name() if compiled is None else compiled.NAME
     text = question.replace("{app}", name) if question else None
     try:
         support.confirm_close(hwnd, text, name, str(_launch.get("stop_request", "")))
@@ -486,9 +508,9 @@ def on_close(callback: Optional[Callable[[], bool]]) -> bool:
     Return False from it to keep the window open, e.g. after showing your own "Save changes?"
     dialog; anything else lets it close. ``None`` removes the callback. It runs on the window's
     own thread before confirm_close's question; a failing callback lets the window close. Any GUI
-    framework; the Stop shortcut never asks. Without the launcher or a window: False.
+    framework; the Stop shortcut never asks. Works in Windows launcher runs and compiled EXEs.
     """
-    hwnd = support.own_gui_window() if _launched else 0
+    hwnd = support.own_gui_window() if _launched or _compiled_program() is not None else 0
     if not hwnd:
         return False
     try:
@@ -501,11 +523,14 @@ def on_close(callback: Optional[Callable[[], bool]]) -> bool:
 def open_log() -> bool:
     """Open the log folder in Explorer with this run's log file selected, like the Logs shortcut.
 
-    E.g. behind a "Show log" button. False when logging is off for this run or without the launcher.
+    False when logging is disabled. A compiled console opens the folder without selecting a file.
     """
-    if not _launched:
+    compiled = _compiled_program()
+    if compiled is None and not _launched:
         return False
     try:
+        if compiled is not None:
+            return support.show_in_explorer(compiled.LOG_DIR, compiled.LOG_FILE)
         return support.show_in_explorer(os.environ.get("LOG_DIR", ""), os.environ.get("LOG_PATH", ""))
     except Exception:
         return False
@@ -514,14 +539,35 @@ def open_log() -> bool:
 def open_crash_logs() -> bool:
     """Open the crash log folder in Explorer, like the Crash-Logs shortcut (created if missing).
 
-    False when crash logs are off (enable_crash_log) or without the launcher.
+    False when crash logs are disabled.
     """
-    if not _launched:
+    compiled = _compiled_program()
+    if compiled is None and not _launched:
         return False
     try:
-        return support.show_in_explorer(os.environ.get("CRASH_LOG_DIR", ""))
+        folder = os.environ.get("CRASH_LOG_DIR", "") if compiled is None else compiled.CRASH_LOG_DIR
+        return support.show_in_explorer(folder)
     except Exception:
         return False
+
+
+def open_settings() -> bool:
+    """Open the editable settings file selected for this run in an editor.
+
+    Returns False when the file is unavailable or the editor could not start.
+    """
+    if os.name != "nt":
+        return False
+    path = _active_settings_path()
+    try:
+        if not path or not Path(path).is_file():
+            return False
+        from pyapp.DONT_CHANGE.scripts.console_tools import open_in_editor
+
+        open_in_editor(path)
+    except OSError:
+        return False
+    return True
 
 
 def open_help() -> bool:
@@ -789,15 +835,14 @@ def keep_awake(display: bool = False) -> Generator[None, None, None]:
 def on_settings_changed(callback: Callable[[], None]) -> bool:
     """Run ``callback()`` (on a background thread) after the user saved the app's settings file.
 
-    The file is code/settings.py, or user_settings_path in developer_settings.py. If main.py did
-    "import settings", that module is reloaded first, so ``settings.x`` already has the new value. A
+    Watches the editable settings path selected at startup. If main.py imported settings, the
+    module is reloaded first, so settings.x already has the new value. A
     file saved with a mistake prints the error and skips the callback. A GUI should hand the work to
-    its own thread (Tkinter: root.after, Qt: a signal). Without the launcher or a settings file: False.
+    its own thread (Tkinter: root.after, Qt: a signal). False without a configured settings path.
     """
-    path = os.environ.get("USER_SETTINGS_PATH", "") if _launched else ""
+    path = _active_settings_path()
     if not path:
         return False
-    from pathlib import Path
 
     def changed() -> None:
         try:
@@ -854,12 +899,20 @@ def report_error(error: Optional[BaseException] = None, note: str = "") -> Optio
 def restart() -> None:
     """End this run and start the app again the same way (same shortcut, same kind of window).
 
-    Raises SystemExit(0), so call it from the main thread; the new start follows once this run has
-    ended. Without the launcher: does nothing and returns.
+    The new run keeps the caller's original launch arguments. Call from the main thread.
+    Raises SystemExit(0) in Windows launcher runs and compiled EXEs.
     """
-    if not _launched or os.name != "nt":
+    if os.name != "nt":
         return
-    support.start_after_exit(str(_launch.get("launch_mode", "")), str(_launch.get("app_id", "")))
+    if _launched:
+        support.start_after_exit(
+            str(_launch.get("launch_mode", "")), str(_launch.get("app_id", "")), _launch.get("extra_args", ())
+        )
+    else:
+        compiled = _compiled_program()
+        if compiled is None:
+            return
+        compiled.restart()
     raise SystemExit(0)
 
 
@@ -967,7 +1020,13 @@ def uninstall(also: Sequence[Union[str, Path]] = ()) -> bool:
     compiled = _compiled_program()
     if compiled is None or os.name != "nt":
         return False
-    return bool(compiled.uninstall([Path(place) for place in also]))
+    if not compiled.uninstall([Path(place) for place in also]):
+        return False
+    from pyapp.DONT_CHANGE.scripts.desktop.win_notifications import unregister_app_ids
+
+    with contextlib.suppress(OSError):
+        unregister_app_ids([_compiled_notification_id(compiled)])
+    return True
 
 
 def remove_packages(*names: str, permanent: bool = True, scope: Optional[str] = None) -> bool:
@@ -1081,7 +1140,9 @@ def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str
             return None, ""
         storage = (getattr(compiled, "DATA_MODE", "") or info["user_state_mode"]) if mode is None else mode
         folder = installed_directory(info.get("name", app_id), info.get("user_data_folder", ""))
-        paths = locations(app_id, storage, Path(compiled.user_state_root()) / "generated", folder)
+        paths = locations(
+            app_id, storage, Path(compiled.user_state_root()) / "generated", folder, app_name=info.get("name", app_id)
+        )
         return replace(
             paths,
             prompt_selected=mode is None and info["user_state_mode"] in PROMPT_MODES and storage not in PROMPT_MODES,
@@ -1101,12 +1162,26 @@ def _user_state_settings(mode: Optional[str]) -> Tuple[Optional[StatePaths], str
         if pinned
         else installed_directory(getattr(s, "program_name", s.user_state_id), getattr(s, "user_data_folder", ""))
     )
-    paths = locations(s.user_state_id, storage, Path(GENERATED_DIR), folder)
+    paths = locations(s.user_state_id, storage, Path(GENERATED_DIR), folder, app_name=getattr(s, "program_name", ""))
     return replace(
         paths,
         prompt_selected=mode is None and s.user_state_mode in PROMPT_MODES and storage not in PROMPT_MODES,
         optional_alternate=mode is None and s.user_state_mode in PREFERRED_MODES,
     ), app_version_text(s)
+
+
+def _active_settings_path() -> str:
+    compiled = _compiled_program()
+    if compiled is not None:
+        return str(compiled.SETTINGS_PATH)
+    return os.environ.get("USER_SETTINGS_PATH", "") if _launched else ""
+
+
+def _compiled_notification_id(compiled: Any) -> str:
+    from uuid import NAMESPACE_URL, uuid5
+
+    identity = compiled.INFO.get("user_state_id") or compiled.NAME.casefold()
+    return f"PyApp.Compiled.{uuid5(NAMESPACE_URL, identity).hex}"
 
 
 def _compiled_packages() -> Any:  # the module app_packages of this program's build

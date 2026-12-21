@@ -5,9 +5,18 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
-from importlib.machinery import ModuleSpec
+from importlib.machinery import ModuleSpec, SourceFileLoader
 from pathlib import Path
-from typing import List, Optional, Sequence
+from types import CodeType
+from typing import TYPE_CHECKING, List, Optional, Sequence, TypeVar
+
+if TYPE_CHECKING:
+    from typing_extensions import override
+else:
+    _Method = TypeVar("_Method")
+
+    def override(method: _Method) -> _Method:
+        return method
 
 
 def use_settings_file(path: Path, *, spawn_workers: bool = False) -> None:
@@ -52,5 +61,14 @@ class _SettingsFinder:
         self, fullname: str, _path: Optional[Sequence[str]], _target: object = None, /
     ) -> Optional[ModuleSpec]:
         if fullname == "settings":
-            return importlib.util.spec_from_file_location(fullname, str(self.path))
+            path = str(self.path)
+            return importlib.util.spec_from_file_location(fullname, path, loader=_SettingsLoader(fullname, path))
         return None
+
+
+class _SettingsLoader(SourceFileLoader):
+    @override
+    def get_code(self, fullname: str) -> CodeType:
+        # Editable settings may change twice within the same timestamp tick of Python's bytecode cache.
+        path = self.get_filename(fullname)
+        return self.source_to_code(self.get_data(path), path)

@@ -91,14 +91,14 @@ def notification_image() -> Optional[str]:
 APP_ID_REGISTRY_KEY = "Software\\Classes\\AppUserModelId\\"
 
 
-def register_app_ids(app_ids: List[str], display_name: str) -> None:
+def register_app_ids(app_ids: List[str], display_name: str, *, use_project_icon: bool = True) -> None:
     """Let Windows show notifications for these AppUserModelIDs, under ``display_name`` and the app's icon.
 
     Without this (or a Start Menu shortcut carrying the ID), Windows accepts a toast and drops it.
     """
     import winreg
 
-    icon = notification_image()
+    icon = notification_image() if use_project_icon else None
     for app_id in app_ids:
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, APP_ID_REGISTRY_KEY + app_id) as key:
             winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, display_name)
@@ -213,6 +213,7 @@ def show(
     crash_log_path: Optional[str] = None,
     open_path: Optional[str] = None,
     display_name: str = "",
+    compiled: bool = False,
 ) -> Optional[str]:
     """Return an actionable problem, or None when Windows accepted the request (not proof of delivery).
 
@@ -222,7 +223,10 @@ def show(
         return "Windows notification needs an app ID. Run Setup and start using a generated shortcut."
     if display_name:
         try:
-            ensure_registered(app_id, display_name)
+            if compiled:
+                register_app_ids([app_id], display_name, use_project_icon=False)
+            else:
+                ensure_registered(app_id, display_name)
         except OSError:
             # The registry may be locked down; the toast is still tried (a Start Menu shortcut may carry the ID).
             note_ignored("register the notification app ID")
@@ -231,7 +235,7 @@ def show(
         message,
         log_path=log_path,
         crash_log_path=crash_log_path,
-        image_path=notification_image(),
+        image_path=None if compiled else notification_image(),
         open_path=open_path,
     )
     env = os.environ.copy()

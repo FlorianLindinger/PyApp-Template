@@ -5,10 +5,10 @@
 
 Each program is a single .exe without a console, started without Python and uv on PATH. It checks its
 version details, a module loaded by name, worker processes, the log, the license texts, installing and
-deleting a package, the crash messages of a Python error and of an interpreter crash, and uninstalling.
+deleting a package, launcher and EXE settings parity, the crash messages of a Python error and of an interpreter crash, and uninstalling.
 
 Windows opens for a moment and the checks answer them: leave the PC alone for that minute. The program has
-a unique name; its files in Documents, in AppData and in the Recycle Bin are removed afterwards.
+a unique name; its disposable data folder and its files in AppData and in the Recycle Bin are removed afterwards.
 Needs the internet for the package. Nuitka needs a C compiler or downloads one.
 """
 
@@ -30,23 +30,26 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import _ui
-from _paths import CODE_DIR, VENV_PYTHON
+from _paths import CODE_DIR, DONT_CHANGE_DIR, VENV_PYTHON
 from test_compilation_presets import copy_launcher
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
-from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS, data_folder
+from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
+from pyapp.DONT_CHANGE.scripts.standalone.user_state import locations, open_state
 
 PRESETS = {"pyinstaller": "pyinstaller-exe", "nuitka": "nuitka-exe"}
 VERSION = "1.2.3"
 PACKAGE = "iniconfig"  # small, without dependencies
-MAIN = f'''"""Does what PYAPP_EXE_TEST says and writes what it found into PYAPP_EXE_RESULT."""
+MAIN = f'''"""Does what EXE_PROBE_TEST says and writes what it found into EXE_PROBE_RESULT."""
 import importlib
 import json
 import multiprocessing
 import os
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -82,10 +85,101 @@ def use_package_again():
     return {{**found, "left": pyapp_api.added_packages_size()}}
 
 
+def observe(window, predicate, seconds):
+    deadline = time.monotonic() + seconds
+    while not predicate() and time.monotonic() < deadline:
+        window.update()
+        time.sleep(0.05)
+    return bool(predicate())
+
+
+def window_probe(result, check_tray):
+    import ctypes
+    from ctypes import wintypes
+    import tkinter as tk
+
+    from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
+
+    window = tk.Tk()
+    window.title("Compiled window probe")
+    window.update()
+    user = ctypes.WinDLL("user32")
+    hwnd = wintypes.HWND(own_gui_window())
+    if check_tray:
+        started = pyapp_api.minimize_to_tray(notify=False)
+        hidden = started and observe(window, lambda: not user.IsWindowVisible(hwnd), 4)
+        window.destroy()
+        return {{"started": started, "hidden_in_tray": hidden}}
+
+    presses = []
+
+    def allow_close():
+        presses.append("close")
+        return len(presses) > 1
+
+    closed = []
+    window.protocol("WM_DELETE_WINDOW", lambda: closed.append(True))
+    if not pyapp_api.on_close(allow_close):
+        raise RuntimeError("The EXE close callback could not be installed.")
+    window.iconify()
+    if not observe(window, lambda: user.IsIconic(hwnd), 4):
+        raise RuntimeError("The probe window could not minimize.")
+    result.with_suffix(".ready").touch()
+    checked = result.with_suffix(".checked")
+    restored = observe(window, lambda: checked.exists() and not user.IsIconic(hwnd), 30)
+    user.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, as if the user clicked X
+    vetoed = observe(window, lambda: len(presses) == 1, 4) and not closed
+    user.PostMessageW(hwnd, 0x0010, 0, 0)
+    accepted = observe(window, lambda: closed, 4)
+    window.destroy()
+    return {{"restored": restored, "vetoed": vetoed, "closed": accepted}}
+
+
 def main():
-    task = os.environ["PYAPP_EXE_TEST"]
+    task = os.environ["EXE_PROBE_TEST"]
+    result = Path(os.environ["EXE_PROBE_RESULT"])
     found = {{}}
-    if task == "features":
+    if task == "parity restart":
+        marker = result.with_suffix(".restarting")
+        if not marker.exists():
+            marker.touch()
+            sys.argv[1:] = ["changed after startup"]
+            os.chdir(result.parent / "program")
+            pyapp_api.restart()
+            raise RuntimeError("restart returned")
+        found = {{"arguments": sys.argv[1:], "directory": os.getcwd()}}
+    elif task in ("parity focus", "parity tray"):
+        found = window_probe(result, task == "parity tray")
+    elif task == "parity duplicate":
+        found = {{"duplicate ran": True}}
+    elif task == "parity reload":
+        settings = importlib.import_module("settings")
+        path = Path(settings.__file__)
+        initial = path.read_bytes()
+        changed = threading.Event()
+        if not pyapp_api.on_settings_changed(changed.set):
+            raise RuntimeError("settings watcher did not start")
+        try:
+            path.write_bytes(initial.replace(b"installed", b"refreshed"))
+            if not changed.wait(8):
+                raise RuntimeError("settings watcher did not report the save")
+            found = {{"value": settings.PROBE_VALUE}}
+        finally:
+            path.write_bytes(initial)
+    elif task.startswith("parity "):
+        state = pyapp_api.open_user_state()
+        settings = importlib.import_module("settings")
+        found = {{
+            "settings": str(Path(settings.__file__).resolve()),
+            "setting": settings.PROBE_VALUE,
+            "profile": str(state.path.resolve()),
+            "geometry": state.values.get("geometry"),
+            "launcher": pyapp_api.launched(),
+        }}
+        if task == "parity save":
+            state.values["geometry"] = "480x240+10+20"
+            state.save()
+    elif task == "features":
         found = use_features()
     elif task == "package":
         found = use_package_again()
@@ -98,14 +192,47 @@ def main():
     elif task == "next start":
         time.sleep(10)  # the message comes while the program runs
     elif task == "uninstall":
-        found = {{"agreed": pyapp_api.uninstall([os.environ["PYAPP_EXE_SETTINGS"]])}}
-    Path(os.environ["PYAPP_EXE_RESULT"]).write_text(json.dumps(found), encoding="utf-8")
+        found = {{"agreed": pyapp_api.uninstall([os.environ["EXE_PROBE_SETTINGS"]])}}
+    staging = result.with_suffix(".tmp")
+    staging.write_text(json.dumps(found), encoding="utf-8")
+    staging.replace(result)
 
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
     main()
 '''
+REPO_START = """import json
+import subprocess
+import sys
+from types import SimpleNamespace
+
+from pyapp.DONT_CHANGE.scripts.actions import start_program
+from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
+
+# Use the interpreter that already runs the test. The probe itself needs no extra packages.
+start_program.ensure_environment = lambda **kwargs: SimpleNamespace(exe=sys.executable, flags=())
+acknowledge = start_program.wait_for_watchdog
+
+
+def wait(child, run_dir, mode, until_window=False):
+    code = acknowledge(child, run_dir, mode, until_window)
+    try:
+        child.wait(timeout=90)
+        result = run_dir / 'result.json'
+        outcome = json.loads(result.read_text(encoding="utf-8")) if result.is_file() else {}
+        if status := outcome.get("wrapper_exit_code"):
+            print(outcome.get("summary", ""))
+            return status
+        return code
+    except subprocess.TimeoutExpired:
+        terminate_tree(child.pid)
+        raise
+
+
+start_program.wait_for_watchdog = wait
+raise SystemExit(start_program.main())
+"""
 RUN_TIMEOUT_SECONDS = 240  # the first start of a new .exe is scanned; installing downloads uv and Python
 FIRST_BUTTON, MESSAGE_BOX_OK = 1000, 2  # control numbers of text_dialog.py and of Windows
 
@@ -113,7 +240,13 @@ FIRST_BUTTON, MESSAGE_BOX_OK = 1000, 2  # control numbers of text_dialog.py and 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("compilers", nargs="*", help="pyinstaller, nuitka (default: both)")
-    compilers = parser.parse_args(argv).compilers or list(PRESETS)
+    parser.add_argument(
+        "--parity-only",
+        action="store_true",
+        help="check settings, profiles and window lifecycle without the other checks",
+    )
+    arguments = parser.parse_args(argv)
+    compilers = arguments.compilers or list(PRESETS)
     unknown = [name for name in compilers if name not in PRESETS]
     if unknown:
         parser.error(f"unknown compiler: {', '.join(unknown)}")
@@ -125,13 +258,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     results: List[Tuple[str, str, str]] = []
     for backend in compilers:
         with tempfile.TemporaryDirectory(prefix="pyapp_exe_") as folder:
-            # Unique: the program writes into the real Documents and AppData.
+            # Unique: the package installer and uninstaller use AppData and the Recycle Bin.
             name = f"PyApp exe test {uuid.uuid4().hex[:8]}"
             app = _App(name, Path(folder).resolve())
             try:
                 _ui.step(f"Building with {compilation.BACKENDS[backend][1]} ...")
                 _build(app, backend)
-                results += [(backend, check, result) for check, result in _check(app)]
+                results += [(backend, check, result) for check, result in _check(app, arguments.parity_only)]
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 results.append((backend, "build", f"failed: {error}"))
             finally:
@@ -142,7 +275,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if any(result != "passed" for _, _, result in results):
         _ui.error("Compiled apps do not work as documented.")
         return 1
-    _ui.success("Compiled apps work with both compilers." if len(compilers) > 1 else "Compiled apps work.")
+    if arguments.parity_only:
+        _ui.success("Settings, GUI profile and compiled lifecycle checks passed.")
+    else:
+        _ui.success("Compiled apps work with both compilers." if len(compilers) > 1 else "Compiled apps work.")
     return 0
 
 
@@ -155,22 +291,27 @@ class _App:
     def __init__(self, name: str, work: Path) -> None:
         self.name, self.work = name, work
         self.program = work / "program" / f"{name}.exe"
-        self.local = Path(os.environ["LOCALAPPDATA"], name)
-        self.documents = data_folder(name)
+        self.source = work / "app"
+        self.local = work / "AppData" / name
+        self.documents = work / "installed"
         self.settings = self.local / "settings.json"
         self.measurement = self.documents / "measurement.txt"
 
-    def run(self, task: str, dialogs: Sequence[Tuple[str, int]] = ()) -> Tuple[int, Dict[str, object], List[str]]:
+    def run(
+        self,
+        task: str,
+        dialogs: Sequence[Tuple[str, int]] = (),
+        *,
+        repository: bool = False,
+        arguments: Sequence[str] = (),
+    ) -> Tuple[int, Dict[str, object], List[str]]:
         """Start it and answer its dialogs, given as (title, button number), in this order.
 
         Returns the exit code, what the program found and the texts of the dialogs.
         """
         result = self.work / f"{task}.json"
-        system = str(Path(os.environ["SYSTEMROOT"], "System32"))
-        env = {**os.environ, "PATH": system, "PYAPP_EXE_TEST": task, "PYAPP_EXE_RESULT": str(result)}
-        env.update(PYAPP_EXE_SETTINGS=str(self.settings))
-        env = {key: value for key, value in env.items() if not key.upper().startswith(("PYTHON", "VIRTUAL_ENV"))}
-        process = subprocess.Popen([str(self.program)], env=env, cwd=self.work)  # noqa: S603 - the program just built
+        result.unlink(missing_ok=True)
+        process = self.start(task, result, repository=repository, arguments=arguments)
         end = time.monotonic() + RUN_TIMEOUT_SECONDS
         waiting = list(dialogs)
         texts: List[str] = []
@@ -179,6 +320,12 @@ class _App:
                 if time.monotonic() > end:
                     missing = f'the window "{waiting[0][0]}" did not open' if waiting else "the program did not end"
                     raise RuntimeError(f"{missing} within {RUN_TIMEOUT_SECONDS} s")
+                if task.startswith("parity "):
+                    fatal = _find_window(self.name)
+                    if fatal:
+                        problem = _window_text(fatal)
+                        _click(fatal, FIRST_BUTTON)
+                        raise RuntimeError(f"{task}: {problem}")
                 window = _find_window(waiting[0][0]) if waiting else 0
                 if window:
                     texts.append(_window_text(window))
@@ -189,6 +336,18 @@ class _App:
                 terminate_tree(process.pid)
         found = json.loads(result.read_text(encoding="utf-8")) if result.is_file() else {}
         return process.returncode, found, texts
+
+    def start(
+        self, task: str, result: Path, *, repository: bool = False, arguments: Sequence[str] = ()
+    ) -> subprocess.Popen[bytes]:
+        system = str(Path(os.environ["SYSTEMROOT"], "System32"))
+        env = {**os.environ, "PATH": system, "EXE_PROBE_TEST": task, "EXE_PROBE_RESULT": str(result)}
+        env.update(EXE_PROBE_SETTINGS=str(self.settings), LOCALAPPDATA=str(self.local.parent))
+        env = {key: value for key, value in env.items() if not key.upper().startswith(("PYTHON", "VIRTUAL_ENV"))}
+        command = [str(self.program)]
+        if repository:
+            command = [str(VENV_PYTHON), "-B", str(self.source / "parity_start.py"), "", "no_terminal"]
+        return subprocess.Popen([*command, *arguments], env=env, cwd=self.work)  # noqa: S603 - test fixture
 
     def clean_up(self) -> None:
         for folder in (self.local, self.documents, Path(tempfile.gettempdir(), f"uninstall {self.name}")):
@@ -202,10 +361,23 @@ class _App:
 
 
 def _build(app: _App, backend: str) -> None:
-    source = app.work / "app"
+    source = app.source
     (source / "plugins").mkdir(parents=True)
     copy_launcher(source)
     main_script = source / "main.py"
+    launcher = source / "pyapp" / "DONT_CHANGE"
+    data = launcher / "data"
+    data.mkdir()
+    shutil.copyfile(DONT_CHANGE_DIR / "data" / "developer_settings_default.py", data / "developer_settings_default.py")
+    (source / "parity_start.py").write_text(REPO_START, encoding="utf-8")
+    (source / "pyapp" / "developer_settings.py").write_text(
+        f"program_name = {app.name!r}\napp_version = {VERSION!r}\n"
+        f"user_state_id = {app.name!r}\nuser_data_folder = {str(app.documents)!r}\n"
+        "user_state_mode = 'prompt_installed'\nuser_settings_path = '../settings.py'\n"
+        "show_splash_screen_for_no_terminal_start = False\n"
+        "enable_log_for_no_terminal_start = False\nenable_crash_log = False\non_failure = [\x27close\x27]\n",
+        encoding="utf-8",
+    )
     main_script.write_text(MAIN, encoding="utf-8")
     (source / "plugins" / "__init__.py").touch()
     (source / "plugins" / "by_name.py").write_text('VALUE = "loaded by name"\n', encoding="utf-8")
@@ -215,7 +387,17 @@ def _build(app: _App, backend: str) -> None:
     python = str(VENV_PYTHON)
     versions = [f"{name}=={version}" for name, version in sorted(compilation.installed_packages(python).items())]
     parts = build_parts.Parts(
-        app.name, VERSION, logs=True, splash=True, build=f"{backend}, single file", built_with=versions
+        app.name,
+        VERSION,
+        logs=True,
+        splash=True,
+        build=f"{backend}, single file",
+        built_with=versions,
+        user_data_folder=str(app.documents),
+        user_state_id=app.name,
+        user_settings_file=source / "settings.py",
+        focus=True,
+        entries=(("Licenses", "folder", build_jump_list.LICENSES_TARGET, ""),),
     )
     with compilation.temporary_compiler(python, backend, fallback_dir=app.work) as env:
         extra = [
@@ -250,9 +432,10 @@ def _build(app: _App, backend: str) -> None:
     shutil.copyfile(str(min(programs, key=lambda path: len(path.parts))), str(app.program))
 
 
-def _check(app: _App) -> List[Tuple[str, str]]:
+def _check(app: _App, parity_only: bool) -> List[Tuple[str, str]]:
     """Every check in order, also after a failed one: (what, "passed" or the problem)."""
     checks: Tuple[Tuple[str, Callable[[_App], None]], ...] = (
+        ("settings, profile, focus and restart", _check_parity),
         ("details, module, workers, install", _check_features),
         ("installed package, delete it", _check_package),
         ("message after a Python error", _check_error),
@@ -260,7 +443,7 @@ def _check(app: _App) -> List[Tuple[str, str]]:
         ("uninstall", _check_uninstall),
     )
     results = []
-    for title, check in checks:
+    for title, check in checks[:1] if parity_only else checks:
         _ui.step(title)
         try:
             check(app)
@@ -268,6 +451,102 @@ def _check(app: _App) -> List[Tuple[str, str]]:
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             results.append((title, f"failed: {error}"))
     return results
+
+
+def _check_parity(app: _App) -> None:
+    app.documents.mkdir()
+    installed = app.documents / "settings.py"
+    installed.write_text("PROBE_VALUE = 'installed'\n", encoding="utf-8")
+    code, saved, _ = app.run("parity save", repository=True)
+    _expect("repo exit code", code, 0)
+    _expect(
+        "repo settings and profile",
+        saved,
+        {
+            "settings": str(installed.resolve()),
+            "setting": "installed",
+            "profile": str(app.documents / "gui-state.json"),
+            "geometry": None,
+            "launcher": True,
+        },
+    )
+    code, found, _ = app.run("parity restore")
+    _expect("EXE exit code", code, 0)
+    _expect("EXE settings and profile", found, {**saved, "launcher": False, "geometry": "480x240+10+20"})
+
+    for repository in (True, False):
+        code, changed, _ = app.run("parity reload", repository=repository)
+        _expect("settings reload exit code", code, 0)
+        _expect("settings reloaded in the running process", changed, {"value": "refreshed"})
+    _check_focus_and_restart(app)
+
+    # Each launch has its own portable copy. Give both copies a different profile and settings.
+    title = f"{app.name} \u2014 Settings"
+    for repository, folder in ((True, app.source), (False, app.program.parent)):
+        portable = folder / "settings.py"
+        portable.write_text("PROBE_VALUE = 'portable'\n", encoding="utf-8")
+        generated = folder / ("pyapp/generated" if repository else "generated")
+        paths = locations(app.name, "portable", generated, app.documents)
+        local = open_state(paths, 1, VERSION, None, None, lambda *_: 1)
+        local.values["geometry"] = "640x320+20+40"
+        local.save()
+        code, found, texts = app.run("parity local", [(title, FIRST_BUTTON + 1)], repository=repository)
+        _expect("conflict exit code", code, 0)
+        _expect("conflict title and content", "GUI state:" in texts[0], True)
+        _expect("selected settings path", found.get("settings"), str(portable.resolve()))
+        _expect("selected settings value", found.get("setting"), "portable")
+        _expect("selected GUI state", found.get("geometry"), "640x320+20+40")
+        portable.unlink()
+
+
+def _check_focus_and_restart(app: _App) -> None:
+    result = app.work / "focus.json"
+    first = app.start("parity focus", result)
+    try:
+        _wait_for_file(result.with_suffix(".ready"))
+        code, duplicate, _ = app.run("parity duplicate")
+        _expect("duplicate exit code", code, 0)
+        _expect("duplicate skipped main", duplicate, {})
+        result.with_suffix(".checked").touch()
+        _expect("first instance exit code", first.wait(timeout=20), 0)
+        found = json.loads(result.read_text(encoding="utf-8"))
+        _expect("first instance restored", found["restored"], True)
+        _expect("first close vetoed", found["vetoed"], True)
+        _expect("second close accepted", found["closed"], True)
+    finally:
+        if first.poll() is None:
+            terminate_tree(first.pid)
+
+    code, tray, _ = app.run("parity tray")
+    _expect("tray exit code", code, 0)
+    _expect("tray controller started", tray.get("started"), True)
+    _ui.info(
+        "Verified the native tray transition."
+        if tray.get("hidden_in_tray")
+        else "The tray controller started. Explorer did not hide the window in this session."
+    )
+
+    arguments = ["", "with spaces", 'with "quotes"', "trail\\", "& literal"]
+    result = app.work / "parity restart.json"
+    code, _, _ = app.run("parity restart", arguments=arguments)
+    _expect("original process exit code", code, 0)
+    _wait_for_file(result)
+    _expect(
+        "restored command line and directory",
+        json.loads(result.read_text(encoding="utf-8")),
+        {
+            "arguments": arguments,
+            "directory": str(app.work),
+        },
+    )
+
+
+def _wait_for_file(path: Path) -> None:
+    until = time.monotonic() + 30
+    while not path.is_file() and time.monotonic() < until:
+        time.sleep(0.1)
+    if not path.is_file():
+        raise RuntimeError(f"The probe did not create {path.name}.")
 
 
 def _check_features(app: _App) -> None:

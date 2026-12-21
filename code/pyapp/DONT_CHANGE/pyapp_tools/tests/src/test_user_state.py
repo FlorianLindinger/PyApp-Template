@@ -38,6 +38,19 @@ class UserStateTests(unittest.TestCase):
         paths = user_state.StatePaths(self.local, self.global_, mode)
         return user_state.open_state(paths, schema, version, defaults, migrations, choose)
 
+    @unittest.skipUnless(os.name == "nt", "Windows settings dialog")
+    def test_default_settings_prompts_include_the_configured_app_name(self):
+        paths = user_state.locations("org.app", "prompt_installed", self.root, self.global_, app_name="My App")
+        local = paths.portable / "settings.py"
+        installed = paths.installed / "settings.py"
+        for path, value in ((local, "local"), (installed, "installed")):
+            path.parent.mkdir(parents=True)
+            path.write_text(value, encoding="utf-8")
+        with mock.patch("pyapp.DONT_CHANGE.scripts.standalone.text_dialog.show", return_value=1) as show:
+            selected = user_state.data_storage(paths, settings_files=(local, installed), interactive=True)
+        self.assertEqual(selected.mode, "portable")
+        self.assertEqual(show.call_args.args[0], "My App — Settings")
+
     def test_application_upgrades_use_the_same_state_and_migrate_when_required(self):
         original = self.open()
         original.values["size"] = 10

@@ -17,11 +17,13 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
+from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import RESTART_FROM
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
 from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
     DATA_FOLDER,
     LICENSES,
     LICENSES_TARGET,
+    SETTINGS_TARGET,
     SYSTEM,
     menu_entries,
 )
@@ -51,12 +53,29 @@ SETTINGS_NAME = {settings_name!r}
 SETTINGS_CONTENTS = {settings_contents!r}
 FOLDER = Path()
 DATA_MODE = ""
+SETTINGS_PATH = ""
+LOG_DIR = CRASH_LOG_DIR = LOG_FILE = ""
+START_ARGS = ()
+START_DIR = ""
 
 
 def start():
-    global FOLDER, DATA_MODE
-    if "PYAPP_UNINSTALL" in os.environ and "--multiprocessing-fork" not in sys.argv:
-        _finish_uninstall()
+    global FOLDER, DATA_MODE, SETTINGS_PATH, START_ARGS, START_DIR
+    worker = "--multiprocessing-fork" in sys.argv
+    if not worker:
+        if "PYAPP_UNINSTALL" in os.environ:
+            _finish_uninstall()
+        START_ARGS, START_DIR = tuple(sys.argv[1:]), os.getcwd()
+        if {focus!r} or {restart_marker!r} in os.environ:
+            from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import start as start_lifecycle
+
+            try:
+                start_lifecycle(program_file(), {focus!r})
+            except (OSError, RuntimeError) as error:
+                from .text_dialog import show
+
+                show(NAME, str(error), ("Close",))
+                raise SystemExit(1) from error
     try:
         _packages()  # worker processes need them too
     except Exception:
@@ -64,7 +83,6 @@ def start():
     from .settings_module import use_settings_file
     from .user_state import PROMPT_MODES, UserStateCancelled, data_storage, installed_directory, locations, seed_file
 
-    worker = "--multiprocessing-fork" in sys.argv
     installed = installed_directory(NAME, INFO["user_data_folder"])
     portable = user_state_root()
     generated = portable / "generated"
@@ -79,7 +97,7 @@ def start():
         mode = worker_mode
     try:
         storage = data_storage(
-            locations(INFO["user_state_id"] or NAME, mode, generated, installed),
+            locations(INFO["user_state_id"] or NAME, mode, generated, installed, app_name=NAME),
             interactive=not worker, settings_files=settings_files, compare_profiles=bool(INFO["user_state_id"]),
             log_folders=log_folders,
         )
@@ -96,6 +114,7 @@ def start():
             contents = other.read_bytes() if INFO["user_state_mode"] in PROMPT_MODES and other.is_file() else SETTINGS_CONTENTS
             if contents is not None:
                 seed_file(settings, contents)
+        SETTINGS_PATH = str(settings)
         use_settings_file(settings)
     if worker:
         return
@@ -116,10 +135,20 @@ def uninstall(places):
     return ask(NAME, [*own, *places], [local, FOLDER], {single_file!r})
 
 
-def user_state_root():
+def program_file():
     from .app_uninstall import program_path
 
-    return program_path().resolve().parent
+    return program_path().resolve()
+
+
+def user_state_root():
+    return program_file().parent
+
+
+def restart():
+    from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import restart as relaunch
+
+    relaunch(program_file(), START_ARGS, START_DIR)
 
 
 def _finish_uninstall():
@@ -137,10 +166,13 @@ def _packages():
 
 
 def _logs():
+    global LOG_DIR, CRASH_LOG_DIR, LOG_FILE
     if {logs!r}:
-        from .app_logs import start
+        from .app_logs import CRASH_LOGS, LOGS, start
 
-        start(NAME, str(FOLDER), {version!r}, console={console!r}, report_url={report_url!r}, build={build!r})
+        LOG_DIR, CRASH_LOG_DIR = str(FOLDER / LOGS), str(FOLDER / CRASH_LOGS)
+        log = start(NAME, str(FOLDER), {version!r}, console={console!r}, report_url={report_url!r}, build={build!r})
+        LOG_FILE = str(log) if log is not None else ""
 
 
 def _updates():
@@ -186,20 +218,25 @@ def _menu():
     texts = {{{marker!r}: str(FOLDER), {system!r}: quote(system_line(NAME, {version!r}, {build!r}))}}
     entries = []
     for title, kind, address, icon in {entries!r}:
-        if address == {licenses_target!r}:
+        if address == {settings_target!r}:
+            if not SETTINGS_PATH or not Path(SETTINGS_PATH).is_file():
+                continue
+            address = SETTINGS_PATH
+        elif address == {licenses_target!r}:
             try:
                 license_path = _license_path()
             except OSError:
                 license_path = None
             if license_path is None:
-                if entries and entries[-1][1] == "separator":
-                    entries.pop()
                 continue
             address = str(license_path)
         else:
             for marker, text in texts.items():
                 address = address.replace(marker, text)
-        entries.append((title, kind, address, icon))
+        if kind != "separator" or (entries and entries[-1][1] != "separator"):
+            entries.append((title, kind, address, icon))
+    if entries and entries[-1][1] == "separator":
+        entries.pop()
     start(entries, str(Path(__file__).parent))
 '''
 NUITKA_PLUGIN = f"""from nuitka.plugins.PluginBase import NuitkaPluginBase
@@ -248,6 +285,7 @@ class Parts(NamedTuple):
     user_data_folder: str = ""
     user_settings_file: Optional[Path] = None
     user_settings_defaults: Optional[Path] = None
+    focus: bool = False
 
 
 def file_name(program_name: str) -> str:
@@ -293,6 +331,7 @@ def parts_for(
         user_data_folder=getattr(s, "user_data_folder", ""),
         user_settings_file=portable,
         user_settings_defaults=settings_defaults(portable) if portable is not None else None,
+        focus=getattr(s, "instance_policy", "allow") == "focus",
         # Only a web address: the project's files are not part of the build.
         help_url=help_address if re.match(r"https?://", help_address) else "",
         github_page=github_page(s) if named else "",
@@ -348,12 +387,15 @@ def add_to_build(
         name=parts.name,
         folder=file_name(parts.name),
         logs=parts.logs,
+        focus=parts.focus,
+        restart_marker=RESTART_FROM,
         version=parts.version,
         console=parts.console,
         report_url=parts.report_url,
         update_repository=parts.update_repository,
         licenses=LICENSES,
         licenses_target=LICENSES_TARGET,
+        settings_target=SETTINGS_TARGET,
         entries=list(parts.entries),
         marker=DATA_FOLDER,
         system=SYSTEM,

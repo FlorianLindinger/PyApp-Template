@@ -365,7 +365,7 @@ def launch(prestarted: Optional[PrestartedWatchdog] = None) -> int:
         # Shortcut argument 1 is the app ID. Batch launchers use the same protocol and append
         # application arguments; JSON preserves empty strings and quoted spaces across hosts.
         extra = sys.argv[2:] if os.environ.pop("PYAPP_BATCH_ARGUMENTS", "") == "1" else []
-        env["PYAPP_EXTRA_ARGS"] = json.dumps(extra)
+        env["PYAPP_EXTRA_ARGS"] = env.pop("PYAPP_RESTART_ARGS", "") or json.dumps(extra)
         if prestarted is not None:
             # Already running hidden; it continues with the environment it would have been started with.
             prestarted.release(env)

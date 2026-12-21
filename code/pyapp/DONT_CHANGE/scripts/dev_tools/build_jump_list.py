@@ -16,6 +16,7 @@ from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 LICENSES = "licenses.txt"
 LICENSES_TARGET = "<licenses file>"  # resolved when the build registers its taskbar menu
 # In the address of a new issue: filled in when the program runs, which knows its Windows and Python.
+SETTINGS_TARGET = "<settings file>"
 SYSTEM = "PYAPP_SYSTEM_LINE"
 DATA_FOLDER = "<data folder>"  # in an address: only the running program knows where Documents is
 
@@ -42,6 +43,12 @@ def menu_entries(
     found: Dict[str, Entry] = {
         "logs": ("Logs", "folder", f"{DATA_FOLDER}\\{LOGS}" if logs else "", "logs"),
         "crash_logs": ("Crash Logs", "folder", f"{DATA_FOLDER}\\{CRASH_LOGS}" if crash_logs else "", "crash_logs"),
+        "settings": (
+            "Open Settings",
+            "editor",
+            SETTINGS_TARGET if getattr(s, "user_settings_path", "") else "",
+            "settings",
+        ),
         "project_folder": ("Open app folder", "folder", "", "project_folder"),
         # Only a web address: the project's files are not part of the build.
         "help": ("Help", "url", help_address if re.match(r"https?://", help_address) else "", "help"),

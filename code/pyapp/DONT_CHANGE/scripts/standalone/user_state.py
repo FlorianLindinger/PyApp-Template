@@ -38,6 +38,7 @@ class StatePaths:
     legacy_installed: Optional[Path] = None
     prompt_selected: bool = False
     optional_alternate: bool = False
+    app_name: str = ""
 
     @property
     def portable_file(self) -> Path:
@@ -180,7 +181,9 @@ def installed_directory(program_name: str, configured: str = "") -> Path:
     return folder if folder.is_absolute() else documents_folder() / folder
 
 
-def locations(app_id: str, mode: str, generated_dir: Path, installed_dir: Optional[Path] = None) -> StatePaths:
+def locations(
+    app_id: str, mode: str, generated_dir: Path, installed_dir: Optional[Path] = None, *, app_name: str = ""
+) -> StatePaths:
     """Resolve the portable and per-user profile roots for an app."""
     if not app_id or not valid_id(app_id):
         raise ValueError("Set user_state_id to a stable app ID before using user state.")
@@ -193,6 +196,7 @@ def locations(app_id: str, mode: str, generated_dir: Path, installed_dir: Option
         installed_dir if installed_dir is not None else installed_directory(app_id),
         mode,
         local / "PyApp" / "app-data" / folder / "state.json",
+        app_name=app_name or app_id,
     )
 
 
@@ -233,7 +237,7 @@ def data_storage(
         return paths
 
     text = "Installed and portable copies differ. Choose which location to use this time.\n\n"
-    option = _ask(text + "\n\n".join(conflicts), ("Use installed", "Use portable"), choose)
+    option = _ask(paths, text + "\n\n".join(conflicts), ("Use installed", "Use portable"), choose)
     return replace(paths, mode=("installed", "portable")[option])
 
 
@@ -315,7 +319,7 @@ def open_state(
         try:
             values.update(_migrate(selected, schema_version, migrations or {}))
         except (TypeError, ValueError, KeyError) as error:
-            _ask(f"The saved settings cannot be restored.\n\n{error}", ("Start fresh",), choose)
+            _ask(paths, f"The saved settings cannot be restored.\n\n{error}", ("Start fresh",), choose)
             selected = None
 
     state = UserState(path, values, schema_version, app_version, current, seen)
@@ -500,7 +504,10 @@ def _select(
     if current is None:
         description = _describe(alternate_path, alternate)
         choice = _ask(
-            f"Previous settings are available.\n\n{description}", ("Import previous settings", "Start fresh"), choose
+            paths,
+            f"Previous settings are available.\n\n{description}",
+            ("Import previous settings", "Start fresh"),
+            choose,
         )
         return (alternate if choice == 0 else None), alternate.revision
 
@@ -509,7 +516,7 @@ def _select(
 
     local, per_user = (current, alternate) if paths.mode == "portable" else (alternate, current)
     description = _conflict_text(paths, local, per_user) + f"\n\nYour choice will be saved in\n{paths.active_file}"
-    choice = _ask(description, ("Use local", "Use per-user", "Start fresh"), choose)
+    choice = _ask(paths, description, ("Use local", "Use per-user", "Start fresh"), choose)
     return (local, per_user, None)[choice], alternate.revision
 
 
@@ -528,19 +535,21 @@ def _prompt_mode(
         return ("portable", local, False) if local_resolved else ("installed", installed, False)
 
     details = _conflict_text(paths, local, installed)
-    choice = _ask(details, ("Use local once", "Use per-user once", "Overwrite...", "Start fresh..."), choose)
+    choice = _ask(paths, details, ("Use local once", "Use per-user once", "Overwrite...", "Start fresh..."), choose)
     if choice == 0:
         return "portable", local, False
     if choice == 1:
         return "installed", installed, False
     if choice == 2:
         direction = _ask(
+            paths,
             details + "\n\nChoose which profile to replace. The replaced profile will be backed up.",
             ("Local overwrites per-user", "Per-user overwrites local"),
             choose,
         )
         return ("installed", local, True) if direction == 0 else ("portable", installed, True)
     reset = _ask(
+        paths,
         details + "\n\nChoose which profile to reset. The old profile will be backed up.",
         ("Reset local", "Reset per-user"),
         choose,
@@ -575,13 +584,14 @@ def _differences(local: Values, installed: Values) -> str:
     return "\n".join(lines) or "(schema versions differ)"
 
 
-def _ask(text: str, buttons: Sequence[str], choose: Optional[Choose]) -> int:
+def _ask(paths: StatePaths, text: str, buttons: Sequence[str], choose: Optional[Choose]) -> int:
     if choose is None:
         from .text_dialog import show
 
         if os.name != "nt":
             raise RuntimeError(text)
-        answer = show("App settings", text, buttons)
+        title = f"{paths.app_name} — Settings" if paths.app_name else "App settings"
+        answer = show(title, text, buttons)
     else:
         answer = choose(text, buttons)
     if not 0 <= answer < len(buttons):

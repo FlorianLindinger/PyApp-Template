@@ -95,8 +95,9 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
   `auto_generated_icons.json` with the change that generated them.
   Never commit `.venv/`, `browser_terminal_key.txt`,
   `logs/`, `crash logs/` or `compilation/output/`.
-- Record user-visible app changes under `## unreleased` in the root `CHANGELOG.md`.
-  In PyApp-Template itself, the root changelog covers the example app. When maintaining
-  PyApp-Template, use [the launcher changelog](code/pyapp/DONT_CHANGE/CHANGELOG.md) for
-  launcher changes, including changes to launcher behavior in `code/pyapp/developer_settings.py`.
+- Record user-visible changes under `## unreleased` in the changelog for the release that ships them.
+  In PyApp-Template itself, use [the launcher changelog](code/pyapp/DONT_CHANGE/CHANGELOG.md)
+  for all template maintenance, including the bundled example app (`code/main.py`), generated
+  project files and launcher settings. The root `CHANGELOG.md` is the app release log supplied
+  to downstream projects. Use it for user-visible changes when developing a downstream app.
   Follow [app release notes](code/pyapp/DONT_CHANGE/docs/RELEASE_NOTES.md#release-of-an-app).

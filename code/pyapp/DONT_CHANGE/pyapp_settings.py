@@ -174,6 +174,11 @@ PROTECTED_DEV_TOOL_COMMANDS = [
 # What main.py can use from "import pyapp_api" (DONT_CHANGE/app_api.py): apps call these by name.
 PROTECTED_APP_API_NAMES = [
     "RuntimeInfo",
+    "StatePaths",
+    "UserState",
+    "UserStateCancelled",
+    "open_user_state",
+    "user_state_paths",
     "runtime_info",
     "launched",
     "notify",
@@ -196,6 +201,7 @@ PROTECTED_APP_API_NAMES = [
     "on_close",
     "open_crash_logs",
     "open_log",
+    "open_settings",
     "report_issue",
     "set_title",
     "message_box",

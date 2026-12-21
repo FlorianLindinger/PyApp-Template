@@ -35,7 +35,10 @@ From the repository root in PowerShell, set `$env:PYAPP_ENTRYPOINT_NO_PAUSE='1'`
 After editing tracked files outside `DONT_CHANGE` (except `.ico`), run
 `& "$tools\maintain\update_project_files.bat"`.
 Use `--check` to verify `data/project_files/`. Commit both copies together.
-Record every launcher change under `## unreleased` in [CHANGELOG.md](CHANGELOG.md).
+Record template changes under `## unreleased` in [the launcher changelog](CHANGELOG.md),
+including changes to the bundled example app, project files and launcher settings. The root
+`CHANGELOG.md` is the starter release log for downstream apps. Its mirror in `data/project_files/`
+ships that same starter file.
 
 ## Compatibility
 

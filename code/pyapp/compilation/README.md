@@ -225,7 +225,8 @@ additive: preset, structured options, then the settings' extra arguments.
 This builds the **app entry script**, not the complete PyApp launcher. From the launcher, a Windows build gets
 [logs and crash reports](#logs-and-crash-reports), the [splash screen](#splash-screen), the
 [license texts](#license-texts), [version details and the update check](#version-details-and-update-check) and the
-[taskbar menu](#taskbar-menu). Tray controls, the browser terminal, Stop shortcuts and developer settings are not part of it. Compilation does not protect embedded secrets.
+[taskbar menu](#taskbar-menu). The browser terminal, Stop shortcuts and developer settings are not
+part of the build. Compilation does not protect embedded secrets.
 `main_args` and `main_environment` are launch settings, not compiler options:
 provide the required runtime arguments/environment when starting the executable.
 
@@ -239,6 +240,7 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | --- | --- |
 | `logs`, `crash_logs` | Opens the folder of the program's [logs or crash logs](#logs-and-crash-reports), when it writes them |
 | `project_folder` | Opens the folder of the `.exe` |
+| `settings` | Opens this run's editable settings file in Notepad, if configured |
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
 | `check_for_updates` | Opens the newest release of `github_repository` in the browser |
 | `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
@@ -251,6 +253,18 @@ could be private, so it is not built into a program you share. *compile-app* pri
 Not in Nuitka's single `.exe` (it runs from a temporary folder, where Windows cannot keep a menu) and
 not in Linux builds. In PyInstaller's single `.exe` the entries show the program's icon. Windows
 Terminal shows its own menu; the classic console and GUI windows show the program's.
+
+Windows builds also support `pyapp_api.open_settings()` for an in-app button, including builds
+without a taskbar menu. `on_settings_changed()` watches the active file and reloads an imported
+`settings` module before running the callback. With build logging enabled, `open_log()` and
+`open_crash_logs()` open folders in the selected data location. `open_log()` selects this run's
+file when it exists.
+
+A Windows EXE app can call `confirm_close()` or `on_close()` for its GUI window, and
+`minimize_to_tray()` to keep a running window in the notification area. With
+`instance_policy = "focus"` at build time, another start of the same EXE path restores the
+running window when available.
+`restart()` restarts the EXE with its original command-line arguments and working directory.
 
 ## Building on GitHub, with proof of origin
 

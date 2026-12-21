@@ -46,9 +46,14 @@ def main() -> None:
         crash_requested = True
         root.destroy()
 
+    def open_settings() -> None:
+        if not pyapp_api.open_settings():
+            pyapp_api.message_box("The editable settings file could not be opened.")
+
     frame = ttk.Frame(root, padding=6)
     frame.pack(fill="both", expand=True)
     for text, command in (
+        ("Open Settings", open_settings),
         ("Send a notification", notify_in_background),
         ("Minimize to tray", pyapp_api.minimize_to_tray),
         ("Ask a question", lambda: pyapp_api.ask_yes_no("Example question")),

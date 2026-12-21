@@ -565,6 +565,7 @@ class BuildParts(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows programs")
     def test_the_package_runs_without_the_launcher(self):
         entry = ("Logs", "folder", f"{build_parts.DATA_FOLDER}\\logs", "logs")
+        settings = ("Open Settings", "editor", build_jump_list.SETTINGS_TARGET, "settings")
         wish = ("Request a feature", "url", f"https://example.com/?version={build_jump_list.SYSTEM}", "")
         licenses = ("Version and licenses", "folder", build_jump_list.LICENSES_TARGET, "")
         documents = self.folder / "OneDrive" / "Documents"
@@ -575,7 +576,7 @@ class BuildParts(unittest.TestCase):
         parts = build_parts.Parts(
             "My App",
             "1.0",
-            [entry, wish, licenses],
+            [entry, settings, wish, licenses],
             logs=True,
             console=True,
             build="Nuitka, one folder",
@@ -603,13 +604,14 @@ class BuildParts(unittest.TestCase):
             [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
         )
         menu, info = shown.stdout.splitlines()
-        logs, filled, licenses_entry = json.loads(menu)
+        logs, open_settings, filled, licenses_entry = json.loads(menu)
         metadata = json.loads(info)
         self.assertEqual(metadata["user_state_id"], "org.app")
         self.assertEqual(metadata["user_state_mode"], "prompt_installed")
         self.assertEqual(metadata["user_data_folder"], folder_setting)
         self.assertEqual((data / "settings.py").read_bytes(), settings_seed.read_bytes())
         self.assertEqual(logs, ["Logs", "folder", f"{data}\\logs", "logs"])
+        self.assertEqual(open_settings, ["Open Settings", "editor", str(data / "settings.py"), "settings"])
         version = parse_qs(urlsplit(filled[2]).query)["version"][0]
         self.assertTrue(version.startswith("App: My App 1.0, Python: "))
         self.assertTrue(version.endswith("(Nuitka, one folder)"))

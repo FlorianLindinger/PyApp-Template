@@ -41,6 +41,7 @@ def select_storage(
             mode,
             Path(paths.GENERATED_DIR),
             folder,
+            app_name=name,
         ),
         interactive=interactive,
         settings_files=files,

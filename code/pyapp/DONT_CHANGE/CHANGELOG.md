@@ -4,6 +4,16 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- Windows EXEs can reload editable settings, open their active log folders, intercept window close
+  and minimize to the tray. Builds with `instance_policy = "focus"` restore the existing instance
+  when launched again. `pyapp_api.restart()` preserves the original launch arguments in both
+  distributions.
+
+- Settings and profile dialogs show the app name in both launcher and EXE runs. Compiled taskbar
+  menus and the bundled example's Open Settings button open the selected settings file.
+  Apps can expose this action with `pyapp_api.open_settings()`. Windows EXEs also support
+  `notify()` and `confirm_close()`.
+
 - Only single-file EXEs with a Licenses taskbar entry create a separate licenses file in app data.
   Folder builds open the bundled notices directly.
 

@@ -845,6 +845,7 @@ def main() -> None:
         config = {
             "script": script,
             "args": [*settings.main_args, *extra_args],
+            "extra_args": extra_args,
             # For pyapp_api.restart(): how this run was started (the shortcut's app ID and window kind).
             "launch_mode": launch_mode,
             "instance_id": run_dir.name,

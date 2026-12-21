@@ -15,7 +15,7 @@ import time
 import traceback
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Tuple
 
 DONT_CHANGE = Path(__file__).resolve().parents[1]
 # Forwarded starts: a listener file per running app, and one small JSON file per forwarded start.
@@ -379,14 +379,17 @@ def instance_count() -> int:
 def watch_file(path: Path, on_change: Callable[[], None], interval: float = 1.0) -> None:
     """Call on_change() on a background thread whenever the file's modification time changes."""
 
-    def stamp() -> float:
+    def stamp() -> Optional[Tuple[int, int, int]]:
         try:
-            return path.stat().st_mtime
+            entry = path.stat()
         except OSError:
-            return 0.0
+            return None
+        return entry.st_mtime_ns, entry.st_size, entry.st_ino
+
+    initial = stamp()
 
     def watch() -> None:
-        last = stamp()
+        last = initial
         while True:
             time.sleep(interval)
             current = stamp()
@@ -428,7 +431,7 @@ subprocess.Popen(command, cwd=folder, creationflags=0x08000000)
 """
 
 
-def start_after_exit(launch_mode: str, app_id: str) -> None:
+def start_after_exit(launch_mode: str, app_id: str, arguments: Sequence[str] = ()) -> None:
     """Start a detached helper that starts the app again (same shortcut target) once this process ended."""
     batch = DONT_CHANGE / "B" / SHORTCUT_TARGETS.get(launch_mode, "W.bat")
     folder = os.environ.get("START_DIR") or str(Path.cwd())
@@ -441,6 +444,7 @@ def start_after_exit(launch_mode: str, app_id: str) -> None:
     command = batch_command(str(batch), [app_id])
     subprocess.Popen(  # noqa: S603
         [sys.executable, "-I", "-c", RESTART_HELPER, str(os.getpid()), command, folder],
+        env={**os.environ, "PYAPP_RESTART_ARGS": json.dumps(list(arguments))},
         creationflags=flags,
         close_fds=True,
     )

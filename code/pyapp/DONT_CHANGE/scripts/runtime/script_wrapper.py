@@ -708,6 +708,7 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
     app_api._launched = True
     app_api._launch.update(
         launch_mode=config.get("launch_mode", ""),
+        extra_args=tuple(config.get("extra_args", ())),
         app_name=config.get("program_name") or os.environ.get("PROGRAM_NAME"),
         app_version=os.environ.get("APP_VERSION"),
         project_dir=os.environ.get("PROJECT_DIR"),
