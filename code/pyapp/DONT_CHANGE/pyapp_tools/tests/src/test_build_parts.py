@@ -566,6 +566,7 @@ class BuildParts(unittest.TestCase):
     def test_the_package_runs_without_the_launcher(self):
         entry = ("Logs", "folder", f"{build_parts.DATA_FOLDER}\\logs", "logs")
         wish = ("Request a feature", "url", f"https://example.com/?version={build_jump_list.SYSTEM}", "")
+        licenses = ("Version and licenses", "folder", build_jump_list.LICENSES_TARGET, "")
         documents = self.folder / "OneDrive" / "Documents"
         data = documents / "My App"
         folder_setting = "{documents}/{program_name}"
@@ -574,7 +575,7 @@ class BuildParts(unittest.TestCase):
         parts = build_parts.Parts(
             "My App",
             "1.0",
-            [entry, wish],
+            [entry, wish, licenses],
             logs=True,
             console=True,
             build="Nuitka, one folder",
@@ -602,7 +603,7 @@ class BuildParts(unittest.TestCase):
             [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
         )
         menu, info = shown.stdout.splitlines()
-        logs, filled = json.loads(menu)
+        logs, filled, licenses_entry = json.loads(menu)
         metadata = json.loads(info)
         self.assertEqual(metadata["user_state_id"], "org.app")
         self.assertEqual(metadata["user_state_mode"], "prompt_installed")
@@ -612,8 +613,35 @@ class BuildParts(unittest.TestCase):
         version = parse_qs(urlsplit(filled[2]).query)["version"][0]
         self.assertTrue(version.startswith("App: My App 1.0, Python: "))
         self.assertTrue(version.endswith("(Nuitka, one folder)"))
+        self.assertEqual(licenses_entry[2], str(data / "licenses.txt"))
         self.assertEqual((data / "licenses.txt").read_text(encoding="utf-8"), "texts")
         self.assertTrue((data / "crash logs").is_dir(), "the logs started")
+
+    def test_license_copy_is_only_needed_for_a_onefile_taskbar_entry(self):
+        for mode, has_entry in (("standalone", True), ("onefile", False)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                data = root / "data"
+                bundled = root / build_parts.PACKAGE / "licenses.txt"
+                entries = [("Licenses", "folder", build_jump_list.LICENSES_TARGET, "")] if has_entry else []
+                parts = build_parts.Parts(
+                    "App", entries=entries, user_state_mode="installed", user_data_folder=str(data)
+                )
+                env: Dict[str, str] = {}
+                options = build_parts.add_to_build(parts, root, sys.executable, "pyinstaller", mode, env, [])
+                self.assertTrue(any("licenses.txt" in option for option in options))
+                bundled.write_text("bundled notices", encoding="utf-8")
+                code = (
+                    "import json, pyapp_build as p, pyapp_build.app_jump_list as menu\n"
+                    "menu.start = lambda entries, icons: print(json.dumps(entries))\n"
+                    "p.start()"
+                )
+                shown = subprocess.run(  # noqa: S603
+                    [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
+                )
+                actual = json.loads(shown.stdout)
+                self.assertEqual(actual, [["Licenses", "folder", str(bundled), ""]] if has_entry else [])
+                self.assertFalse((data / "licenses.txt").exists())
 
     def test_the_settings_decide_what_a_build_gets(self):
         values: Dict[str, object] = {

@@ -4,6 +4,13 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- Only single-file EXEs with a Licenses taskbar entry create a separate licenses file in app data.
+  Folder builds open the bundled notices directly.
+
+- Save GUI preferences and layout in `gui-state.json` in both storage modes. Setup and the
+  launcher use `.pyapp-locks/` subfolders for settings and GUI state locks. Existing saved
+  profiles remain readable.
+
 - Preferred storage modes check the settings file and enabled log folders before picking a
   location. If the launcher falls back, a GUI profile in the chosen location can open even
   when the other profile is inaccessible.
@@ -22,7 +29,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   Windows resolves Documents for the current user, including redirected folders and compiled apps.
 - Use one installed or portable location for settings, logs, crash logs and GUI state. Installed
   apps default to `Documents/<program_name>` with a configurable `user_data_folder`, keep user
-  edits to the seeded `settings.py`, and save GUI state to `gui-profile.json`. Launched apps
+  edits to the seeded `settings.py`, and save GUI state to `gui-state.json`. Launched apps
   can still use `import settings`. Portable launcher runs keep the existing file locations.
 - The taskbar menu's default **Open app folder** label applies to new settings and compiled builds.
   Existing apps with a custom `jump_list_labels` entry can change it and rerun Setup.

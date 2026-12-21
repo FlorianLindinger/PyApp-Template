@@ -65,6 +65,7 @@ nuitka-crash-report.xml
 # Editable settings generated from code/pyapp/default_settings.py.
 /code/settings.py
 /code/settings.lock
+.pyapp-locks/
 
 # Optional Setup-generated command-line entry points.
 /batch_shortcuts/

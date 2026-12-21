@@ -181,7 +181,7 @@ class UserStateTests(unittest.TestCase):
             if state is None:
                 self.fail("The source app unexpectedly has no state profile.")
             state.save()
-            self.assertEqual(state.path, generated / "app-data" / "org.app" / "state.json")
+            self.assertEqual(state.path, generated / "app-data" / "org.app" / "gui-state.json")
             self.assertTrue(state.path.is_file())
 
     def test_launcher_pinned_fallback_can_open_a_profile_with_an_unreadable_alternate(self):
@@ -238,7 +238,7 @@ class UserStateTests(unittest.TestCase):
             state = app_api.open_user_state(mode="installed")
             if state is None:
                 self.fail("The compiled app unexpectedly has no state profile.")
-            self.assertEqual(state.path, paths.installed / "gui-profile.json")
+            self.assertEqual(state.path, paths.installed / "gui-state.json")
 
     def test_default_and_configured_installed_folder_use_documents(self):
         documents = self.root / "OneDrive" / "Documents"
@@ -348,6 +348,61 @@ class UserStateTests(unittest.TestCase):
         self.assertEqual(legacy.read_bytes(), previous)
         self.assertEqual(user_state.open_state(paths, 1, "", None, None, lambda *_: 1).values, {"width": 20})
 
+    def test_renamed_state_files_preserve_previous_layouts_in_both_modes(self):
+        for mode, old_name, folder in (
+            ("portable", "state.json", self.local),
+            ("installed", "gui-profile.json", self.global_),
+        ):
+            with self.subTest(mode=mode):
+                paths = user_state.StatePaths(self.local, self.global_, mode, prompt_selected=True)
+                previous = self.open(mode, defaults={"geometry": "320x200"}, choose=lambda *_: 1)
+                previous.save()
+                old_file = folder / old_name
+                previous.path.rename(old_file)
+                old_contents = old_file.read_bytes()
+
+                state = user_state.open_state(paths, 1, "", None, None, None)
+                self.assertEqual(state.path, folder / "gui-state.json")
+                self.assertEqual(state.values, {"geometry": "320x200"})
+
+                state.values["geometry"] = "640x480"
+                state.save()
+                self.assertEqual(old_file.read_bytes(), old_contents)
+                self.assertEqual(user_state.open_state(paths, 1, "", None, None, None).values, state.values)
+
+    def test_prompt_checks_differing_profiles_under_their_old_names(self):
+        local = self.open("portable", defaults={"geometry": "320x200"})
+        local.save()
+        old_local = self.local / "state.json"
+        local.path.rename(old_local)
+        installed = self.open("installed", defaults={"geometry": "640x480"}, choose=lambda *_: 1)
+        installed.save()
+        old_installed = self.global_ / "gui-profile.json"
+        installed.path.rename(old_installed)
+        choose = mock.Mock(return_value=1)
+        paths = user_state.StatePaths(self.local, self.global_, "prompt_installed")
+
+        selected = user_state.data_storage(paths, interactive=True, choose=choose)
+
+        self.assertEqual(selected.mode, "portable")
+        self.assertIn(str(old_local), choose.call_args.args[0])
+        self.assertIn(str(old_installed), choose.call_args.args[0])
+        self.assertFalse(paths.portable_file.exists())
+        self.assertFalse(paths.installed_file.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows file locking")
+    def test_settings_and_profile_locks_are_in_a_separate_subfolder(self):
+        profile = self.open()
+        profile.save()
+        settings = self.global_ / "settings.py"
+        user_state.seed_file(settings, b"example = True\n")
+
+        self.assertEqual(
+            {file.name for file in (self.global_ / ".pyapp-locks").iterdir()},
+            {"gui-state.json.lock", "settings.py.lock"},
+        )
+        self.assertEqual(list(self.global_.glob("*.lock")), [])
+
     def test_bare_prompt_is_not_a_storage_mode(self):
         with self.assertRaisesRegex(ValueError, "user_state_mode must be"):
             user_state.locations("example", "prompt", self.root)
@@ -372,21 +427,23 @@ class UserStateTests(unittest.TestCase):
             with self.subTest(first=first):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("Blocks the directory", encoding="utf-8")
-                filename = "state.json" if fallback == self.local else "gui-profile.json"
-                self.assertEqual(self.open(first).path, fallback / filename)
+                self.assertEqual(self.open(first).path, fallback / "gui-state.json")
                 self.assertEqual(target.read_text(encoding="utf-8"), "Blocks the directory")
                 target.unlink()
+                lock_folder = fallback / ".pyapp-locks"
+                if lock_folder.exists():
+                    lock_folder.rmdir()
                 fallback.rmdir()
-        self.assertEqual(self.open("prefer_installed").path, self.global_ / "gui-profile.json")
+        self.assertEqual(self.open("prefer_installed").path, self.global_ / "gui-state.json")
 
     def test_prompt_copies_a_single_existing_profile_to_the_preferred_location(self):
         choose = mock.Mock()
         local = self.open("prompt_portable", defaults={"width": 10}, choose=choose)
-        self.assertEqual(local.path, self.local / "state.json")
+        self.assertEqual(local.path, self.local / "gui-state.json")
         local.save()
 
         installed = self.open("prompt_installed", choose=choose)
-        self.assertEqual((installed.path, installed.values), (self.global_ / "gui-profile.json", {"width": 10}))
+        self.assertEqual((installed.path, installed.values), (self.global_ / "gui-state.json", {"width": 10}))
         self.assertTrue(local.path.is_file())
         choose.assert_not_called()
 

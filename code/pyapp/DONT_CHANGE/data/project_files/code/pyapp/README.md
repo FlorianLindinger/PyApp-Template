@@ -111,7 +111,7 @@ on the end user's machine. Installed runs share this folder across releases.
 | `prompt_installed` (default) | Use installed storage. Ask which location to use for this run when the two copies of a settings file or profile differ. |
 | `prompt_portable` | Use portable storage and ask about the same differences. |
 | `installed` | Use `user_data_folder` for settings, logs, crash logs and the GUI profile. |
-| `portable` | Use `user_settings_path`, `log_path` and `crash_log_path` in the project. GUI state stays in `code/pyapp/generated/app-data/<id>/state.json`. |
+| `portable` | Use `user_settings_path`, `log_path` and `crash_log_path` in the project. GUI state stays in `code/pyapp/generated/app-data/<id>/gui-state.json`. |
 | `prefer_installed` | Try installed storage first. Fall back to portable if the settings, GUI profile or enabled log folders cannot be written. |
 | `prefer_portable` | Try portable storage first. Fall back to installed if the settings, GUI profile or enabled log folders cannot be written. |
 
@@ -130,16 +130,19 @@ both copies in place. Setup with redirected input defers a conflict until an int
 or until the Settings shortcut is opened. Installed logs use the configured filenames under
 `logs/` and `crash logs/`.
 
-The installed GUI profile is named `gui-profile.json`. PyApp copies a legacy profile from
-`%LOCALAPPDATA%/PyApp/app-data/<id>/state.json` when absent. Set a fixed `user_state_id` before
+The saved GUI state is named `gui-state.json` in both modes. When the new file is missing,
+PyApp can copy an earlier installed `gui-profile.json`, portable `state.json`, or installed
+`%LOCALAPPDATA%/PyApp/app-data/<id>/state.json` into its place. Set a fixed `user_state_id` before
 renaming a released app to keep its portable and legacy profile paths stable. Set the ID to `""`
 to disable the GUI profile API. When renaming an installed app, keep using the old folder
 by setting `user_data_folder` explicitly. For portable upgrades, carry forward
 the settings file and `generated/app-data/`.
 
 Compiled apps use the same installed folder. Portable builds keep settings and logs beside the
-outer EXE and the GUI profile in `generated/app-data/<id>/state.json`. `python main.py` uses
-Python's normal import paths.
+outer EXE and the GUI state in `generated/app-data/<id>/gui-state.json`. Compiled apps bundle
+license notices. Only a single-file EXE with a Licenses taskbar entry copies them to the data
+folder. A folder build opens the bundled file directly. `python main.py` uses Python's normal
+import paths.
 
 `pyapp_api.open_user_state(1, defaults={"units": "mm"})` returns a profile with a `values`
 dictionary. Edit it and call `save()`. Increase the schema version only when the data format
@@ -157,7 +160,8 @@ and button labels and returns the selected index. `profile.path` gives the actua
 Use `profile.values` for JSON-compatible preferences such as units, selected tabs, window
 geometry and the last-used capture folder. The profile includes its schema, writer version,
 save time and revision. Migrations and replacements save snapshots in `backups/`. Store
-camera snapshots and other user files in your app's chosen output folder.
+camera snapshots and other user files in your app's chosen output folder. PyApp keeps the
+Windows locks for settings and GUI state in a `.pyapp-locks/` subfolder of each data folder.
 
 If a profile file is unreadable, keep a copy and recover a snapshot from `backups/` before retrying.
 

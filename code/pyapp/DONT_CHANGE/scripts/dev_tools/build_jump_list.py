@@ -13,7 +13,8 @@ from typing import Dict, List, Union
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 
-LICENSES = "licenses.txt"  # the program's copy of the license texts, in its data folder
+LICENSES = "licenses.txt"
+LICENSES_TARGET = "<licenses file>"  # resolved when the build registers its taskbar menu
 # In the address of a new issue: filled in when the program runs, which knows its Windows and Python.
 SYSTEM = "PYAPP_SYSTEM_LINE"
 DATA_FOLDER = "<data folder>"  # in an address: only the running program knows where Documents is
@@ -26,7 +27,7 @@ def menu_entries(
 
     GitHub addresses need an explicit github_repository: a repository only found through the git
     remote may be private, and the build is given to others. ``licenses``, ``logs`` and ``crash_logs``
-    say what the program writes into its data folder; the app's GitHub page and
+    say which files the program makes available; the app's GitHub page and
     the license texts come last.
     """
     from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator
@@ -83,5 +84,5 @@ def menu_entries(
             entries.append((labels.get("github_page") or "GitHub page", "url", address, "open_code"))
         version = (getattr(s, "app_version", None) or "").strip()
         title = f"Version {version} and licenses" if version else "Licenses"
-        entries.append((labels.get("licenses") or title, "folder", f"{DATA_FOLDER}\\{LICENSES}", ""))
+        entries.append((labels.get("licenses") or title, "folder", LICENSES_TARGET, ""))
     return entries

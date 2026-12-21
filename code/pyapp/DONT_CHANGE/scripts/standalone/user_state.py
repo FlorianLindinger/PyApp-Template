@@ -24,6 +24,8 @@ PROMPT_MODES = ("prompt_installed", "prompt_portable")
 PREFERRED_MODES = ("prefer_installed", "prefer_portable")
 STATE_MODES = (*PROMPT_MODES, "installed", "portable", *PREFERRED_MODES)
 _PROMPT_RESOLVED = "prompt:"
+_GUI_STATE_FILENAME = "gui-state.json"
+_LOCK_FOLDER = ".pyapp-locks"
 
 
 @dataclass(frozen=True)
@@ -39,11 +41,11 @@ class StatePaths:
 
     @property
     def portable_file(self) -> Path:
-        return self.portable / "state.json"
+        return self.portable / _GUI_STATE_FILENAME
 
     @property
     def installed_file(self) -> Path:
-        return self.installed / "gui-profile.json"
+        return self.installed / _GUI_STATE_FILENAME
 
     @property
     def active_file(self) -> Path:
@@ -219,12 +221,12 @@ def data_storage(
         ):
             conflicts.append(f"Python settings:\nInstalled: {installed}\nPortable: {portable}")
     if compare_profiles:
-        installed_file = _installed_profile(paths)
-        if paths.portable_file.is_file() and installed_file.is_file():
-            local = _profile_version(paths.portable_file)
+        portable_file, installed_file = _profile_sources(paths)
+        if portable_file.is_file() and installed_file.is_file():
+            local = _profile_version(portable_file)
             installed_profile = _profile_version(installed_file)
             if local != installed_profile:
-                conflicts.append(f"GUI profile:\nInstalled: {installed_file}\nPortable: {paths.portable_file}")
+                conflicts.append(f"GUI state:\nInstalled: {installed_file}\nPortable: {portable_file}")
     if not conflicts:
         return replace(paths, mode="portable" if paths.mode == "prompt_portable" else "installed")
     if not interactive:
@@ -265,22 +267,19 @@ def open_state(
     if paths.mode in PREFERRED_MODES:
         paths = _prefer_writable(paths)
     optional_alternate = paths.optional_alternate
-    try:
-        installed_source = _installed_profile(paths)
-    except OSError:
-        if not optional_alternate or paths.mode != "portable":
-            raise
-        installed_source = paths.installed_file
+    portable_source, installed_source = _profile_sources(paths)
     if paths.mode in PROMPT_MODES:
-        local_file, installed_file = paths.portable_file, installed_source
-        local = _read(local_file)
-        same_path = local_file.resolve() == installed_file.resolve()
-        installed = local if same_path else _read(installed_file)
+        local = _read(portable_source)
+        same_path = portable_source.resolve() == installed_source.resolve()
+        installed = local if same_path else _read(installed_source)
         mode, selected, remember = (
             ("installed", installed, False) if same_path else _prompt_mode(paths, local, installed, choose)
         )
         paths = replace(paths, mode=mode)
         current, alternate = (installed, local) if mode == "installed" else (local, installed)
+        current_path, alternate_path = (
+            (installed_source, portable_source) if mode == "installed" else (portable_source, installed_source)
+        )
         seen = (
             _PROMPT_RESOLVED + alternate.revision
             if remember and alternate is not None
@@ -288,9 +287,7 @@ def open_state(
         )
     else:
         current_path, alternate_path = (
-            (installed_source, paths.portable_file)
-            if paths.mode == "installed"
-            else (paths.portable_file, installed_source)
+            (installed_source, portable_source) if paths.mode == "installed" else (portable_source, installed_source)
         )
         try:
             same_path = current_path.resolve() == alternate_path.resolve()
@@ -307,11 +304,10 @@ def open_state(
             if paths.prompt_selected:
                 selected, seen = alternate, alternate.revision if alternate else ""
             else:
-                selected, seen = _select(paths, current, alternate, choose)
+                selected, seen = _select(paths, current, alternate, alternate_path, choose)
     path = paths.active_file
-    alternate_path = installed_source if paths.mode == "portable" else paths.alternate_file
-    if paths.mode == "installed" and installed_source == paths.legacy_installed:
-        seed_file(path, installed_source.read_bytes())
+    if current is not None and current_path != path:
+        seed_file(path, current_path.read_bytes())
         if _read(path) != current:
             raise RuntimeError(f"User state changed while copying the previous profile: {path}")
     values: Values = dict(defaults or {})
@@ -379,11 +375,29 @@ def _prefer_writable(
     raise OSError("Neither user data location is writable.\n" + "\n".join(problems))
 
 
-def _installed_profile(paths: StatePaths) -> Path:
-    legacy = paths.legacy_installed
-    if legacy is not None and not paths.installed_file.exists() and legacy.is_file():
-        return legacy
-    return paths.installed_file
+def _profile_sources(paths: StatePaths) -> Tuple[Path, Path]:
+    portable = _profile_source(
+        paths.portable_file,
+        paths.portable / "state.json",
+        optional=paths.optional_alternate and paths.mode == "installed",
+    )
+    installed = _profile_source(
+        paths.installed_file,
+        paths.installed / "gui-profile.json",
+        paths.legacy_installed,
+        optional=paths.optional_alternate and paths.mode == "portable",
+    )
+    return portable, installed
+
+
+def _profile_source(current: Path, *previous: Optional[Path], optional: bool) -> Path:
+    try:
+        if not current.exists():
+            return next((candidate for candidate in previous if candidate is not None and candidate.is_file()), current)
+    except OSError:
+        if not optional:
+            raise
+    return current
 
 
 def _profile_version(path: Path) -> object:
@@ -402,12 +416,14 @@ def _check_directory_writable(folder: Path) -> None:
 
 
 def _check_writable(path: Path) -> None:
-    _check_directory_writable(path.parent)
-    try:
-        with path.open("r+b"):
+    files = (path, _lock_path(path)) if os.name == "nt" else (path,)
+    for file in files:
+        _check_directory_writable(file.parent)
+        try:
+            with file.open("r+b"):
+                pass
+        except FileNotFoundError:
             pass
-    except FileNotFoundError:
-        pass
 
 
 def _read_alternate(path: Path, optional: bool) -> Optional[_Profile]:
@@ -419,9 +435,13 @@ def _read_alternate(path: Path, optional: bool) -> Optional[_Profile]:
         return None
 
 
+def _lock_path(path: Path) -> Path:
+    return path.parent / _LOCK_FOLDER / (path.name + ".lock")
+
+
 def _lock(path: Path) -> ContextManager[object]:
     # The launcher, its GUI prompt and its EXE builds target Windows.
-    return FileLock(path.with_suffix(".lock"), timeout=5) if os.name == "nt" else nullcontext()
+    return FileLock(_lock_path(path), timeout=5) if os.name == "nt" else nullcontext()
 
 
 def _decode(data: object) -> _Profile:
@@ -467,14 +487,18 @@ def _backup(path: Path, profile: Optional[_Profile]) -> Optional[Path]:
 
 
 def _select(
-    paths: StatePaths, current: Optional[_Profile], alternate: Optional[_Profile], choose: Optional[Choose]
+    paths: StatePaths,
+    current: Optional[_Profile],
+    alternate: Optional[_Profile],
+    alternate_path: Path,
+    choose: Optional[Choose],
 ) -> Tuple[Optional[_Profile], str]:
     seen = current.seen_alternate if current is not None else ""
     if alternate is None or seen in (alternate.revision, _PROMPT_RESOLVED + alternate.revision):
         return current, seen
 
     if current is None:
-        description = _describe(paths.alternate_file, alternate)
+        description = _describe(alternate_path, alternate)
         choice = _ask(
             f"Previous settings are available.\n\n{description}", ("Import previous settings", "Start fresh"), choose
         )
@@ -525,10 +549,11 @@ def _prompt_mode(
 
 
 def _conflict_text(paths: StatePaths, local: _Profile, per_user: _Profile) -> str:
+    portable_source, installed_source = _profile_sources(paths)
     difference = _differences(local.values, per_user.values)
     return (
-        f"Local settings\n{_describe(paths.portable_file, local)}\n\n"
-        f"Per-user settings\n{_describe(paths.installed_file, per_user)}\n\n"
+        f"Local settings\n{_describe(portable_source, local)}\n\n"
+        f"Per-user settings\n{_describe(installed_source, per_user)}\n\n"
         f"Different settings (local / per-user)\n{difference}"
     )
 

@@ -18,7 +18,13 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Union
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import DATA_FOLDER, LICENSES, SYSTEM, menu_entries
+from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
+    DATA_FOLDER,
+    LICENSES,
+    LICENSES_TARGET,
+    SYSTEM,
+    menu_entries,
+)
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
 
@@ -93,7 +99,7 @@ def start():
         use_settings_file(settings)
     if worker:
         return
-    for part in (_logs, _splash, _icon, _licenses, _menu, _updates):
+    for part in (_logs, _splash, _icon, _menu, _updates):
         try:
             part()
         except Exception:  # an extra must not stop the program
@@ -157,12 +163,18 @@ def _icon():
     start()
 
 
-def _licenses():
-    # Beside the logs: a single-file program unpacks this package into a temporary folder.
-    source, target = Path(__file__).with_name({licenses!r}), FOLDER / {licenses!r}
-    if source.is_file() and (not target.is_file() or source.read_bytes() != target.read_bytes()):
+def _license_path():
+    source = Path(__file__).with_name({licenses!r})
+    if not source.is_file():
+        return None
+    if not {single_file!r}:
+        return source
+    # The taskbar entry can be opened after a one-file build's temporary files are gone.
+    target = FOLDER / {licenses!r}
+    if not target.is_file() or source.read_bytes() != target.read_bytes():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
+    return target
 
 
 def _menu():
@@ -174,8 +186,19 @@ def _menu():
     texts = {{{marker!r}: str(FOLDER), {system!r}: quote(system_line(NAME, {version!r}, {build!r}))}}
     entries = []
     for title, kind, address, icon in {entries!r}:
-        for marker, text in texts.items():
-            address = address.replace(marker, text)
+        if address == {licenses_target!r}:
+            try:
+                license_path = _license_path()
+            except OSError:
+                license_path = None
+            if license_path is None:
+                if entries and entries[-1][1] == "separator":
+                    entries.pop()
+                continue
+            address = str(license_path)
+        else:
+            for marker, text in texts.items():
+                address = address.replace(marker, text)
         entries.append((title, kind, address, icon))
     start(entries, str(Path(__file__).parent))
 '''
@@ -330,6 +353,7 @@ def add_to_build(
         report_url=parts.report_url,
         update_repository=parts.update_repository,
         licenses=LICENSES,
+        licenses_target=LICENSES_TARGET,
         entries=list(parts.entries),
         marker=DATA_FOLDER,
         system=SYSTEM,
