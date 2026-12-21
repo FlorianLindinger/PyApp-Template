@@ -26,11 +26,10 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_fields,
     print_heading,
     print_info,
-    print_warn,
     styled,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu, show_tool_result
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
@@ -271,10 +270,7 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
     archive = next((path for path in target.glob("*.tar.gz") if path.is_file()), None)
     if archive is None:
         print()
-        show_tool_result("Linux build", "CHECK OUTPUT")
-        print_warn("The compiler finished, but PyApp could not find the Linux archive.")
-        print_fields([("Output folder", target)])
-        return
+        raise SetupError(f"The compiler finished without the expected Linux archive in {target}.")
     compilation.print_build_result(build.preset, "Nuitka", "Linux archive to share", archive)
     report = target / "compilation-report.xml"
     if report.is_file():
@@ -284,4 +280,4 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
         print_info("Extract the archive on Linux. Keep the whole app folder together.")
     else:
         print_info("Extract the archive on Linux and run the executable.")
-    show_tool_result("Linux build", "PASSED")
+    finish_tool("DONE", folder=archive.parent)

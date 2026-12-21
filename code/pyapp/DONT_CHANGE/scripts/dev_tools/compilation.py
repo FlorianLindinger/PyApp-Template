@@ -42,7 +42,6 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.common import (
     prepare,
     run_choice_menu,
     run_menu_action,
-    show_tool_result,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
@@ -846,10 +845,10 @@ def start_test(program: Path, name: str, seconds: float = START_TEST_SECONDS, *,
 
 def print_build_result(preset: str, compiler: str, label: str, artifact: Path) -> None:
     """Show the artifact to share, with its path on a separate line."""
-    print_heading("Build complete")
+    print_heading("Build done", style=ANSI_GOOD)
     print_fields([("Preset", preset), ("Compiler", compiler)])
     print()
-    print(f"  {styled(label, ANSI_BOLD)}")
+    print(f"  {styled(label, ANSI_GOOD)}")
     print(f"  {artifact}")
 
 
@@ -925,9 +924,7 @@ def _build(
     program = target / (name + ".exe")
     if not program.is_file():
         print()
-        print_warn(f"The compiler finished, but PyApp could not find the expected {name}.exe output.")
-        print_fields([("Output folder", target)])
-        return None
+        raise SetupError(f"The compiler finished without the expected executable: {program}")
     print_build_result(build.preset, compiler, "Windows executable to share", program)
     print()
     print_info("Test the build on a Windows PC without Python before sharing it.")
@@ -944,6 +941,7 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
     target = _resolved_output()
     if not target.exists():
         print_info("No compilation output to remove.")
+        finish_tool("CANCELLED")
         return
     if not (target / MARKER).is_file():
         raise SetupError(f"Refusing to delete unowned output: {target}")
@@ -956,12 +954,14 @@ def cmd_clean_compilation(_arguments: List[str]) -> None:
         confirmed = False
     if not confirmed:
         print_info("No compilation output was removed.")
+        finish_tool("CANCELLED")
         return
     if _resolved_output() != target or not (target / MARKER).is_file():
         raise SetupError(f"Compilation output changed before deletion: {target}")
     size = sum(path.stat().st_size for path in target.rglob("*") if path.is_file())
     shutil.rmtree(target)
     print_success(f"Removed the compilation output ({size / 1_000_000:.0f} MB): {target}")
+    finish_tool("DONE")
 
 
 # --- Private helpers ---
@@ -975,11 +975,15 @@ def _compile_github(options: argparse.Namespace) -> None:
         presets = [options.preset]
     if not presets:
         print_info("No GitHub compilation presets selected. Skipping compilation.")
+        finish_tool("CANCELLED")
         return
     builds = [_windows_options(preset, options.mode, options.variant) for preset in presets]
     for index, build in enumerate(builds, start=1):
         label = re.sub(r"[^a-zA-Z0-9._-]", "-", build.preset).rstrip(".")
-        _compile_build(options, build, github_group=f"{index}-{label}")
+        if not _compile_build(options, build, github_group=f"{index}-{label}"):
+            return
+    if not options.dry_run:
+        finish_tool("DONE", folder=OUTPUT / "github-windows")
 
 
 def _compile_selected(options: argparse.Namespace, preset: Optional[str]) -> None:
@@ -993,7 +997,7 @@ def _windows_options(preset: Optional[str], mode: Optional[str], variant: Option
     return build
 
 
-def _compile_build(options: argparse.Namespace, build: BuildOptions, github_group: Optional[str] = None) -> None:
+def _compile_build(options: argparse.Namespace, build: BuildOptions, github_group: Optional[str] = None) -> bool:
     if build.backend == "pyinstaller":
         for argument in build.extra_args:
             option, separator, picture = argument.partition("=")
@@ -1009,7 +1013,7 @@ def _compile_build(options: argparse.Namespace, build: BuildOptions, github_grou
         build, action, keep=options.keep, dry_run=options.dry_run, github_group=github_group
     )
     if destination is None:
-        return
+        return False
     target, replace = destination
     s = settings()
     if options.dry_run:
@@ -1023,10 +1027,11 @@ def _compile_build(options: argparse.Namespace, build: BuildOptions, github_grou
             start_test(program, build_parts.file_name(s.program_name), browser=True)
         else:
             start_test(program, build_parts.file_name(s.program_name))
-    if program is None and options.github and not options.dry_run:
+    if program is None and not options.dry_run:
         raise SetupError(f"The Windows build did not produce an executable in {target}.")
-    if not options.dry_run and not options.github:
-        show_tool_result("Windows build", "PASSED" if program is not None else "CHECK OUTPUT")
+    if program is not None and github_group is None and not options.dry_run:
+        finish_tool("DONE", folder=program.parent)
+    return True
 
 
 def _base_presets() -> Dict[str, object]:

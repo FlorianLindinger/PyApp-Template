@@ -106,10 +106,14 @@ def styled(msg: Any, style: str) -> str:
     return f"{style}{msg}{ANSI_RESET}"
 
 
-def print_heading(title: str, width: int = 72, *, style: str = ANSI_HEADING) -> None:
+def print_heading(title: str, width: int = 72, *, style: str = ANSI_HEADING, suffix: str = "") -> None:
     """Print a section heading: a blank line, then "── title ───..."."""
     print()
-    print(styled(f"── {title} " + "─" * max(3, width - len(title) - 4), style))
+    line = "─" * max(3, width - len(title) - len(suffix) - 4)
+    if suffix:
+        print(styled(f"── {title}", style) + styled(suffix, ANSI_GOOD + ANSI_BOLD) + styled(f" {line}", style))
+    else:
+        print(styled(f"── {title} {line}", style))
 
 
 def _badge_lines(label: str, style: str, msg: Any) -> str:
@@ -146,6 +150,21 @@ def print_error(msg: Any, file: Optional[TextIO] = None) -> None:
 
 _active_tool = ""
 _result_visible = False
+_tool_outcome = ""
+_result_folder: Optional[Path] = None
+_in_menu = False
+
+
+@contextlib.contextmanager
+def menu_operation() -> Generator[None, None, None]:
+    """Keep feedback for an interactive menu even when the outer batch pause is disabled."""
+    global _in_menu
+    before = _in_menu
+    _in_menu = True
+    try:
+        yield
+    finally:
+        _in_menu = before
 
 
 @contextlib.contextmanager
@@ -172,15 +191,25 @@ def tool_progress(label: str) -> Generator[None, None, None]:
         raise
     else:
         if not _result_visible:
-            finish_tool("PASSED")
+            finish_tool("DONE")
     finally:
         _active_tool = ""
 
 
-def finish_tool(outcome: str) -> None:
+def finish_tool(outcome: str, *, folder: Optional[Path] = None) -> None:
     """Override the default success for an operation that returned normally."""
+    global _tool_outcome, _result_folder
+    _tool_outcome, _result_folder = outcome, folder
     if _active_tool:
         show_tool_result(_active_tool, outcome)
+
+
+def tool_cancelled() -> bool:
+    return _tool_outcome == "CANCELLED"
+
+
+def result_folder() -> Optional[Path]:
+    return _result_folder
 
 
 def show_tool_result(label: str, outcome: str, *, fallback: bool = False) -> None:
@@ -194,7 +223,8 @@ def show_tool_result(label: str, outcome: str, *, fallback: bool = False) -> Non
 
 def clear_tool_result() -> None:
     """Restore the menu when the user has acknowledged a result."""
-    global _result_visible
+    global _result_visible, _tool_outcome, _result_folder
+    _tool_outcome, _result_folder = "", None
     if _result_visible:
         _result_visible = False
         set_terminal_title(os.environ.get("PYAPP_TERMINAL_TITLE", "Developer Tools"))
@@ -625,6 +655,7 @@ def _interactive_terminal() -> bool:
         and not os.environ.get("CI")
         and (
             os.environ.get("PYAPP_ENTRYPOINT_NO_PAUSE") != "1"
+            or (_in_menu and sys.stdin is not None and sys.stdin.isatty())
             or title in ("run_all_tests.cmd", "setup - run first and after folder move.cmd")
         )
     )
@@ -638,10 +669,11 @@ def _display_tool(label: str, outcome: str) -> None:
 def _highlight(outcome: str) -> None:
     """Use the current Windows Terminal tab, or the classic console's taskbar button."""
     try:
-        from pyapp.DONT_CHANGE.scripts.desktop.taskbar_status import terminal_window
+        from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status
 
         # Explorer can hand a double-clicked .cmd to Windows Terminal without setting WT_SESSION.
-        hwnd = 0 if os.environ.get("WT_SESSION") else terminal_window()
+        hwnd = 0 if os.environ.get("WT_SESSION") else taskbar_status.terminal_window()
+        finished = outcome in ("DONE", "FAILED")
         attention = outcome in ("INPUT REQUIRED", "CHECK OUTPUT", "NO TESTS", "NO AFFECTED TESTS")
         if hwnd:
             from pyapp.DONT_CHANGE.scripts.standalone import taskbar
@@ -649,14 +681,19 @@ def _highlight(outcome: str) -> None:
             state = {
                 "RUNNING": taskbar.TBPF_INDETERMINATE,
                 "PASSED": taskbar.TBPF_NORMAL,
+                "DONE": taskbar.TBPF_NORMAL,
                 "FAILED": taskbar.TBPF_ERROR,
             }.get(outcome, taskbar.TBPF_PAUSED if attention else taskbar.TBPF_NOPROGRESS)
             taskbar.set_progress(hwnd, state)
+            if finished:
+                taskbar.flash(hwnd)
         else:
             # OSC 9;4 sets progress on the current terminal tab.
-            progress = {"RUNNING": "3;0", "PASSED": "1;100", "FAILED": "2;100"}.get(
+            progress = {"RUNNING": "3;0", "PASSED": "1;100", "DONE": "1;100", "FAILED": "2;100"}.get(
                 outcome, "4;100" if attention else "0;0"
             )
             print(f"\033]9;4;{progress}\a", end="", flush=True)
+            if finished:
+                print("\a", end="", flush=True)
     except Exception:
         note_ignored("developer tool taskbar result")

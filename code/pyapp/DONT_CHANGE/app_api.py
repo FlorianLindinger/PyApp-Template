@@ -320,10 +320,12 @@ def on_shutdown_requested(callback: Callable[[], None]) -> None:
     -----
     The listener must respond within stop_timeout_seconds to get up to 30 seconds
     for cleanup. Zero skips cleanup. Windows session end and Ctrl+C use on_stop.
-    Without the launcher registration does nothing.
+    Compiled Windows apps also call it when replacing a running instance.
     """
-    if _launched and _launch.get("stop_request"):
-        support.listen_for_shutdown(_launch["stop_request"], callback)
+    compiled = _compiled_program()
+    request = _launch.get("stop_request") if _launched else getattr(compiled, "STOP_REQUEST", "")
+    if request:
+        support.listen_for_shutdown(request, callback)
 
 
 def set_shutdown_status(message: str) -> None:
@@ -347,9 +349,9 @@ def set_progress(fraction: Optional[float], state: str = "normal") -> bool:
 
     ``state``: "normal" (green), "paused" (yellow), "error" (red) or "indeterminate" (moving, no
     value). Works for the app's own window (Tkinter, Qt, ...) and the classic console; Windows
-    Terminal shows its own indicator instead. Returns False when there is no window or no launcher.
+    Terminal shows its own indicator instead. Works in folder launches and compiled Windows apps.
     """
-    if not _launched:
+    if not _launched and _compiled_program() is None:
         return False
     if state not in support.PROGRESS_STATES or state == "none":
         raise ValueError('state must be "normal", "paused", "error" or "indeterminate"')
@@ -371,7 +373,7 @@ def set_overlay(icon_path: Optional[str], description: str = "") -> bool:
 
     ``description`` is read out by screen readers. Same windows as set_progress.
     """
-    if not _launched:
+    if not _launched and _compiled_program() is None:
         return False
 
     def apply(taskbar: Any, interface: Any, hwnd: int) -> None:
@@ -384,7 +386,7 @@ def highlight(color: Optional[str] = "normal") -> bool:
     """Colour the app's whole taskbar button: "normal" (green), "error" (red), "paused" (yellow).
 
     None removes the colour. A full progress bar is what Windows draws, so this replaces any
-    set_progress value. Same windows as set_progress; without the launcher: False.
+    set_progress value. Same windows as set_progress.
     """
     if color is None:
         return set_progress(None)
@@ -397,9 +399,9 @@ def flash() -> bool:
     """Flash the app's taskbar button until the user switches to the app (without taking focus).
 
     Good for "your attention is needed" moments, e.g. a long job is done or a question waits.
-    Without the launcher or a window: False.
+    Returns False when there is no supported window.
     """
-    hwnd = support.own_window() if _launched else 0
+    hwnd = support.own_window() if _launched or _compiled_program() is not None else 0
     if not hwnd:
         return False
     try:
@@ -417,7 +419,7 @@ def bring_to_front() -> bool:
     Windows lets a program take the focus only in certain situations (e.g. right after the user
     clicked it); otherwise it flashes the taskbar button instead. True when the window is in front.
     """
-    hwnd = support.own_window() if _launched else 0
+    hwnd = support.own_window() if _launched or _compiled_program() is not None else 0
     if not hwnd:
         return False
     try:
@@ -496,7 +498,8 @@ def confirm_close(question: Optional[str] = "Do you really want to close {app}?"
     name = support.program_name() if compiled is None else compiled.NAME
     text = question.replace("{app}", name) if question else None
     try:
-        support.confirm_close(hwnd, text, name, str(_launch.get("stop_request", "")))
+        request = _launch.get("stop_request", "") if compiled is None else getattr(compiled, "STOP_REQUEST", "")
+        support.confirm_close(hwnd, text, name, str(request))
         return True
     except Exception:
         return False
@@ -510,11 +513,13 @@ def on_close(callback: Optional[Callable[[], bool]]) -> bool:
     own thread before confirm_close's question; a failing callback lets the window close. Any GUI
     framework; the Stop shortcut never asks. Works in Windows launcher runs and compiled EXEs.
     """
-    hwnd = support.own_gui_window() if _launched or _compiled_program() is not None else 0
+    compiled = _compiled_program()
+    hwnd = support.own_gui_window() if _launched or compiled is not None else 0
     if not hwnd:
         return False
     try:
-        support.on_close(hwnd, callback, str(_launch.get("stop_request", "")))
+        request = _launch.get("stop_request", "") if compiled is None else getattr(compiled, "STOP_REQUEST", "")
+        support.on_close(hwnd, callback, str(request))
         return True
     except Exception:
         return False
@@ -670,7 +675,8 @@ def reset_window_placement() -> bool:
     window of this run stays where it is, and its position is not saved when the app ends.
     Returns True when the reset is stored; without the launcher: False.
     """
-    if not _launched:
+    compiled = _compiled_program()
+    if not _launched and compiled is None:
         return False
     import json
     from pathlib import Path
@@ -679,7 +685,7 @@ def reset_window_placement() -> bool:
 
     # The watchdog saves the placement when the app ends; this marker tells it to delete the file instead.
     try:
-        path = Path(APP_WINDOW_PLACEMENT_PATH)
+        path = Path(APP_WINDOW_PLACEMENT_PATH) if compiled is None else compiled.FOLDER / "window-placement.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"reset": True}), encoding="utf-8")
     except OSError:
@@ -1055,12 +1061,17 @@ def on_new_start(callback: Callable[[List[str], str], None]) -> bool:
 
     With instance_policy = "focus" or "prevent", starting the app again (a shortcut, a batch entry
     point, a file opened with it) does not start a second copy: its arguments are passed to this
-    one instead, e.g. a file to open. The callback runs on a background thread; a GUI should hand
-    the work to its own thread (Tkinter: root.after, Qt: a signal). Without the launcher: False.
+    one instead, e.g. a file to open. Works in folder launches and compiled Windows apps.
+    The callback runs on a background thread; a GUI should hand the work to its own thread.
     """
-    if not _launched:
+    compiled = _compiled_program()
+    folder = getattr(compiled, "FORWARD_FOLDER", None)
+    if not _launched and folder is None:
         return False
-    support.listen_for_starts(callback)
+    if folder is None:
+        support.listen_for_starts(callback)
+    else:
+        support.listen_for_starts(callback, folder)
     return True
 
 
@@ -1070,6 +1081,7 @@ def on_new_start(callback: Callable[[List[str], str], None]) -> bool:
 _launched = False
 _launch: Dict[str, Any] = {}
 _stop_callbacks: List[Callable[[], None]] = []
+_stop_callback_lock = threading.RLock()
 
 
 # --- Private helpers ---
@@ -1216,9 +1228,10 @@ def _open_page(page: str) -> bool:
 
 def _run_stop_callbacks() -> None:
     """Called by the wrapper when the app was ended from outside; one failing callback does not skip the rest."""
-    while _stop_callbacks:
-        callback = _stop_callbacks.pop(0)
-        try:
-            callback()
-        except Exception:
-            traceback.print_exc()
+    with _stop_callback_lock:
+        while _stop_callbacks:
+            callback = _stop_callbacks.pop(0)
+            try:
+                callback()
+            except Exception:
+                traceback.print_exc()

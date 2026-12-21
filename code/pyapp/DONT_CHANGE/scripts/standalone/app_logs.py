@@ -207,21 +207,32 @@ def _in_main_script(trace: TracebackType) -> bool:
     return frame.f_code.co_name == "<module>" and frame.f_globals.get("__name__") == "__main__"
 
 
+def native_fault_text(log: Path) -> str:
+    """Return the native traceback of an interrupted run, if the log contains one."""
+    with contextlib.suppress(OSError):
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - _TAIL_BYTES))
+            text = stream.read().decode("utf-8", "replace").replace("\r\n", "\n")
+        if _ENDED not in text[-100:]:
+            start = max(text.rfind(sign) for sign in _FATAL)
+            if start >= 0:
+                return text[start:]
+    return ""
+
+
 def _report_last_crash(app: _App, root: Path) -> None:
     """Move logs that end with an interpreter crash to the crash logs and tell about the newest one."""
     newest: Optional[Path] = None
     details = ""
     for log in _files(root / LOGS):
+        fault = native_fault_text(log)
+        if not fault:
+            continue
         with contextlib.suppress(OSError):
-            with log.open("rb") as stream:
-                stream.seek(max(0, log.stat().st_size - _TAIL_BYTES))
-                text = stream.read().decode("utf-8", "replace").replace("\r\n", "\n")
-            if _ENDED in text[-100:] or not any(sign in text for sign in _FATAL):
-                continue
             target = _free_path(root / CRASH_LOGS, "crash_log")
             log.replace(target)  # fails while another running copy writes to it
             newest = target
-            details = text[max(text.rfind(sign) for sign in _FATAL) :]
+            details = fault
     if newest is not None:
         text = f"{app.name} stopped unexpectedly the last time: its Python interpreter crashed."
         arguments = (app, text, newest, details)

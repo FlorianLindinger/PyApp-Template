@@ -318,7 +318,7 @@ class LinuxCompilation(unittest.TestCase):
                 ), contextlib.redirect_stdout(io.StringIO()) as shown:
                     linux_build.cmd_compile_linux(["--preset", preset])
 
-                summary = shown.getvalue().split("Build complete", 1)[1]
+                summary = shown.getvalue().split("Build done", 1)[1]
                 self.assertIn("Linux archive to share", summary)
                 self.assertIn(f"  {output / 'linux' / preset / archive_name}", summary.splitlines())
                 self.assertIn("compilation-report.xml", summary)
@@ -884,14 +884,15 @@ class CompilationTools(unittest.TestCase):
                 ), mock.patch.object(compilation, "reserve_output"), mock.patch.object(
                     compilation.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
                 ), contextlib.redirect_stdout(io.StringIO()) as shown:
+                    if not complete:
+                        with self.assertRaisesRegex(compilation.SetupError, "without the expected executable"):
+                            compilation._build(build, settings, sys.executable, target, False, replace=False)
+                        self.assertNotIn("Windows executable to share", shown.getvalue())
+                        continue
                     result = compilation._build(build, settings, sys.executable, target, False, replace=False)
-                self.assertEqual(result, program if complete else None)
-                if not complete:
-                    self.assertIn("could not find the expected App.exe output", shown.getvalue())
-                    self.assertNotIn("Windows executable to share", shown.getvalue())
-                    continue
+                self.assertEqual(result, program)
 
-                summary = shown.getvalue().split("Build complete", 1)[1]
+                summary = shown.getvalue().split("Build done", 1)[1]
                 self.assertIn("Windows executable to share", summary)
                 self.assertIn(f"  {program}", summary.splitlines())
                 self.assertEqual(summary.count(str(target)), 1)

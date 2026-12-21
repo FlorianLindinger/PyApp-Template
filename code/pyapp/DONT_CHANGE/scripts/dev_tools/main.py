@@ -6,6 +6,7 @@ Command handlers live alongside this module.
 
 from __future__ import annotations
 
+import os
 import sys
 from functools import partial
 from pathlib import Path
@@ -17,11 +18,14 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_HEADING,
     ask,
     enable_ansi,
+    menu_operation,
     print_choices,
     print_error,
     print_heading,
     print_info,
+    result_folder,
     styled,
+    tool_cancelled,
     tool_progress,
     wait_for_enter,
 )
@@ -77,7 +81,7 @@ fail_message = "Dev tool failed: {e}"
 pause_on_success = True
 
 # Menus and terminals handle their own interaction before returning.
-NO_PAUSE = {"menu", "terminal", "compilation"}
+NO_PAUSE = {"menu", "terminal", "compilation", "compilation-linux"}
 
 
 class _SettingsMenuEntry(NamedTuple):
@@ -114,7 +118,7 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
         default = configured_preset()
         return [
             (
-                "GitHub release",
+                "Portable and release builds",
                 [
                     _MenuEntry(
                         "compile-app",
@@ -348,6 +352,7 @@ PROGRESS_LABELS = {
     "test": "Launcher tests",
     "compile-app": "Windows build",
     "compile-linux": "Linux build",
+    "clean-compilation": "Delete build output",
     "setup-linux": "Linux setup",
     "test-linux": "Linux tests",
 }
@@ -398,7 +403,18 @@ def main() -> None:
     if command not in COMMANDS:
         raise SystemExit("Unknown command. Use one of: menu, " + ", ".join(COMMANDS))
     try:
-        return run_command(command, sys.argv[2:])
+        run_command(command, sys.argv[2:])
+        if tool_cancelled():
+            pause_on_success = False
+        folder = result_folder()
+        if (
+            folder is not None
+            and sys.stdin is not None
+            and sys.stdin.isatty()
+            and os.environ.get("PYAPP_ENTRYPOINT_NO_PAUSE") != "1"
+        ):
+            _offer_output_folder(folder, "close")
+            pause_on_success = False
     except (LaunchCancelled, EOFError):
         raise
     except (Exception, SystemExit) as error:
@@ -465,18 +481,21 @@ def _run_menu(
             description = styled(settings_entry.description, ANSI_DIM)
             print(f"  {styled(' 0', ANSI_HEADING)}  {label}{description}")
         if zero_entry is not None:
-            print_heading("Portable app")
-            print_choices([zero_entry.line], start=0)
+            title, first = groups[0]
+            groups[0] = (title, [zero_entry, *first])
         number = 1
         for title, group in groups:
-            print_heading(title)
+            if zero_entry is not None and group[0] == zero_entry:
+                number = 0
+            prefix, separator, kind = title.partition(" · ")
+            print_heading(prefix + separator, suffix=kind.upper())
             print_choices((entry.line for entry in group), start=number)
             number += len(group)
         print()
         try:
             enter = default.default_name if default else "back" if back else "quit"
             answer = ask(f"Choose a number (Enter = {enter}):").strip()
-        except EOFError:  # no more input: quit
+        except (EOFError, KeyboardInterrupt):
             return
         selected = None if answer else default
         if answer.lower() == "q" or not (answer or selected):
@@ -495,19 +514,34 @@ def _run_menu(
         if selected is None:
             print_error(f"Please enter a number from {lowest} to {len(entries)}.")
             continue
-        succeeded = run_menu_action(partial(run_command, selected.command, list(selected.arguments)))
-        if not succeeded or selected.command in NO_RETURN_PAUSE:
+        with menu_operation():
+            succeeded = run_menu_action(partial(run_command, selected.command, list(selected.arguments)))
+        if not succeeded or tool_cancelled() or selected.command in NO_RETURN_PAUSE:
+            clear_tool_result()
             continue
         # The menu would otherwise push the result out of sight.
         print()
-        wait_for_enter("Press Enter to return to the menu.")
+        folder = result_folder()
+        if folder is None:
+            wait_for_enter("Press Enter to return to the menu.")
+        else:
+            _offer_output_folder(folder, "back")
         clear_tool_result()
+
+
+def _offer_output_folder(folder: Path, enter: str) -> None:
+    try:
+        if ask(f"Open the output folder? (y = open, Enter = {enter}):").strip().lower() in ("y", "yes"):
+            from pyapp.DONT_CHANGE.scripts.app_api_support import show_in_explorer
+
+            if not show_in_explorer(str(folder)):
+                print_error(f"Could not open {folder}.")
+    except (EOFError, KeyboardInterrupt):
+        pass
 
 
 def _set_window_title_and_icon(command: str) -> None:
     """Give the window the app's icon and its launching filename as the title when available."""
-    import os
-
     from pyapp.DONT_CHANGE import pyapp_settings as paths
     from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_icon, set_terminal_title
 

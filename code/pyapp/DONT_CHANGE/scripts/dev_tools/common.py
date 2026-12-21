@@ -15,6 +15,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_error,
     print_info,
     show_tool_result,
+    tool_cancelled,
     wait_for_enter,
 )
 from pyapp.DONT_CHANGE.scripts.entrypoint import expected_problem, normalize_exit_code, report_unexpected_problem
@@ -26,16 +27,20 @@ COMMIT_HINT = "Commit developer_settings.py and code/pyapp/generated/uv.lock."
 
 def run_menu_action(action: Callable[[], None]) -> bool:
     """Run a menu action and acknowledge a failure before redrawing its menu."""
+    clear_tool_result()
     try:
         action()
         return True
     except LaunchCancelled:
         print_info("Launch cancelled.")
+        finish_tool("CANCELLED")
         return True
-    except EOFError:
+    except (EOFError, KeyboardInterrupt):
+        finish_tool("CANCELLED")
         return True
     except SystemExit as error:
         if normalize_exit_code(error.code) == 0:
+            finish_tool("CANCELLED")
             return True
     except Exception as error:
         message = expected_problem(error)
@@ -55,12 +60,14 @@ def run_choice_menu(choose: Callable[[], Optional[str]], action: Callable[[str],
     while True:
         try:
             choice = choose()
-        except EOFError:
+        except (EOFError, KeyboardInterrupt):
             choice = None
         if choice is None:
             finish_tool("CANCELLED")
             return
         if run_menu_action(partial(action, choice)):
+            if tool_cancelled():
+                continue
             return
 
 

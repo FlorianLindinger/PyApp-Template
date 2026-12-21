@@ -231,8 +231,20 @@ This builds the **app entry script**, not the complete PyApp launcher. From the 
 They require Windows 10 version 1809 or later and work offline. Closing the terminal tab ends the app after a
 short reconnection window. Use **Make portable** to retain the regular launcher's shortcuts and developer settings.
 Compilation does not protect embedded secrets.
-`main_args` and `main_environment` are launch settings, not compiler options:
-provide the required runtime arguments/environment when starting the executable.
+Windows builds prepend `main_args` to the launch arguments and embed the literal values in
+`main_environment`. Pass machine-specific configuration and secrets in the executable's runtime environment.
+
+Windows builds apply the folder launcher's app name to default window titles and honor its settings for
+window icons, title-bar theme, placement, always-on-top, startup state and close-to-tray. An app-supplied title
+is kept. Window placement is saved with the compiled app's active data.
+
+The compiled executable applies `instance_policy` to copies of itself. With a focus or cancelled duplicate
+start, `pyapp_api.on_new_start()` receives the extra arguments and starting folder. Replace requests run
+registered shutdown cleanup before closing the windows or interrupting the app. If you configure
+`after_interpreter_crash_script`, the build includes its source and runs it in a separate process after a
+native interpreter crash. It receives the launch arguments followed by `crashed` and writes a log under
+`%LOCALAPPDATA%/PyApp/recovery/`. Add any packages used only by the recovery script to the build's
+`include_packages` list.
 
 ## Taskbar menu
 
@@ -493,7 +505,9 @@ To run the app from source on Linux, open **Linux build tools** in Compilation T
    options such as `--msvc`, `--mingw` and `--windows-*`, and presets without `-console`, are rejected.
    A Linux GUI app can still be built with its Qt/Tk plugins; desktop launch behavior is a separate concern.
 4. Open **Linux build tools** in Compilation Tools and choose **Build folder** or **Build executable**.
-   The picker shows standard and custom presets for that format. Press `e` to open
+   Start with the folder format so you can inspect bundled libraries and data. For Tkinter, enable the
+   `tk-inter` plugin in the Linux build settings so Nuitka includes the Tcl/Tk runtime files. The picker shows
+   standard and custom presets for that format. Press `e` to open
    your own presets. The result goes to `code/pyapp/compilation/output/linux/<preset>/`.
 
 Examples, from a terminal in `code\pyapp`:

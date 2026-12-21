@@ -26,6 +26,7 @@ from project_location import DONT_CHANGE
 
 from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
+from pyapp.DONT_CHANGE.scripts import compiled_lifecycle
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
 from pyapp.DONT_CHANGE.scripts.standalone import (
@@ -49,6 +50,26 @@ sys.stdout = sys.stderr = None
 app_logs.start("My App", {root!r}, "1.2")
 {body}
 """
+
+
+class CompiledRecovery(unittest.TestCase):
+    def test_only_a_native_crash_starts_the_recovery_process(self):
+        for code in (1, 0xC0000005):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as folder, mock.patch.dict(
+                os.environ, {"LOCALAPPDATA": folder}, clear=True
+            ), mock.patch.object(sys, "argv", ["app.exe", "extra"]), mock.patch.object(
+                compiled_lifecycle.subprocess, "Popen"
+            ) as start, self.assertRaises(SystemExit):
+                start.return_value.wait.return_value = code
+                compiled_lifecycle.supervise_recovery(
+                    Path("app.exe"), Path("recover.txt"), "app", ["configured"], lambda: None
+                )
+            self.assertEqual(start.call_count, 2 if code != 1 else 1)
+            self.assertEqual(start.call_args_list[0].kwargs["env"][compiled_lifecycle.RECOVERY_STAGE], "child")
+            if code != 1:
+                recovery = start.call_args.kwargs["env"]
+                self.assertEqual(recovery[compiled_lifecycle.RECOVERY_STAGE], "recover")
+                self.assertEqual(recovery["CRASH_EXIT_CODE"], str(code))
 
 
 @unittest.skipUnless(os.name == "nt", "Windows programs")

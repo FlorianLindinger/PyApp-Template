@@ -883,7 +883,7 @@ class WindowsTests(unittest.TestCase):
         show.assert_called_once_with("Done", "12 files", "my-app", open_path="C:\\out", display_name="My App")
 
     def test_compiled_app_can_confirm_close_with_its_configured_name(self):
-        compiled = mock.Mock(NAME="My App")
+        compiled = mock.Mock(NAME="My App", STOP_REQUEST="")
         with mock.patch.object(app_api, "_launched", False), mock.patch.object(
             app_api, "_compiled_program", return_value=compiled
         ), mock.patch.object(app_api_support, "own_gui_window", return_value=42), mock.patch.object(
@@ -933,6 +933,7 @@ class WindowsTests(unittest.TestCase):
         compiled = mock.Mock(
             NAME="My App",
             LOG_DIR="logs",
+            STOP_REQUEST="stop-request",
             LOG_FILE="logs/current.txt",
             CRASH_LOG_DIR="crash logs",
             program_file=lambda: "app.exe",
@@ -957,7 +958,7 @@ class WindowsTests(unittest.TestCase):
             explorer.call_args_list,
             [mock.call("logs", "logs/current.txt"), mock.call("crash logs"), mock.call("logs", "")],
         )
-        close.assert_called_once_with(42, callback, "")
+        close.assert_called_once_with(42, callback, "stop-request")
         mark.assert_called_once_with(42)
         tray.assert_called_once_with(42, "My App", "app.exe", False)
         show.assert_called_once_with(42, 6)

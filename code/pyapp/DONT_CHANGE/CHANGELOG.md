@@ -4,6 +4,14 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- Cancelling a developer tool prompt returns directly to its menu. Completed builds show **Done**,
+  highlight the terminal in green, and offer to open the output folder. Failed builds show red.
+- Compiled Windows apps use the configured app name for default GUI titles, share window settings with
+  folder launches, and honor launch arguments, the configured environment, instance handling and
+  cooperative shutdown. Configured interpreter-crash recovery runs in a separate process.
+- The Linux compilation smoke test builds, extracts and starts both formats. The one-file probe also
+  checks bundled data, and the launcher workflow runs both build checks on Ubuntu.
+
 - **Compilation Tools Menu.bat** groups Windows presets and custom builds by Console, No console, and Browser.
   Each mode offers PyInstaller, Nuitka, and Nuitka optimized. **Make portable** is option 0.
   **Build release locally** uses the presets configured for GitHub Actions. The Linux submenu offers

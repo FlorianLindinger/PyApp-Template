@@ -102,10 +102,13 @@ def window_probe(result, check_tray):
     from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
 
     window = tk.Tk()
-    window.title("Compiled window probe")
     window.update()
     user = ctypes.WinDLL("user32")
     hwnd = wintypes.HWND(own_gui_window())
+    from pyapp.DONT_CHANGE.scripts.desktop.app_window_settings import _window_title
+
+    titled = observe(window, lambda: _window_title(hwnd) == os.environ["PROGRAM_NAME"], 4)
+    window.title("Compiled window probe")
     if check_tray:
         started = pyapp_api.minimize_to_tray(notify=False)
         hidden = started and observe(window, lambda: not user.IsWindowVisible(hwnd), 4)
@@ -125,15 +128,18 @@ def window_probe(result, check_tray):
     window.iconify()
     if not observe(window, lambda: user.IsIconic(hwnd), 4):
         raise RuntimeError("The probe window could not minimize.")
+    forwarded = []
+    if not pyapp_api.on_new_start(lambda args, folder: forwarded.append([args, folder])):
+        raise RuntimeError("The EXE could not register for forwarded starts.")
     result.with_suffix(".ready").touch()
     checked = result.with_suffix(".checked")
-    restored = observe(window, lambda: checked.exists() and not user.IsIconic(hwnd), {RUN_TIMEOUT_SECONDS + 30})
+    restored = observe(window, lambda: checked.exists() and not user.IsIconic(hwnd) and forwarded, {RUN_TIMEOUT_SECONDS + 30})
     user.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, as if the user clicked X
     vetoed = observe(window, lambda: len(presses) == 1, 4) and not closed
     user.PostMessageW(hwnd, 0x0010, 0, 0)
     accepted = observe(window, lambda: closed, 4)
     window.destroy()
-    return {{"restored": restored, "vetoed": vetoed, "closed": accepted}}
+    return {{"restored": restored, "vetoed": vetoed, "closed": accepted, "titled": titled, "forwarded": forwarded}}
 
 
 def main():
@@ -153,6 +159,30 @@ def main():
         found = window_probe(result, task == "parity tray")
     elif task == "parity duplicate":
         found = {{"duplicate ran": True}}
+    elif task == "parity launch":
+        found = {{
+            "args": sys.argv[1:],
+            "environment": os.environ.get("EXE_PROBE_CONFIG"),
+            "name": os.environ.get("PROGRAM_NAME"),
+        }}
+    elif task == "parity stop":
+        import tkinter as tk
+
+        from pyapp_build import STOP_REQUEST
+
+        window = tk.Tk()
+        window.title("Compiled Stop probe")
+        window.protocol("WM_DELETE_WINDOW", window.destroy)
+
+        def cleanup():
+            result.with_suffix(".cleanup").touch()
+            pyapp_api.shutdown_complete()
+
+        pyapp_api.on_shutdown_requested(cleanup)
+        pyapp_api.on_stop(lambda: result.with_suffix(".stopped").touch())
+        result.with_suffix(".ready").write_text(STOP_REQUEST, encoding="utf-8")
+        window.mainloop()
+        found = {{"closed": True}}
     elif task == "parity reload":
         settings = importlib.import_module("settings")
         path = Path(settings.__file__)
@@ -358,7 +388,8 @@ class _App:
         env = {key: value for key, value in env.items() if not key.upper().startswith(("PYTHON", "VIRTUAL_ENV"))}
         command = [str(self.program)]
         if repository:
-            command = [str(VENV_PYTHON), "-B", str(self.source / "parity_start.py"), "", "no_terminal"]
+            command = [str(VENV_PYTHON), "-B", str(self.source / "parity_start.py"), ""]
+            env.update(PYAPP_LAUNCH_MODE="no_terminal", PYAPP_BATCH_ARGUMENTS="1")
         return subprocess.Popen([*command, *arguments], env=env, cwd=self.work)  # noqa: S603 - test fixture
 
     def clean_up(self) -> None:
@@ -387,6 +418,7 @@ def _build(app: _App, backend: str) -> None:
         f"user_state_id = {app.name!r}\nuser_data_folder = {str(app.documents)!r}\n"
         "user_state_mode = 'prompt_installed'\nuser_settings_path = '../settings.py'\n"
         "show_splash_screen_for_no_terminal_start = False\n"
+        "main_args = ['configured argument']\nmain_environment = {'EXE_PROBE_CONFIG': 'from settings'}\n"
         "enable_log_for_no_terminal_start = False\nenable_crash_log = False\non_failure = [\x27close\x27]\n",
         encoding="utf-8",
     )
@@ -398,17 +430,29 @@ def _build(app: _App, backend: str) -> None:
     package.mkdir()
     python = str(VENV_PYTHON)
     versions = [f"{name}=={version}" for name, version in sorted(compilation.installed_packages(python).items())]
-    parts = build_parts.Parts(
-        app.name,
-        VERSION,
-        logs=True,
-        splash=True,
-        build=f"{backend}, single file",
-        built_with=versions,
+    from types import SimpleNamespace
+
+    settings = SimpleNamespace(
+        program_name=app.name,
+        app_version=VERSION,
+        github_repository="",
         user_data_folder=str(app.documents),
         user_state_id=app.name,
+        main_args=["configured argument"],
+        main_environment={"EXE_PROBE_CONFIG": "from settings"},
+        instance_policy="focus",
+    )
+    recovery = source / "recover.py"
+    recovery.write_text(
+        "import os, sys\nfrom pathlib import Path\n"
+        "Path(os.environ['EXE_PROBE_RESULT']).with_suffix('.recovered').write_text(sys.argv[-1])\n",
+        encoding="utf-8",
+    )
+    parts = build_parts.parts_for(settings, "no_terminal", jump_list=False, compiler=backend)._replace(
+        splash=True,
+        built_with=versions,
         user_settings_file=source / "settings.py",
-        focus=True,
+        recovery_script=recovery,
         entries=(("Licenses", "folder", build_jump_list.LICENSES_TARGET, ""),),
     )
     with compilation.temporary_compiler(python, backend, fallback_dir=app.work) as env:
@@ -487,10 +531,18 @@ def _check_parity(app: _App) -> None:
     _expect("EXE settings and profile", found, {**saved, "launcher": False, "geometry": "480x240+10+20"})
 
     for repository in (True, False):
+        code, launch, _ = app.run("parity launch", repository=repository, arguments=["extra"])
+        _expect("launch exit code", code, 0)
+        _expect(
+            "launch arguments and environment",
+            launch,
+            {"args": ["configured argument", "extra"], "environment": "from settings", "name": app.name},
+        )
         code, changed, _ = app.run("parity reload", repository=repository)
         _expect("settings reload exit code", code, 0)
         _expect("settings reloaded in the running process", changed, {"value": "refreshed"})
     _check_focus_and_restart(app)
+    _check_stop(app)
 
     # Each launch has its own portable copy. Give both copies a different profile and settings.
     title = f"{app.name} \u2014 Settings"
@@ -519,13 +571,15 @@ def _check_focus_and_restart(app: _App) -> None:
     first = app.start("parity focus", result)
     try:
         _wait_for_file(result.with_suffix(".ready"))
-        code, duplicate, _ = app.run("parity duplicate")
+        code, duplicate, _ = app.run("parity duplicate", arguments=["file to open"])
         _expect("duplicate exit code", code, 0)
         _expect("duplicate skipped main", duplicate, {})
         result.with_suffix(".checked").touch()
         _expect("first instance exit code", first.wait(timeout=20), 0)
         found = json.loads(result.read_text(encoding="utf-8"))
         _expect("first instance restored", found["restored"], True)
+        _expect("default GUI named after app", found["titled"], True)
+        _expect("second start forwarded", found["forwarded"], [[["file to open"], str(app.work)]])
         _expect("first close vetoed", found["vetoed"], True)
         _expect("second close accepted", found["closed"], True)
     finally:
@@ -547,7 +601,8 @@ def _check_focus_and_restart(app: _App) -> None:
     _expect("original process exit code", code, 0)
     _wait_for_file(result)
     original = json.loads(result.with_suffix(".restarting").read_text(encoding="utf-8"))
-    if app.backend == "nuitka" and original["arguments"] == arguments[1:]:
+    arguments = ["configured argument", *arguments]
+    if app.backend == "nuitka" and original["arguments"] == [arguments[0], *arguments[2:]]:
         _ui.warn("The Nuitka one-file bootloader dropped the empty argument before Python started.")
     else:
         _expect("original command line", original["arguments"], arguments)
@@ -565,6 +620,25 @@ def _wait_for_file(path: Path) -> None:
         time.sleep(0.1)
     if not path.is_file():
         raise RuntimeError(f"The probe did not create {path.name}.")
+
+
+def _check_stop(app: _App) -> None:
+    result = app.work / "stop.json"
+    process = app.start("parity stop", result)
+    try:
+        ready = result.with_suffix(".ready")
+        _wait_for_file(ready)
+        request = Path(ready.read_text(encoding="utf-8"))
+        request.write_text("cleanup", encoding="utf-8")
+        _wait_for_file(request.with_name("shutdown-done"))
+        _expect("cooperative cleanup ran", result.with_suffix(".cleanup").is_file(), True)
+        request.write_text("stop", encoding="utf-8")
+        _expect("compiled Stop exit code", process.wait(timeout=20), 0)
+        _expect("on_stop ran", result.with_suffix(".stopped").is_file(), True)
+        _expect("window closed on Stop", json.loads(result.read_text(encoding="utf-8")), {"closed": True})
+    finally:
+        if process.poll() is None:
+            terminate_tree(process.pid)
 
 
 def _check_features(app: _App) -> None:
@@ -601,6 +675,14 @@ def _check_error(app: _App) -> None:
 def _check_crash(app: _App) -> None:
     code, _, _ = app.run("crash")
     _expect("the program crashed", code != 0, True)
+    recovered = app.work / "crash.recovered"
+    try:
+        _wait_for_file(recovered)
+    except RuntimeError as error:
+        logs = (app.local.parent / "PyApp" / "recovery" / app.name).glob("*.log")
+        details = "\n".join(log.read_text(encoding="utf-8") for log in logs)
+        raise RuntimeError(f"Recovery did not finish after exit code {code}. {details}") from error
+    _expect("the recovery script received the crash argument", recovered.read_text(), "crashed")
     # The interpreter could show nothing then, so the next start does.
     _, _, texts = app.run("next start", [(app.name, FIRST_BUTTON + 2)])
     _expect("the next start tells about it", "stopped unexpectedly" in texts[0], True)

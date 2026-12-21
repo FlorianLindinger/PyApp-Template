@@ -17,7 +17,6 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
-from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import RESTART_FROM
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
 from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
     DATA_FOLDER,
@@ -69,26 +68,43 @@ SETTINGS_PATH = ""
 LOG_DIR = CRASH_LOG_DIR = LOG_FILE = ""
 START_ARGS = ()
 START_DIR = ""
+STOP_REQUEST = ""
+FORWARD_FOLDER = None
+MAIN_ARGS = {main_args!r}
+MAIN_ENVIRONMENT = {main_environment!r}
 
 
 def start():
-    global FOLDER, DATA_MODE, SETTINGS_PATH, START_ARGS, START_DIR
+    global FOLDER, DATA_MODE, SETTINGS_PATH, START_ARGS, START_DIR, STOP_REQUEST, FORWARD_FOLDER
     worker = "--multiprocessing-fork" in sys.argv
     if not worker:
         if "PYAPP_UNINSTALL" in os.environ:
             _finish_uninstall()
 {browser_start}
         START_ARGS, START_DIR = tuple(sys.argv[1:]), os.getcwd()
-        if {focus!r} or {restart_marker!r} in os.environ:
-            from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import start as start_lifecycle
+    os.environ.update(MAIN_ENVIRONMENT)
+    os.environ.update(PROGRAM_NAME=NAME, APP_VERSION={version!r})
+    if not worker and (getattr(sys, "frozen", False) or "__compiled__" in globals()):
+        from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import start as start_lifecycle
 
-            try:
-                start_lifecycle(program_file(), {focus!r})
-            except (OSError, RuntimeError) as error:
-                from .text_dialog import show
+        try:
+            if {has_recovery!r}:
+                from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import supervise_recovery
+                from .app_splash import start as close_splash
 
-                show(NAME, str(error), ("Close",))
-                raise SystemExit(1) from error
+                supervise_recovery(
+                    program_file(), Path(__file__).with_name("crash_recovery.txt"), {folder!r}, MAIN_ARGS,
+                    lambda: close_splash(0),
+                )
+            STOP_REQUEST, FORWARD_FOLDER = start_lifecycle(program_file(), NAME, {instance_policy!r}, {stop_timeout!r})
+        except (OSError, RuntimeError) as error:
+            from .text_dialog import show
+
+            show(NAME, str(error), ("Close",))
+            raise SystemExit(1) from error
+        os.environ.pop({browser_child!r}, None)
+        sys.argv[1:1] = MAIN_ARGS
+        os.environ["START_DIR"] = START_DIR
     try:
         _packages()  # worker processes need them too
     except Exception:
@@ -131,11 +147,46 @@ def start():
         use_settings_file(settings)
     if worker:
         return
-    for part in (_logs, _splash, _icon, _menu, _updates):
+    os.environ.update(USER_SETTINGS_PATH=SETTINGS_PATH, PROJECT_DIR=str(portable))
+    for part in (_logs, _record_fault, _splash, _windows, _menu, _updates):
         try:
             part()
         except Exception:  # an extra must not stop the program
             pass
+    os.environ.update(LOG_DIR=LOG_DIR, CRASH_LOG_DIR=CRASH_LOG_DIR, LOG_PATH=LOG_FILE)
+
+
+def _record_fault():
+    if {has_recovery!r}:
+        from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import record_fault_location
+
+        record_fault_location(LOG_FILE)
+
+
+def _windows():
+    if not STOP_REQUEST:
+        from .app_icon import start
+
+        start()
+        return
+    from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import manage_windows, watch_stop
+    from pyapp.DONT_CHANGE.scripts.desktop.app_stop import (
+        install_keyboard_interrupt_policy, install_windows_stop_handlers, run_stop_callbacks,
+    )
+
+    window_options = {window_settings!r}
+    if window_options:
+        manage_windows(
+            NAME, window_options, {launch_mode!r}, Path(__file__).with_name("app.ico"),
+            FOLDER / "window-placement.json", STOP_REQUEST,
+        )
+    else:
+        from .app_icon import start
+
+        start()
+    install_keyboard_interrupt_policy({interrupt_action!r}, NAME, STOP_REQUEST, on_interrupt=run_stop_callbacks)
+    watch_stop(STOP_REQUEST, run_stop_callbacks)
+    install_windows_stop_handlers(run_stop_callbacks)
 
 
 def uninstall(places):
@@ -202,12 +253,6 @@ def _splash():
     start()
 
 
-def _icon():
-    from .app_icon import start
-
-    start()
-
-
 def _license_path():
     source = Path(__file__).with_name({licenses!r})
     if not source.is_file():
@@ -250,7 +295,7 @@ def _menu():
         entries.pop()
     start(entries, str(Path(__file__).parent))
 '''
-BROWSER_START = """        if os.environ.pop({child!r}, "") != "1":
+BROWSER_START = """        if os.environ.get({child!r}, "") != "1":
             try:
                 from .browser_terminal.compiled import run
 
@@ -312,6 +357,13 @@ class Parts(NamedTuple):
     user_settings_defaults: Optional[Path] = None
     focus: bool = False
     browser: bool = False
+    instance_policy: str = "allow"
+    stop_timeout: float = 5.0
+    main_args: Sequence[str] = ()
+    main_environment: Optional[Dict[str, str]] = None
+    window_settings: Optional[Dict[str, object]] = None
+    interrupt_action: str = "interrupt"
+    recovery_script: Optional[Path] = None
 
 
 def file_name(program_name: str) -> str:
@@ -356,7 +408,26 @@ def parts_for(
         user_data_folder=getattr(s, "user_data_folder", ""),
         user_settings_file=portable,
         user_settings_defaults=settings_defaults(portable) if portable is not None else None,
-        focus=getattr(s, "instance_policy", "allow") == "focus",
+        instance_policy=getattr(s, "instance_policy", "allow"),
+        stop_timeout=getattr(s, "stop_timeout_seconds", 5.0),
+        main_args=getattr(s, "main_args", ()),
+        main_environment=getattr(s, "main_environment", {}),
+        window_settings={
+            "set_app_window_title": getattr(s, "set_app_window_title", True),
+            "set_app_window_icon": getattr(s, "set_app_window_icon", True),
+            "app_window_title_bar": getattr(s, "app_window_title_bar", ""),
+            "app_window_always_on_top": getattr(s, "app_window_always_on_top", False),
+            "remember_app_window_placement": getattr(s, "remember_app_window_placement", False),
+            "start_maximized": getattr(s, "start_maximized", False),
+            "start_minimized": getattr(s, "start_minimized", False),
+            "have_running_animation_in_taskbar": getattr(s, "have_running_animation_in_taskbar", False),
+            "close_to_tray": getattr(s, "close_app_window_to_tray", False),
+            "tray_notification": getattr(s, "notify_when_hidden_in_tray", True),
+        },
+        interrupt_action=getattr(s, "keyboard_interrupt_action", "interrupt"),
+        recovery_script=Path(paths.DEV_SETTINGS_PATH).parent / s.after_interpreter_crash_script
+        if getattr(s, "after_interpreter_crash_script", "")
+        else None,
         browser=variant == "browser",
         # Only a web address: the project's files are not part of the build.
         help_url=help_address if re.match(r"https?://", help_address) else "",
@@ -416,8 +487,15 @@ def add_to_build(
         name=parts.name,
         folder=file_name(parts.name),
         logs=parts.logs,
-        focus=parts.focus,
-        restart_marker=RESTART_FROM,
+        instance_policy="focus" if parts.focus else parts.instance_policy,
+        stop_timeout=parts.stop_timeout,
+        main_args=list(parts.main_args),
+        main_environment=parts.main_environment or {},
+        window_settings=parts.window_settings or {},
+        launch_mode="browser" if parts.browser else "conhost" if parts.console else "no_terminal",
+        interrupt_action=parts.interrupt_action,
+        has_recovery=parts.recovery_script is not None,
+        browser_child=BROWSER_CHILD,
         version=parts.version,
         console=parts.console,
         browser_start=BROWSER_START.format(child=BROWSER_CHILD, ui_env=paths.BROWSER_UI_ENV_VAR)
@@ -447,6 +525,15 @@ def add_to_build(
     (package / "__init__.py").write_text(code, encoding="utf-8")
     env["PYTHONPATH"] = str(folder) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     data: List[Path] = []
+    if parts.window_settings and Path(paths.ICON_PATH).is_file():
+        icon = folder / "app.ico"
+        shutil.copyfile(paths.ICON_PATH, icon)
+        data.append(icon)
+    if parts.recovery_script is not None:
+        # Nuitka skips .py files in data mappings. runpy can execute this source resource.
+        recovery = folder / "crash_recovery.txt"
+        shutil.copyfile(parts.recovery_script, recovery)
+        data.append(recovery)
     if _write_licenses(folder / LICENSES, python):
         # The file that people open from the taskbar menu also tells them what they have.
         texts = (folder / LICENSES).read_text(encoding="utf-8")

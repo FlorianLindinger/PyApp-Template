@@ -86,6 +86,7 @@ def build(job_path: Path) -> None:
             "-m",
             "nuitka",
             "--mode=" + job["mode"],
+            "--output-filename=" + Path(job["script"]).stem + ".bin",
             "--output-dir=" + str(output),
             "--report=" + str(output / "compilation-report.xml"),
             *job["extra"],
@@ -96,13 +97,20 @@ def build(job_path: Path) -> None:
         shutil.copy2(constraints, destination / "linux-requirements.txt")
         try:
             run(command, cwd=code)
-            artifacts = list(output.glob("*.dist")) if job["mode"] == "standalone" else list(output.glob("*.bin"))
-            if not artifacts:
-                raise RuntimeError("Nuitka produced no expected application artifact.")
+            executable = Path(job["script"]).stem + ".bin"
+            artifact = output / (Path(job["script"]).stem + ".dist" if job["mode"] == "standalone" else executable)
+            program = artifact / executable if job["mode"] == "standalone" else artifact
+            if not program.is_file() or not os.access(program, os.X_OK):
+                raise RuntimeError(f"Nuitka produced no runnable {program}.")
             name = Path(job["script"]).stem + "-linux-" + platform.machine() + ".tar.gz"
-            with tarfile.open(destination / name, "w:gz") as archive:
-                for artifact in artifacts:
+            with tempfile.NamedTemporaryFile(dir=destination, prefix=".archive-", delete=False) as staging:
+                temporary_archive = Path(staging.name)
+            try:
+                with tarfile.open(temporary_archive, "w:gz") as archive:
                     archive.add(artifact, arcname=artifact.name)
+                temporary_archive.replace(destination / name)
+            finally:
+                temporary_archive.unlink(missing_ok=True)
             (destination / "build-info.json").write_text(
                 json.dumps(
                     {

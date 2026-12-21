@@ -474,14 +474,20 @@ def alive(pid: int) -> bool:
         ctypes.windll.kernel32.CloseHandle(handle)
 
 
-def listen_for_starts(callback: Callable[[List[str], str], None]) -> None:
+def listen_for_starts(callback: Callable[[List[str], str], None], folder: Optional[Path] = None) -> None:
     """App side: announce this process as a listener and call back for every forwarded start."""
-    FORWARD_DIR.mkdir(parents=True, exist_ok=True)
-    (FORWARD_DIR / f"listener-{os.getpid()}").write_text("", encoding="utf-8")
+    directory = folder or FORWARD_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    listener = directory / f"listener-{os.getpid()}"
+    listener.touch()
+    if folder is not None:
+        import atexit
+
+        atexit.register(listener.unlink, missing_ok=True)
 
     def watch() -> None:
         while True:
-            for message in sorted(FORWARD_DIR.glob(f"{os.getpid()}-*.json")):
+            for message in sorted(directory.glob(f"{os.getpid()}-*.json")):
                 try:
                     data = json.loads(message.read_text(encoding="utf-8"))
                     message.unlink()
@@ -496,12 +502,13 @@ def listen_for_starts(callback: Callable[[List[str], str], None]) -> None:
     threading.Thread(target=watch, name="pyapp-new-start", daemon=True).start()
 
 
-def forward_start(arguments: List[str], start_folder: str) -> int:
+def forward_start(arguments: List[str], start_folder: str, folder: Optional[Path] = None) -> int:
     """Launcher side: pass a cancelled start's arguments to every running listener; returns how many."""
-    if not FORWARD_DIR.is_dir():
+    directory = folder or FORWARD_DIR
+    if not directory.is_dir():
         return 0
     delivered = 0
-    for listener in FORWARD_DIR.glob("listener-*"):
+    for listener in directory.glob("listener-*"):
         try:
             pid = int(listener.name.split("-", 1)[1])
         except ValueError:
@@ -510,7 +517,7 @@ def forward_start(arguments: List[str], start_folder: str) -> int:
             with contextlib.suppress(OSError):
                 listener.unlink()
             continue
-        target = FORWARD_DIR / f"{pid}-{time.time_ns()}-{os.urandom(3).hex()}.json"
+        target = directory / f"{pid}-{time.time_ns()}-{os.urandom(3).hex()}.json"
         # Written under another name first, so the listener never reads a half-written file.
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps({"arguments": list(arguments), "start_folder": start_folder}), encoding="utf-8")

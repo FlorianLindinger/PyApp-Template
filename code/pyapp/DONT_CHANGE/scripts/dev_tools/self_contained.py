@@ -152,6 +152,7 @@ def cmd_make_self_contained(_arguments: List[str]) -> None:
         print_settings_diff(edit_settings(changes))
     print()
     print_success("The project is self-contained: uv, Python and all packages are inside this folder.")
+    finish_tool("DONE", folder=Path(paths.BACKEND_DIR).parents[1])
     print_info("To use it on another PC:")
     print_info("  1. Copy the whole project folder, e.g. as a zip. A Git clone is not enough: Git ignores")
     print_info("     the copies in code/pyapp/generated (uv, pythons, .venv).")

@@ -70,6 +70,28 @@ class MenuTests(unittest.TestCase):
         )
         self.assertEqual(pause.call_count, 2)
 
+    def test_quitting_the_linux_preset_picker_redraws_its_menu_without_a_pause(self):
+        with mock.patch.object(dev_tools, "ask", side_effect=["1", ""]), mock.patch.object(
+            compilation, "ask", return_value="q"
+        ), mock.patch.object(dev_tools, "wait_for_enter") as pause, contextlib.redirect_stdout(io.StringIO()):
+            dev_tools.cmd_linux_compilation_menu([])
+        pause.assert_not_called()
+
+    def test_completed_build_can_open_its_output_folder_before_returning(self):
+        folder = Path("build output")
+
+        def finish(_name: str, _arguments: List[str]) -> None:
+            console_tools.finish_tool("DONE", folder=folder)
+
+        with mock.patch.object(dev_tools, "ask", side_effect=["1", "y", ""]), mock.patch.object(
+            dev_tools, "run_command", side_effect=finish
+        ), mock.patch.object(dev_tools, "wait_for_enter") as pause, mock.patch(
+            "pyapp.DONT_CHANGE.scripts.app_api_support.show_in_explorer", return_value=True
+        ) as explorer, contextlib.redirect_stdout(io.StringIO()):
+            dev_tools.cmd_linux_compilation_menu([])
+        pause.assert_not_called()
+        explorer.assert_called_once_with(str(folder))
+
     def test_the_copies_have_the_order_of_their_originals_and_other_presets_follow(self):
         base = compilation._base_presets()
         own = {
@@ -264,7 +286,7 @@ class MenuTests(unittest.TestCase):
                 display.call_args_list,
                 [
                     mock.call("Sync packages", "RUNNING"),
-                    mock.call("Sync packages", "PASSED"),
+                    mock.call("Sync packages", "DONE"),
                     mock.call("Upgrade packages", "RUNNING"),
                     mock.call("Upgrade packages", "FAILED"),
                 ],
@@ -315,6 +337,20 @@ class MenuTests(unittest.TestCase):
             common.clear_tool_result()
         self.assertEqual(output.getvalue(), "\033]9;4;1;100\a\033]9;4;0;0\a")
 
+    def test_interactive_menu_can_signal_done_with_the_batch_pause_disabled(self):
+        env = {"WT_SESSION": "test", "PYAPP_ENTRYPOINT_NO_PAUSE": "1"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(os, "name", "nt"), mock.patch.object(
+            sys.stdin, "isatty", return_value=True
+        ), mock.patch.object(console_tools, "set_terminal_title") as title, contextlib.redirect_stdout(
+            io.StringIO()
+        ) as output, mock.patch.object(output, "isatty", return_value=True):
+            os.environ.pop("CI", None)
+            with console_tools.menu_operation(), console_tools.tool_progress("Windows build"):
+                console_tools.finish_tool("DONE")
+            title.assert_called_with("DONE - Windows build")
+            self.assertIn("\033]9;4;1;100\a", output.getvalue())
+            console_tools.clear_tool_result()
+
     def test_failed_menu_command_marks_failure_during_acknowledgement(self):
         with mock.patch.object(console_tools, "_interactive_terminal", return_value=True), mock.patch.dict(
             os.environ, {"WT_SESSION": "test"}
@@ -345,9 +381,10 @@ class MenuTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {"WT_SESSION": ""}), mock.patch.object(
             taskbar_status, "terminal_window", return_value=42
-        ), mock.patch.object(taskbar, "set_progress") as progress:
-            for state in ("RUNNING", "INPUT REQUIRED", "CHECK OUTPUT", "PASSED", "FAILED", "CANCELLED", ""):
+        ), mock.patch.object(taskbar, "set_progress") as progress, mock.patch.object(taskbar, "flash") as flash:
+            for state in ("RUNNING", "INPUT REQUIRED", "CHECK OUTPUT", "PASSED", "DONE", "FAILED", "CANCELLED", ""):
                 console_tools._highlight(state)
+        self.assertEqual(flash.call_args_list, [mock.call(42), mock.call(42)])
         self.assertEqual(
             progress.call_args_list,
             [
@@ -356,6 +393,7 @@ class MenuTests(unittest.TestCase):
                     taskbar.TBPF_INDETERMINATE,
                     taskbar.TBPF_PAUSED,
                     taskbar.TBPF_PAUSED,
+                    taskbar.TBPF_NORMAL,
                     taskbar.TBPF_NORMAL,
                     taskbar.TBPF_ERROR,
                     taskbar.TBPF_NOPROGRESS,
