@@ -31,6 +31,7 @@ from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
 
 PACKAGE = "pyapp_build"
+BROWSER_CHILD = "PYAPP_COMPILED_BROWSER_CHILD"
 # Own splash screens in extra_args win.
 SPLASH_OPTIONS = {"nuitka": "--onefile-windows-splash-screen-image", "pyinstaller": "--splash"}
 
@@ -76,6 +77,7 @@ def start():
     if not worker:
         if "PYAPP_UNINSTALL" in os.environ:
             _finish_uninstall()
+{browser_start}
         START_ARGS, START_DIR = tuple(sys.argv[1:]), os.getcwd()
         if {focus!r} or {restart_marker!r} in os.environ:
             from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import start as start_lifecycle
@@ -143,7 +145,7 @@ def uninstall(places):
     local = Path(os.environ["LOCALAPPDATA"], {folder!r})
     own = [*local.glob("packages*"), local / "update_check.json"]
     own += [FOLDER / name for name in ("logs", "crash logs", {licenses!r})]
-    return ask(NAME, [*own, *places], [local, FOLDER], {single_file!r})
+    return ask(NAME, [*own, *places], [local, FOLDER], True)
 
 
 def program_file():
@@ -210,9 +212,7 @@ def _license_path():
     source = Path(__file__).with_name({licenses!r})
     if not source.is_file():
         return None
-    if not {single_file!r}:
-        return source
-    # The taskbar entry can be opened after a one-file build's temporary files are gone.
+    # The taskbar entry can be opened after the temporary files are gone.
     target = FOLDER / {licenses!r}
     if not target.is_file() or source.read_bytes() != target.read_bytes():
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -250,6 +250,20 @@ def _menu():
         entries.pop()
     start(entries, str(Path(__file__).parent))
 '''
+BROWSER_START = """        if os.environ.pop({child!r}, "") != "1":
+            try:
+                from .browser_terminal.compiled import run
+
+                exit_code = run(program_file(), NAME, {child!r}, {ui_env!r})
+            except Exception:
+                import traceback
+
+                from .text_dialog import show
+
+                show(NAME, traceback.format_exc(), ("Close",))
+                exit_code = 1
+            raise SystemExit(exit_code)
+""".rstrip()
 NUITKA_PLUGIN = f"""from nuitka.plugins.PluginBase import NuitkaPluginBase
 
 
@@ -297,6 +311,7 @@ class Parts(NamedTuple):
     user_settings_file: Optional[Path] = None
     user_settings_defaults: Optional[Path] = None
     focus: bool = False
+    browser: bool = False
 
 
 def file_name(program_name: str) -> str:
@@ -306,7 +321,6 @@ def file_name(program_name: str) -> str:
 
 def parts_for(
     s: Union[ModuleType, SimpleNamespace],
-    mode: str,
     variant: str,
     jump_list: bool = True,
     logs: bool = True,
@@ -319,7 +333,7 @@ def parts_for(
     from pyapp.DONT_CHANGE.scripts.config import help_target
     from pyapp.DONT_CHANGE.scripts.github.issues import github_page, new_issue_url, update_repository
 
-    console = variant == "terminal"
+    console = variant != "no_terminal"
     version = (getattr(s, "app_version", None) or "").strip()
     named = bool((s.github_repository or "").strip())
     help_address = help_target(s)
@@ -332,7 +346,7 @@ def parts_for(
         entries=menu_entries(s, True, logs and not console, logs) if jump_list else (),
         logs=logs,
         console=console,
-        splash=splash_wanted(s, mode, variant),
+        splash=splash_wanted(s, variant),
         report_url=new_issue_url(s, "bug") if named and logs else "",
         # A console program may run in scripts: no message that waits for a click.
         update_repository=update_repository(s) if updates and not console else "",
@@ -343,6 +357,7 @@ def parts_for(
         user_settings_file=portable,
         user_settings_defaults=settings_defaults(portable) if portable is not None else None,
         focus=getattr(s, "instance_policy", "allow") == "focus",
+        browser=variant == "browser",
         # Only a web address: the project's files are not part of the build.
         help_url=help_address if re.match(r"https?://", help_address) else "",
         github_page=github_page(s) if named else "",
@@ -350,8 +365,8 @@ def parts_for(
             part
             for part in (
                 compiler,
-                "one folder" if mode == "standalone" else "single file",
-                "with console" if console else "no console",
+                "single file",
+                "browser terminal" if variant == "browser" else "with console" if console else "no console",
             )
             if part
         ),
@@ -359,7 +374,7 @@ def parts_for(
 
 
 def add_to_build(
-    parts: Parts, folder: Path, python: str, backend: str, mode: str, env: Dict[str, str], extra_args: Sequence[str]
+    parts: Parts, folder: Path, python: str, backend: str, env: Dict[str, str], extra_args: Sequence[str]
 ) -> List[str]:
     """Write the package into ``folder``, put it on the compiler's import path; returns the compiler options.
 
@@ -373,9 +388,6 @@ def add_to_build(
         The app's Python: the license texts are those of its packages.
     backend
         "nuitka" or "pyinstaller".
-    mode
-        "standalone" or "onefile". A single file unpacks into a temporary folder, so its menu has
-        the program's icon instead of separate ones.
     env
         The compiler's environment; changed here.
     extra_args
@@ -390,6 +402,12 @@ def add_to_build(
         modules.append("app_update_hint.py")  # only then: it needs the network modules
     for name in modules:
         shutil.copyfile(Path(paths.SCRIPTS_DIR) / "standalone" / name, package / name)
+    if parts.browser:
+        shutil.copytree(
+            Path(paths.SCRIPTS_DIR).parent / "browser_terminal",
+            package / "browser_terminal",
+            ignore=shutil.ignore_patterns("web", "tests", "__pycache__", "README.md", "LICENSE.txt"),
+        )
     settings_target = parts.user_settings_file
     defaults = parts.user_settings_defaults or settings_target
     code = PACKAGE_CODE.format(
@@ -402,6 +420,9 @@ def add_to_build(
         restart_marker=RESTART_FROM,
         version=parts.version,
         console=parts.console,
+        browser_start=BROWSER_START.format(child=BROWSER_CHILD, ui_env=paths.BROWSER_UI_ENV_VAR)
+        if parts.browser
+        else "",
         report_url=parts.report_url,
         update_repository=parts.update_repository,
         licenses=LICENSES,
@@ -412,7 +433,6 @@ def add_to_build(
         system=SYSTEM,
         build=parts.build,
         built_with=list(parts.built_with),
-        single_file=mode == "onefile",
         info={
             "version": parts.version,
             "build": parts.build,
@@ -433,17 +453,22 @@ def add_to_build(
         title = f"{parts.name} {parts.version}".strip() + (f" ({parts.build})" if parts.build else "")
         (folder / LICENSES).write_text(f"{title}\n\n{texts}", encoding="utf-8")
         data.append(folder / LICENSES)
-    if mode == "standalone":
-        from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import jump_list_icon
-
-        for name in (icon for _, _, _, icon in parts.entries if icon):
-            picture = jump_list_icon(name, "")  # the app's own one when there is one
-            if picture:
-                data.append(folder / f"{name}.ico")
-                shutil.copyfile(picture, data[-1])
     own_splash = any(argument.startswith(SPLASH_OPTIONS[backend]) for argument in extra_args)
     options = _splash_options(parts, folder, backend) if parts.splash and not own_splash else []
     options += _details_options(parts, folder, backend, extra_args)
+    if parts.browser:
+        terminal = Path(paths.SCRIPTS_DIR).parent / "browser_terminal"
+        destination = f"{PACKAGE}/browser_terminal"
+        if backend == "pyinstaller":
+            options += [
+                f"--add-data={terminal / 'web'}{os.pathsep}{destination}/web",
+                f"--add-data={terminal / 'LICENSE.txt'}{os.pathsep}{destination}",
+            ]
+        else:
+            options += [
+                f"--include-data-dir={terminal / 'web'}={destination}/web",
+                f"--include-data-files={terminal / 'LICENSE.txt'}={destination}/LICENSE.txt",
+            ]
     if backend == "pyinstaller":
         if parts.splash or own_splash:
             options.append("--hidden-import=pyi_splash")  # closes it, see app_splash.py
@@ -465,10 +490,10 @@ def add_to_build(
     ]
 
 
-def splash_wanted(s: Union[ModuleType, SimpleNamespace], mode: str, variant: str) -> bool:
+def splash_wanted(s: Union[ModuleType, SimpleNamespace], variant: str) -> bool:
     """A single .exe without a console shows the splash while it unpacks, if normal starts show it too."""
     shown = getattr(s, "show_splash_screen_for_no_terminal_start", False)
-    return mode == "onefile" and variant == "no_terminal" and bool(shown)
+    return variant == "no_terminal" and bool(shown)
 
 
 # --- Private helpers ---

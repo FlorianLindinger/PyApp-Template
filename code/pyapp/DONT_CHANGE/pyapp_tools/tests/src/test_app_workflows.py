@@ -232,7 +232,7 @@ class SettingTests(unittest.TestCase):
         from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
 
         def command() -> List[str]:
-            return compilation.build_command("python", Path("main.py"), "standalone", True, [], Path("out"))
+            return compilation.build_command("python", Path("main.py"), True, [], Path("out"))
 
         with mock.patch.dict(os.environ, {"CI": "true"}):
             self.assertIn("--assume-yes-for-downloads", command())

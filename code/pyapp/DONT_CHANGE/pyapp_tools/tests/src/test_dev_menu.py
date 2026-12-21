@@ -27,15 +27,21 @@ class MenuTests(unittest.TestCase):
         self.assertNotIn("test", names)  # the launcher's own tests: run_all.bat
         self.assertEqual(sorted(names + list(dev_tools.COMMAND_LINE_ONLY)), sorted(dev_tools.COMMANDS))
 
-    def test_the_compilation_menu_lists_every_preset_and_the_linux_tools(self):
+    def test_the_compilation_menu_lists_windows_executables_portable_and_linux_tools(self):
         with mock.patch.object(dev_tools, "_run_menu") as show:
             dev_tools.cmd_compilation_menu([])
         entries = [entry for _, group in show.call_args.args[0]() for entry in group]
         release, *builds = [entry.arguments for entry in entries if entry.command == "compile-app"]
-        self.assertEqual(release, ("--on-existing", "prompt", "--release"))  # the default preset
-        self.assertEqual(sorted(arguments[-1] for arguments in builds), sorted(compilation._presets()))
+        self.assertEqual(release, ("--on-existing", "prompt", "--release"))
+        names = {arguments[-1] for arguments in builds}
+        self.assertEqual(names, {name for name, value in compilation._presets().items() if value["mode"] == "onefile"})
+        self.assertIn("pyinstaller-exe-browser", names)
+        self.assertIn("nuitka-exe-browser", names)
+        portable = entries[len(builds) + 1]
+        self.assertEqual(portable.command, "make-self-contained")
+        self.assertTrue(portable.line.startswith("Make portable"))
         self.assertEqual(
-            [entry.command for entry in entries[len(builds) + 1 :]],
+            [entry.command for entry in entries[len(builds) + 2 :]],
             [name for _, group in dev_tools.COMPILATION_GROUPS for name in group],
         )
 
@@ -47,20 +53,20 @@ class MenuTests(unittest.TestCase):
 
     def test_the_copies_have_the_order_of_their_originals_and_other_presets_follow(self):
         base = compilation._base_presets()
-        own = {"mine": {"mode": "onefile"}, **compilation._custom_copies(base)}
+        own = {"mine": {"mode": "onefile"}, "old-folder": {"mode": "standalone"}, **compilation._custom_copies(base)}
         with mock.patch.object(compilation, "_custom_presets", return_value=own):
-            single, folder, yours = ([name for name, _ in rows] for _, rows in compilation.preset_menu_groups())
-        self.assertEqual(yours, [*(f"custom-{name}" for name in single + folder), "mine"])
+            single, yours = ([name for name, _ in rows] for _, rows in compilation.preset_menu_groups())
+        self.assertEqual(yours, [*(f"custom-{name}" for name in single), "mine"])
 
     def test_enter_builds_the_default_preset_and_q_quits(self):
-        with mock.patch.object(dev_tools, "configured_preset", return_value="nuitka-folder"), mock.patch.object(
+        with mock.patch.object(dev_tools, "configured_preset", return_value="nuitka-exe-browser"), mock.patch.object(
             dev_tools, "ask", side_effect=["", "q"]
         ) as ask, mock.patch.object(dev_tools, "run_command") as run, mock.patch.object(
             dev_tools, "wait_for_enter"
         ), mock.patch("builtins.print"):
             dev_tools.cmd_compilation_menu([])
-        self.assertEqual(ask.call_args.args[0], "Choose a number (Enter = nuitka-folder):")
-        run.assert_called_once_with("compile-app", ["--on-existing", "prompt", "--preset", "nuitka-folder"])
+        self.assertEqual(ask.call_args.args[0], "Choose a number (Enter = nuitka-exe-browser):")
+        run.assert_called_once_with("compile-app", ["--on-existing", "prompt", "--preset", "nuitka-exe-browser"])
 
     def test_the_main_menu_opens_the_compilation_menu_without_an_extra_pause(self):
         names = [name for _, group in dev_tools.MENU_GROUPS for name in group]
@@ -72,7 +78,7 @@ class MenuTests(unittest.TestCase):
         self.assertIn("compilation", dev_tools.NO_PAUSE)
 
     def test_a_failed_build_returns_to_the_compilation_menu(self):
-        groups = [("Build", [("nuitka-folder", "nuitka-folder"), ("pyinstaller", "pyinstaller")])]
+        groups = [("Build", [("nuitka-exe", "nuitka-exe"), ("pyinstaller-exe", "pyinstaller-exe")])]
         with mock.patch.object(dev_tools, "preset_menu_groups", return_value=groups), mock.patch.object(
             dev_tools, "ask", side_effect=["2", "3", "q"]
         ), mock.patch.object(
@@ -81,7 +87,7 @@ class MenuTests(unittest.TestCase):
             dev_tools, "wait_for_enter"
         ) as success_pause, contextlib.redirect_stdout(io.StringIO()) as output:
             dev_tools.cmd_compilation_menu([])
-        self.assertEqual([call.args[1] for call in build.call_args_list], ["nuitka-folder", "pyinstaller"])
+        self.assertEqual([call.args[1] for call in build.call_args_list], ["nuitka-exe", "pyinstaller-exe"])
         self.assertEqual(build.call_args.args[0].on_existing, "prompt")
         self.assertIn("Build failed", output.getvalue())
         failure_pause.assert_called_once()

@@ -113,20 +113,36 @@ def cmd_compilation_menu(_arguments: List[str]) -> None:
     def groups() -> List[_MenuGroup]:
         options = ["--on-existing", "prompt", "--preset"]
         default = configured_preset()
-        about = f"Build local preset {default} with release options (start_test, also_folder)."
+        about = f"Build local preset {default} as a single .exe with the release start test."
         release = "release-build".ljust(22) + styled(about, ANSI_DIM)
+        portable = "Make portable".ljust(22) + styled("Bundle Python and the packages for offline use.", ANSI_DIM)
         return [
-            ("Local release build", [_MenuEntry("compile-app", release, ("--on-existing", "prompt", "--release"))]),
+            (
+                "Local release build",
+                [
+                    _MenuEntry(
+                        "compile-app",
+                        release,
+                        ("--on-existing", "prompt", "--release"),
+                    ),
+                ],
+            ),
             *(
                 (
                     title,
                     [
-                        _MenuEntry("compile-app", line, [*options, preset], preset if preset == default else "")
+                        _MenuEntry(
+                            "compile-app",
+                            line,
+                            [*options, preset],
+                            preset if preset == default else "",
+                        )
                         for preset, line in presets
                     ],
                 )
                 for title, presets in preset_menu_groups()
             ),
+            ("Portable app", [_MenuEntry("make-self-contained", portable)]),
             *_command_groups(COMPILATION_GROUPS),
         ]
 

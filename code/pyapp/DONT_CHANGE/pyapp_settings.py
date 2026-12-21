@@ -131,7 +131,7 @@ PROTECTED_PROJECT_FILES = [
 ]
 # The commands the .cmd files outside DONT_CHANGE pass to B\run.bat ...
 PROTECTED_RUN_COMMANDS = ["setup", "icons", "icons-help", "dev"]
-# ... and to "run.bat dev" (Open Developer Tools Menu.cmd, Compilation Tools.cmd); "menu" is the
+# ... and to "run.bat dev" (Open Developer Tools Menu.cmd, Compilation Tools Menu.bat); "menu" is the
 # dev menu itself.
 PROTECTED_DEV_TOOL_COMMANDS = [
     "compilation",

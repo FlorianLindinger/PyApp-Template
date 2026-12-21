@@ -288,7 +288,7 @@ command line stays short. Resolving costs about 0.2 s per click compared with a 
 `Setup - run first and after folder move.cmd` (project root) runs `scripts\actions\setup.py`: banner,
 environment, then every enabled shortcut (project folder, Start Menu, Desktop), and removes the
 shortcuts it created earlier that are no longer wanted. `code\pyapp\Open Developer Tools Menu.cmd`
-and `code\pyapp\compilation\Compilation Tools.cmd` run `scripts\dev_tools\main.py <command>`
+and `code\pyapp\compilation\Compilation Tools Menu.bat` run `scripts\dev_tools\main.py <command>`
 ([developer tools](../README.md#developer-tools)),
 and `code\pyapp\icons\*.cmd` run `scripts\actions\gen_icons.py`.
 

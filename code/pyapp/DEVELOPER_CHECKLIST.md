@@ -285,7 +285,7 @@ def test_fractional_minutes() -> None:
 | --- | --- |
 | Have internet | Share the repository or its ZIP. They extract the folder and run Setup. |
 | Have no internet | Run `make-self-contained` in a separate copy while online. Share the whole folder and try Setup offline. |
-| Want an executable | Open **Build → compilation**. A folder build needs all its files. A single `.exe` is easier to send. Test the [build](compilation/README.md) outside your project folder. |
+| Want a Windows executable | Open **Build → compilation** and choose a single-file preset. Test the [build](compilation/README.md) outside your project folder. |
 
 A compiled app includes its own launcher code. Rebuild and test it again to include a launcher update.
 
@@ -313,8 +313,7 @@ $signature.Status
 $signature.SignerCertificate.Subject
 ```
 
-For a folder build, sign the intended binaries before making the final ZIP. Generate the
-attestation for the **final** download and publish that same file. Signing an already
+Generate the attestation for the **final** download and publish that same file. Signing an already
 attested executable changes its bytes. Keep any custom signing workflow separate from
 the files Setup regenerates, and make sure only the signed build goes to the release.
 

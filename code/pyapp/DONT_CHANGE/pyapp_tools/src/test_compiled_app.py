@@ -419,11 +419,11 @@ def _build(app: _App, backend: str) -> None:
                 for name in named_modules(main_script, [main_script, *source.glob("plugins/*.py")])
             ),
         ]
-        extra += build_parts.add_to_build(parts, package, python, backend, build.mode, env, extra)
+        extra += build_parts.add_to_build(parts, package, python, backend, env, extra)
         if backend == "nuitka":
             extra += ["--assume-yes-for-downloads", "--jobs=2", "--enable-plugin=tk-inter"]
         command = compilation.build_command(
-            python, main_script, build.mode, False, extra, output, backend, build_parts.file_name(app.name)
+            python, main_script, False, extra, output, backend, build_parts.file_name(app.name)
         )
         # The app's Python runs the compiler with the preset's options.
         built = subprocess.run(  # noqa: S603

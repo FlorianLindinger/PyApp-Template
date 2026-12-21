@@ -525,7 +525,7 @@ class BuildParts(unittest.TestCase):
 
     def add(self, parts: build_parts.Parts, backend: str, *extra: str) -> Tuple[List[str], Dict[str, str]]:
         env: Dict[str, str] = {}
-        return build_parts.add_to_build(parts, self.folder, sys.executable, backend, "onefile", env, extra), env
+        return build_parts.add_to_build(parts, self.folder, sys.executable, backend, env, extra), env
 
     def test_program_names_become_file_names(self):
         self.assertEqual(build_parts.file_name("Bau Test ü"), "Bau Test ü")
@@ -533,9 +533,7 @@ class BuildParts(unittest.TestCase):
 
     def test_the_exe_is_named_after_the_app(self):
         for backend, option in (("nuitka", "--output-filename=My App.exe"), ("pyinstaller", "--name=My App")):
-            command = compilation.build_command(
-                "python", Path("main.py"), "onefile", False, [], Path("out"), backend, "My App"
-            )
+            command = compilation.build_command("python", Path("main.py"), False, [], Path("out"), backend, "My App")
             self.assertIn(option, command)
 
     def test_nuitka_startup_exit_stops_before_main(self):
@@ -582,11 +580,10 @@ class BuildParts(unittest.TestCase):
 
     def test_only_a_single_file_without_console_shows_it(self):
         shown = SimpleNamespace(show_splash_screen_for_no_terminal_start=True)
-        self.assertTrue(build_parts.splash_wanted(shown, "onefile", "no_terminal"))
-        self.assertFalse(build_parts.splash_wanted(shown, "standalone", "no_terminal"))
-        self.assertFalse(build_parts.splash_wanted(shown, "onefile", "terminal"))
+        self.assertTrue(build_parts.splash_wanted(shown, "no_terminal"))
+        self.assertFalse(build_parts.splash_wanted(shown, "terminal"))
         hidden = SimpleNamespace(show_splash_screen_for_no_terminal_start=False)
-        self.assertFalse(build_parts.splash_wanted(hidden, "onefile", "no_terminal"))
+        self.assertFalse(build_parts.splash_wanted(hidden, "no_terminal"))
 
     @unittest.skipUnless(os.name == "nt", "Windows programs")
     def test_the_package_runs_without_the_launcher(self):
@@ -645,9 +642,9 @@ class BuildParts(unittest.TestCase):
         self.assertEqual((data / "licenses.txt").read_text(encoding="utf-8"), "texts")
         self.assertTrue((data / "crash logs").is_dir(), "the logs started")
 
-    def test_license_copy_is_only_needed_for_a_onefile_taskbar_entry(self):
-        for mode, has_entry in (("standalone", True), ("onefile", False)):
-            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+    def test_license_copy_is_only_needed_for_a_taskbar_entry(self):
+        for has_entry in (True, False):
+            with self.subTest(has_entry=has_entry), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 data = root / "data"
                 bundled = root / build_parts.PACKAGE / "licenses.txt"
@@ -656,7 +653,7 @@ class BuildParts(unittest.TestCase):
                     "App", entries=entries, user_state_mode="installed", user_data_folder=str(data)
                 )
                 env: Dict[str, str] = {}
-                options = build_parts.add_to_build(parts, root, sys.executable, "pyinstaller", mode, env, [])
+                options = build_parts.add_to_build(parts, root, sys.executable, "pyinstaller", env, [])
                 self.assertTrue(any("licenses.txt" in option for option in options))
                 bundled.write_text("bundled notices", encoding="utf-8")
                 code = (
@@ -668,8 +665,8 @@ class BuildParts(unittest.TestCase):
                     [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
                 )
                 actual = json.loads(shown.stdout)
-                self.assertEqual(actual, [["Licenses", "folder", str(bundled), ""]] if has_entry else [])
-                self.assertFalse((data / "licenses.txt").exists())
+                self.assertEqual(actual, [["Licenses", "folder", str(data / "licenses.txt"), ""]] if has_entry else [])
+                self.assertEqual((data / "licenses.txt").exists(), has_entry)
 
     def test_the_settings_decide_what_a_build_gets(self):
         values: Dict[str, object] = {
@@ -680,17 +677,17 @@ class BuildParts(unittest.TestCase):
             "taskbar_jump_list": {"project_folder": "on"},
             "show_splash_screen_for_no_terminal_start": True,
         }
-        parts = build_parts.parts_for(SimpleNamespace(**values), "onefile", "no_terminal")
+        parts = build_parts.parts_for(SimpleNamespace(**values), "no_terminal")
         self.assertEqual((parts.splash, parts.update_repository), (True, "me/app"))
         self.assertIn("github.com/me/app/issues/new?template=bug.yml", parts.report_url)
         self.assertEqual(parts.entries[0][0], "Open app folder")
         self.assertEqual(parts.build, "single file, no console")
         self.assertEqual([entry[0] for entry in parts.entries][-2:], ["GitHub page", "Version 1.2 and licenses"])
         self.assertEqual((parts.github_page, parts.help_url), ("https://github.com/me/app", ""))
-        console = build_parts.parts_for(SimpleNamespace(**values), "onefile", "terminal")
+        console = build_parts.parts_for(SimpleNamespace(**values), "terminal")
         self.assertEqual((console.splash, console.update_repository), (False, ""))
         values["github_repository"] = ""  # one found through the git remote may be private
-        unnamed = build_parts.parts_for(SimpleNamespace(**values), "onefile", "no_terminal")
+        unnamed = build_parts.parts_for(SimpleNamespace(**values), "no_terminal")
         self.assertEqual((unnamed.update_repository, unnamed.report_url, unnamed.github_page), ("", "", ""))
 
     def test_the_files_details_name_the_app_and_its_version(self):
@@ -717,10 +714,10 @@ class BuildParts(unittest.TestCase):
         settings = self.folder / "settings.json"
         for content, expected in (("{}", True), ('{"logs": false}', False)):
             settings.write_text(content, encoding="utf-8")
-            self.assertIs(compilation.load_options("nuitka-folder", None, None, settings).logs, expected)
+            self.assertIs(compilation.load_options("nuitka-exe", None, None, settings).logs, expected)
         settings.write_text('{"logs": "yes"}', encoding="utf-8")
         with self.assertRaisesRegex(compilation.SetupError, "logs"):
-            compilation.load_options("nuitka-folder", None, None, settings)
+            compilation.load_options("nuitka-exe", None, None, settings)
 
     @unittest.skipUnless(os.name == "nt", "Windows programs")
     def test_the_start_test_notices_a_broken_program(self):

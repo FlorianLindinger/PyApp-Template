@@ -26,7 +26,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | [DEVELOPER_CHECKLIST.md](DEVELOPER_CHECKLIST.md) | What to do, from the first start to a release | read | commit |
 | `package_files_seen.json` | Your answers when Setup offered the packages of a `requirements.txt`, `pyproject.toml`, ...: not asked again (on any PC) until such a file changes | leave alone | commit |
 | [Open Developer Tools Menu.cmd](Open%20Developer%20Tools%20Menu.cmd) | Menu of all developer tools | use | commit |
-| [compilation/](compilation/README.md) | Settings for building an .exe (or a Linux version) of the app; `Compilation Tools.cmd` | edit if you build | commit |
+| [compilation/](compilation/README.md) | Build settings and `Compilation Tools Menu.bat` | edit if you build | commit |
 | `compilation/output/` | The builds, made by the compilation tools | leave alone | ignored |
 | [icons/](icons/README.md) | The app's icons, all made from `icon.png` | replace `icon.png` | commit |
 | [generated/](#generated) | What the launcher creates: the locked packages, the Python version, the environment | leave alone | partly |
@@ -140,9 +140,8 @@ the settings file and `generated/app-data/`.
 
 Compiled apps use the same installed folder. Portable builds keep settings and logs beside the
 outer EXE and the GUI state in `generated/app-data/<id>/gui-state.json`. Compiled apps bundle
-license notices. Only a single-file EXE with a Licenses taskbar entry copies them to the data
-folder. A folder build opens the bundled file directly. `python main.py` uses Python's normal
-import paths.
+license notices. An EXE with a Licenses taskbar entry copies them to the data folder.
+`python main.py` uses Python's normal import paths.
 
 `pyapp_api.open_user_state(1, defaults={"units": "mm"})` returns a profile with a `values`
 dictionary. Edit it and call `save()`. Increase the schema version only when the data format

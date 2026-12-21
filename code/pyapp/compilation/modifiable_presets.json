@@ -12,7 +12,6 @@
     "include_data_dirs": [],
     "jump_list": true,
     "logs": true,
-    "also_folder": false,
     "start_test": true,
     "extra_args": []
   },
@@ -45,19 +44,11 @@
     "unbuffered": false,
     "extra_args": []
   },
-  "custom-pyinstaller-folder": {
-    "description": "Fast start, fastest compile, smallest folder",
+  "custom-pyinstaller-exe-browser": {
+    "description": "Opens the app in a browser terminal",
     "backend": "pyinstaller",
-    "mode": "standalone",
-    "variant": "no_terminal",
-    "unbuffered": false,
-    "extra_args": []
-  },
-  "custom-pyinstaller-folder-console": {
-    "description": "Fast start, fastest compile, smallest folder",
-    "backend": "pyinstaller",
-    "mode": "standalone",
-    "variant": "terminal",
+    "mode": "onefile",
+    "variant": "browser",
     "unbuffered": false,
     "extra_args": []
   },
@@ -75,33 +66,16 @@
     "unbuffered": false,
     "extra_args": []
   },
+  "custom-nuitka-exe-browser": {
+    "description": "Opens the app in a browser terminal",
+    "mode": "onefile",
+    "variant": "browser",
+    "unbuffered": true,
+    "extra_args": []
+  },
   "custom-nuitka-exe-optimized": {
     "description": "Slow start, slowest compile, fastest code",
     "mode": "onefile",
-    "variant": "no_terminal",
-    "unbuffered": false,
-    "extra_args": [
-      "--deployment",
-      "--lto=yes"
-    ]
-  },
-  "custom-nuitka-folder": {
-    "description": "Fastest start, slow compile",
-    "mode": "standalone",
-    "variant": "no_terminal",
-    "unbuffered": false,
-    "extra_args": []
-  },
-  "custom-nuitka-folder-console": {
-    "description": "Fastest start, slow compile",
-    "mode": "standalone",
-    "variant": "terminal",
-    "unbuffered": false,
-    "extra_args": []
-  },
-  "custom-nuitka-folder-optimized": {
-    "description": "Fastest start, slowest compile, fastest code",
-    "mode": "standalone",
     "variant": "no_terminal",
     "unbuffered": false,
     "extra_args": [
