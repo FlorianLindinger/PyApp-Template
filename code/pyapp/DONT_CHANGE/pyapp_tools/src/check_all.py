@@ -519,7 +519,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         results += [[step.label, "not run", ""] for step in steps[len(results) :]]
         _ui.heading("Checks before the push" if arguments.pushing else "All checks")
         # The table aligns all but the last column right: the names read best as that last one.
-        _ui.table(("result", "time", "check"), [[status, seconds, label] for label, status, seconds in results])
+        _ui.table(
+            ("result", "time", "check"),
+            [(_ui.check_result(status), seconds, label) for label, status, seconds in results],
+        )
     _ui.blank_line()
     if report:
         _ui.info(f"Report: {report / 'index.html'}")

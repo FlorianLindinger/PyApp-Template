@@ -40,6 +40,17 @@ START_CODE = f"""try:
 except Exception:
     pass
 """
+NUITKA_START_CODE = f"""try:
+    import {PACKAGE}
+    {PACKAGE}.start()
+except SystemExit as error:
+    # Nuitka can continue to the main module after an exception in a pre-load hook.
+    import os
+
+    os._exit(error.code if isinstance(error.code, int) else int(error.code is not None))
+except Exception:
+    pass
+"""
 PACKAGE_CODE = '''"""Started before the main script of this program; written by PyApp-Template's compile-app."""
 
 import os
@@ -249,7 +260,7 @@ class PyAppBuild(NuitkaPluginBase):
     @staticmethod
     def createPreModuleLoadCode(module):
         if module.getFullName() == "__main__":
-            return {START_CODE!r}, "Logs, splash screen and taskbar menu."
+            return {NUITKA_START_CODE!r}, "Logs, splash screen and taskbar menu."
 """
 # PyInstaller runs hook files itself. Its splash screen is a fixed picture, so this one adds the
 # moving loading bar to the script that shows it; without it the picture still shows.
@@ -374,7 +385,7 @@ def add_to_build(
     package.mkdir()
     modules = ["app_logs.py", "leak_patterns.py", "app_splash.py", "app_icon.py", "app_packages.py"]
     modules += ["app_uninstall.py", "text_dialog.py", "user_state.py", "file_tools.py", "settings_module.py"]
-    modules += ["app_jump_list.py", "jump_list.py", "com_tools.py"]
+    modules += ["app_jump_list.py", "jump_list.py", "com_tools.py", "clipboard.py"]
     if parts.update_repository:
         modules.append("app_update_hint.py")  # only then: it needs the network modules
     for name in modules:

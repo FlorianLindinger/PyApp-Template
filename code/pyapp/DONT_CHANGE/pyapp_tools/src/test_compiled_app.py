@@ -43,6 +43,7 @@ from pyapp.DONT_CHANGE.scripts.standalone.user_state import locations, open_stat
 PRESETS = {"pyinstaller": "pyinstaller-exe", "nuitka": "nuitka-exe"}
 VERSION = "1.2.3"
 PACKAGE = "iniconfig"  # small, without dependencies
+RUN_TIMEOUT_SECONDS = 240  # first start is scanned; installing downloads uv and Python
 MAIN = f'''"""Does what EXE_PROBE_TEST says and writes what it found into EXE_PROBE_RESULT."""
 import importlib
 import json
@@ -126,7 +127,7 @@ def window_probe(result, check_tray):
         raise RuntimeError("The probe window could not minimize.")
     result.with_suffix(".ready").touch()
     checked = result.with_suffix(".checked")
-    restored = observe(window, lambda: checked.exists() and not user.IsIconic(hwnd), 30)
+    restored = observe(window, lambda: checked.exists() and not user.IsIconic(hwnd), {RUN_TIMEOUT_SECONDS + 30})
     user.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, as if the user clicked X
     vetoed = observe(window, lambda: len(presses) == 1, 4) and not closed
     user.PostMessageW(hwnd, 0x0010, 0, 0)
@@ -142,7 +143,7 @@ def main():
     if task == "parity restart":
         marker = result.with_suffix(".restarting")
         if not marker.exists():
-            marker.touch()
+            marker.write_text(json.dumps({{"arguments": sys.argv[1:], "directory": os.getcwd()}}), encoding="utf-8")
             sys.argv[1:] = ["changed after startup"]
             os.chdir(result.parent / "program")
             pyapp_api.restart()
@@ -233,7 +234,6 @@ def wait(child, run_dir, mode, until_window=False):
 start_program.wait_for_watchdog = wait
 raise SystemExit(start_program.main())
 """
-RUN_TIMEOUT_SECONDS = 240  # the first start of a new .exe is scanned; installing downloads uv and Python
 FIRST_BUTTON, MESSAGE_BOX_OK = 1000, 2  # control numbers of text_dialog.py and of Windows
 
 
@@ -260,7 +260,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         with tempfile.TemporaryDirectory(prefix="pyapp_exe_") as folder:
             # Unique: the package installer and uninstaller use AppData and the Recycle Bin.
             name = f"PyApp exe test {uuid.uuid4().hex[:8]}"
-            app = _App(name, Path(folder).resolve())
+            app = _App(name, Path(folder).resolve(), backend)
             try:
                 _ui.step(f"Building with {compilation.BACKENDS[backend][1]} ...")
                 _build(app, backend)
@@ -270,7 +270,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             finally:
                 app.clean_up()
     _ui.heading("Result")
-    _ui.table(("compiler", "check", "result"), results)
+    _ui.table(
+        ("compiler", "check", "result"),
+        [(backend, title, _ui.check_result(result)) for backend, title, result in results],
+    )
     _ui.blank_line()
     if any(result != "passed" for _, _, result in results):
         _ui.error("Compiled apps do not work as documented.")
@@ -288,8 +291,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 class _App:
     """The program under test and the places it writes to."""
 
-    def __init__(self, name: str, work: Path) -> None:
-        self.name, self.work = name, work
+    def __init__(self, name: str, work: Path, backend: str) -> None:
+        self.name, self.work, self.backend = name, work, backend
         self.program = work / "program" / f"{name}.exe"
         self.source = work / "app"
         self.local = work / "AppData" / name
@@ -317,6 +320,11 @@ class _App:
         texts: List[str] = []
         try:
             while waiting or process.poll() is None:
+                # The uninstall helper opens its final dialog after the original process exits.
+                if waiting and not texts and process.poll() is not None:
+                    raise RuntimeError(
+                        f"{task}: exited with code {process.returncode} before showing {waiting[0][0]!r}"
+                    )
                 if time.monotonic() > end:
                     missing = f'the window "{waiting[0][0]}" did not open' if waiting else "the program did not end"
                     raise RuntimeError(f"{missing} within {RUN_TIMEOUT_SECONDS} s")
@@ -330,6 +338,10 @@ class _App:
                 if window:
                     texts.append(_window_text(window))
                     _click(window, waiting.pop(0)[1])
+                elif not waiting or waiting[0][0] != f"{self.name} \u2014 Settings":
+                    conflict = _find_window(f"{self.name} \u2014 Settings")
+                    if conflict:
+                        raise RuntimeError(f"{task}: unexpected storage prompt: {_window_text(conflict)}")
                 time.sleep(0.2)
         finally:
             if process.poll() is None:
@@ -409,7 +421,7 @@ def _build(app: _App, backend: str) -> None:
         ]
         extra += build_parts.add_to_build(parts, package, python, backend, build.mode, env, extra)
         if backend == "nuitka":
-            extra += ["--assume-yes-for-downloads", "--jobs=2"]
+            extra += ["--assume-yes-for-downloads", "--jobs=2", "--enable-plugin=tk-inter"]
         command = compilation.build_command(
             python, main_script, build.mode, False, extra, output, backend, build_parts.file_name(app.name)
         )
@@ -490,13 +502,16 @@ def _check_parity(app: _App) -> None:
         local = open_state(paths, 1, VERSION, None, None, lambda *_: 1)
         local.values["geometry"] = "640x320+20+40"
         local.save()
-        code, found, texts = app.run("parity local", [(title, FIRST_BUTTON + 1)], repository=repository)
-        _expect("conflict exit code", code, 0)
-        _expect("conflict title and content", "GUI state:" in texts[0], True)
-        _expect("selected settings path", found.get("settings"), str(portable.resolve()))
-        _expect("selected settings value", found.get("setting"), "portable")
-        _expect("selected GUI state", found.get("geometry"), "640x320+20+40")
-        portable.unlink()
+        try:
+            code, found, texts = app.run("parity local", [(title, FIRST_BUTTON + 1)], repository=repository)
+            _expect("conflict exit code", code, 0)
+            _expect("conflict title and content", "GUI state:" in texts[0], True)
+            _expect("selected settings path", found.get("settings"), str(portable.resolve()))
+            _expect("selected settings value", found.get("setting"), "portable")
+            _expect("selected GUI state", found.get("geometry"), "640x320+20+40")
+        finally:
+            portable.unlink(missing_ok=True)
+            paths.portable_file.unlink(missing_ok=True)
 
 
 def _check_focus_and_restart(app: _App) -> None:
@@ -531,13 +546,16 @@ def _check_focus_and_restart(app: _App) -> None:
     code, _, _ = app.run("parity restart", arguments=arguments)
     _expect("original process exit code", code, 0)
     _wait_for_file(result)
+    original = json.loads(result.with_suffix(".restarting").read_text(encoding="utf-8"))
+    if app.backend == "nuitka" and original["arguments"] == arguments[1:]:
+        _ui.warn("The Nuitka one-file bootloader dropped the empty argument before Python started.")
+    else:
+        _expect("original command line", original["arguments"], arguments)
+    _expect("original directory", original["directory"], str(app.work))
     _expect(
         "restored command line and directory",
         json.loads(result.read_text(encoding="utf-8")),
-        {
-            "arguments": arguments,
-            "directory": str(app.work),
-        },
+        original,
     )
 
 
@@ -550,12 +568,14 @@ def _wait_for_file(path: Path) -> None:
 
 
 def _check_features(app: _App) -> None:
+    folder = app.documents / LOGS
+    previous_logs = set(folder.glob("*.txt"))
     code, found, _ = app.run("features")
     _expect("exit code", code, 0)
     expected = {"name": app.name, "version": VERSION, "module": "loaded by name", "workers": [2, 4]}
     for key, value in {**expected, "installed": True, "package": PACKAGE}.items():
         _expect(key, found.get(key), value)
-    logs = [path.read_text(encoding="utf-8") for path in (app.documents / LOGS).glob("*.txt")]
+    logs = [path.read_text(encoding="utf-8") for path in set(folder.glob("*.txt")) - previous_logs]
     _expect("number of logs", len(logs), 1)  # workers write none
     _expect("the print is in the log", "a printed line" in logs[0], True)
     licenses = (app.documents / "licenses.txt").read_text(encoding="utf-8")
@@ -569,7 +589,7 @@ def _check_package(app: _App) -> None:
 
 
 def _check_error(app: _App) -> None:
-    close = 1  # the first button opens the crash log
+    close = 2  # follows Open the crash log and Copy traceback
     code, _, texts = app.run("error", [(app.name, FIRST_BUTTON + close)])
     _expect("the program failed", code != 0, True)
     _expect("the message names the error", "an error on purpose" in texts[0], True)
@@ -582,7 +602,7 @@ def _check_crash(app: _App) -> None:
     code, _, _ = app.run("crash")
     _expect("the program crashed", code != 0, True)
     # The interpreter could show nothing then, so the next start does.
-    _, _, texts = app.run("next start", [(app.name, FIRST_BUTTON + 1)])
+    _, _, texts = app.run("next start", [(app.name, FIRST_BUTTON + 2)])
     _expect("the next start tells about it", "stopped unexpectedly" in texts[0], True)
 
 

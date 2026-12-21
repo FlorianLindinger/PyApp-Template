@@ -4,10 +4,19 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- Check summaries mark passes in green and failures in red. Compiled-app checks clear their
+  temporary storage conflicts, and local release archives are checked against the Windows path
+  limit without reducing the headroom required for the shipped launcher.
+- Nuitka builds exit before the app starts when the startup dialog is cancelled or an existing
+  instance is focused.
+
+- Compiled apps can copy the traceback directly from the crash dialog. Folder-preset checks
+  include the compiled runtime used by the bundled example and print startup tracebacks.
+
 - Windows EXEs can reload editable settings, open their active log folders, intercept window close
   and minimize to the tray. Builds with `instance_policy = "focus"` restore the existing instance
-  when launched again. `pyapp_api.restart()` preserves the original launch arguments in both
-  distributions.
+  when launched again. `pyapp_api.restart()` preserves the launch arguments received by the app
+  in both distributions.
 
 - Settings and profile dialogs show the app name in both launcher and EXE runs. Compiled taskbar
   menus and the bundled example's Open Settings button open the selected settings file.

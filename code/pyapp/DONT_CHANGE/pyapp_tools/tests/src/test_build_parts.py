@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import unittest
@@ -160,13 +161,23 @@ class ProgramLogs(unittest.TestCase):
 
     def test_the_message_stays_open_until_it_is_closed(self):
         app = app_logs._App("My App", "", "https://example.com/new")
-        with mock.patch.object(app_logs, "_ask", side_effect=[0, 1, None]) as ask, mock.patch.object(
+        clipboard = "pyapp.DONT_CHANGE.scripts.standalone.clipboard.copy_to_clipboard"
+        with mock.patch.object(app_logs, "_ask", side_effect=[0, 1, 2, None]) as ask, mock.patch.object(
             os, "startfile"
-        ) as opened, mock.patch.object(app_logs.webbrowser, "open") as reported:
+        ) as opened, mock.patch.object(app_logs.webbrowser, "open") as reported, mock.patch(clipboard) as copied:
             app_logs._show_message(app, "It crashed.", self.root, "ValueError: wrong")
-        self.assertEqual(ask.call_args.args[2], ["Open the crash log", "Report the problem ..."])
+        self.assertEqual(ask.call_args.args[2], ["Open the crash log", "Report the problem ...", "Copy traceback"])
         opened.assert_called_once_with(self.root)
         reported.assert_called_once()
+        copied.assert_called_once_with("ValueError: wrong")
+
+    def test_traceback_can_be_copied_when_no_crash_log_was_saved(self):
+        app = app_logs._App("My App", "", "")
+        clipboard = "pyapp.DONT_CHANGE.scripts.standalone.clipboard.copy_to_clipboard"
+        with mock.patch.object(app_logs, "_ask", side_effect=[0, None]) as ask, mock.patch(clipboard) as copied:
+            app_logs._show_message(app, "It crashed.", None, "ValueError: wrong")
+        self.assertEqual(ask.call_args.args[2], ["Copy traceback"])
+        copied.assert_called_once_with("ValueError: wrong")
 
     def test_only_the_newest_files_are_kept(self):
         (self.root / "logs").mkdir()
@@ -526,6 +537,21 @@ class BuildParts(unittest.TestCase):
                 "python", Path("main.py"), "onefile", False, [], Path("out"), backend, "My App"
             )
             self.assertIn(option, command)
+
+    def test_nuitka_startup_exit_stops_before_main(self):
+        code = (
+            "import sys\nfrom types import SimpleNamespace\n"
+            "def start():\n    raise SystemExit(0)\n"
+            f"sys.modules[{build_parts.PACKAGE!r}] = SimpleNamespace(start=start)\n"
+            "try:\n"
+            f"{textwrap.indent(build_parts.NUITKA_START_CODE, '    ')}"
+            "except BaseException:\n    pass\n"
+            "raise RuntimeError('main ran')\n"
+        )
+        result = subprocess.run(  # noqa: S603 - fixed launcher hook and test fixture
+            [sys.executable, "-B", "-c", code], capture_output=True, timeout=10, check=False
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
 
     @unittest.skipUnless(os.name == "nt", "the splash is drawn with Windows")
     def test_the_splash_of_a_normal_start_becomes_a_picture(self):

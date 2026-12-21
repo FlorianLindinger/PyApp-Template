@@ -5,8 +5,8 @@ the main script ends with an error, it saves a crash log and shows a message tha
 crash of the interpreter itself ends the program at once, so the next start reports that one.
 data_folder(name) is a good place for them: a folder in the user's Documents.
 
-Standalone: copy this file anywhere, with text_dialog.py (shows the message) next to it in one package
-folder, and leak_patterns.py when start() gets a report_url (needs it to remove personal data).
+Standalone: copy this file with text_dialog.py and clipboard.py for the crash message, and
+leak_patterns.py when start() gets a report_url (to remove personal data).
 Standard library only (ctypes); Windows only.
 """
 
@@ -237,13 +237,16 @@ def _save_crash_log(root: Path, report: str) -> Optional[Path]:
 
 
 def _show_message(app: _App, text: str, path: Optional[Path], details: str) -> None:
-    """Show the error with buttons for the crash log and the problem report; the first stays open for both."""
+    """Show the error and keep the dialog open until the user closes it."""
+    from .clipboard import copy_to_clipboard
+
     choices: List[Tuple[str, Callable[[], object]]] = []
     if path is not None:
         text += f"\n\nThe report is saved in\n{path}"
         choices.append(("Open the crash log", lambda: os.startfile(path)))  # noqa: S606 - the file just written
     if app.report_url:
         choices.append(("Report the problem ...", lambda: webbrowser.open(_issue_address(app, details))))
+    choices.append(("Copy traceback", lambda: copy_to_clipboard(details)))
     while True:
         answer = _ask(app.name, text, [label for label, _ in choices])
         if answer is None:

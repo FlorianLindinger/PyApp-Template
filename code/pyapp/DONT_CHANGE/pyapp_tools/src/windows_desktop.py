@@ -482,11 +482,11 @@ def _keep_runs(runs: Path, previous: Set[Path], output: Path) -> None:
             print(f"Could not copy all of {folder.name}: {error}")
 
 
-def _capture(project: Path, output: Path, action: str, window: int = 0, **values: str) -> None:
+def _capture(project: Path, output: Path, action: str, window: int = 0, *, image_name: str = "", **values: str) -> None:
     env = dict(
         os.environ,
         PROBE_PROJECT=str(project),
-        PROBE_IMAGE=str(output / (action + ".png")),
+        PROBE_IMAGE=str(output / ((image_name or action) + ".png")),
         PROBE_WINDOW=str(window),
         PROBE_ACTION=action,
         PROBE_TASKBAR=str(USER.FindWindowW("Shell_TrayWnd", None)),
@@ -496,7 +496,7 @@ def _capture(project: Path, output: Path, action: str, window: int = 0, **values
     # The recovery menu and browser can each take 90 s to appear, plus PowerShell startup and capture.
     slow = ("package-recovery", "browser", "extract", "crash-log-button", "log-button", "update-notification")
     timeout = 150 if action in slow else 60
-    print(f"Waiting for {action} in the guest (up to {timeout} s)")
+    print(f"Waiting for {image_name or action} in the guest (up to {timeout} s)")
     try:
         # Trusted guest-side script and fixed actions. No project paths interpolated as commands.
         subprocess.run(  # noqa: S603

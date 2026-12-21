@@ -757,6 +757,7 @@ class PathLengthTests(unittest.TestCase):
         existing = [
             paths_tool.Entry(str(launcher / "scripts" / "module.py"), False, ""),
             paths_tool.Entry(str(launcher / "tmp" / "cache.txt"), False, ""),  # local: never copied
+            paths_tool.Entry(str(launcher / paths_tool.RELEASES_FOLDER / "archive.zip"), False, ""),
         ]
         with mock.patch.object(paths_tool, "_cache_tags", return_value={"cpython-399"}):
             later = {entry.path: entry.source for entry in paths_tool.later_paths(existing)}
@@ -764,7 +765,20 @@ class PathLengthTests(unittest.TestCase):
         sources = {source for path, source in later.items() if path.endswith("module.py")}
         self.assertEqual(sources, {"update", "update backup"})
         self.assertFalse(any(path.endswith("cache.txt") for path in later))
+        self.assertEqual({source for path, source in later.items() if path.endswith("archive.zip")}, {"update backup"})
         self.assertIn("run folder", later.values())
+
+    def test_local_archives_must_fit_the_limit_but_do_not_set_project_headroom(self):
+        root = paths_tool.PROJECT_ROOT
+        file = paths_tool.Entry(str(root / "app.py"), False, "")
+        folder = str(paths_tool.DONT_CHANGE_DIR / paths_tool.RELEASES_FOLDER)
+        name = "x" * (paths_tool.FILE_LIMIT - len(folder) - 1)
+        for extra, expected in (("", 0), ("x", 1)):
+            archive = paths_tool.Entry(str(Path(folder) / (name + extra)), False, "")
+            with mock.patch.object(paths_tool, "scan", return_value=([file, archive], [])), mock.patch.object(
+                paths_tool, "later_paths", return_value=[]
+            ), mock.patch("builtins.print"):
+                self.assertEqual(paths_tool.main([]), expected)
 
 
 # --- Private helpers ---

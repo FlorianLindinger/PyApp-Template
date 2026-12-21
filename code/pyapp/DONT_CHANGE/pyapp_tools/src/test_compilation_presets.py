@@ -30,7 +30,7 @@ import _ui
 from _paths import CODE_DIR, VENV_PYTHON
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compilation
 
 PROBE = """import os
 import sys
@@ -41,6 +41,7 @@ print("probe ok")
 """
 RUN_TIMEOUT_SECONDS = 120
 BUILD_MEMORY_GB = 1.5  # one build with its C compilers
+GUI_PRESETS = ("nuitka-folder", "pyinstaller-folder")
 
 
 def prepare_gui(work: Path) -> Path:
@@ -49,8 +50,8 @@ def prepare_gui(work: Path) -> Path:
     gui.mkdir()
     template = CODE_DIR / "pyapp/DONT_CHANGE/data/project_files/code"
     source = (template / "main.py").read_text(encoding="utf-8")
-    if source.count("    root.mainloop()") != 1:
-        raise RuntimeError("Update the GUI smoke test for the example's new event loop.")
+    if source.count("    root.mainloop()") != 1 or source.count("\n    main()\n") != 1:
+        raise RuntimeError("Update the GUI smoke test for the example's new startup or event loop.")
     copy_launcher(gui)
     probe = gui / "probe.py"
     probe.write_text(
@@ -60,11 +61,26 @@ def prepare_gui(work: Path) -> Path:
     root.mainloop()
     if not root.winfo_viewable() or len(frame.winfo_children()) < 5:
         raise RuntimeError("Example window or buttons missing")
-    root.destroy()
+    if state is None:
+        raise RuntimeError("Example GUI state is unavailable")
+    close()
     import os
     import sys
     from pathlib import Path
     Path(os.environ["PYAPP_PRESET_PROBE"]).write_text("ok " + sys.version.split()[0], encoding="utf-8")""",
+        ).replace(
+            "\n    main()\n",
+            """
+    try:
+        main()
+    except Exception:
+        import os
+        import traceback
+        from pathlib import Path
+
+        Path(os.environ["PYAPP_PRESET_PROBE"]).write_text(traceback.format_exc(), encoding="utf-8")
+        raise SystemExit(1) from None
+""",
         ),
         encoding="utf-8",
     )
@@ -100,8 +116,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             compilation.reserve_output(saved)
         probe = work / "probe.py"
         probe.write_text(PROBE, encoding="utf-8")
-        gui_presets = ("nuitka-folder", "pyinstaller-folder")
-        gui = prepare_gui(work) if any(name in gui_presets for name in presets) else probe
+        gui = prepare_gui(work) if any(name in GUI_PRESETS for name in presets) else probe
         # Only preset defaults: a missing settings file.
         no_settings = work / "no_settings.json"
         builds: Dict[str, compilation.BuildOptions] = {}
@@ -119,7 +134,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 with compilation.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
 
                     def build(name: str, env: Dict[str, str] = env) -> List[str]:
-                        script = gui if name in gui_presets else probe
+                        script = gui if name in GUI_PRESETS else probe
                         try:
                             # Release each build as soon as it is tested, including after a failed compilation.
                             target = (
@@ -142,7 +157,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 results.extend([name, "", f"compiler unavailable: {error}"] for name in names)
     _ui.heading("Result")
-    _ui.table(("preset", "build", "result"), [(name, seconds, result) for name, seconds, result in results])
+    _ui.table(
+        ("preset", "build", "result"),
+        [
+            (name, seconds, _ui.check_result(result if result == "passed" else f"FAILED: {result}"))
+            for name, seconds, result in results
+        ],
+    )
     _ui.blank_line()
     failed = [name for name, _, result in results if result != "passed"]
     if failed:
@@ -169,20 +190,27 @@ def _test_preset(
     if name == "nuitka-folder":
         extra = [*extra, "--enable-plugin=tk-inter"]
     extra, env = compilation.lto_options(str(VENV_PYTHON), extra, env)
-    command = compilation.build_command(
-        str(VENV_PYTHON), probe, build.mode, build.variant == "terminal", extra, output, build.backend
-    )
-    # The app's Python runs the compiler with the preset's fixed options.
-    # Its output is shown afterwards: another build may run at the same time.
-    built = subprocess.run(  # noqa: S603
-        command,
-        cwd=probe.parent,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=False,
-    )
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        if name in GUI_PRESETS:
+            env = env.copy()
+            parts = build_parts.Parts("probe", user_state_id="probe", user_state_mode="portable")
+            extra = [
+                *extra,
+                *build_parts.add_to_build(parts, Path(folder), str(VENV_PYTHON), build.backend, build.mode, env, extra),
+            ]
+        command = compilation.build_command(
+            str(VENV_PYTHON), probe, build.mode, build.variant == "terminal", extra, output, build.backend
+        )
+        # Show output afterwards: another build may run at the same time.
+        built = subprocess.run(  # noqa: S603
+            command,
+            cwd=probe.parent,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
     _ui.info(f"Output of {name}:\n" + "\n".join(built.stdout.decode("utf-8", "replace").splitlines()))
     seconds = f"{time.monotonic() - started:.0f} s"
     if built.returncode:
@@ -203,7 +231,11 @@ def _test_preset(
         )
     except subprocess.TimeoutExpired:
         return [name, seconds, f"program did not finish in {RUN_TIMEOUT_SECONDS} s"]
-    if ran.returncode or not marker.is_file() or not marker.read_text(encoding="utf-8").startswith("ok"):
+    report = marker.read_text(encoding="utf-8") if marker.is_file() else ""
+    if ran.returncode or not report.startswith("ok"):
+        details = report or (ran.stderr or ran.stdout).decode("utf-8", "replace")
+        if details.strip():
+            _ui.info(f"Program output of {name}:\n{details.rstrip()}")
         return [name, seconds, f"program failed (exit code {ran.returncode})"]
     return [name, seconds, "passed"]
 

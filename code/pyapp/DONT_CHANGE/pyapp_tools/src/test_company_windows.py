@@ -102,7 +102,7 @@ def check_zip(archive: Path, *, timeout: int = 1800, evidence: Optional[Path] = 
         output.mkdir()
         hosts = _boot(binary, password, archive, output, timeout)
     results = evaluate(output, hosts)
-    _ui.table(("check", "result"), results)
+    _ui.table(("check", "result"), [(title, _ui.check_result(result)) for title, result in results])
     _ui.blank_line()
     if any(result != "passed" for _, result in results):
         raise RuntimeError(f"The launcher does not work as documented with company policies. See {output}.")

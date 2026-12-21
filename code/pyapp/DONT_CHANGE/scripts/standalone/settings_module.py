@@ -1,4 +1,7 @@
-"""Route 'import settings' to the selected external file without changing sys.path."""
+"""Route 'import settings' to the selected external file without changing sys.path.
+
+Standalone: uses only the standard library.
+"""
 
 from __future__ import annotations
 
@@ -8,15 +11,7 @@ import sys
 from importlib.machinery import ModuleSpec, SourceFileLoader
 from pathlib import Path
 from types import CodeType
-from typing import TYPE_CHECKING, List, Optional, Sequence, TypeVar
-
-if TYPE_CHECKING:
-    from typing_extensions import override
-else:
-    _Method = TypeVar("_Method")
-
-    def override(method: _Method) -> _Method:
-        return method
+from typing import List, Optional, Sequence
 
 
 def use_settings_file(path: Path, *, spawn_workers: bool = False) -> None:
@@ -67,8 +62,8 @@ class _SettingsFinder:
 
 
 class _SettingsLoader(SourceFileLoader):
-    @override
-    def get_code(self, fullname: str) -> CodeType:
+    # The standard-library override decorator is unavailable on Python 3.8.
+    def get_code(self, fullname: str) -> CodeType:  # pyrefly: ignore [missing-override-decorator]
         # Editable settings may change twice within the same timestamp tick of Python's bytecode cache.
         path = self.get_filename(fullname)
         return self.source_to_code(self.get_data(path), path)

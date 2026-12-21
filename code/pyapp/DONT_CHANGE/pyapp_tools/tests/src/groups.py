@@ -39,6 +39,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "test_fallback.py",
         "test_hidden_caches.py",
         "test_app_api.py",
+        "test_user_state.py",
         "test_example_app.py",
     ),
     # developer_settings.py, the environment, uv and Python, and what Setup changes in the project.

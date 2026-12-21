@@ -119,6 +119,23 @@ VERIFY = next(step for step in tool.STEPS if step.label.startswith("Verify launc
 
 @mock.patch.dict(os.environ, {"NO_COLOR": "1"})
 class CheckAllTests(unittest.TestCase):
+    def test_summary_status_colors_preserve_alignment_and_allow_plain_output(self):
+        def table() -> None:
+            tool._ui.table(
+                ("result", "check"),
+                [(tool._ui.check_result("passed"), "Success"), (tool._ui.check_result("FAILED"), "Failure")],
+            )
+
+        plain, colored = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(plain):
+            table()
+        with mock.patch.dict(os.environ, {"FORCE_COLOR": "1"}), contextlib.redirect_stdout(colored):
+            del os.environ["NO_COLOR"]
+            table()
+        self.assertIn(f"{tool._ui.GOOD}passed", colored.getvalue())
+        self.assertIn(f"{tool._ui.ERROR}FAILED", colored.getvalue())
+        self.assertEqual(tool._ui.strip_ansi(colored.getvalue()), plain.getvalue())
+
     def test_colored_failures_keep_the_same_summary_and_source_links(self):
         text = "\x1b[31mFAIL\x1b[0m: test_example (example.Tests.test_example)\n"
         self.assertEqual(tool.test_failure_reason(text, 1), tool.test_failure_reason(tool._ui.strip_ansi(text), 1))
@@ -416,12 +433,14 @@ class CheckAllTests(unittest.TestCase):
             )
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(tool.run_step(step, ""), 1)
-            tool.check_report.render(root, [["Probe", "FAILED", "1 s"]], "dev")
+            tool.check_report.render(root, [["Probe", "FAILED", "1 s"], ["Other", "passed", "1 s"]], "dev")
             page = (root / "index.html").read_text(encoding="utf-8")
             self.assertIn("&lt;failure&gt;", page)
             self.assertIn("windows/screen%20shot.png", page)
             self.assertIn("PASS Guest &lt;test&gt;", page)
             self.assertIn("01.log", page)
+            self.assertIn('<strong class="failed">FAILED</strong>', page)
+            self.assertIn('<strong class="passed">passed</strong>', page)
 
     def test_everything_passes(self):
         code, ran = self.run_main({}, [])

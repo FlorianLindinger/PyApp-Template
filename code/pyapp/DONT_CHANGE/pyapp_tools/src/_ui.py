@@ -219,12 +219,22 @@ def fields(rows: Iterable[Tuple[str, object]], indent: int = 2) -> None:
 def table(headers: Sequence[str], rows: Iterable[Sequence[object]], indent: int = 2) -> None:
     """Columns as wide as their content; every column but the last is aligned right."""
     text_rows = [[str(cell) for cell in row] for row in rows]
-    widths = [max([len(header)] + [len(row[i]) for row in text_rows]) for i, header in enumerate(headers)]
+    widths = [max([len(header)] + [len(strip_ansi(row[i])) for row in text_rows]) for i, header in enumerate(headers)]
 
     def line(cells: Sequence[str]) -> str:
-        parts = [cell.rjust(width) for cell, width in zip(cells[:-1], widths)]
+        parts = [" " * (width - len(strip_ansi(cell))) + cell for cell, width in zip(cells[:-1], widths)]
         return " " * indent + "  ".join([*parts, cells[-1]])
 
     _say(styled(line(headers), DIM))
     for row in text_rows:
         _say(line(row))
+
+
+def check_result(result: str) -> str:
+    """Highlight a check outcome and keep any explanation readable."""
+    if result == "passed":
+        return styled(result, GOOD)
+    status, separator, detail = result.partition(":")
+    if status.lower() == "failed":
+        return styled(status, ERROR) + separator + detail
+    return result

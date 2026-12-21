@@ -1,4 +1,7 @@
-"""Versioned JSON settings shared by launcher runs and compiled apps."""
+"""Versioned JSON settings shared by launcher runs and compiled apps.
+
+Standalone: uses the standard library and file_tools.py, app_logs.py and text_dialog.py.
+"""
 
 from __future__ import annotations
 
