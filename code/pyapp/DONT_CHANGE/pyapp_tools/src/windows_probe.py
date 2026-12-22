@@ -50,6 +50,8 @@ def main() -> int:
         settings = project / "code/pyapp/developer_settings.py"
         with settings.open("a", encoding="utf-8") as stream:
             stream.write('packages = "idna==3.10"\n')
+            # prepare_clone turns it off for the user's PC; this guest has no other copies.
+            stream.write('browser_terminal_shortcut_name = f"{program_name} (Browser)"\n')
         script = project / "code/main.py"
         script.write_text(
             'import idna\nif idna.__version__ != "3.10":\n    raise RuntimeError("Wrong package version")\n'
