@@ -257,7 +257,7 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | --- | --- |
 | `logs`, `crash_logs` | Opens the folder of the program's [logs or crash logs](#logs-and-crash-reports), when it writes them |
 | `project_folder` | Opens the folder of the `.exe` |
-| `settings` | Opens this run's editable settings file in Notepad, if configured |
+| `settings` | Opens this run's editable settings file in VS Code, or in Notepad without it, if configured |
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
 | `check_for_updates` | Opens the newest release of `github_repository` in the browser. The title shows the program's version. |
 | `change_version` | Opens the list of all releases in the browser, with the program's version in the title |

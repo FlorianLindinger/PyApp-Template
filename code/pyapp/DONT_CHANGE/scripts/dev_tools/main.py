@@ -517,7 +517,7 @@ def main() -> None:
             and sys.stdin.isatty()
             and os.environ.get("PYAPP_ENTRYPOINT_NO_PAUSE") != "1"
         ):
-            _offer_output_folder(folder, "close")
+            _offer_output_folder(folder, "q = close")
             pause_on_success = False
     except (LaunchCancelled, EOFError):
         raise
@@ -629,13 +629,13 @@ def _run_menu(
         print()
         try:
             enter = default.default_name if default else "back" if back else "quit"
-            leave = ", q = back" if default and back else ""
+            leave = ", b = back" if default and back else ""
             kind = "number or type a name" if searched else "number"
             answer = ask(f"Choose a {kind} (Enter = {enter}{leave}):").strip()
         except (EOFError, KeyboardInterrupt):
             return
         selected = None if answer else default
-        if answer.lower() == "q" or not (answer or selected):
+        if answer.lower() in ("b", "q") or not (answer or selected):
             return
         if settings_entry is not None and answer == "0":
             try:
@@ -672,7 +672,7 @@ def _run_menu(
         if folder is None:
             wait_for_enter("Press Enter to return to the menu.")
         else:
-            _offer_output_folder(folder, "back")
+            _offer_output_folder(folder, "b = back")
         clear_tool_result()
 
 
@@ -680,9 +680,10 @@ def _matching(entries: List[_MenuEntry]) -> List[_MenuGroup]:
     return [("Matching tools", entries)]
 
 
-def _offer_output_folder(folder: Path, enter: str) -> None:
+def _offer_output_folder(folder: Path, leave: str) -> None:
+    """Open the folder of a result on Enter; any other key leaves, as ``leave`` says."""
     try:
-        if ask(f"Open the output folder? (y = open, Enter = {enter}):").strip().lower() in ("y", "yes"):
+        if ask(f"Open the output folder? (Enter = open, {leave}):").strip().lower() in ("", "y", "yes"):
             from pyapp.DONT_CHANGE.scripts.app_api_support import show_in_explorer
 
             parent, selected = (folder.parent, str(folder)) if folder.is_file() else (folder, "")

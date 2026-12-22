@@ -30,7 +30,7 @@ def start(entries: Sequence[Entry], icon_folder: str = "", delay: float = DELAY_
     ----------
     entries
         The menu from top to bottom. "folder" opens the folder or file in its address; without
-        one, the folder of the program's .exe file. "editor" opens a file in Notepad.
+        one, the folder of the program's .exe file. "editor" opens a file in VS Code, else in Notepad.
     icon_folder
         Folder with <icon name>.ico files that stays on the PC. A missing icon becomes the program's own
         (Explorer's for the folder).
@@ -66,7 +66,7 @@ def _write(entries: List[Entry], icon_folder: str, delay: float) -> None:
                 target = address or str(Path(program).parent)
                 tasks.append(Task(title, explorer, f'"{target}"', own or explorer))
             elif kind == "editor":
-                editor = str(system / "System32" / "notepad.exe")
+                editor = _vscode() or str(system / "System32" / "notepad.exe")
                 tasks.append(Task(title, editor, f'"{address}"', own or program))
             else:
                 # Opens the default browser; unlike explorer.exe it takes any address.
@@ -81,6 +81,20 @@ def _write(entries: List[Entry], icon_folder: str, delay: float) -> None:
         set_tasks(_app_id(), tasks)
     except Exception:  # noqa: S110 - the menu is an extra; there is no log to write to in a shipped program
         pass
+
+
+def _vscode() -> str:
+    """VS Code (or a fork) found through its "code" command; "" without one."""
+    import shutil
+
+    found = shutil.which("code")
+    if found:
+        # The command is bin\code.cmd, one folder below the program.
+        for name in ("Code.exe", "Code - Insiders.exe", "VSCodium.exe", "Cursor.exe"):
+            program = Path(found).resolve().parent.parent / name
+            if program.is_file():
+                return str(program)
+    return ""
 
 
 def _program_path() -> str:

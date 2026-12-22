@@ -59,7 +59,9 @@ logs and crash logs are now in `Documents/<program_name>`:
   packages in one step, so Linux asks for the password once, and not at all when everything is installed.
   An app that fails in Linux is no longer reported as a missing setup.
 - Enter in the Linux submenu builds the preset of `all-linux-builds`, by default the folder built with
-  Nuitka: it starts without unpacking, and both formats are shared as one archive. `q` goes back.
+  Nuitka: it starts without unpacking, and both formats are shared as one archive. `b` goes back.
+- *Open Settings* in a compiled app's taskbar menu uses VS Code when it is installed, like the launcher.
+- After a build, Enter opens the output folder and `b` goes back.
 - The Linux submenu no longer offers to run the app from source. The command `test-linux` still works.
 - GUI windows of compiled single `.exe` programs show the project's icon instead of Tk's feather.
 - After Ctrl+C, developer tools, checks, tests, Setup and the fallback start keep their window open until you

@@ -790,7 +790,7 @@ def _numbered_choice(question: str, count: int) -> Optional[int]:
             answer = ask(question).strip().lower()
         except EOFError:
             return None
-        if answer in ("", "q"):
+        if answer in ("", "b", "q"):
             return None
         if answer.isascii() and answer.isdecimal() and len(answer) <= len(str(count)):
             choice = int(answer)

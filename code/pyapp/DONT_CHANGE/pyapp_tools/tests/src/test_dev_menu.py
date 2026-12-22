@@ -84,7 +84,7 @@ class MenuTests(unittest.TestCase):
             io.StringIO()
         ) as shown:
             dev_tools.cmd_linux_compilation_menu([])
-        ask.assert_called_with("Choose a number (Enter = Linux Folder executable / Nuitka, q = back):")
+        ask.assert_called_with("Choose a number (Enter = Linux Folder executable / Nuitka, b = back):")
         self.assertEqual(shown.getvalue().count("<- Enter"), 3)  # one default in each of the three drawings
         self.assertNotIn("from source", shown.getvalue())
         self.assertEqual(
@@ -125,7 +125,7 @@ class MenuTests(unittest.TestCase):
         def finish(_name: str, _arguments: List[str]) -> None:
             console_tools.finish_tool("DONE", folder=folder)
 
-        with mock.patch.object(dev_tools, "ask", side_effect=["1", "y", "q"]), mock.patch.object(
+        with mock.patch.object(dev_tools, "ask", side_effect=["1", "", "b"]), mock.patch.object(
             dev_tools, "run_command", side_effect=finish
         ), mock.patch.object(dev_tools, "wait_for_enter") as pause, mock.patch(
             "pyapp.DONT_CHANGE.scripts.app_api_support.show_in_explorer", return_value=True
@@ -134,13 +134,22 @@ class MenuTests(unittest.TestCase):
         pause.assert_not_called()
         explorer.assert_called_once_with(str(folder), "", new_window=True)
 
+    def test_b_and_q_leave_the_output_folder_closed(self):
+        for answer in ("b", "q", "n", EOFError()):
+            with self.subTest(answer=answer), mock.patch.object(
+                dev_tools, "ask", side_effect=[answer]
+            ) as ask, mock.patch("pyapp.DONT_CHANGE.scripts.app_api_support.show_in_explorer") as explorer:
+                dev_tools._offer_output_folder(Path("build output"), "b = back")
+                self.assertEqual(ask.call_args.args[0], "Open the output folder? (Enter = open, b = back):")
+                explorer.assert_not_called()
+
     def test_a_generated_file_is_selected_in_explorer(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(dev_tools, "ask", return_value="y"), mock.patch(
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(dev_tools, "ask", return_value=""), mock.patch(
             "pyapp.DONT_CHANGE.scripts.app_api_support.show_in_explorer", return_value=True
         ) as explorer:
             program = Path(folder) / "app.exe"
             program.touch()
-            dev_tools._offer_output_folder(program, "back")
+            dev_tools._offer_output_folder(program, "b = back")
         explorer.assert_called_once_with(str(program.parent), str(program), new_window=True)
 
     def test_the_copies_have_the_order_of_their_originals_and_other_presets_follow(self):

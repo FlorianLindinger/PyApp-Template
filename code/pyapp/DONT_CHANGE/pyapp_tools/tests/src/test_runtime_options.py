@@ -1567,6 +1567,23 @@ class CompiledJumpList(unittest.TestCase):
         with mock.patch.object(sys, "argv", ["app.exe", "--multiprocessing-fork"]):
             self.assertIsNone(app_jump_list.start(entries))
 
+    @unittest.skipUnless(os.name == "nt", "Windows jump lists")
+    def test_settings_open_in_vs_code_when_it_is_installed(self):
+        entries = [("Open Settings", "editor", "C:\\data\\settings.py", "settings")]
+        with tempfile.TemporaryDirectory() as folder:
+            program, command = Path(folder).resolve() / "Code.exe", Path(folder) / "bin" / "code.cmd"
+            command.parent.mkdir()
+            program.touch()
+            command.touch()
+            for found, expected in ((str(command), str(program)), (None, "notepad.exe")):
+                with self.subTest(found=found), mock.patch("shutil.which", return_value=found), mock.patch.object(
+                    jump_list, "set_tasks"
+                ) as write:
+                    self.wait_for(app_jump_list.start(entries, delay=0))
+                    task = write.call_args.args[1][0]
+                    self.assertTrue(task.program.endswith(expected), task.program)
+                    self.assertEqual(task.arguments, '"C:\\data\\settings.py"')
+
     def test_the_setting_is_on_by_default_and_off_for_nuitkas_single_file(self):
         with tempfile.TemporaryDirectory() as folder:
             config_file = Path(folder) / "settings.json"
