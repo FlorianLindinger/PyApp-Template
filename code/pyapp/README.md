@@ -125,7 +125,10 @@ from the shipped defaults. Portable mode defaults to `code/settings.py`. Install
 file with the same name in `user_data_folder`. The Settings shortcut opens the selected copy,
 and `import settings` loads it in the launched main script and its spawned multiprocessing
 workers. Setup and app startup preserve edits
-to existing files. Existing apps without `default_settings.py` can continue using their project
+to existing files. When an update of your app adds a setting to `default_settings.py`, `import settings` also has it
+for users whose file does not name it, with the default value; their file stays as it is. Lines for settings that the app
+no longer uses do no harm. A changed default reaches only new files and files without that setting. Running
+`main.py` without the launcher loads only `code/settings.py`. Existing apps without `default_settings.py` can continue using their project
 settings file as the source for a new installed copy.
 
 Prompt modes compare settings file contents and GUI profile data. A copy that still equals the shipped
@@ -334,7 +337,7 @@ install that expires at the next exact sync, choose `scope="temporary"`.
 
 `update-app` installs another release of your app in a downloaded copy of it. Users reach it through *Check for
 updates* and *Change version* in the taskbar menu. Both titles show the installed version. Run Setup after changing
-`app_version` yourself. In a Git checkout, use `git pull`. A compiled `.exe` only opens the release page.
+`app_version` yourself. In a Git checkout, use `git pull`. A compiled `.exe` [updates itself](compilation/README.md#version-details-and-update-check).
 
 | Command | What it does |
 | --- | --- |

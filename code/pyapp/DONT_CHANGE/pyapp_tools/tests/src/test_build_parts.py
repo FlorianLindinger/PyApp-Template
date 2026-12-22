@@ -27,7 +27,7 @@ from project_location import DONT_CHANGE
 
 from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
-from pyapp.DONT_CHANGE.scripts import compiled_lifecycle
+from pyapp.DONT_CHANGE.scripts.compiled import lifecycle
 from pyapp.DONT_CHANGE.scripts.dev_tools import (
     build_jump_list,
     build_parts,
@@ -51,7 +51,7 @@ WINDOWLESS = """import sys
 sys.path.insert(0, {folder!r})
 from pathlib import Path
 import app_logs
-app_logs._show_message = lambda app, text, path, details: Path({root!r}, "message.txt").write_text(
+app_logs._show_message = lambda app, text, path, details, *_: Path({root!r}, "message.txt").write_text(
     f"{{text}}|{{path}}|{{details}}", "utf-8")
 sys.stdout = sys.stderr = None
 app_logs.start("My App", {root!r}, "1.2"{options})
@@ -78,15 +78,15 @@ class CompiledRecovery(unittest.TestCase):
                 codes: List[int] = codes,
                 marker: str = marker,
             ) -> int:
-                seen.append((env[compiled_lifecycle._RESTARTS_LEFT], env[compiled_lifecycle._RESTARTED]))
+                seen.append((env[lifecycle._RESTARTS_LEFT], env[lifecycle._RESTARTED]))
                 if marker:
-                    Path(env[compiled_lifecycle._RUN_FOLDER], marker).touch()
+                    Path(env[lifecycle._RUN_FOLDER], marker).touch()
                 return codes[len(seen) - 1]
 
             with self.subTest(title), mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(
-                compiled_lifecycle, "_wait_for_app", run
-            ), mock.patch.object(compiled_lifecycle, "RESTART_DELAY_SECONDS", 0), self.assertRaises(SystemExit):
-                compiled_lifecycle.supervise(Path("app.exe"), None, "app", [], lambda: None, 2)
+                lifecycle, "_wait_for_app", run
+            ), mock.patch.object(lifecycle, "RESTART_DELAY_SECONDS", 0), self.assertRaises(SystemExit):
+                lifecycle.supervise(Path("app.exe"), None, "app", [], lambda: None, 2)
             self.assertEqual(seen, [("2", ""), ("1", "1"), ("0", "1")][:starts])
 
     def test_the_restart_argument_is_not_passed_to_the_app(self):
@@ -95,25 +95,25 @@ class CompiledRecovery(unittest.TestCase):
                 (["app.exe", "--pyapp-restart", "x"], ["app.exe", "x"]),
                 (["app.exe"], ["app.exe"]),
             ):
-                os.environ.pop(compiled_lifecycle._REPLACE, None)
+                os.environ.pop(lifecycle._REPLACE, None)
                 replaces = len(arguments) > 1
-                compiled_lifecycle.take_restart_argument(arguments)
-                self.assertEqual((arguments, compiled_lifecycle._REPLACE in os.environ), (left, replaces))
+                lifecycle.take_restart_argument(arguments)
+                self.assertEqual((arguments, lifecycle._REPLACE in os.environ), (left, replaces))
 
     def test_only_a_native_crash_starts_the_recovery_process(self):
         for code in (1, 0xC0000005):
             with self.subTest(code=code), tempfile.TemporaryDirectory() as folder, mock.patch.dict(
                 os.environ, {"LOCALAPPDATA": folder}, clear=True
             ), mock.patch.object(sys, "argv", ["app.exe", "extra"]), mock.patch.object(
-                compiled_lifecycle.subprocess, "Popen"
+                lifecycle.subprocess, "Popen"
             ) as start, self.assertRaises(SystemExit):
                 start.return_value.wait.return_value = code
-                compiled_lifecycle.supervise(Path("app.exe"), Path("recover.txt"), "app", ["configured"], lambda: None)
+                lifecycle.supervise(Path("app.exe"), Path("recover.txt"), "app", ["configured"], lambda: None)
             self.assertEqual(start.call_count, 2 if code != 1 else 1)
-            self.assertEqual(start.call_args_list[0].kwargs["env"][compiled_lifecycle.RECOVERY_STAGE], "child")
+            self.assertEqual(start.call_args_list[0].kwargs["env"][lifecycle.RECOVERY_STAGE], "child")
             if code != 1:
                 recovery = start.call_args.kwargs["env"]
-                self.assertEqual(recovery[compiled_lifecycle.RECOVERY_STAGE], "recover")
+                self.assertEqual(recovery[lifecycle.RECOVERY_STAGE], "recover")
                 self.assertEqual(recovery["CRASH_EXIT_CODE"], str(code))
 
 
@@ -156,6 +156,28 @@ class ProgramLogs(unittest.TestCase):
         self.assertEqual(report.count("ValueError: wrong ä"), 1)
         message = (self.root / "message.txt").read_text(encoding="utf-8")
         self.assertIn("My App stopped because of an error:\n\nValueError: wrong ä|", message)
+
+    def test_variable_values_are_saved_beside_the_crash_log_and_deleted_with_it(self):
+        for number in range(2):
+            with self.subTest(number=number):
+                keep = "app_logs.KEEP = 1\n" if number else ""
+                self.run_program(
+                    f"{keep}secret = 42\nraise ValueError('wrong')",
+                    ", variables=lambda error, details: f'{details}secret = {error.__traceback__.tb_frame.f_globals[chr(115) + chr(101) + chr(99) + chr(114) + chr(101) + chr(116)]}'",
+                )
+        reports = [path for path in (self.root / "crash logs").glob("*.txt") if "_variables" not in path.name]
+        self.assertEqual(len(reports), 2)
+        for report in reports:
+            values = report.with_name(report.stem + "_variables.txt").read_text(encoding="utf-8")
+            self.assertTrue(values.endswith("secret = 42"))
+            self.assertNotIn("secret = 42", report.read_text(encoding="utf-8").replace("secret = 42\n", "", 1))
+        with mock.patch.object(app_logs, "KEEP", 1):
+            app_logs._delete_old(self.root / "crash logs", app_logs.CRASH_LOG_NAME)
+        self.assertEqual(len(list((self.root / "crash logs").glob("*.txt"))), 2)
+
+    def test_too_large_variable_values_are_not_saved(self):
+        self.run_program("raise ValueError('wrong')", ", variables=lambda error, details: 'x' * 1_000_001")
+        self.assertEqual(len(self.texts("crash logs")), 1)
 
     def test_an_error_after_which_the_program_continues_is_only_logged(self):
         # What a GUI toolkit does with an error in a button's function.
@@ -366,7 +388,7 @@ class UpdateHint(unittest.TestCase):
     def check(self, newest: str, state: Path, version: str = "1.0", answer: bool = True) -> Tuple[int, int]:
         """How often GitHub was asked and the message shown."""
         with mock.patch.object(
-            app_update_hint, "_newest_release", return_value=(newest, "https://example.com")
+            app_update_hint, "newest_release", return_value=app_update_hint.Release(newest, "https://example.com")
         ) as asked, mock.patch.object(app_update_hint, "_ask", return_value=answer) as shown, mock.patch.object(
             app_update_hint.webbrowser, "open"
         ):
@@ -383,9 +405,49 @@ class UpdateHint(unittest.TestCase):
                 state.write_text(json.dumps({**saved, "checked": 1}), encoding="utf-8")
                 self.assertEqual(self.check(newest, state), (1, shown), newest)
 
+    def test_only_a_file_that_clearly_belongs_to_this_build_is_installed(self):
+        digest = "sha256:" + "a" * 64
+
+        def files(*names: str, checksum: str = digest) -> List[Dict[str, Any]]:
+            return [{"name": name, "digest": checksum, "browser_download_url": name} for name in names]
+
+        first, second = "app-v2-windows-1-fast.exe", "app-v2-windows-2-my-own.exe"
+        for title, assets, preset, expected in (
+            ("one program", files("app-v2-windows.exe", "app-v2.zip"), "any", "app-v2-windows.exe"),
+            ("the same preset", files(first, second), "my own", second),
+            ("another preset", files(first, second), "other", ""),
+            ("unknown preset", files(first, second), "", ""),
+            ("an installer", files("app-setup.exe"), "any", ""),
+            ("no checksum", files("app.exe", checksum=""), "any", ""),
+            ("nothing", files(), "any", ""),
+        ):
+            with self.subTest(title):
+                self.assertEqual(app_update_hint.program_file(assets, preset)[0], expected)
+
+    def test_a_release_from_another_address_is_only_shown(self):
+        for address, installs in (
+            ("https://github.com/me/app/releases/download/v2/a.exe", True),
+            ("https://x.y/a.exe", False),
+        ):
+            asset = {"name": "a.exe", "digest": "sha256:" + "a" * 64, "browser_download_url": address}
+            answer = io.BytesIO(json.dumps({"tag_name": "v2", "assets": [asset]}).encode())
+            with self.subTest(address), mock.patch("urllib.request.urlopen", return_value=answer):
+                self.assertEqual(bool(app_update_hint.newest_release("me/app").file), installs)
+        self.assertRaises(ValueError, app_update_hint.newest_release, "https://github.com/me/app")
+
+    def test_the_person_chooses_between_installing_and_the_page(self):
+        release = app_update_hint.Release("v2", "https://example.com", "https://example.com/a.exe", "a" * 64)
+        for answer, installed, opened in ((0, 1, 0), (1, 0, 1), (2, 0, 0), (-1, 0, 0)):
+            install = mock.Mock()
+            with self.subTest(answer=answer), mock.patch.object(
+                text_dialog, "show", return_value=answer
+            ), mock.patch.object(app_update_hint.webbrowser, "open") as page:
+                app_update_hint.offer("App", "1", release, install)
+                self.assertEqual((install.call_count, page.call_count), (installed, opened))
+
     def test_problems_show_nothing(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
-            app_update_hint, "_newest_release", side_effect=OSError("offline")
+            app_update_hint, "newest_release", side_effect=OSError("offline")
         ), mock.patch.object(app_update_hint, "_ask") as shown:
             app_update_hint._check("App", "1.0", "me/app", Path(folder, "state.json"), 0)
             shown.assert_not_called()
@@ -740,6 +802,11 @@ class BuildParts(unittest.TestCase):
             [sys.executable, "-c", code], env=self.with_launcher(env), capture_output=True, text=True, check=True
         )
         menu, info = shown.stdout.splitlines()
+        # A file from an older version of the app gets what it does not name from the build.
+        (data / "settings.py").write_text("own = 1\n", encoding="utf-8")
+        older = code.replace("settings.answer == 42", "(settings.answer, settings.own) == (42, 1)")
+        subprocess.run([sys.executable, "-c", older], env=self.with_launcher(env), capture_output=True, check=True)  # noqa: S603
+        (data / "settings.py").write_bytes(settings_seed.read_bytes())
         logs, open_settings, filled, licenses_entry = json.loads(menu)
         metadata = json.loads(info)
         self.assertEqual(metadata["user_state_id"], "org.app")
@@ -776,6 +843,39 @@ class BuildParts(unittest.TestCase):
                     self.assertIn("xterm.js", licenses)
             private = build_parts._licenses(parts._replace(github_page="", browser=False), self.folder, sys.executable)
         self.assertNotIn("github.com", private)
+
+    def test_a_console_build_knows_its_window_and_the_end_of_the_main_script(self):
+        s = SimpleNamespace(
+            program_name="App",
+            app_version="1.2",
+            terminal_text_color="A",
+            show_program_name_banner=True,
+            confirm_on_close="prompt",
+            close_after_success=True,
+            bring_to_front_after_failure=True,
+            open_log_file_after_keyboard_interrupt=True,
+            print_prefix="%H | ",
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as warning:
+            options = build_parts._options(s, True, "terminal")
+        self.assertIn("confirm_on_close", warning.getvalue())
+        console = options["console"]
+        self.assertEqual((console["colors"], console["confirm_on_close"]), ("0A", "close"))
+        self.assertEqual(console["below_banner"], "v1.2\n\n")
+        self.assertTrue(console["banner"])
+        end = options["end"]
+        self.assertEqual(
+            (end["success"], end["failure"], end["keyboard_interrupt"]), (["close"], ["to_front"], ["open_log"])
+        )
+        self.assertEqual(options["output"]["print_prefix"], "%H | ")
+        self.assertEqual(build_parts._options(s, True, "browser")["console"]["confirm_on_close"], "prompt")
+        self.assertEqual(build_parts._options(s, True)["end"]["failure"], [])
+        self.add(build_parts.Parts("App", console=True, options=options), "pyinstaller")
+        self.assertTrue((self.folder / "outcome-failure.ico").is_file())
+        (script,) = build_parts.end_scripts(self.folder, "pyinstaller")
+        compile(Path(script).read_text(encoding="utf-8"), script, "exec")
+        self.assertEqual(build_parts.end_scripts(self.folder, "nuitka"), [])
+        self.assertIn(repr("\n" + build_parts.END_CODE), build_parts.NUITKA_PLUGIN)
 
     def test_license_copy_is_only_needed_for_a_taskbar_entry(self):
         for has_entry in (True, False):
@@ -827,6 +927,10 @@ class BuildParts(unittest.TestCase):
         self.assertEqual((parts.github_page, parts.help_url), ("https://github.com/me/app", ""))
         console = build_parts.parts_for(SimpleNamespace(**values), "terminal")
         self.assertEqual((console.splash, console.update_repository), (False, ""))
+        self.assertTrue(parts.update_hint)
+        values["taskbar_jump_list"] = {"check_for_updates": "on"}
+        asked = build_parts.parts_for(SimpleNamespace(**values), "terminal", preset="fast")
+        self.assertEqual((asked.update_repository, asked.update_hint, asked.preset), ("me/app", False, "fast"))
         values["github_repository"] = ""  # one found through the git remote may be private
         unnamed = build_parts.parts_for(SimpleNamespace(**values), "no_terminal")
         self.assertEqual((unnamed.update_repository, unnamed.report_url, unnamed.github_page), ("", "", ""))
@@ -853,8 +957,10 @@ class BuildParts(unittest.TestCase):
         self.assertEqual(options["end"]["sounds"]["success"], "sound-success.wav")
         self.assertEqual(options["end"]["sounds"]["failure"].lower(), r"%windir%\media\notify.wav")
         self.assertEqual([path.name for path in data], ["sound-success.wav"])
-        self.add(parts, "nuitka")
+        self.assertIsNone(options["console"])
+        self.add(parts._replace(update_repository="me/app", update_hint=True, preset="fast"), "nuitka")
         code = (self.folder / build_parts.PACKAGE / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("preset='fast'", code)
         compile(code, "package", "exec")
         self.assertIn("'restart_after_crash': 2", code)
 

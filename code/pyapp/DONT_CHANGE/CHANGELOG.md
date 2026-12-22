@@ -4,6 +4,31 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+**What to do:** run `update-launcher`, then Setup. Build compiled apps again to get their new features.
+
+**Compiled apps update themselves.** When a newer release has a matching `.exe`, the program offers to install it:
+it downloads the file, compares the checksum from GitHub, asks before the restart and replaces the old `.exe`.
+*Check for updates* in the taskbar menu does the same at any time. Before, both only opened the release page.
+Versions that are already installed still open the page, so their users get this with their next manual update. See
+[the requirements](../compilation/README.md#version-details-and-update-check).
+
+**Compiled apps follow more settings:**
+
+- `execution_timeout_seconds`, `working_directory`, `on_ctrl_c` and the prefixes for prints, input and logs.
+- Console builds that open their own window have its colors, title, banner, opacity, buttons and `confirm_on_close`,
+  show the result at the end and **stay open until Enter**, unless `on_success`, `on_failure` or `on_ctrl_c` contains
+  `close` for that end. Programs started from a script or an open terminal still end at once.
+- `close`, `flash`, `highlight` and `to_front` in `on_success` and `on_failure`, in console and browser builds.
+- Crash logs come with the values of the variables, in a second file that is never sent with a problem report.
+- `raise SystemExit(1)` counts as a failure, like `sys.exit(1)`.
+
+**Other changes:**
+
+- `import settings` also has the settings that an update of your app added to `default_settings.py`, when the user's
+  older `settings.py` does not name them. Before, the app failed with an `AttributeError`. The user's file stays as it is.
+- *Change version* also appears in the taskbar menu of apps whose `taskbar_jump_list` is older than this entry.
+  Set `"change_version": "off"` to hide it.
+
 ## 2.0.0 - 2026-12-22
 
 **What to do:** run `update-launcher --allow-major`, then Setup.

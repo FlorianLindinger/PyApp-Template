@@ -26,7 +26,8 @@ from project_location import DONT_CHANGE
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
-from pyapp.DONT_CHANGE.scripts import compiled_extras, config, console_tools, instance_policy
+from pyapp.DONT_CHANGE.scripts import config, console_tools, instance_policy
+from pyapp.DONT_CHANGE.scripts.compiled import extras
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
 from pyapp.DONT_CHANGE.scripts.dev_tools import (
     build_jump_list,
@@ -1503,19 +1504,19 @@ class CompiledJumpList(unittest.TestCase):
     def test_only_entries_that_work_without_the_launcher_are_built_in(self):
         entries = self.entries()
         self.assertEqual(
-            [kind for _, kind, _, _ in entries], ["folder", "separator", "signal", "separator", "url", "url"]
+            [kind for _, kind, _, _ in entries], ["folder", "separator", "signal", "separator", "url", "start"]
         )
         self.assertEqual(entries[4][0], "Tell us")
         self.assertIn("github.com/me/app/issues/new", entries[4][2])
-        self.assertEqual(entries[5][2], "https://github.com/me/app/releases/latest")
+        self.assertEqual(entries[5][2], "--pyapp-update")
 
-    def test_the_update_entries_show_the_version_and_open_the_release_pages(self):
+    def test_the_update_entries_show_the_version_and_update_or_open_the_releases(self):
         menu = {"check_for_updates": "on", "change_version": "on"}
         entries = self.entries(taskbar_jump_list=menu, app_version="v1.2.0")
         self.assertEqual(
             [(title, address) for title, _, address, _ in entries],
             [
-                ("Check for updates (v1.2.0)", "https://github.com/me/app/releases/latest"),
+                ("Check for updates (v1.2.0)", "--pyapp-update"),
                 ("Change version (v1.2.0)", "https://github.com/me/app/releases"),
             ],
         )
@@ -1583,7 +1584,7 @@ class CompiledJumpList(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows jump lists")
     def test_a_signal_task_writes_the_file_it_names(self):
         with tempfile.TemporaryDirectory(prefix="with&(special)^") as folder:
-            signal = compiled_extras.MenuRequests(Path(folder)).path("stop")
+            signal = extras.MenuRequests(Path(folder)).path("stop")
             entries = [("Stop", "signal", str(signal), "stop"), ("Restart", "start", "--again", "restart")]
             with mock.patch.object(jump_list, "set_tasks") as write:
                 self.wait_for(app_jump_list.start(entries, delay=0, program="C:\\app.exe"))

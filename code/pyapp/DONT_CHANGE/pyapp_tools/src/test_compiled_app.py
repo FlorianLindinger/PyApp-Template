@@ -6,7 +6,9 @@
 Each program is a single .exe without a console, started without Python and uv on PATH. It checks its
 version details, a module loaded by name, worker processes, the log, the license texts, installing and
 deleting a package, pyapp_api, the taskbar menu, the restart after a crash, launcher and EXE settings parity,
-the crash messages of a Python error and of an interpreter crash, and uninstalling.
+the crash messages of a Python error and of an interpreter crash, and uninstalling. A second program with
+a console checks its window, the prefixes, the working directory, the end of every kind of run (exit
+codes, time limit, Ctrl+C) and how an update replaces the .exe.
 
 Its windows open on a desktop nobody sees and the checks answer them there. Set PYAPP_TEST_VISIBLE_WINDOWS=1
 to watch them; only then does the check know a taskbar and tray. The program has a unique name; its disposable data folder and its files in AppData and in the Recycle Bin are removed afterwards.
@@ -24,11 +26,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from ctypes import wintypes
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from unittest import mock
 
 import _ui
 from _hidden_desktop import hidden, is_hidden
@@ -36,8 +41,11 @@ from _paths import CODE_DIR, DONT_CHANGE_DIR, VENV_PYTHON
 from test_compilation_presets import copy_launcher
 
 sys.path.insert(0, str(CODE_DIR))
+from pyapp.DONT_CHANGE.browser_terminal.pseudoconsole import PseudoConsole
+from pyapp.DONT_CHANGE.scripts.compiled import update
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
+from pyapp.DONT_CHANGE.scripts.standalone import app_uninstall
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import locations, open_state
@@ -325,6 +333,32 @@ if __name__ == "__main__":
     multiprocessing.freeze_support()
     main()
 '''
+CONSOLE_MAIN = """import json
+import os
+import sys
+import time
+from pathlib import Path
+
+task = sys.argv[1]
+print(f"runs {task}")
+print("folder " + os.getcwd())
+if task == "exit code":
+    raise SystemExit(3)
+if task == "sys.exit":
+    sys.exit(4)
+if task == "error":
+    secret_value = 42
+    raise ValueError("an error on purpose")
+if task in ("hang", "interrupt"):
+    print("waiting")
+    while True:
+        time.sleep(0.1)
+if task == "updated":
+    Path(sys.argv[2]).write_text(json.dumps([sys.executable, os.getcwd()]), encoding="utf-8")
+print("last line")
+"""
+TIME_LIMIT_SECONDS = 25  # longer than the other checks of the console program need
+CLOSE_PROMPT = "Press Enter to close this window."
 REPO_START = """import json
 import subprocess
 import sys
@@ -367,6 +401,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_true",
         help="check settings, profiles and window lifecycle without the other checks",
     )
+    parser.add_argument("--console-only", action="store_true", help="check only the program with a console")
     arguments = parser.parse_args(argv)
     compilers = arguments.compilers or list(PRESETS)
     unknown = [name for name in compilers if name not in PRESETS]
@@ -384,9 +419,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             name = f"PyApp exe test {uuid.uuid4().hex[:8]}"
             app = _App(name, Path(folder).resolve(), backend)
             try:
-                _ui.step(f"Building with {compile_presets.BACKENDS[backend][1]} ...")
-                _build(app, backend)
-                results += [(backend, check, result) for check, result in _check(app, arguments.parity_only)]
+                (app.source / "plugins").mkdir(parents=True)
+                copy_launcher(app.source)
+                if not arguments.console_only:
+                    _ui.step(f"Building with {compile_presets.BACKENDS[backend][1]} ...")
+                    _build(app, backend)
+                    results += [(backend, check, result) for check, result in _check(app, arguments.parity_only)]
+                if not arguments.parity_only:
+                    results += [(backend, check, result) for check, result in _check_console_program(app)]
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 results.append((backend, "build", f"failed: {error}"))
             finally:
@@ -497,8 +537,6 @@ class _App:
 
 def _build(app: _App, backend: str) -> None:
     source = app.source
-    (source / "plugins").mkdir(parents=True)
-    copy_launcher(source)
     main_script = source / "main.py"
     launcher = source / "pyapp" / "DONT_CHANGE"
     data = launcher / "data"
@@ -522,8 +560,6 @@ def _build(app: _App, backend: str) -> None:
     package.mkdir()
     python = str(VENV_PYTHON)
     versions = [f"{name}=={version}" for name, version in sorted(compilation.installed_packages(python).items())]
-    from types import SimpleNamespace
-
     settings = SimpleNamespace(
         program_name=app.name,
         app_version=VERSION,
@@ -557,24 +593,28 @@ def _build(app: _App, backend: str) -> None:
             "issue_log_lines": 20,
         },
     )
+    named = [
+        OPTIONS[backend] + name for name in named_modules(main_script, [main_script, *source.glob("plugins/*.py")])
+    ]
+    _compile(app, main_script, parts, package, output, [*build.extra_args, *named])
+
+
+def _compile(
+    app: _App, main_script: Path, parts: build_parts.Parts, package: Path, output: Path, extra: List[str]
+) -> None:
+    """Build app.program with the launcher's parts, as compile-app does."""
+    python, backend = str(VENV_PYTHON), app.backend
     with compilation.temporary_compiler(python, backend, fallback_dir=app.work) as env:
-        extra = [
-            *build.extra_args,
-            *(
-                OPTIONS[backend] + name
-                for name in named_modules(main_script, [main_script, *source.glob("plugins/*.py")])
-            ),
-        ]
         extra += build_parts.add_to_build(parts, package, python, backend, env, extra)
         if backend == "nuitka":
             extra += ["--assume-yes-for-downloads", "--jobs=2", "--enable-plugin=tk-inter"]
         command = compilation.build_command(
-            python, main_script, False, extra, output, backend, build_parts.file_name(app.name)
-        )
+            python, main_script, parts.console, extra, output, backend, build_parts.file_name(app.name)
+        ) + build_parts.end_scripts(package, backend)
         # The app's Python runs the compiler with the preset's options.
         built = subprocess.run(  # noqa: S603
             command,
-            cwd=source,
+            cwd=main_script.parent,
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -585,7 +625,7 @@ def _build(app: _App, backend: str) -> None:
     programs = [path for path in compilation.built_programs(output) if path.name == app.program.name]
     if built.returncode or not programs:
         raise RuntimeError(f"the build failed (exit code {built.returncode})")
-    app.program.parent.mkdir()
+    app.program.parent.mkdir(exist_ok=True)
     # Nuitka leaves the folder a single file was made from beside it: the outer one is the result.
     shutil.copyfile(str(min(programs, key=lambda path: len(path.parts))), str(app.program))
 
@@ -870,6 +910,209 @@ def _check_uninstall(app: _App) -> None:
         _expect(f"{path.name} still exists", path.exists(), False)
     _expect("the folder in AppData still exists", app.local.exists(), False)
     _expect("the person's own file is still there", app.measurement.exists(), True)
+
+
+def _check_console_program(windowed: _App) -> List[Tuple[str, str]]:
+    """Build a small program with a console and check what only such a program has."""
+    app = _App(windowed.name + " console", windowed.work / "console", windowed.backend)
+    try:
+        _ui.step("Building a console program ...")
+        _build_console(app, windowed.source)
+        checks: Sequence[Tuple[str, Callable[[_App], None]]] = (
+            ("console window, prefixes, folder", _check_console_window),
+            ("exit codes, time limit and Ctrl+C", _check_console_ends),
+            ("variable values of a crash", _check_console_crash),
+            ("update from the menu, new .exe", _check_console_update),
+        )
+        results = []
+        for title, check in checks:
+            _ui.step(title)
+            try:
+                check(app)
+                results.append((title, "passed"))
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                results.append((title, f"failed: {error}"))
+        return results
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        return [("console build", f"failed: {error}")]
+    finally:
+        app.clean_up()
+
+
+def _build_console(app: _App, source: Path) -> None:
+    """``source`` has the copy of the launcher, which the compilers find beside the main script."""
+    package, output = app.work / "parts", app.work / "output"
+    for folder in (package, app.program.parent / "data"):
+        folder.mkdir(parents=True)
+    script = source / "console_main.py"
+    script.write_text(CONSOLE_MAIN, encoding="utf-8")
+    settings = SimpleNamespace(
+        program_name=app.name,
+        app_version=VERSION,
+        github_repository="example/app",
+        check_for_app_updates=True,
+        user_data_folder=str(app.documents),
+        user_state_id=app.name,
+        working_directory="data",
+        execution_timeout_seconds=TIME_LIMIT_SECONDS,
+        stop_timeout_seconds=2.0,
+        show_program_name_banner=True,
+        print_prefix="[P] ",
+        close_after_keyboard_interrupt=True,
+        title_after_failure="It failed",
+        taskbar_jump_list={"check_for_updates": "on"},
+    )
+    parts = build_parts.parts_for(settings, "terminal", jump_list=True, compiler=app.backend)
+    build = compile_presets.load_options(PRESETS[app.backend], None, None, config=app.work / "no_settings.json")
+    _compile(app, script, parts, package, output, list(build.extra_args))
+
+
+class _Console:
+    """The program in a console of its own, which nobody sees."""
+
+    def __init__(self, app: _App, *arguments: str) -> None:
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("PYTHON", "VIRTUAL_ENV"))}
+        env["LOCALAPPDATA"] = str(app.local.parent)
+        self.started = time.monotonic()
+        self.console = PseudoConsole([str(app.program), *arguments], env, 160, 60, str(app.work))
+        self.output = b""
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def close(self) -> None:
+        if self.console.wait(0) is None:
+            terminate_tree(self.console.pid)
+        self.console.close()
+
+    def wait_for(self, text: str) -> str:
+        """The output once ``text`` is in it."""
+        end = time.monotonic() + RUN_TIMEOUT_SECONDS
+        while text not in self.output.decode("utf-8", "replace"):
+            if self.console.wait(0) is not None:
+                # After raise SystemExit() a second start shows the result a moment later.
+                end = min(end, time.monotonic() + 15)
+            if time.monotonic() > end:
+                raise RuntimeError(f"{text!r} did not appear in {self.output!r}")
+            time.sleep(0.1)
+        return self.output.decode("utf-8", "replace")
+
+    def exit_code(self) -> int:
+        code = self.console.wait(RUN_TIMEOUT_SECONDS)
+        if code is None:
+            raise RuntimeError(f"The program did not end: {self.output!r}")
+        return code
+
+    def _read(self) -> None:
+        data = self.console.read()
+        while data:
+            self.output += data
+            data = self.console.read()
+
+
+def _check_console_window(app: _App) -> None:
+    with contextlib.closing(_Console(app, "end")) as run:
+        shown = run.wait_for(CLOSE_PROMPT)
+        for text in (
+            "[P] runs end",
+            f"[P] folder {app.program.parent / 'data'}",
+            f"v{VERSION}",
+            "finished successfully",
+        ):
+            _expect(f"{text!r} in the window", text in shown, True)
+        _expect("the end message has the prefix", f"[P] {app.name}" in shown, False)
+        _expect("the window stays open", run.console.wait(1), None)
+        run.console.write(b"\r")
+        _expect("exit code", run.exit_code(), 0)
+    # In a script or another program's console nothing waits, and the output is only the app's.
+    piped = _run_piped(app, "end")
+    _expect("piped exit code", piped.returncode, 0)
+    lines = piped.stdout.decode("utf-8", "replace").splitlines()
+    _expect("piped output", (lines[0], lines[-1]), ("[P] runs end", "[P] last line"))
+
+
+def _check_console_ends(app: _App) -> None:
+    for task, code in (("exit code", 3), ("sys.exit", 4)):
+        _expect(f"exit code of {task} in a pipe", _run_piped(app, task).returncode, code)
+        with contextlib.closing(_Console(app, task)) as run:
+            shown = run.wait_for(CLOSE_PROMPT)
+            _expect(f"message after {task}", f"ended with exit code {code}." in shown, True)
+            _expect(f"title after {task}", "It failed" in shown, True)
+            run.console.write(b"\r")
+            _expect(f"exit code of {task}", run.exit_code(), code)
+    with contextlib.closing(_Console(app, "hang")) as run:
+        run.wait_for("execution_timeout_seconds")
+        elapsed = time.monotonic() - run.started
+        _expect("stopped at the time limit", TIME_LIMIT_SECONDS <= elapsed < 2 * TIME_LIMIT_SECONDS, True)
+        run.wait_for(CLOSE_PROMPT)
+        run.console.write(b"\r")
+        _expect("the time limit is a failure", run.exit_code() != 0, True)
+    with contextlib.closing(_Console(app, "interrupt")) as run:
+        run.wait_for("[P] waiting")
+        run.console.write(b"\x03")
+        run.exit_code()
+        _expect("on_ctrl_c closes the window", CLOSE_PROMPT in run.output.decode("utf-8", "replace"), False)
+
+
+def _check_console_crash(app: _App) -> None:
+    _expect("exit code", _run_piped(app, "error").returncode, 1)
+    (values,) = (app.documents / CRASH_LOGS).glob("*_variables.txt")
+    text = values.read_text(encoding="utf-8")
+    _expect("the value is in the file", "secret_value = 42" in text and "an error on purpose" in text, True)
+
+
+def _check_console_update(app: _App) -> None:
+    env = {**os.environ, "LOCALAPPDATA": str(app.local.parent)}
+    asked = subprocess.Popen([str(app.program), update.ARGUMENT], cwd=app.work, env=env)  # noqa: S603 - built here
+    try:
+        end = time.monotonic() + 60
+        while not _find_window(app.name) and time.monotonic() < end:
+            time.sleep(0.2)
+        window = _find_window(app.name)
+        # example/app has no releases, and a PC without internet cannot ask.
+        text = _window_text(window) if window else ""
+        _expect("the menu entry tells the result", "Could not look for a newer version" in text, True)
+        _click(window, FIRST_BUTTON + 1)
+        _expect("the main script did not start", asked.wait(timeout=20), 0)
+    finally:
+        if asked.poll() is None:
+            terminate_tree(asked.pid)
+    # The same program with a few more bytes is a different file that still runs.
+    old = app.program.read_bytes()
+    new = app.local / "update" / "v2" / app.program.name
+    new.parent.mkdir(parents=True)
+    new.write_bytes(old + bytes(16))
+    result = app.work / "updated.json"
+    with contextlib.closing(_Console(app, "hang")) as running:
+        running.wait_for("[P] waiting")
+        with mock.patch.dict(os.environ, LOCALAPPDATA=str(app.local.parent)):  # where the running copy is registered
+            updating = update.start_update(new, app.program, ("updated", str(result)), str(app.work))
+        try:
+            _wait_for_file(result)
+        except RuntimeError as error:
+            window = _find_window(app.name)
+            shown = _window_text(window) if window else "no message"
+            raise RuntimeError(f"The update did not finish ({shown}): {running.output[-600:]!r}") from error
+        finally:
+            if updating.poll() is None:
+                terminate_tree(updating.pid)
+        _expect("the updated program ended", app_uninstall._wait(app.program), True)
+        _expect("the running copy was closed", running.console.wait(5) is not None, True)
+    _expect("the .exe is the new one", app.program.read_bytes() == old + bytes(16), True)
+    _expect("nothing else is beside it", [path.name for path in app.program.parent.glob("*.exe")], [app.program.name])
+
+
+def _run_piped(app: _App, task: str) -> subprocess.CompletedProcess[bytes]:
+    env = {**os.environ, "LOCALAPPDATA": str(app.local.parent)}
+    return subprocess.run(  # noqa: S603 - the program that was just built
+        [str(app.program), task],
+        cwd=app.work,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=RUN_TIMEOUT_SECONDS,
+        check=False,
+    )
 
 
 def _expect(what: str, found: object, expected: object) -> None:

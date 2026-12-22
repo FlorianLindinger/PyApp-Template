@@ -29,6 +29,8 @@ from typing import IO, Callable, List, NamedTuple, Optional, Tuple, Type
 from urllib.parse import quote, urlencode
 
 LOGS, CRASH_LOGS = "logs", "crash logs"
+VARIABLES = "_variables"  # added to the name of the crash log for the file with the variable values
+VARIABLES_MAX_BYTES = 1_000_000  # larger files are slow to open
 LOG_NAME, CRASH_LOG_NAME = "log_%Y-%m-%d_%H-%M-%S.txt", "crash_log_%Y-%m-%d_%H-%M-%S.txt"
 KEEP = 50  # files in each of the two folders; older ones are deleted
 # How faulthandler starts its report of an interpreter crash.
@@ -48,6 +50,7 @@ def start(
     file_names: Tuple[str, str] = (LOG_NAME, CRASH_LOG_NAME),
     on_crash: Optional[Callable[[Optional[Path], str], bool]] = None,
     quiet: bool = False,
+    variables: Optional[Callable[[BaseException, str], str]] = None,
 ) -> Optional[Path]:
     """Start logging; returns the log file, None with a console or where nothing can be written.
 
@@ -72,13 +75,16 @@ def start(
         Called with the crash log and the error when the main script failed. True: show no message then.
     quiet
         True: do not tell about an interpreter crash of the last run; its log still moves to the crash logs.
+    variables
+        Called with an error and its traceback; returns the values of its variables, which are saved in a file of
+        their own beside the crash log, because they can be secret. Default: no such file.
     """
     global _active
     # multiprocessing starts the same .exe again for every worker.
     if os.name != "nt" or "--multiprocessing-fork" in sys.argv:
         return None
     root = Path(folder)
-    app = _App(name, version, report_url, build, file_names, on_crash)
+    app = _App(name, version, report_url, build, file_names, on_crash, variables)
     header = f"{f'{name} {version}'.strip()}, started {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
     header += f"Python {platform.python_version()}, {platform.platform()}\n"
     header += f"Compiled: {build}\n\n" if build else "\n"
@@ -106,7 +112,9 @@ def save_error(error: BaseException, note: str = "") -> Optional[Path]:
     title = "Handled error (the program kept running)" + (f": {note}" if note else "")
     details = "".join(traceback.format_exception(type(error), error, error.__traceback__))
     report = _printed(_active.log, _active.header)
-    return _save_crash_log(_active.root, f"{report}\n{title}\n\n{details}", _active.app.file_names[1])
+    path = _save_crash_log(_active.root, f"{report}\n{title}\n\n{details}", _active.app.file_names[1])
+    _save_variables(_active.app, path, error, details)
+    return path
 
 
 def system_line(name: str, version: str = "", build: str = "") -> str:
@@ -165,6 +173,7 @@ class _App(NamedTuple):
     build: str = ""
     file_names: Tuple[str, str] = (LOG_NAME, CRASH_LOG_NAME)
     on_crash: Optional[Callable[[Optional[Path], str], bool]] = None
+    variables: Optional[Callable[[BaseException, str], str]] = None
 
 
 class _Active(NamedTuple):
@@ -196,7 +205,9 @@ def _redirect(log: Path, header: str) -> None:
             if unused:  # nothing to read in it
                 faulthandler.disable()
                 for output in ("stdout", "stderr"):
-                    if getattr(sys, output) is stream:
+                    current = getattr(sys, output)
+                    # With log prefixes, a splitter writes to the log.
+                    if current is stream or getattr(current, "log_stream", None) is stream:
                         setattr(sys, output, None)
                 stream.close()
                 log.unlink()
@@ -208,21 +219,30 @@ def _crash_hook(app: _App, root: Path, header: str, log: Optional[Path], previou
     def hook(kind: Type[BaseException], error: BaseException, trace: Optional[TracebackType]) -> None:
         previous(kind, error, trace)  # prints it, so it is in the log or the console
         # GUI toolkits also report errors in button clicks etc. here, and the program continues.
-        if trace is None or not _in_main_script(trace) or issubclass(kind, KeyboardInterrupt):
+        if trace is None or not _in_main_script(trace):
+            return
+        if issubclass(kind, KeyboardInterrupt):
+            if log is not None and getattr(sys, "frozen", False):
+                _end_without_second_message()
             return
         details = "".join(traceback.format_exception(kind, error, trace))
         report = _printed(log, header)
-        if details.strip() not in report:  # printed elsewhere, or in another format
+        # Printed elsewhere or in another format? Line by line, because a log can have prefixes.
+        if not all(line in report for line in details.splitlines()):
             report += details
         path = _save_crash_log(root, report, app.file_names[1])
+        variables = _save_variables(app, path, error, details)
         summary = "".join(traceback.format_exception_only(kind, error)).strip()
         silent = app.on_crash is not None and app.on_crash(path, summary[-600:])
         if log is None and sys.stderr is not None:
             if path is not None:
                 print(f"\nCrash log: {path}", file=sys.stderr)
+            if variables is not None:
+                print(f"Variable values: {variables}", file=sys.stderr)
         else:
             if not silent:
-                _show_message(app, f"{app.name} stopped because of an error:\n\n{summary[-600:]}", path, details)
+                text = f"{app.name} stopped because of an error:\n\n{summary[-600:]}"
+                _show_message(app, text, path, details, variables)
             if getattr(sys, "frozen", False):
                 _end_without_second_message()
 
@@ -295,7 +315,24 @@ def _save_crash_log(root: Path, report: str, pattern: str) -> Optional[Path]:
     return None
 
 
-def _show_message(app: _App, text: str, path: Optional[Path], details: str) -> None:
+def _save_variables(app: _App, crash_log: Optional[Path], error: BaseException, details: str) -> Optional[Path]:
+    """Write the variable values beside the crash log; None without any or when they are too large."""
+    if app.variables is None or crash_log is None:
+        return None
+    with contextlib.suppress(Exception):  # e.g. a variable that cannot be shown
+        data = app.variables(error, details).encode("utf-8", "backslashreplace")
+        if data and len(data) <= VARIABLES_MAX_BYTES:
+            path = _variables_file(crash_log)
+            path.write_bytes(data)
+            return path
+    return None
+
+
+def _variables_file(crash_log: Path) -> Path:
+    return crash_log.with_name(crash_log.stem + VARIABLES + crash_log.suffix)
+
+
+def _show_message(app: _App, text: str, path: Optional[Path], details: str, variables: Optional[Path] = None) -> None:
     """Show the error and keep the dialog open until the user closes it."""
     from .clipboard import copy_to_clipboard
 
@@ -303,6 +340,8 @@ def _show_message(app: _App, text: str, path: Optional[Path], details: str) -> N
     if path is not None:
         text += f"\n\nThe report is saved in\n{path}"
         choices.append(("Open the crash log", lambda: os.startfile(path)))  # noqa: S606 - the file just written
+    if variables is not None:
+        text += f"\n\nThe values of its variables, which can contain passwords or personal data, are in\n{variables}"
     if app.report_url:
         choices.append(("Report the problem ...", lambda: webbrowser.open(_issue_address(app, details))))
     choices.append(("Copy traceback", lambda: copy_to_clipboard(details)))
@@ -377,5 +416,6 @@ def _files(folder: Path, pattern: str) -> List[Path]:
 
 def _delete_old(folder: Path, pattern: str) -> None:
     for path in _files(folder, pattern)[:-KEEP]:
-        with contextlib.suppress(OSError):  # still in use
-            path.unlink()
+        for file in (path, _variables_file(path)):
+            with contextlib.suppress(OSError):  # still in use, or no variable values
+                file.unlink()

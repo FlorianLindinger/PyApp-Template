@@ -445,6 +445,7 @@ def fill_missing_settings(module: Union[ModuleType, SimpleNamespace]) -> List[st
             filled.remove(name)  # the project sets the whole path: no note about the name
     _fill_older_settings(module)
     _apply_event_actions(module, filled)
+    _add_newer_menu_entries(module)
     vars(module)["MISSING_SETTINGS_FILLED_IN"] = filled
     return filled
 
@@ -478,6 +479,22 @@ def _apply_event_actions(module: Union[ModuleType, SimpleNamespace], filled: Lis
             # The list then says what really happens, e.g. for settings-diff.
             setattr(module, event, [action for action, name in actions.items() if getattr(module, name) is True])
     vars(module)["EVENT_SETTINGS_TWICE"] = both
+
+
+def _add_newer_menu_entries(module: Union[ModuleType, SimpleNamespace]) -> None:
+    """Show change_version also in apps whose taskbar_jump_list was written before the entry existed.
+
+    "off" in the app's list hides it. Without check_for_updates the app chose not to offer updates.
+    """
+    menu = getattr(module, "taskbar_jump_list", None)
+    if not isinstance(menu, dict) or "change_version" in menu or menu.get("check_for_updates", "off") == "off":
+        return
+    entries: Dict[object, object] = {}
+    for name, mode in menu.items():
+        entries[name] = mode
+        if name == "check_for_updates":
+            entries["change_version"] = "on"
+    vars(module)["taskbar_jump_list"] = entries
 
 
 def assigned_names(node: ast.AST) -> List[str]:
