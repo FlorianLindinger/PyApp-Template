@@ -872,8 +872,12 @@ def _check_error(app: _App) -> None:
     code, _, texts = app.run("error", [(app.name, FIRST_BUTTON + close)])
     _expect("the program failed", code != 0, True)
     _expect("the message names the error", "an error on purpose" in texts[0], True)
-    logs = list((app.documents / CRASH_LOGS).glob("*.txt"))
+    files = list((app.documents / CRASH_LOGS).glob("*.txt"))
+    values = [path for path in files if path.stem.endswith("_variables")]
+    logs = [path for path in files if path not in values]
     _expect("crash logs of the start and the restart", len(logs), 2)
+    named = {path.name.replace("_variables", "") for path in values}
+    _expect("each has its variable values", {path.name for path in logs} <= named, True)
     _expect("the crash log has the traceback", "Traceback" in logs[0].read_text(encoding="utf-8"), True)
 
 
@@ -992,7 +996,8 @@ class _Console:
                 # After raise SystemExit() a second start shows the result a moment later.
                 end = min(end, time.monotonic() + 15)
             if time.monotonic() > end:
-                raise RuntimeError(f"{text!r} did not appear in {self.output!r}")
+                state = f"exit code {self.console.wait(0)}, {time.monotonic() - self.started:.0f} s after the start"
+                raise RuntimeError(f"{text!r} did not appear ({state}). Last output: {self.output[-400:]!r}")
             time.sleep(0.1)
         return self.output.decode("utf-8", "replace")
 
