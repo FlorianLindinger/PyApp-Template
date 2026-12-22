@@ -4,6 +4,12 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+The [README](data/project_files/README.md) now walks you through the demo, your first GitHub release
+and updating an app while preserving user data. It also explains every developer setting.
+A 14-second animation shows the same demo crashing under `pythonw.exe` and PyApp-Template.
+The animation and terminal screenshot now load from GitHub, keeping both out of app and
+launcher ZIPs. [Use a media branch for your own app](../README.md#screenshots-for-your-readme).
+
 ## 2.1.0 - 2026-12-22
 
 **What to do:** run `update-launcher`, then Setup. Build compiled apps again to get their new features.
