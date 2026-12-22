@@ -173,7 +173,14 @@ if ($toastButton) {
         [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, $toastButton),
         [System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button))
     # Started from here: the notification leaves the screen a few seconds after it appears.
+    $started = Get-Date
     Invoke-Item -LiteralPath (Join-Path $env:PROBE_PROJECT 'PyApp-Template (No-Terminal).lnk')
+    # Waited for separately: right after the browser check, a slow guest can take most of a minute to start the app.
+    [void](Wait-Element {
+        Get-ChildItem -LiteralPath (Join-Path $env:PROBE_PROJECT 'crash logs') -Filter '*.txt' -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -ge $started } | Select-Object -First 1
+    } 60 'the crash log of the started app')
+    Write-Output "Crash log written after $([int]((Get-Date) - $started).TotalSeconds) s" | Out-Host
     # The first notification exists some time before it is on the screen; until then it has no area.
     $button = Wait-Element {
         Find-InNotifications $condition | Where-Object { !$_.Current.BoundingRectangle.IsEmpty }
