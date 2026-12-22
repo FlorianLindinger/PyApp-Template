@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+## 2.1.0 - 2026-12-22
+
 **What to do:** run `update-launcher`, then Setup. Build compiled apps again to get their new features.
 
 **Compiled apps update themselves.** When a newer release has a matching `.exe`, the program offers to install it:
