@@ -17,9 +17,14 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Sequence
+from typing import TYPE_CHECKING, Sequence
 
 from ..standalone.app_update_hint import Release, newest_release, version_key
+
+if TYPE_CHECKING:
+    BinaryProcess = subprocess.Popen[bytes]
+else:
+    BinaryProcess = subprocess.Popen  # Python 3.8 cannot subscript it when annotations are evaluated
 
 ARGUMENT = "--pyapp-update"  # first argument of a start from the taskbar menu's "Check for updates"
 REQUEST = "PYAPP_COMPILED_UPDATE"  # set for the start of the downloaded version
@@ -113,7 +118,7 @@ def download(release: Release, target: Path) -> Path:
     return target
 
 
-def start_update(update: Path, program: Path, arguments: Sequence[str], directory: str) -> subprocess.Popen[bytes]:
+def start_update(update: Path, program: Path, arguments: Sequence[str], directory: str) -> BinaryProcess:
     """Start the downloaded version, which replaces ``program`` (take_over)."""
     from .lifecycle import _outer_environment
 
