@@ -17,6 +17,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
+from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import RESTART_ARGUMENT
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
 from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
     DATA_FOLDER,
@@ -88,9 +89,10 @@ def start():
     if not worker:
         if "PYAPP_UNINSTALL" in os.environ:
             _finish_uninstall()
-        from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import take_restart_argument
+        if {restart!r} in sys.argv:
+            from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import take_restart_argument
 
-        take_restart_argument(sys.argv)
+            take_restart_argument(sys.argv)
 {browser_start}
         START_ARGS, START_DIR = tuple(sys.argv[1:]), os.getcwd()
     os.environ.update(MAIN_ENVIRONMENT)
@@ -586,6 +588,7 @@ def add_to_build(
         tray=TRAY,
         on_top=ON_TOP,
         stop=STOP,
+        restart=RESTART_ARGUMENT,
         settings_name=settings_target.name if settings_target is not None else "",
         settings_contents=defaults.read_bytes() if defaults is not None and defaults.is_file() else None,
         name=parts.name,
