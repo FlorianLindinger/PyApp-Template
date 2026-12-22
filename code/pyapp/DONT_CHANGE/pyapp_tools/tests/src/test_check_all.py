@@ -630,16 +630,22 @@ class DurationTests(unittest.TestCase):
 
 
 class ParallelTests(unittest.TestCase):
-    def most_at_once(self, jobs: List[Tuple[float, int]], *, free: float, one_at_a_time: bool = False) -> int:
-        """How many of the (memory, processors) jobs ran at the same time."""
+    def assert_most_at_once(
+        self, expected: int, jobs: List[Tuple[float, int]], *, free: float, one_at_a_time: bool = False
+    ) -> None:
+        """Check how many of the (memory, processors) jobs run at the same time."""
         lock = threading.Lock()
         counts = [0, 0]  # running now, most so far
+        enough = threading.Event()
 
         def work(index: int) -> int:
             with lock:
                 counts[0] += 1
                 counts[1] = max(counts)
-            time.sleep(0.2)  # longer than a busy PC needs to start the other jobs
+                if counts[1] >= expected:
+                    enough.set()
+            enough.wait(20)  # a busy PC may start the other jobs late
+            time.sleep(0.05)  # time for one job too many
             with lock:
                 counts[0] -= 1
             return index
@@ -652,18 +658,18 @@ class ParallelTests(unittest.TestCase):
                 one_at_a_time=one_at_a_time,
             )
         self.assertEqual(results, list(range(len(jobs))))
-        return counts[1]
+        self.assertEqual(counts[1], expected)
 
     def test_memory_and_processors_limit_what_runs_side_by_side(self):
         reserved = _parallel.RESERVED_GB
-        self.assertEqual(self.most_at_once([(1, 1)] * 4, free=reserved + 10), 4)
-        self.assertEqual(self.most_at_once([(1, 1)] * 4, free=reserved + 2), 2)
-        self.assertEqual(self.most_at_once([(1, 4)] * 4, free=reserved + 10), 2)
-        self.assertEqual(self.most_at_once([(1, 1)] * 4, free=reserved + 10, one_at_a_time=True), 1)
-        self.assertEqual(self.most_at_once([(4, 99)] * 2, free=0), 1)  # always one, even if too large
+        self.assert_most_at_once(4, [(1, 1)] * 4, free=reserved + 10)
+        self.assert_most_at_once(2, [(1, 1)] * 4, free=reserved + 2)
+        self.assert_most_at_once(2, [(1, 4)] * 4, free=reserved + 10)
+        self.assert_most_at_once(1, [(1, 1)] * 4, free=reserved + 10, one_at_a_time=True)
+        self.assert_most_at_once(1, [(4, 99)] * 2, free=0)  # always one, even if too large
 
     def test_a_smaller_job_fills_the_gap(self):
-        self.assertEqual(self.most_at_once([(4, 1), (4, 1), (1, 1)], free=_parallel.RESERVED_GB + 5), 2)
+        self.assert_most_at_once(2, [(4, 1), (4, 1), (1, 1)], free=_parallel.RESERVED_GB + 5)
 
     def test_an_exception_reaches_the_caller(self):
         with self.assertRaisesRegex(RuntimeError, "broken"):
