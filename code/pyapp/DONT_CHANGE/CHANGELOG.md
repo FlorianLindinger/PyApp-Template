@@ -2,7 +2,9 @@
 
 What changed for people who update their apps. [Versions](README.md#versions) explains the numbers.
 
-## 2.0.0 - unreleased
+## unreleased
+
+## 2.0.0 - 2026-12-22
 
 **What to do:** run `update-launcher --allow-major`, then Setup.
 
