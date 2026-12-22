@@ -19,6 +19,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Callable, Dict, List, Mapping, NoReturn, Optional, Sequence, Type
 
+from .console import ConsoleWindow
+
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 # Set by the start test of a build: that start must not change what Windows starts at sign-in.
 TEST_START = "PYAPP_COMPILED_TEST_START"
@@ -33,7 +35,7 @@ def keep_awake(prevent_sleep: bool, keep_display_awake: bool) -> None:
         return
 
     def hold() -> None:
-        from .standalone.power import set_awake
+        from ..standalone.power import set_awake
 
         # The request belongs to its thread. pyapp_api.keep_awake uses others and does not end this one.
         with contextlib.suppress(OSError):
@@ -90,7 +92,7 @@ def menu_identity(program: Path) -> None:
     """Give a build that runs from a temporary folder an identity, so that Windows finds its menu again."""
     import ctypes
 
-    from .standalone.app_jump_list import _app_id, _program_path
+    from ..standalone.app_jump_list import _app_id, _program_path
 
     if os.path.normcase(_program_path()) == os.path.normcase(str(program)) or _app_id():
         return
@@ -102,7 +104,7 @@ class MenuRequests:
     """The taskbar menu's entries that act on the running copies: each one is a file the entry writes."""
 
     def __init__(self, folder: Path) -> None:
-        """``folder`` is shared by all running copies of this program (compiled_lifecycle.instance_folder)."""
+        """``folder`` is shared by all running copies of this program (lifecycle.instance_folder)."""
         self.folder = folder
         self.actions: Dict[str, Callable[[], object]] = {}
 
@@ -150,10 +152,10 @@ class WindowActions:
 
     def minimize_to_tray(self) -> None:
         """Hide all windows behind one tray icon."""
-        from . import app_api_support
-        from .desktop.windows_focus import mark_shown
-        from .diagnostics import note_ignored
-        from .standalone.system_tray import MinimizeToTray
+        from .. import app_api_support
+        from ..desktop.windows_focus import mark_shown
+        from ..diagnostics import note_ignored
+        from ..standalone.system_tray import MinimizeToTray
 
         windows = self._windows()
         if not windows:
@@ -174,8 +176,8 @@ class WindowActions:
 
     def toggle_on_top(self) -> None:
         """Switch all windows and remember it for the next start."""
-        from .desktop.app_window_settings import is_topmost, set_topmost
-        from .desktop.win_notifications import show
+        from ..desktop.app_window_settings import is_topmost, set_topmost
+        from ..desktop.win_notifications import show
 
         windows = self._windows()
         if not windows:
@@ -185,13 +187,13 @@ class WindowActions:
             set_topmost(hwnd, on)
         with contextlib.suppress(OSError):
             self.state.write_text(json.dumps({"windows": on}), encoding="utf-8")
-        from .actions.always_on_top import notice
+        from ..actions.always_on_top import notice
 
         show(*notice(self.name, on, "windows"), notification_id(), display_name=self.name, compiled=True)
 
     def _windows(self) -> List[int]:
-        from .app_api_support import own_window
-        from .desktop.windows_focus import app_windows
+        from ..app_api_support import own_window
+        from ..desktop.windows_focus import app_windows
 
         console = own_window()  # without a window of its own: the classic console
         return app_windows({os.getpid()}) or ([console] if console else [])
@@ -208,16 +210,43 @@ def remembered_on_top(state: Path, setting: bool) -> bool:
 
 def notification_id() -> str:
     """The identity under which Windows shows this program's notifications."""
-    from .. import app_api
+    from ... import app_api
 
     return app_api._compiled_notification_id(app_api._compiled_program())
 
 
+def variable_values(error: BaseException, details: str) -> str:
+    """The readable values of the variables in the error's traceback; "" without any."""
+    from ..runtime import _pyapp
+
+    variables = _pyapp.capture_variables(error)
+    return _pyapp.variable_dump({"plain": details, "variables": variables}) if variables else ""
+
+
+def finish_after_exit(
+    name: str, options: Mapping[str, Any], package: Path, console: Optional[Mapping[str, Any]]
+) -> None:
+    """In the second start of EndActions: wait for the exit code of the program and run its end actions."""
+    from .lifecycle import exit_code_to_act_on
+
+    request, code = exit_code_to_act_on()
+    window = ConsoleWindow(console, package) if console is not None and request["window"] else None
+    actions = EndActions(name, options, package, "", lambda: str(request["log"]), window)
+    actions.finish_with(code, bool(request["restarts"]))
+
+
 class EndActions:
-    """on_success and on_failure: sound, notification, and opening the log or crash log."""
+    """on_success, on_failure and on_ctrl_c: sound, notification, logs and the console window at the end."""
 
     def __init__(
-        self, name: str, options: Mapping[str, Any], package: Path, stop_request: str, log_file: Callable[[], str]
+        self,
+        name: str,
+        options: Mapping[str, Any],
+        package: Path,
+        stop_request: str,
+        log_file: Callable[[], str],
+        window: Optional[ConsoleWindow] = None,
+        program: Optional[Path] = None,
     ) -> None:
         """Watch how the main script ends. Create it before the logs start: their end comes first then.
 
@@ -226,37 +255,98 @@ class EndActions:
         name
             The program's name.
         options
-            OPTIONS of the build: "success" and "failure" (lists of actions), "sounds", "texts" and "logs".
+            "end" options of the build: "success", "failure" and "keyboard_interrupt" (lists of actions),
+            "sounds", "texts" and "logs".
         package
             The folder with the sound files of the build.
         stop_request
             The file that a requested stop writes; nothing happens after one.
         log_file
             Returns the path of the log, "" without one.
+        window
+            The program's own console window. Default: none, so nothing stays open.
+        program
+            The .exe file, to look up the exit code of ``raise SystemExit(...)``. Default: such an end is a success.
         """
-        self.name, self.options, self.package = name, options, package
-        self.stop_request, self.log_file = stop_request, log_file
+        self.name, self.options, self.package, self.window = name, options, package, window
+        self.stop_request, self.log_file, self.program = stop_request, log_file, program
         self.outcome: Optional[str] = "success"  # None: nothing (more) to do
         self.message = f"{name} finished successfully."
+        self._certain = False  # whether something told how the main script ended
+        self._timed_out = False
+        self._keep_open = False
+        self._testing = bool(os.environ.get(TEST_START))
         self._previous_hook = sys.excepthook
         self._exit = sys.exit
         sys.excepthook = self._hook
-        if options["success"] or options["failure"]:
+        if options["success"] or options["failure"] or options["keyboard_interrupt"] or window is not None:
             sys.exit = self._watched_exit
             atexit.register(self.finish)
 
+    def main_finished(self) -> None:
+        """The main script reached its end; the build runs this after its last line."""
+        if self.outcome is not None and not self._timed_out:
+            self._certain, self.outcome = True, "success"
+            self.message = f"{self.name} finished successfully."
+
     def crashed(self, crash_log: Optional[Path], message: str) -> bool:
         """The main script ended with an error: run the actions; True when no message may wait for a click."""
-        from .compiled_lifecycle import will_restart
+        from .lifecycle import will_restart
 
-        self.outcome, self.message = "failure", message
-        self.finish(crash_log)
+        if self.outcome is not None:
+            if not self._timed_out:
+                self._certain, self.outcome, self.message = True, "failure", message
+            self._run(crash_log)
         return will_restart()
 
-    def finish(self, crash_log: Optional[Path] = None) -> None:
-        """Run the actions of the outcome once."""
+    def timed_out(self, seconds: float) -> bool:
+        """execution_timeout_seconds is over: the run counts as a failure now. False when it has ended already."""
+        from .lifecycle import no_restart
+
+        if self.outcome is None:
+            return False
+        self._timed_out = self._certain = True
+        self.outcome = "failure"
+        self.message = f"{self.name} was stopped because it ran longer than execution_timeout_seconds ({seconds:g} s)."
+        no_restart()  # it would likely hang again
+        if self.window is None and sys.stderr is not None:  # an own window shows it at the end
+            print(f"\n{self.message}", file=sys.stderr, flush=True)
+        return True
+
+    def finish(self) -> bool:
+        """Run the actions of the outcome once and keep an own window open; False when they ran before."""
+        first = self.outcome is not None
+        if first:
+            if self._stopped() or (not self._certain and self._ask_exit_code()):
+                self.outcome = None
+            else:
+                self._run(None)
+        if self._keep_open and self.window is not None:
+            from .lifecycle import release_instance
+
+            self._keep_open = False
+            release_instance()  # the window only shows the result: another start is no duplicate
+            self.window.wait()
+        return first
+
+    def finish_with(self, code: int, restarts: bool) -> None:
+        """In the second start of _ask_exit_code: act on the exit code of the program that ended."""
+        self._certain = True
+        if code:
+            self.outcome, self.message = "failure", f"{self.name} ended with exit code {code}."
+        self._run(None, restarts)
+        self.finish()
+
+    # --- Private helpers ---
+
+    def _stopped(self) -> bool:
+        return bool(self.stop_request) and not self._timed_out and Path(self.stop_request).exists()
+
+    def _run(self, crash_log: Optional[Path], restarts: Optional[bool] = None) -> None:
+        from .lifecycle import will_restart
+
         outcome, self.outcome = self.outcome, None
-        if outcome is None or (self.stop_request and Path(self.stop_request).exists()):
+        if outcome is None or self._stopped():
             return
         actions: Sequence[str] = self.options[outcome]
         log = self.log_file()
@@ -265,24 +355,41 @@ class EndActions:
             if action in actions and path:
                 with contextlib.suppress(OSError):
                     os.startfile(path)  # noqa: S606 - this program's own log
+        if self.window is not None:
+            restarts = will_restart() if restarts is None else restarts
+            self._keep_open = "close" not in actions and not (outcome == "failure" and restarts)
+            with contextlib.suppress(Exception):
+                self.window.show_end(outcome, self.message, self._keep_open, actions)
         if "notify" in actions:
             with contextlib.suppress(Exception):
                 self._notify(outcome, log, str(crash_log or ""))
         if "sound" in actions:
             self._play(self.options["sounds"].get(outcome, ""))
 
-    # --- Private helpers ---
+    def _ask_exit_code(self) -> bool:
+        """Act on the exit code of ``raise SystemExit(...)`` in a second process: this one cannot see it."""
+        from .lifecycle import watch_exit_code, will_restart
+
+        if self.program is None or self._testing:
+            return self._testing  # the start test of a build must not leave a process behind
+        with contextlib.suppress(OSError, ValueError):
+            keep = self.window is not None and not self.window.browser
+            watch_exit_code(self.program, {"log": self.log_file(), "restarts": will_restart()}, keep)
+            return True
+        return False
 
     def _hook(self, kind: Type[BaseException], error: BaseException, trace: Optional[TracebackType]) -> None:
-        from .compiled_lifecycle import no_restart
-        from .standalone.app_logs import _in_main_script
+        from ..standalone.app_logs import _in_main_script
+        from .lifecycle import no_restart
 
         self._previous_hook(kind, error, trace)
         if trace is None or not _in_main_script(trace):
             return  # e.g. a button's function; the program continues
         if issubclass(kind, KeyboardInterrupt):
-            self.outcome = None
             no_restart()
+            if self.outcome is not None and not self._timed_out:
+                self._certain, self.outcome = True, "keyboard_interrupt"
+                self.message = f"{self.name} was stopped with Ctrl+C."
             return
         if issubclass(kind, ModuleNotFoundError):
             no_restart()  # it would be missing again
@@ -290,16 +397,17 @@ class EndActions:
             self.crashed(None, f"{kind.__name__}: {error}")
 
     def _watched_exit(self, status: Any = None, /) -> NoReturn:
-        if threading.current_thread() is threading.main_thread() and self.outcome is not None:
+        main = threading.current_thread() is threading.main_thread()
+        if main and self.outcome is not None and not self._timed_out:
             failed = status not in (None, 0)
-            self.outcome = "failure" if failed else "success"
+            self._certain, self.outcome = True, "failure" if failed else "success"
             code = status if isinstance(status, int) else 1
             text = status if isinstance(status, str) else f"{self.name} ended with exit code {code}."
             self.message = text if failed else f"{self.name} finished successfully."
         self._exit(status)
 
     def _notify(self, outcome: str, log: str, crash_log: str) -> None:
-        from .desktop.win_notifications import render_text, show
+        from ..desktop.win_notifications import render_text, show
 
         values = {"outcome": outcome, "message": self.message, "log_path": log, "crash_log_path": crash_log}
         texts = self.options["texts"]

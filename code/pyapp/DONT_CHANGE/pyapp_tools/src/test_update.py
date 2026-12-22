@@ -118,7 +118,8 @@ def check_update(app: Path, root: Path, marker: Path) -> None:
     if result.returncode or not command_file.is_file():
         raise RuntimeError("update-launcher failed.\n" + (result.stdout + result.stderr)[-3000:])
     command = json.loads(command_file.read_text(encoding="utf-8"))
-    command[6] = "0"  # the window to wait for; here that would be this test itself
+    # The window to wait for; here that would be this test itself.
+    command[command.index("--versions") - 1] = "0"
     # Enter: run Setup with the new version, then close.
     swapped = subprocess.run(  # noqa: S603
         command,

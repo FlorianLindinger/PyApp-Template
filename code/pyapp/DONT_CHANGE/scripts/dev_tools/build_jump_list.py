@@ -10,7 +10,8 @@ import re
 from types import ModuleType, SimpleNamespace
 from typing import Dict, List, Union
 
-from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import RESTART_ARGUMENT
+from pyapp.DONT_CHANGE.scripts.compiled.lifecycle import RESTART_ARGUMENT
+from pyapp.DONT_CHANGE.scripts.compiled.update import ARGUMENT as UPDATE_ARGUMENT
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 
@@ -46,6 +47,7 @@ def menu_entries(
     repository = update_repository(s) if named else ""
     help_address = help_target(s)
     system = {VERSION_FIELD: SYSTEM}
+    version = (getattr(s, "app_version", None) or "").strip()
     found: Dict[str, Entry] = {
         "logs": ("Logs", "folder", f"{DATA_FOLDER}\\{LOGS}" if logs else "", "logs"),
         "crash_logs": ("Crash Logs", "folder", f"{DATA_FOLDER}\\{CRASH_LOGS}" if crash_logs else "", "crash_logs"),
@@ -76,11 +78,16 @@ def menu_entries(
         ),
         "check_for_updates": (
             "Check for updates",
-            "url",
-            f"https://github.com/{repository}/releases/latest" if repository else "",
+            # The program needs its version to compare and install one (compiled/update.py).
+            "start" if repository and version else "url",
+            ""
+            if not repository
+            else UPDATE_ARGUMENT
+            if version
+            else f"https://github.com/{repository}/releases/latest",
             "check_for_updates",
         ),
-        # A compiled program cannot replace itself: the page has the downloads of every version.
+        # Only the newest release can be installed; the page has the downloads of every version.
         "change_version": (
             "Change version",
             "url",
@@ -109,7 +116,6 @@ def menu_entries(
         address = github_page(s) if named else ""
         if address:
             entries.append((labels.get("github_page") or "GitHub page", "url", address, "open_code"))
-        version = (getattr(s, "app_version", None) or "").strip()
         title = f"Version {version} and licenses" if version else "Licenses"
         entries.append((labels.get("licenses") or title, "folder", LICENSES_TARGET, ""))
     return entries

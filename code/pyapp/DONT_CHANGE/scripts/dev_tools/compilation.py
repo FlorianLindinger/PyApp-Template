@@ -16,7 +16,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Callable, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts import compiled_extras
+from pyapp.DONT_CHANGE.scripts.compiled import extras
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_BOLD,
@@ -554,7 +554,7 @@ def start_test(program: Path, name: str, seconds: float = START_TEST_SECONDS, *,
             raise SetupError(f"{program.name} ended with exit code {ended} at its start.")
 
     # The program this run has just built; its own folder must not be in use afterwards.
-    env = {**os.environ, compiled_extras.TEST_START: "1"}
+    env = {**os.environ, extras.TEST_START: "1"}
     if browser:
         env[build_parts.BROWSER_CHILD] = "1"
     process = subprocess.Popen([str(program)], stdin=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env)  # noqa: S603
@@ -607,7 +607,7 @@ def _build(
         )
 
     compiler = compile_presets.BACKENDS[build.backend][1]
-    parts = build_parts.parts_for(s, build.variant, build.jump_list, build.logs, compiler)
+    parts = build_parts.parts_for(s, build.variant, build.jump_list, build.logs, compiler, build.preset)
     print_heading("Compile app")
     print_fields(
         [
@@ -619,7 +619,13 @@ def _build(
             ("Splash screen", "yes" if parts.splash else "no"),
             ("Logs", f"{'crash logs in ' if parts.console else 'in '}Documents\\{name}" if build.logs else "none"),
             ("Version", " ".join(text for text in (parts.version, parts.copyright) if text) or "none (app_version)"),
-            ("Update check", parts.update_repository or "none"),
+            (
+                "Updates",
+                f"from {parts.update_repository}, "
+                + ("once a day and in the menu" if parts.update_hint else "in the menu")
+                if parts.update_repository
+                else "none",
+            ),
             ("Taskbar menu", ", ".join(title for title, *_ in parts.entries if title) or "none"),
             ("Main script", main_script_path(s)),
             ("Loaded by name", ", ".join(named) or "no own modules found"),
@@ -640,12 +646,16 @@ def _build(
         extra = build_parts.add_to_build(parts, Path(folder), python, build.backend, env, build.extra_args)
         lto = build.backend == "nuitka" and _wants_lto(build.extra_args)
         arguments, build_env = lto_options(python, build.extra_args, env) if lto else (build.extra_args, env)
+        after = build_parts.end_scripts(Path(folder), build.backend)
         result = subprocess.run(  # noqa: S603 - configured compiler, no shell
-            command_with(arguments, extra), cwd=paths.PYTHON_SCRIPTS_DIR, env=build_env, check=False
+            [*command_with(arguments, extra), *after], cwd=paths.PYTHON_SCRIPTS_DIR, env=build_env, check=False
         )
         if result.returncode and lto and _ask_build_without_lto(build.preset):
             result = subprocess.run(  # noqa: S603 - configured compiler, no shell
-                command_with(_without_lto(build.extra_args), extra), cwd=paths.PYTHON_SCRIPTS_DIR, env=env, check=False
+                [*command_with(_without_lto(build.extra_args), extra), *after],
+                cwd=paths.PYTHON_SCRIPTS_DIR,
+                env=env,
+                check=False,
             )
         if result.returncode:
             raise SetupError(f"{compiler} compilation failed; see the compiler output above.")

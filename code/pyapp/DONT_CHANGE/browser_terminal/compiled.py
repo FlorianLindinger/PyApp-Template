@@ -10,7 +10,7 @@ from pathlib import Path
 from . import host
 
 
-def run(program: Path, title: str, child_marker: str, ui_env_var: str) -> int:
+def run(program: Path, title: str, child_marker: str, ui_env_var: str, confirm_on_close: str = "close") -> int:
     """Run a fresh copy of the outer EXE inside the pseudoconsole."""
     bootloader = ("_PYI", "_MEI", "NUITKA_ONEFILE", "PYINSTALLER_")
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith(bootloader)}
@@ -20,6 +20,7 @@ def run(program: Path, title: str, child_marker: str, ui_env_var: str) -> int:
             {
                 "title": title,
                 "state_dir": directory,
+                "confirm_on_close": confirm_on_close,
                 "hidden_env_prefixes": (*bootloader, "PYAPP_"),
                 "ui_env_var": ui_env_var,
             },

@@ -14,7 +14,7 @@ import types
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Callable, Iterable, List, Set
+from typing import Callable, Dict, Iterable, List, Set, Tuple
 from unittest import mock
 
 import support
@@ -607,6 +607,23 @@ class DefaultsTests(unittest.TestCase):
             self.assertIs(module.bring_to_front_on_first_print, False)
             self.assertEqual(module.terminal_shortcut_name, "Other App")  # f"{program_name}" of the project
             config.validate(module)
+
+    def test_an_app_from_before_the_change_version_entry_shows_it(self):
+        cases: List[Tuple[Dict[str, str], List[str]]] = [
+            ({"check_for_updates": "on", "restart": "on"}, ["check_for_updates", "change_version", "restart"]),
+            ({"check_for_updates": "on", "change_version": "off"}, ["check_for_updates", "change_version"]),
+            ({"check_for_updates": "off"}, ["check_for_updates"]),
+            ({}, []),
+        ]
+        for menu, expected in cases:
+            module = types.SimpleNamespace(taskbar_jump_list=menu)
+            config._add_newer_menu_entries(module)
+            with self.subTest(menu=menu):
+                self.assertEqual(list(module.taskbar_jump_list), expected)
+                self.assertEqual(
+                    module.taskbar_jump_list.get("change_version"),
+                    menu.get("change_version", "on" if len(expected) > len(menu) else None),
+                )
 
     def test_the_older_log_paths_still_work_without_being_listed(self):
         with support.temporary_settings(append(['log_path = "..\\\\own\\\\app.txt"'])) as (_, load):

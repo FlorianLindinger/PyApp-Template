@@ -493,6 +493,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `bg_watchdog.py` | Owns one run: job object, registry, console appearance, log, starts the wrapper, copies output, hands the outcome to `process_exit.py`. |
 | `script_wrapper.py` | Runs inside the app Python: clean environment, `sys.argv` like `python main.py`, main-script folder first on `sys.path` followed by the code folder, logging and prefixes, runs `main.py`, writes the result and traceback report. |
 | `_pyapp.py` | The protocol shared by wrapper and watchdog (traceback reports, the installed packages for crash logs). Imported in the app process as the top-level module `_pyapp`, a name that cannot shadow the app's modules. |
+| `_pyapp_output.py` | The print, input and log prefixes and the split of printed output into console, log and memory. Compiled apps use it too. |
 | `_pyapp_exit.py` | The exit codes shared by the wrapper, the watchdog and `process_exit.py`. |
 | `browser_host.py` | The browser terminal start: binds the port, opens the page, runs `browser_terminal` (see [above](#starting-in-the-browser)). |
 | `process_exit.py` | Completion handling per outcome; missing-package menu and restart. |
@@ -512,14 +513,23 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `banner.py` | Reads the banner font and prints the ASCII-art program name in `BANNER_COLORS`, with `app_version` below it; Setup and the developer tools reveal it from left to right. |
 | `traceback_render.py` | Turns traceback reports into colored or plain text. |
 | `runtime_state.py` | The instance registry (one record per running copy), stop requests and graceful close, the app's clean environment, unique log names. |
-| `compiled_lifecycle.py` | Single-instance focus, Stop, restart and restarts after a crash for Windows EXEs, using the outer executable's path. |
-| `compiled_extras.py` | Settings that Windows EXEs apply themselves: sleep, start at sign-in, sounds and notifications at the end, and the taskbar menu's icons and actions. |
 | `instance_policy.py` | What to do when the app is already running: the dialog with the choices `instance_policy` allows (show, open another one, restart). |
 | `browser_links.py` | The browser terminal's stable address and its start link (`<name>://start`). |
 | `settings_defaults.py` | Compare template settings in working files, the staged Git index or pushed commit tips without executing or modifying settings. |
 | `app_api_support.py` | The machinery behind `app_api.py`: finding the app's window, the taskbar (ITaskbarList3), the restart helper, forwarded starts. Not part of the public contract. |
 | `hidden_caches.py` | Gives `__pycache__`, `.ruff_cache`, `.pytest_cache` and `.mypy_cache` in the project root, `code`, `code/pyapp` and the test folders the hidden attribute; run by Setup, every start and after each run. |
 | `import_finder.py` | `standalone/find_imports.py` with the launcher's defaults: the app's code folder (not `pyapp/`), the project environment, `data/import_to_package.txt`. |
+
+### `scripts/compiled/`: inside a compiled app
+
+These modules are part of every Windows EXE; `dev_tools/build_parts.py` writes the code that calls them.
+
+| File | Purpose |
+| --- | --- |
+| `lifecycle.py` | Single-instance focus, Stop, restart, restarts after a crash, `execution_timeout_seconds` and the second process that reads the exit code after `raise SystemExit(...)`; uses the outer executable's path. |
+| `extras.py` | Settings that Windows EXEs apply themselves: sleep, start at sign-in, what happens at the end (`on_success`, `on_failure`, `on_ctrl_c`), the variable values of a crash, and the taskbar menu's icons and actions. |
+| `console.py` | The EXE's own console window: colors, banner, window options, print and log prefixes, and the result it shows at the end. |
+| `update.py` | Installs a newer release: downloads its `.exe`, compares the checksum and lets the new version replace the old file. |
 
 ### `scripts/desktop/`: Windows desktop integration
 
@@ -570,7 +580,7 @@ wiring lives in the module that uses them.
 | `jump_list.py` | The tasks in a taskbar button's right-click menu (jump list) for one AppUserModelID, via COM. |
 | `app_jump_list.py` | Lets a program write its own jump list when it starts; compiled apps get it through `dev_tools/build_parts.py`. |
 | `app_logs.py` | Logs, crash logs and the crash message of a program without the launcher, e.g. a compiled app. |
-| `app_update_hint.py` | Tells the people using a compiled app about a newer GitHub release; also the version comparison of all update checks. |
+| `app_update_hint.py` | Finds a newer GitHub release of a compiled app and offers to install it or to open its page; also the version comparison of all update checks. |
 | `app_splash.py` | Closes the start picture of a compiled single-file app when its first window shows. |
 | `app_icon.py` | Gives the windows of a compiled app the icon of its `.exe`, unless the app sets one itself. |
 | `app_uninstall.py` | Removes a compiled app after a question that lists its files (`pyapp_api.uninstall`): a copy of the `.exe` waits until the app is closed and uses the Recycle Bin. |
@@ -599,7 +609,7 @@ wiring lives in the module that uses them.
 | `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
 | `compile_presets.py` | Reads, validates and lists the compilation presets and build settings. |
-| `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts and taskbar menu. |
+| `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts, taskbar menu, console window, end actions and updates. |
 | `named_modules.py` | Finds the app's own modules that its code loads by name, which compilers miss. |
 | `build_jump_list.py` | The entries of a compiled app's taskbar menu (`jump_list` in `compilation/modifiable_presets.json`). |
 | `license_texts.py` | Collects the license texts of Python and the packages for a build; runs in the app's Python. |

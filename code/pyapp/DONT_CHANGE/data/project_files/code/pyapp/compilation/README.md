@@ -254,12 +254,29 @@ These settings also apply to compiled Windows apps:
 | `restart_after_crash` | A second process watches the program and starts it again after 3 seconds. The crash message appears only after the last attempt. |
 | `prevent_sleep`, `keep_display_awake` | As in folder launches |
 | `start_with_windows` | Registered at each start of the program, so it follows a moved `.exe`; removed by a build without the setting and by `pyapp_api.uninstall()`. `windows_startup_launch_mode` does not apply. |
-| `on_success`, `on_failure` | `sound`, `notify`, `open_log` and `open_crash_log`. The other actions need a window that stays open. |
+| `execution_timeout_seconds` | The program is asked to close, ended after `stop_timeout_seconds` if necessary, and counts as failed. It is not started again. |
+| `working_directory` | Relative to the folder of the `.exe`. An absolute folder must exist on every PC, otherwise the program shows a message and ends. |
+| `on_success`, `on_failure`, `on_ctrl_c` | `sound`, `notify`, `open_log` and `open_crash_log`; in console and browser builds also `close`, `flash`, `highlight` and `to_front` for the [program's own window](#console-window) |
+| `print_prefix`, `input_prefix` and their `postfix` settings | In console and browser builds |
+| `log_print_prefix`, `log_print_postfix` | In the log, so only in builds without a console |
 | `log_file_name`, `crash_log_file_name` | As in folder launches, but with a number instead of the ID of the run when the name exists |
 
-The program notices how it ends through the end of the main script, an exception and `sys.exit()`. After
-`raise SystemExit(1)` it runs the actions of `on_success`, and after `os._exit()` or a crash of the
-interpreter none. `on_ctrl_c` does not apply.
+Every exit code other than 0 is a failure. After `raise SystemExit(...)` a short second start of the `.exe` reads
+the exit code and runs the actions, so they come a moment later; in browser builds the page can be closed by then.
+After `os._exit()` or a crash of the interpreter no actions run.
+
+### Console window
+
+A console build that opens its own window (a double-click, a shortcut or the taskbar menu) looks and ends like a normal
+start in the terminal: colors, title, banner, `wrap_terminal_output`, `confirm_on_close`, the caption buttons,
+`always_on_top`, `terminal_opacity` and the taskbar animation. At the end it shows the result and stays open until
+Enter, unless `on_success`, `on_failure` or `on_ctrl_c` contains `close`.
+
+- Started from a script, a pipe or a terminal that is already open, the program changes nothing about the window and
+  never waits. Only the prefixes apply there.
+- When Windows opens the program in Windows Terminal, the options of the window itself (opacity, buttons, always on
+  top, `confirm_on_close`) do not apply, because that window can hold other tabs.
+- `confirm_on_close = "prompt"` works only in browser builds. *compile-app* warns and uses `close` otherwise.
 
 ## Taskbar menu
 
@@ -273,7 +290,7 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | `project_folder` | Opens the folder of the `.exe` |
 | `settings` | Opens this run's editable settings file in VS Code, or in Notepad without it, if configured |
 | `report_problem`, `request_feature` | Opens the issue form of `github_repository` in the browser |
-| `check_for_updates` | Opens the newest release of `github_repository` in the browser. The title shows the program's version. |
+| `check_for_updates` | Looks for a newer release of `github_repository` and offers to [install it](#version-details-and-update-check). The title shows the program's version. Without `app_version` it opens the newest release in the browser. |
 | `change_version` | Opens the list of all releases in the browser, with the program's version in the title |
 | `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
 | `minimize_to_tray`, `always_on_top` | Hides the windows of the running program in the notification area, or keeps them on top. The last choice for *Always on top* counts at the next start. Not in browser builds. |
@@ -289,6 +306,7 @@ The icons are saved in `%LOCALAPPDATA%\<program_name>\icons`, because a single `
 a temporary folder. Linux builds have no menu. Windows Terminal shows its own menu; the classic console
 and GUI windows show the program's.
 
+Settings that the user's file does not name come from the `default_settings.py` of the build.
 Windows builds also support `pyapp_api.open_settings()` for an in-app button, including builds
 without a taskbar menu. `on_settings_changed()` watches the active file and reloads an imported
 `settings` module before running the callback. With build logging enabled, `open_log()` and
@@ -360,6 +378,7 @@ A compiled program runs without the launcher, so with `"logs": true` it writes i
 | --- | --- |
 | `logs\log_<date>_<time>.txt` | Everything the program printed, and errors. Only for builds without a console; not kept when the program printed nothing. |
 | `crash logs\crash_log_<date>_<time>.txt` | The log with the traceback, after an error that ended the program |
+| `crash logs\crash_log_<date>_<time>_variables.txt` | The values of the variables at the error, as in folder launches. Not saved above 1 MB. |
 | `licenses.txt` | The [license texts](#license-texts) |
 
 - **An error that ends the main script:** a message shows the error with a button that opens the crash log. With
@@ -369,6 +388,8 @@ A compiled program runs without the launcher, so with `"logs": true` it writes i
 - **Errors in button clicks, threads etc.**, after which the program continues, are only in the log.
 - **Hard crashes** (an access violation in a C extension) end the program at once, so the next start saves
   the crash log and shows the message.
+- The file with the variable values can contain private data. The message names it, and *Report the problem* does not
+  send it.
 - The newest 50 logs and 50 crash logs are kept.
 
 If your app sets its own `sys.excepthook`, that one is used: call the previous hook in it to keep the crash
@@ -380,8 +401,21 @@ Explorer shows the app's name, `app_version` and the first copyright line of you
 *Properties → Details* of the `.exe`. With Nuitka this needs `app_version`.
 
 With `check_for_app_updates`, `app_version` and `github_repository` set, a program without a console asks GitHub
-at most once a day for the newest release. It tells about each newer version once and offers to open the
-release page; it never updates itself. Offline it shows nothing.
+at most once a day for the newest release. It tells about each newer version once and offers to install it.
+Offline it shows nothing. *Check for updates* in the [taskbar menu](#taskbar-menu) asks at any time, in every build.
+
+To install a release, the program downloads its `.exe`, compares it with the checksum that GitHub shows for the file
+and asks before it restarts. The new version closes all running copies, replaces the old file under its old name and
+starts. If something fails, the old version stays. The program offers only the release page instead when:
+
+- the release has no `.exe` that clearly belongs to this build: either exactly one `.exe`, or the one that the
+  [GitHub workflow](#building-on-github-with-proof-of-origin) named after the same preset. Files with `setup` or
+  `install` in their name do not count.
+- GitHub has no checksum for the file (it was uploaded before June 2025).
+
+The user needs permission to change the folder of the `.exe`; in `C:\Program Files` the program says so and offers
+the release page. The checksum finds damaged downloads. Whoever can publish releases in your repository can also
+publish an update, so protect that account.
 
 ## Splash screen
 

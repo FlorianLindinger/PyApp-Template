@@ -674,9 +674,9 @@ def instance_count() -> int:
         return 0
     try:
         if compiled is not None:
-            from pyapp.DONT_CHANGE.scripts import compiled_lifecycle
+            from pyapp.DONT_CHANGE.scripts.compiled import lifecycle
 
-            return compiled_lifecycle.instance_count()
+            return lifecycle.instance_count()
         return support.instance_count()
     except Exception:
         support.note_failure("instance_count")
@@ -938,7 +938,7 @@ def report_error(error: Optional[BaseException] = None, note: str = "") -> Optio
 
     Call it in an ``except`` block (``error`` defaults to the error being handled). The crash log
     looks like the launcher's own, with source lines and values, and lands in the crash log folder.
-    In a compiled app it has the traceback without values. Without the launcher (or with crash
+    In a compiled app the values are in a second file beside it. Without the launcher (or with crash
     logs turned off): None, nothing is written.
     """
     compiled = _compiled_program()

@@ -14,6 +14,9 @@ See [startup](README.md#what-happens-when-you-start-the-app) and [file map](READ
   installation. `scripts/app_api_support.py` also runs under the app's Python.
 - Limit `scripts/config.py` top-level imports to modules available in the snapshot fixture
   (`copy_app_checker` in `pyapp_tools/tests/src/snapshot_fixture.py`).
+- Keep `browser_terminal/` self-contained: copied into another project, the folder must still work. Use only the
+  standard library and imports within the folder, and pass launcher values in as arguments or environment
+  variables. The same applies to `scripts/standalone/` (rules in its README). `test_files.py` checks both.
 - Put private helpers below `# --- Private helpers ---` unless needed at import. Use NumPy docstrings.
 - Preserve line endings per file (`.bat` and `.cmd` require CRLF). Prefer byte edits.
   Windows files hidden by `hide_root_items` can reject `"w"`. Use `"r+b"` and truncate.

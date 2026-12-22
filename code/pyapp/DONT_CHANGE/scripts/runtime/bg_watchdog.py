@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Un
 # Last, so app modules named like standard-library modules (code/random.py, ...) cannot shadow them.
 sys.path.append(str(Path(__file__).resolve().parents[4]))
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.app_data import installed_data, settings_file
+from pyapp.DONT_CHANGE.scripts.app_data import installed_data, settings_defaults, settings_file
 from pyapp.DONT_CHANGE.scripts.config import app_version_text, main_script_path
 from pyapp.DONT_CHANGE.scripts.config import settings as load_settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
@@ -1056,6 +1056,10 @@ def _wrapper_config(
         if update_repository
         else {},
         "app_root": paths.PYTHON_SCRIPTS_DIR,
+        # "import settings" takes from here what the user's settings file does not name.
+        "settings_defaults": str(settings_defaults(Path(settings_file(settings.user_settings_path, None))))
+        if settings.user_settings_path
+        else "",
         "traceback_lines_before": paths.traceback_lines_before,
         "traceback_lines_after": paths.traceback_lines_after,
         "print_prefix": settings.print_prefix,

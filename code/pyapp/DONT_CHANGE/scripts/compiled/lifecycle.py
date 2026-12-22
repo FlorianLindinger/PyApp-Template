@@ -17,14 +17,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from .runtime_state import ProcessRegistry
-from .standalone.processes import matches_identity, process_identity
+from ..runtime_state import ProcessRegistry
+from ..standalone.processes import matches_identity, process_identity
 
 # First argument of a start from the taskbar menu's Restart: end the running copies first.
 RESTART_ARGUMENT = "--pyapp-restart"
 _REPLACE = "PYAPP_COMPILED_REPLACE"
 RESTART_FROM = "PYAPP_COMPILED_RESTART_FROM"
 RECOVERY_STAGE = "PYAPP_COMPILED_RECOVERY_STAGE"
+EXIT_WATCH = "PYAPP_COMPILED_EXIT_WATCH"  # set for the start that waits for another one's exit code
 _FAULT_LOCATION = "PYAPP_COMPILED_FAULT_LOCATION"
 # Set by the supervising process: the run folder of this attempt, and how many restarts are left.
 _RUN_FOLDER = "PYAPP_COMPILED_RUN_FOLDER"
@@ -33,6 +34,8 @@ _RESTARTED = "PYAPP_COMPILED_RESTARTED"
 _NO_RESTART = "no-restart"  # file in the run folder
 _RESTART_TIMEOUT = 30.0
 _FOCUS_TIMEOUT = 5.0
+_EXIT_WATCH_TIMEOUT = 60.0
+_QUERY_AND_WAIT = 0x1000 | 0x100000  # access rights to a process
 RESTART_DELAY_SECONDS = 3.0
 _CONTROL_C_EXIT = 0xC000013A  # also a closed console window
 
@@ -65,9 +68,9 @@ def start(program: Path, name: str, policy: str, stop_timeout: float) -> Tuple[s
     if os.environ.pop(_REPLACE, ""):
         policy = "replace"
 
-    from .app_api_support import forward_start
-    from .desktop.windows_focus import focus_instance
-    from .instance_policy import decide
+    from ..app_api_support import forward_start
+    from ..desktop.windows_focus import focus_instance
+    from ..instance_policy import decide
 
     registry = _registry = ProcessRegistry(instance_folder(program))
     until = time.monotonic() + _FOCUS_TIMEOUT
@@ -118,9 +121,9 @@ def manage_windows(
     stop_request: str,
 ) -> None:
     """Apply the folder launcher's GUI defaults to windows owned by the frozen program."""
-    from .app_api_support import close_to_tray
-    from .desktop.app_window_settings import manage_app_windows
-    from .desktop.windows_focus import app_windows
+    from ..app_api_support import close_to_tray
+    from ..desktop.app_window_settings import manage_app_windows
+    from ..desktop.windows_focus import app_windows
 
     def apply_first_window() -> None:
         pids = {os.getpid()}
@@ -150,7 +153,7 @@ def watch_stop(stop_request: str, cleanup: Callable[[], None]) -> None:
     import _thread
     import ctypes
 
-    from .desktop.windows_focus import app_windows
+    from ..desktop.windows_focus import app_windows
 
     def stop() -> None:
         path = Path(stop_request)
@@ -177,14 +180,100 @@ def watch_stop(stop_request: str, cleanup: Callable[[], None]) -> None:
 
 def stop_this_run(stop_request: str, timeout: float) -> None:
     """The taskbar menu's Stop: close like the Stop shortcut does, and end the process when that takes too long."""
-    from .runtime_state import ShutdownWait
-    from .standalone.processes import terminate_tree
+    from ..runtime_state import ShutdownWait
+    from ..standalone.processes import terminate_tree
 
     record: Dict[str, Any] = {"pid": os.getpid(), "run_dir": str(Path(stop_request).parent), "compiled": True}
     closing = ShutdownWait(record, timeout, None)
     while closing.waiting():  # a program that closes in time ends this thread
         time.sleep(0.05)
     terminate_tree(os.getpid())
+
+
+def limit_run_time(
+    seconds: float,
+    stop_request: str,
+    timeout: float,
+    on_timeout: Callable[[float], bool],
+    finish: Callable[[], bool],
+) -> None:
+    """execution_timeout_seconds: stop this run after that long, as the taskbar menu's Stop does.
+
+    Parameters
+    ----------
+    seconds
+        The time limit.
+    stop_request
+        The file of this run that asks it to stop.
+    timeout
+        stop_timeout_seconds: how long the program may take to close before its process is ended.
+    on_timeout
+        Called with ``seconds`` before the program is asked to close; False when it is ending already.
+    finish
+        Runs the end actions of a program that did not close; False when it is ending by itself.
+    """
+    from ..runtime_state import ShutdownWait
+    from ..standalone.processes import terminate_tree
+
+    def stop() -> None:
+        if not on_timeout(seconds):
+            return
+        record: Dict[str, Any] = {"pid": os.getpid(), "run_dir": str(Path(stop_request).parent), "compiled": True}
+        closing = ShutdownWait(record, timeout, None)
+        while closing.waiting():
+            time.sleep(0.05)
+        if finish():
+            terminate_tree(os.getpid())
+
+    timer = threading.Timer(seconds, stop)
+    timer.name, timer.daemon = "PyApp time limit", True
+    timer.start()
+
+
+def watch_exit_code(program: Path, request: Dict[str, Any], window: bool) -> None:
+    """Start the program again to act on this process's exit code (exit_code_to_act_on).
+
+    ``window``: let it use this console, which then stays open until it ends.
+    """
+    import _winapi
+
+    this = _winapi.GetCurrentProcess()
+    # While another process holds this handle, Windows keeps the exit code of the ended process.
+    handle = _winapi.DuplicateHandle(this, this, this, _QUERY_AND_WAIT, True, 0)
+    env = _outer_environment()
+    env[EXIT_WATCH] = json.dumps({**request, "pid": os.getpid(), "window": window})
+    env["PYINSTALLER_SUPPRESS_SPLASH_SCREEN"] = "1"
+    try:
+        # Only that handle: whoever reads this program's output would otherwise wait for the second process, too.
+        subprocess.Popen(  # noqa: S603
+            [str(program)],
+            env=env,
+            startupinfo=subprocess.STARTUPINFO(lpAttributeList={"handle_list": [handle]}),
+            close_fds=True,
+            creationflags=0 if window else subprocess.CREATE_NO_WINDOW,
+        )
+    finally:
+        _winapi.CloseHandle(handle)
+
+
+def exit_code_to_act_on() -> Tuple[Dict[str, Any], int]:
+    """In the start of watch_exit_code: its request and the exit code, once the first process has ended."""
+    import _winapi
+
+    request: Dict[str, Any] = json.loads(os.environ.pop(EXIT_WATCH))
+    handle = _winapi.OpenProcess(_QUERY_AND_WAIT, False, int(request["pid"]))
+    try:
+        if _winapi.WaitForSingleObject(handle, int(_EXIT_WATCH_TIMEOUT * 1000)) != _winapi.WAIT_OBJECT_0:
+            raise TimeoutError("The program did not end.")
+        return request, _winapi.GetExitCodeProcess(handle)
+    finally:
+        _winapi.CloseHandle(handle)
+
+
+def release_instance() -> None:
+    """Forget this run as a running copy, although its process still shows something."""
+    if _registry is not None:
+        _remove(_registry)
 
 
 def instance_count() -> int:
@@ -244,7 +333,7 @@ def supervise(
     restarts
         restart_after_crash: how often a crashed app is started again.
     """
-    from .standalone.processes import exit_code_looks_like_interpreter_crash
+    from ..standalone.processes import exit_code_looks_like_interpreter_crash
 
     stage = os.environ.pop(RECOVERY_STAGE, "")
     if stage == "child" or (not stage and os.environ.get("CRASH_RECOVERY") == "1"):
@@ -325,7 +414,7 @@ def _ended_on_request(run: Path, code: int) -> bool:
 
 
 def _has_fault(location: Path) -> bool:
-    from .standalone.app_logs import native_fault_text
+    from ..standalone.app_logs import native_fault_text
 
     try:
         return bool(native_fault_text(Path(location.read_text(encoding="utf-8"))))
