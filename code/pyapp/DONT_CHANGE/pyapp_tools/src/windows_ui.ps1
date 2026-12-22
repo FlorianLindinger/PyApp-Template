@@ -10,6 +10,7 @@ Add-Type -Namespace Probe -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 '@
 Add-Type -ReferencedAssemblies Accessibility,WindowsBase -TypeDefinition @'
 using System;
@@ -127,10 +128,20 @@ function Open-TaskbarMenu($Area, [string]$Entry) {
     return $found
 }
 
-function Find-InNotifications($Condition) {
+function Get-ShownCoreWindow {
+    # The windows of Start, Search and notifications that are on the screen. Windows suspends the programs of
+    # the hidden ones, and UI Automation can then block for over a minute: longer than a notification stays.
     $core = [IntPtr]::Zero
     while (($core = [Probe.Native]::FindWindowEx([IntPtr]::Zero, $core, 'Windows.UI.Core.CoreWindow', [NullString]::Value)) -ne [IntPtr]::Zero) {
-        $found = $element::FromHandle($core).FindFirst($scope::Descendants, $Condition)
+        $cloaked = 0
+        [void][Probe.Native]::DwmGetWindowAttribute($core, 14, [ref]$cloaked, 4)   # DWMWA_CLOAKED
+        if (!$cloaked) { $element::FromHandle($core) }
+    }
+}
+
+function Find-InNotifications($Condition) {
+    foreach ($shown in Get-ShownCoreWindow) {
+        $found = $shown.FindFirst($scope::Descendants, $Condition)
         if ($found) { return $found }
     }
 }
@@ -200,9 +211,8 @@ if ($action -eq 'update-notification') {
     $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
     $texts = [System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
     $area = Wait-NotificationArea {
-        $core = [IntPtr]::Zero
-        while (($core = [Probe.Native]::FindWindowEx([IntPtr]::Zero, $core, 'Windows.UI.Core.CoreWindow', [NullString]::Value)) -ne [IntPtr]::Zero) {
-            $element::FromHandle($core).FindAll($scope::Descendants, $texts) |
+        foreach ($shown in Get-ShownCoreWindow) {
+            $shown.FindAll($scope::Descendants, $texts) |
                 Where-Object { $_.Current.Name -like "*$env:PROBE_TEXT*" -and !$_.Current.BoundingRectangle.IsEmpty } | Select-Object -First 1
         }
     } 90 "the notification '$env:PROBE_TEXT'"
