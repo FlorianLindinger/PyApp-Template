@@ -17,6 +17,7 @@ import contextlib
 import faulthandler
 import os
 import platform
+import re
 import sys
 import threading
 import time
@@ -28,6 +29,7 @@ from typing import IO, Callable, List, NamedTuple, Optional, Tuple, Type
 from urllib.parse import quote, urlencode
 
 LOGS, CRASH_LOGS = "logs", "crash logs"
+LOG_NAME, CRASH_LOG_NAME = "log_%Y-%m-%d_%H-%M-%S.txt", "crash_log_%Y-%m-%d_%H-%M-%S.txt"
 KEEP = 50  # files in each of the two folders; older ones are deleted
 # How faulthandler starts its report of an interpreter crash.
 _FATAL = ("Fatal Python error: ", "Windows fatal exception: ")
@@ -36,7 +38,16 @@ _TAIL_BYTES = 256 * 1024  # where that report is looked for: reading large logs 
 
 
 def start(
-    name: str, folder: str, version: str = "", console: bool = False, report_url: str = "", build: str = ""
+    name: str,
+    folder: str,
+    version: str = "",
+    console: bool = False,
+    report_url: str = "",
+    build: str = "",
+    *,
+    file_names: Tuple[str, str] = (LOG_NAME, CRASH_LOG_NAME),
+    on_crash: Optional[Callable[[Optional[Path], str], bool]] = None,
+    quiet: bool = False,
 ) -> Optional[Path]:
     """Start logging; returns the log file, None with a console or where nothing can be written.
 
@@ -55,12 +66,19 @@ def start(
         then offers to open it, filled in with the error. Default: not offered.
     build
         How the program was built, for the log and the report, e.g. "PyInstaller, single file". Default: not shown.
+    file_names
+        Names of the logs and the crash logs with strftime codes. A number is added to a name that exists.
+    on_crash
+        Called with the crash log and the error when the main script failed. True: show no message then.
+    quiet
+        True: do not tell about an interpreter crash of the last run; its log still moves to the crash logs.
     """
+    global _active
     # multiprocessing starts the same .exe again for every worker.
     if os.name != "nt" or "--multiprocessing-fork" in sys.argv:
         return None
     root = Path(folder)
-    app = _App(name, version, report_url, build)
+    app = _App(name, version, report_url, build, file_names, on_crash)
     header = f"{f'{name} {version}'.strip()}, started {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
     header += f"Python {platform.python_version()}, {platform.platform()}\n"
     header += f"Compiled: {build}\n\n" if build else "\n"
@@ -69,15 +87,26 @@ def start(
         for part in (LOGS, CRASH_LOGS):
             (root / part).mkdir(parents=True, exist_ok=True)
         if not console:
-            _report_last_crash(app, root)
-            log = _free_path(root / LOGS, "log")
+            _report_last_crash(app, root, quiet)
+            log = _free_path(root / LOGS, file_names[0])
             _redirect(log, header)
-        for part in (LOGS, CRASH_LOGS):
-            _delete_old(root / part)
+        for part, pattern in zip((LOGS, CRASH_LOGS), file_names):
+            _delete_old(root / part, pattern)
     except OSError:
         log = None  # e.g. a full disk: the program still starts
     sys.excepthook = _crash_hook(app, root, header, log, sys.excepthook)
+    _active = _Active(app, root, header, log)
     return log
+
+
+def save_error(error: BaseException, note: str = "") -> Optional[Path]:
+    """Write a crash log for an error the program handled; None before start() or when it cannot be written."""
+    if _active is None:
+        return None
+    title = "Handled error (the program kept running)" + (f": {note}" if note else "")
+    details = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+    report = _printed(_active.log, _active.header)
+    return _save_crash_log(_active.root, f"{report}\n{title}\n\n{details}", _active.app.file_names[1])
 
 
 def system_line(name: str, version: str = "", build: str = "") -> str:
@@ -134,6 +163,18 @@ class _App(NamedTuple):
     version: str
     report_url: str
     build: str = ""
+    file_names: Tuple[str, str] = (LOG_NAME, CRASH_LOG_NAME)
+    on_crash: Optional[Callable[[Optional[Path], str], bool]] = None
+
+
+class _Active(NamedTuple):
+    app: _App
+    root: Path
+    header: str
+    log: Optional[Path]
+
+
+_active: Optional[_Active] = None  # what start() set up, for save_error()
 
 
 def _redirect(log: Path, header: str) -> None:
@@ -170,23 +211,30 @@ def _crash_hook(app: _App, root: Path, header: str, log: Optional[Path], previou
         if trace is None or not _in_main_script(trace) or issubclass(kind, KeyboardInterrupt):
             return
         details = "".join(traceback.format_exception(kind, error, trace))
-        report = header
-        if log is not None:
-            with contextlib.suppress(OSError):
-                report = log.read_text(encoding="utf-8")
+        report = _printed(log, header)
         if details.strip() not in report:  # printed elsewhere, or in another format
             report += details
-        path = _save_crash_log(root, report)
+        path = _save_crash_log(root, report, app.file_names[1])
         summary = "".join(traceback.format_exception_only(kind, error)).strip()
+        silent = app.on_crash is not None and app.on_crash(path, summary[-600:])
         if log is None and sys.stderr is not None:
             if path is not None:
                 print(f"\nCrash log: {path}", file=sys.stderr)
         else:
-            _show_message(app, f"{app.name} stopped because of an error:\n\n{summary[-600:]}", path, details)
+            if not silent:
+                _show_message(app, f"{app.name} stopped because of an error:\n\n{summary[-600:]}", path, details)
             if getattr(sys, "frozen", False):
                 _end_without_second_message()
 
     return hook
+
+
+def _printed(log: Optional[Path], header: str) -> str:
+    """What the program printed so far, with the header; only the header with a console."""
+    if log is not None:
+        with contextlib.suppress(OSError):
+            return log.read_text(encoding="utf-8")
+    return header
 
 
 def _end_without_second_message() -> None:
@@ -220,28 +268,28 @@ def native_fault_text(log: Path) -> str:
     return ""
 
 
-def _report_last_crash(app: _App, root: Path) -> None:
+def _report_last_crash(app: _App, root: Path, quiet: bool = False) -> None:
     """Move logs that end with an interpreter crash to the crash logs and tell about the newest one."""
     newest: Optional[Path] = None
     details = ""
-    for log in _files(root / LOGS):
+    for log in _files(root / LOGS, app.file_names[0]):
         fault = native_fault_text(log)
         if not fault:
             continue
         with contextlib.suppress(OSError):
-            target = _free_path(root / CRASH_LOGS, "crash_log")
+            target = _free_path(root / CRASH_LOGS, app.file_names[1])
             log.replace(target)  # fails while another running copy writes to it
             newest = target
             details = fault
-    if newest is not None:
+    if newest is not None and not quiet:
         text = f"{app.name} stopped unexpectedly the last time: its Python interpreter crashed."
         arguments = (app, text, newest, details)
         threading.Thread(target=_show_message, args=arguments, name="crash message", daemon=True).start()
 
 
-def _save_crash_log(root: Path, report: str) -> Optional[Path]:
+def _save_crash_log(root: Path, report: str, pattern: str) -> Optional[Path]:
     with contextlib.suppress(OSError):
-        path = _free_path(root / CRASH_LOGS, "crash_log")
+        path = _free_path(root / CRASH_LOGS, pattern)
         path.write_text(report, encoding="utf-8", errors="backslashreplace")
         return path
     return None
@@ -292,22 +340,42 @@ def _issue_address(app: _App, details: str) -> str:
         log = "... (shortened)\n" + log[len(log) // 4 :]  # the error is at the end
 
 
-def _free_path(folder: Path, prefix: str) -> Path:
-    """A new file name with the date and time; a number is added when two copies start together."""
-    stem = f"{prefix}_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
-    path, number = folder / f"{stem}.txt", 2
+def _free_path(folder: Path, pattern: str) -> Path:
+    """A new file name from the pattern; a number is added when it exists, e.g. two copies start together."""
+    first = folder / time.strftime(pattern)
+    path, number = first, 2
     while path.exists():
-        path = folder / f"{stem}_{number}.txt"
+        path = first.with_name(f"{first.stem}_{number}{first.suffix}")
         number += 1
     return path
 
 
-def _files(folder: Path) -> List[Path]:
-    """The folder's own log files, oldest first."""
-    return sorted(folder.glob("*log_????-??-??_??-??-??*.txt"))
+def _files(folder: Path, pattern: str) -> List[Path]:
+    """The folder's own log files, oldest first: named like the pattern or like the default one."""
+
+    def literal(text: str) -> str:
+        # Strict about digits: a loose pattern could match, and later delete, files of the user.
+        parts = re.split(r"(%[#-]?[a-zA-Z%])", text)
+        codes = [
+            r"\d+" if part[-1] in "YymdHIMSfjuwUWVG" else "%" if part[-1] == "%" else r"[\w ]+" for part in parts[1::2]
+        ]
+        return "".join(re.escape(plain) + code for plain, code in zip(parts[::2], [*codes, ""]))
+
+    def expression(name: str) -> str:
+        path = Path(name)
+        return literal(path.stem) + r"(_\d+)?" + literal(path.suffix)
+
+    default = LOG_NAME if folder.name == LOGS else CRASH_LOG_NAME
+    own = re.compile("|".join(expression(name) for name in (pattern, default)))
+    found = []
+    for path in folder.iterdir():
+        with contextlib.suppress(OSError):
+            if own.fullmatch(path.name) and path.is_file():
+                found.append((path.stat().st_mtime, path.name, path))
+    return [path for _, _, path in sorted(found)]
 
 
-def _delete_old(folder: Path) -> None:
-    for path in _files(folder)[:-KEEP]:
+def _delete_old(folder: Path, pattern: str) -> None:
+    for path in _files(folder, pattern)[:-KEEP]:
         with contextlib.suppress(OSError):  # still in use
             path.unlink()

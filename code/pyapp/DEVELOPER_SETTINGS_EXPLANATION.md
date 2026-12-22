@@ -246,7 +246,7 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `keep_log_without_prints` | `False` | False: the log is removed when the app printed nothing and ended successfully. True: it stays and tells when the app ran, and for how long. |
-| `log_file_name` | `"log_%Y-%m-%d_%H-%M-%S.txt"` | Names of the files in "logs" and "crash logs". Accepts strftime codes. An ID of the run is added at the end. Compiled apps use fixed names. |
+| `log_file_name` | `"log_%Y-%m-%d_%H-%M-%S.txt"` | Names of the files in "logs" and "crash logs". Accepts strftime codes. An ID of the run is added at the end (in compiled apps a number, if the name exists). |
 | `crash_log_file_name` | `"crash_log_%Y-%m-%d_%H-%M-%S.txt"` | See `log_file_name`. |
 | `log_print_prefix` | `"%y-%m-%d %H:%M \| "` | Text added before each print and input in the log file (same format as print_prefix) |
 | `log_input_prefix` | `""` | See `log_print_prefix`. |

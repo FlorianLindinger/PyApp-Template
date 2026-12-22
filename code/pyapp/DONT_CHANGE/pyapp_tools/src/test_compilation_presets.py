@@ -29,6 +29,7 @@ from urllib.request import urlopen
 
 import _parallel
 import _ui
+from _hidden_desktop import hidden
 from _paths import CODE_DIR, VENV_PYTHON
 
 sys.path.insert(0, str(CODE_DIR))
@@ -322,4 +323,4 @@ def _exercise_browser(program: Path, marker: Path, env: Dict[str, str]) -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_ui.run(main))
+    raise SystemExit(_ui.run(hidden(main)))

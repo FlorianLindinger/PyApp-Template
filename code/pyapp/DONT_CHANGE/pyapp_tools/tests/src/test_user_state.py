@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -460,6 +461,7 @@ class UserStateTests(unittest.TestCase):
             {"gui-state.json.lock", "settings.py.lock"},
         )
         self.assertEqual(list(self.global_.glob("*.lock")), [])
+        self.assertTrue((self.global_ / ".pyapp-locks").stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN)
 
     def test_bare_prompt_is_not_a_storage_mode(self):
         with self.assertRaisesRegex(ValueError, "user_state_mode must be"):

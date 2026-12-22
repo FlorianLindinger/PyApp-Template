@@ -100,6 +100,8 @@ SLOW_STEPS = (
         [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_all_pythons.py")],
         standalone=True,
         beside=(1.8, 8),
+        # As on GitHub, where every output is colored; the step "Tests" runs without.
+        env=(("FORCE_COLOR", "1"),),
     ),
     Step(
         "Fresh clone test",
@@ -121,6 +123,11 @@ LINUX_STEP = Step(
     "Linux in WSL (shell tests, fallback start, build)",
     [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_linux.py")],
     beside=(3.0, 4),
+)
+LINUX_APP_STEP = Step(
+    "First push of a new app on Linux (leak check in WSL)",
+    [sys.executable, "-B", "-X", "utf8", str(SOURCE / "test_new_app.py"), "--linux"],
+    beside=(1.0, 2),
 )
 # A build per preset: several minutes each with Nuitka, seconds with PyInstaller. Not standalone: the temporary Nuitka
 # installation uses the uv this launcher chose.
@@ -184,6 +191,7 @@ GROUPS = {
         *TEMPLATE_STEPS,
         WINDOWS_STEP,
         LINUX_STEP,
+        LINUX_APP_STEP,
         *COMPILE_STEPS,
     ),
     "quick": STEPS,

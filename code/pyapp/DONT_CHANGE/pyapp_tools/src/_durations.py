@@ -26,6 +26,7 @@ USUAL: Dict[str, Seconds] = {
     "test_all_pythons.py": (120, 600),
     "test_fresh_clone.py": (15, 40),
     "test_new_app.py": (20, 60),
+    "test_new_app.py --linux": (10, 40),
     "test_update.py": (40, 90),
     "coverage_report.py": (120, 180),
     "check_workflows.py": (0, 10),

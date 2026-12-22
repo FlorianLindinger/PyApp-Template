@@ -26,7 +26,7 @@ from project_location import DONT_CHANGE
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
-from pyapp.DONT_CHANGE.scripts import config, console_tools, instance_policy
+from pyapp.DONT_CHANGE.scripts import compiled_extras, config, console_tools, instance_policy
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
 from pyapp.DONT_CHANGE.scripts.dev_tools import (
     build_jump_list,
@@ -1502,10 +1502,12 @@ class CompiledJumpList(unittest.TestCase):
 
     def test_only_entries_that_work_without_the_launcher_are_built_in(self):
         entries = self.entries()
-        self.assertEqual([kind for _, kind, _, _ in entries], ["folder", "separator", "url", "url"])
-        self.assertEqual(entries[2][0], "Tell us")
-        self.assertIn("github.com/me/app/issues/new", entries[2][2])
-        self.assertEqual(entries[3][2], "https://github.com/me/app/releases/latest")
+        self.assertEqual(
+            [kind for _, kind, _, _ in entries], ["folder", "separator", "signal", "separator", "url", "url"]
+        )
+        self.assertEqual(entries[4][0], "Tell us")
+        self.assertIn("github.com/me/app/issues/new", entries[4][2])
+        self.assertEqual(entries[5][2], "https://github.com/me/app/releases/latest")
 
     def test_the_update_entries_show_the_version_and_open_the_release_pages(self):
         menu = {"check_for_updates": "on", "change_version": "on"}
@@ -1527,7 +1529,7 @@ class CompiledJumpList(unittest.TestCase):
         self.assertEqual([title for title, *_ in entries], ["Logs", "Crash Logs", "", *last])
         unversioned = self.entries(written=True, taskbar_jump_list=menu, app_version=None, check_for_app_updates=False)
         self.assertEqual([title for title, *_ in unversioned][-2:], ["GitHub page", "Licenses"])
-        self.assertEqual(entries[1][2], f"{build_jump_list.DATA_FOLDER}\\crash logs")
+        self.assertEqual(entries[1][:3], ("Crash Logs", "folder", f"{build_jump_list.DATA_FOLDER}\\crash logs"))
         self.assertEqual(self.entries(written=True, taskbar_jump_list={}), [], "{} means no menu")
 
     def test_only_a_web_address_for_help_is_built_in(self):
@@ -1542,7 +1544,16 @@ class CompiledJumpList(unittest.TestCase):
 
         with mock.patch.object(issues, "detected_repository", return_value="me/private"):
             entries = self.entries(github_repository="")
-        self.assertEqual([kind for _, kind, _, _ in entries], ["folder"])
+        self.assertEqual([kind for _, kind, _, _ in entries], ["folder", "separator", "signal"])
+
+    def test_the_running_program_is_controlled_from_the_menu(self):
+        menu = dict.fromkeys(("minimize_to_tray", "always_on_top", "restart", "stop"), "on")
+        values = SimpleNamespace(program_name="App", github_repository="", taskbar_jump_list=menu)
+        entries = build_jump_list.menu_entries(values)
+        self.assertEqual([kind for _, kind, _, _ in entries], ["signal", "signal", "start", "signal"])
+        self.assertEqual([icon for *_, icon in entries], list(menu))
+        browser = build_jump_list.menu_entries(values, browser=True)
+        self.assertEqual([title for title, *_ in browser], ["Restart", "Stop"], "the browser has other tabs too")
 
     def test_the_package_and_compiler_options(self):
         entries = self.entries()
@@ -1552,7 +1563,9 @@ class CompiledJumpList(unittest.TestCase):
                 parts = build_parts.Parts("App", entries=entries)
                 options = build_parts.add_to_build(parts, Path(folder), sys.executable, backend, env, [])
                 self.assertEqual(env["PYTHONPATH"], folder + os.pathsep + "compiler")
-                self.assertFalse(any("report_problem.ico" in option for option in options))
+                icons = [option for option in options if "menu-" in option]
+                self.assertEqual(len(icons), 3, icons)  # Stop, Report a problem and Check for updates
+                self.assertTrue(any("menu-report_problem.ico" in option for option in icons))
 
     @unittest.skipUnless(os.name == "nt", "Windows jump lists")
     def test_the_program_writes_its_menu_and_survives_every_problem(self):
@@ -1566,6 +1579,25 @@ class CompiledJumpList(unittest.TestCase):
         self.assertIsNone(app_jump_list.start([]))
         with mock.patch.object(sys, "argv", ["app.exe", "--multiprocessing-fork"]):
             self.assertIsNone(app_jump_list.start(entries))
+
+    @unittest.skipUnless(os.name == "nt", "Windows jump lists")
+    def test_a_signal_task_writes_the_file_it_names(self):
+        with tempfile.TemporaryDirectory(prefix="with&(special)^") as folder:
+            signal = compiled_extras.MenuRequests(Path(folder)).path("stop")
+            entries = [("Stop", "signal", str(signal), "stop"), ("Restart", "start", "--again", "restart")]
+            with mock.patch.object(jump_list, "set_tasks") as write:
+                self.wait_for(app_jump_list.start(entries, delay=0, program="C:\\app.exe"))
+            stop, restart = write.call_args.args[1]
+            self.assertEqual((restart.program, restart.arguments), ("C:\\app.exe", "--again"))
+            self.assertTrue(stop.minimized and stop.program.endswith("conhost.exe"))
+            hidden = subprocess.STARTUPINFO()
+            hidden.dwFlags = subprocess.STARTF_USESHOWWINDOW
+            # What Windows runs for a click: the fixed command of the menu.
+            subprocess.run(f'"{stop.program}" {stop.arguments}', startupinfo=hidden, timeout=20, check=True)  # noqa: S603
+            end = time.monotonic() + 10
+            while not signal.is_file() and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertTrue(signal.is_file())
 
     @unittest.skipUnless(os.name == "nt", "Windows jump lists")
     def test_settings_open_in_vs_code_when_it_is_installed(self):
@@ -1584,13 +1616,12 @@ class CompiledJumpList(unittest.TestCase):
                     self.assertTrue(task.program.endswith(expected), task.program)
                     self.assertEqual(task.arguments, '"C:\\data\\settings.py"')
 
-    def test_the_setting_is_on_by_default_and_off_for_nuitkas_single_file(self):
+    def test_the_setting_is_on_by_default(self):
         with tempfile.TemporaryDirectory() as folder:
             config_file = Path(folder) / "settings.json"
             for preset, content, expected in (
-                ("nuitka-exe", "{}", False),
+                ("nuitka-exe", "{}", True),
                 ("pyinstaller-exe", '{"jump_list": false}', False),
-                ("nuitka-exe-console", "{}", False),
                 ("pyinstaller-exe", "{}", True),
             ):
                 config_file.write_text(content, encoding="utf-8")

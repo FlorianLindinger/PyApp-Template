@@ -169,7 +169,7 @@ geometry and the last-used capture folder. The profile includes its schema, writ
 save time and revision. Migrations and replacements save snapshots in `backups/`. Store
 camera snapshots and other user files in `pyapp_api.data_folder("snapshots")`, which creates the
 folder, follows `user_state_mode` and never asks, or in a folder the user chooses. PyApp keeps the
-locks for settings and GUI state in a `.pyapp-locks/` subfolder of each data folder.
+locks for settings and GUI state in a hidden `.pyapp-locks/` subfolder of each data folder.
 
 If a profile file is unreadable, keep a copy and recover a snapshot from `backups/` before retrying.
 

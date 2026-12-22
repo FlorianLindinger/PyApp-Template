@@ -54,12 +54,52 @@ import app_logs
 app_logs._show_message = lambda app, text, path, details: Path({root!r}, "message.txt").write_text(
     f"{{text}}|{{path}}|{{details}}", "utf-8")
 sys.stdout = sys.stderr = None
-app_logs.start("My App", {root!r}, "1.2")
+app_logs.start("My App", {root!r}, "1.2"{options})
 {body}
 """
 
 
 class CompiledRecovery(unittest.TestCase):
+    def test_a_crashed_program_is_started_again_until_it_ends_on_request(self):
+        cases: Tuple[Tuple[str, List[int], str, int], ...] = (
+            ("always crashes", [1, 1, 1, 1], "", 3),
+            ("recovers", [1, 0], "", 2),
+            ("stopped", [1, 1], "stop-requested", 1),
+            ("Ctrl+C or a missing package", [1, 1], "no-restart", 1),
+            ("closed console", [0xC000013A, 0], "", 1),
+        )
+        for title, codes, marker, starts in cases:
+            seen: List[Tuple[str, str]] = []
+
+            def run(
+                _arguments: object,
+                env: Dict[str, str],
+                seen: List[Tuple[str, str]] = seen,
+                codes: List[int] = codes,
+                marker: str = marker,
+            ) -> int:
+                seen.append((env[compiled_lifecycle._RESTARTS_LEFT], env[compiled_lifecycle._RESTARTED]))
+                if marker:
+                    Path(env[compiled_lifecycle._RUN_FOLDER], marker).touch()
+                return codes[len(seen) - 1]
+
+            with self.subTest(title), mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(
+                compiled_lifecycle, "_wait_for_app", run
+            ), mock.patch.object(compiled_lifecycle, "RESTART_DELAY_SECONDS", 0), self.assertRaises(SystemExit):
+                compiled_lifecycle.supervise(Path("app.exe"), None, "app", [], lambda: None, 2)
+            self.assertEqual(seen, [("2", ""), ("1", "1"), ("0", "1")][:starts])
+
+    def test_the_restart_argument_is_not_passed_to_the_app(self):
+        with mock.patch.dict(os.environ):
+            for arguments, left in (
+                (["app.exe", "--pyapp-restart", "x"], ["app.exe", "x"]),
+                (["app.exe"], ["app.exe"]),
+            ):
+                os.environ.pop(compiled_lifecycle._REPLACE, None)
+                replaces = len(arguments) > 1
+                compiled_lifecycle.take_restart_argument(arguments)
+                self.assertEqual((arguments, compiled_lifecycle._REPLACE in os.environ), (left, replaces))
+
     def test_only_a_native_crash_starts_the_recovery_process(self):
         for code in (1, 0xC0000005):
             with self.subTest(code=code), tempfile.TemporaryDirectory() as folder, mock.patch.dict(
@@ -68,9 +108,7 @@ class CompiledRecovery(unittest.TestCase):
                 compiled_lifecycle.subprocess, "Popen"
             ) as start, self.assertRaises(SystemExit):
                 start.return_value.wait.return_value = code
-                compiled_lifecycle.supervise_recovery(
-                    Path("app.exe"), Path("recover.txt"), "app", ["configured"], lambda: None
-                )
+                compiled_lifecycle.supervise(Path("app.exe"), Path("recover.txt"), "app", ["configured"], lambda: None)
             self.assertEqual(start.call_count, 2 if code != 1 else 1)
             self.assertEqual(start.call_args_list[0].kwargs["env"][compiled_lifecycle.RECOVERY_STAGE], "child")
             if code != 1:
@@ -86,10 +124,12 @@ class ProgramLogs(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
-    def run_program(self, body: str) -> subprocess.CompletedProcess[str]:
+    def run_program(self, body: str, options: str = "") -> subprocess.CompletedProcess[str]:
         script = self.root / "program.py"
         folder = str(DONT_CHANGE / "scripts" / "standalone")
-        script.write_text(WINDOWLESS.format(folder=folder, root=str(self.root), body=body), encoding="utf-8")
+        script.write_text(
+            WINDOWLESS.format(folder=folder, root=str(self.root), body=body, options=options), encoding="utf-8"
+        )
         # Fixed code in this interpreter.
         return subprocess.run(  # noqa: S603
             [sys.executable, "-X", "utf8", str(script)], capture_output=True, text=True, encoding="utf-8", check=False
@@ -169,6 +209,37 @@ class ProgramLogs(unittest.TestCase):
         (path,) = (self.root / "crash logs").glob("*.txt")
         self.assertIn(f"Crash log: {path}", result.stderr)
         self.assertEqual(self.texts("logs"), [])
+
+    def test_configured_names_are_used_and_only_own_files_are_deleted(self):
+        names = ("run %Y-%m-%d.log", "%d.%m. crash 100%%.txt")
+        with mock.patch.object(app_logs, "KEEP", 2):
+            folder = self.root / "logs"
+            folder.mkdir()
+            own = ["run 2026-01-01.log", "run 2026-01-01_2.log", "log_2025-01-01_00-00-00.txt"]
+            for age, name in enumerate([*own, "run notes.log", "log_notes.txt"]):
+                (folder / name).touch()
+                os.utime(folder / name, (1e9 - age, 1e9 - age))
+            app_logs._delete_old(folder, names[0])
+            self.assertEqual({path.name for path in folder.iterdir()}, {*own[:2], "run notes.log", "log_notes.txt"})
+        self.assertTrue(app_logs._free_path(self.root, names[1]).name.endswith(" crash 100%.txt"))
+        folder.rename(self.root / "earlier")
+        options = f", file_names={names!r}, on_crash=lambda path, error: print(path.name, error) or True"
+        result = self.run_program("raise ValueError('quiet')", options)
+        self.assertEqual(result.returncode, 1)
+        (log,) = folder.glob("run *.log")
+        self.assertIn("crash 100%.txt ValueError: quiet", log.read_text(encoding="utf-8"))
+        self.assertFalse((self.root / "message.txt").exists())
+
+    def test_a_handled_error_gets_a_crash_log(self):
+        self.run_program(
+            "print('before')\ntry:\n    1 / 0\nexcept ZeroDivisionError as error:\n"
+            "    print(app_logs.save_error(error, 'while testing').name)"
+        )
+        (report,) = self.texts("crash logs")
+        for expected in ("before\n", "(the program kept running): while testing", "ZeroDivisionError"):
+            self.assertIn(expected, report)
+        (log,) = self.texts("logs")
+        self.assertIn("crash_log_", log)
 
     def test_the_problem_report_is_filled_in_without_personal_data(self):
         line = '  File "C:\\Users\\bob\\x.py"\n'  # leak-check: ignore
@@ -554,6 +625,10 @@ class BuildParts(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    def with_launcher(self, env: Dict[str, str]) -> Dict[str, str]:
+        """The environment of a build's test, which has the launcher's modules like the program."""
+        return {**os.environ, **env, "PYTHONPATH": env["PYTHONPATH"] + os.pathsep + str(DONT_CHANGE.parents[1])}
+
     def add(self, parts: build_parts.Parts, backend: str, *extra: str) -> Tuple[List[str], Dict[str, str]]:
         env: Dict[str, str] = {}
         return build_parts.add_to_build(parts, self.folder, sys.executable, backend, env, extra), env
@@ -656,13 +731,13 @@ class BuildParts(unittest.TestCase):
             "from pathlib import Path\n"
             "from pyapp_build import app_logs\n"
             f"app_logs.documents_folder = lambda: Path({str(documents)!r})\n"
-            "menu.start = lambda entries, icons: print(json.dumps(entries))\n"
+            "menu.start = lambda entries, icons, program: print(json.dumps(entries))\n"
             "p.start()\nimport settings\nassert settings.answer == 42\nprint(json.dumps(p.INFO))"
         )
         (self.folder / build_parts.PACKAGE / "licenses.txt").write_text("texts", encoding="utf-8")
         # Fixed code in this interpreter.
         shown = subprocess.run(  # noqa: S603
-            [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
+            [sys.executable, "-c", code], env=self.with_launcher(env), capture_output=True, text=True, check=True
         )
         menu, info = shown.stdout.splitlines()
         logs, open_settings, filled, licenses_entry = json.loads(menu)
@@ -680,6 +755,28 @@ class BuildParts(unittest.TestCase):
         self.assertEqual((data / "licenses.txt").read_text(encoding="utf-8"), "texts")
         self.assertTrue((data / "crash logs").is_dir(), "the logs started")
 
+    def test_licenses_name_the_app_its_license_and_the_template(self):
+        project = self.folder / "project"
+        project.mkdir()
+        parts = build_parts.Parts("App", "1.0", github_page="https://github.com/me/app", browser=True)
+        placeholder = f"# Licensing\n{build_parts.LICENSE_PLACEHOLDER}\n"
+        with mock.patch.object(build_parts.paths, "SHORTCUT_OUTPUT_DIR", str(project)), mock.patch.object(
+            build_parts, "_write_licenses", return_value=False
+        ):
+            for text, included in (("My own license", True), (placeholder, False)):
+                (project / "LICENSE.md").write_text(text, encoding="utf-8")
+                with self.subTest(included=included):
+                    licenses = build_parts._licenses(parts, self.folder, sys.executable)
+                    self.assertTrue(licenses.startswith("App 1.0\nhttps://github.com/me/app\n"))
+                    self.assertEqual("License of App" in licenses, included)
+                    self.assertEqual("My own license" in licenses, included)
+                    self.assertIn("MIT License\n\nCopyright (c) 2026", licenses)
+                    self.assertIn("The above copyright notice and this permission notice shall be included", licenses)
+                    self.assertNotIn("The license above covers", licenses)
+                    self.assertIn("xterm.js", licenses)
+            private = build_parts._licenses(parts._replace(github_page="", browser=False), self.folder, sys.executable)
+        self.assertNotIn("github.com", private)
+
     def test_license_copy_is_only_needed_for_a_taskbar_entry(self):
         for has_entry in (True, False):
             with self.subTest(has_entry=has_entry), tempfile.TemporaryDirectory() as folder:
@@ -696,14 +793,20 @@ class BuildParts(unittest.TestCase):
                 bundled.write_text("bundled notices", encoding="utf-8")
                 code = (
                     "import json, pyapp_build as p, pyapp_build.app_jump_list as menu\n"
-                    "menu.start = lambda entries, icons: print(json.dumps(entries))\n"
+                    "menu.start = lambda entries, icons, program: print(json.dumps(entries))\n"
                     "p.start()"
                 )
                 shown = subprocess.run(  # noqa: S603
-                    [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
+                    [sys.executable, "-c", code],
+                    env=self.with_launcher(env),
+                    capture_output=True,
+                    text=True,
+                    check=True,
                 )
-                actual = json.loads(shown.stdout)
-                self.assertEqual(actual, [["Licenses", "folder", str(data / "licenses.txt"), ""]] if has_entry else [])
+                actual = json.loads(shown.stdout or "null")
+                self.assertEqual(
+                    actual, [["Licenses", "folder", str(data / "licenses.txt"), ""]] if has_entry else None
+                )
                 self.assertEqual((data / "licenses.txt").exists(), has_entry)
 
     def test_the_settings_decide_what_a_build_gets(self):
@@ -727,6 +830,33 @@ class BuildParts(unittest.TestCase):
         values["github_repository"] = ""  # one found through the git remote may be private
         unnamed = build_parts.parts_for(SimpleNamespace(**values), "no_terminal")
         self.assertEqual((unnamed.update_repository, unnamed.report_url, unnamed.github_page), ("", "", ""))
+
+    @unittest.skipUnless(os.name == "nt", "Windows paths")
+    def test_the_settings_for_a_running_and_ending_program_are_built_in(self):
+        sound = self.folder / "done.wav"
+        sound.write_bytes(b"RIFF")
+        s = SimpleNamespace(
+            program_name="App",
+            restart_after_crash=2,
+            log_path="C:\\old\\run %Y.txt",
+            play_sound_after_success=True,
+            sound_after_success=str(sound),
+            play_sound_after_failure=True,
+            sound_after_failure=r"%WINDIR%\Media\notify.wav",
+            windows_notification_on_failure=True,
+            windows_notification_message_on_failure="{message}",
+        )
+        parts = build_parts.Parts("App", options=build_parts._options(s, True))
+        options, data = build_parts._bundled_options(parts, self.folder)
+        self.assertEqual(options["log_file_names"], ("run %Y.txt", app_logs.CRASH_LOG_NAME))
+        self.assertEqual((options["end"]["success"], options["end"]["failure"]), (["sound"], ["sound", "notify"]))
+        self.assertEqual(options["end"]["sounds"]["success"], "sound-success.wav")
+        self.assertEqual(options["end"]["sounds"]["failure"].lower(), r"%windir%\media\notify.wav")
+        self.assertEqual([path.name for path in data], ["sound-success.wav"])
+        self.add(parts, "nuitka")
+        code = (self.folder / build_parts.PACKAGE / "__init__.py").read_text(encoding="utf-8")
+        compile(code, "package", "exec")
+        self.assertIn("'restart_after_crash': 2", code)
 
     def test_the_files_details_name_the_app_and_its_version(self):
         parts = build_parts.Parts("My App", "v1.2.3rc1", copyright="Copyright (c) 2026 Me")

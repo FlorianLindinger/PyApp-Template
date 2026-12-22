@@ -35,6 +35,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import _git
 import _ui
+from _hidden_desktop import hidden
 from _paths import PROJECT_ROOT
 
 WORK_DIR = Path(tempfile.gettempdir()) / "pyapp_fresh_clone"
@@ -472,4 +473,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_ui.run(main))
+    raise SystemExit(_ui.run(hidden(main)))

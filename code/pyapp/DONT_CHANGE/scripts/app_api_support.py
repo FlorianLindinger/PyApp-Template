@@ -15,6 +15,7 @@ import time
 import traceback
 from collections import deque
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Set, Tuple
 
 DONT_CHANGE = Path(__file__).resolve().parents[1]
@@ -151,6 +152,8 @@ def own_gui_window() -> int:
     import ctypes
     from ctypes import wintypes
 
+    from .desktop.windows_focus import NOT_THE_APPS
+
     user = ctypes.WinDLL("user32", use_last_error=True)
     pid = os.getpid()
     found: List[int] = []
@@ -165,8 +168,11 @@ def own_gui_window() -> int:
         owner = wintypes.DWORD()
         user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
         if owner.value == pid and user.IsWindowVisible(hwnd) and not user.GetWindow(hwnd, 4):  # GW_OWNER
-            found.append(hwnd)
-            return False
+            name = ctypes.create_unicode_buffer(64)
+            user.GetClassNameW(hwnd, name, 64)
+            if name.value not in NOT_THE_APPS:
+                found.append(hwnd)
+                return False
         return True
 
     user.EnumWindows(callback_type(check), 0)
@@ -573,6 +579,21 @@ def record_output(text: str) -> None:
     _partial_line[0] = _partial_line[0][:OUTPUT_LINE_LIMIT]
 
 
+def record_printed_output(lines: int) -> None:
+    """Keep the last ``lines`` lines that this program prints, for a program without the launcher's wrapper."""
+    record_output_lines(lines)
+    # Both can be the same log file.
+    streams: Dict[int, Any] = {id(stream): stream for stream in (sys.stdout, sys.stderr) if stream is not None}
+    for stream in streams.values():
+
+        def write(text: str, original: Callable[[str], int] = stream.write) -> int:
+            record_output(text)
+            return original(text)
+
+        with contextlib.suppress(AttributeError):  # a stream that cannot be extended
+            stream.write = write
+
+
 def report_issue(
     kind: str,
     title: str,
@@ -581,15 +602,26 @@ def report_issue(
     attach: Optional[str],
     extra: Dict[str, str],
     launch_mode: str,
+    compiled: Any = None,
 ) -> bool:
-    """pyapp_api.report_issue: open the prefilled issue, and copy or save the full cleaned report."""
+    """pyapp_api.report_issue: open the prefilled issue, and copy or save the full cleaned report.
+
+    ``compiled``: the build's package in a compiled program, which has no settings file.
+    """
     import webbrowser
 
-    from pyapp.DONT_CHANGE.scripts.config import settings
     from pyapp.DONT_CHANGE.scripts.github import issues
 
-    s = settings()
-    standard = issues.system_lines(s, launch_mode or "terminal")
+    if compiled is None:
+        from pyapp.DONT_CHANGE.scripts.config import settings
+
+        s: Any = settings()
+        standard = issues.system_lines(s, launch_mode or "terminal")
+    else:
+        if not compiled.INFO["issues"]:
+            return False
+        s = SimpleNamespace(program_name=compiled.NAME, app_version=compiled.INFO["version"], **compiled.INFO["issues"])
+        standard = {**issues.system_lines(s), "Started": f"compiled .exe ({compiled.INFO['build']})"}
     system = {"App": standard["App"], **extra, **{k: v for k, v in standard.items() if k != "App"}}
     output = recent_output() if include_log else []
     short = issues.problem_report(kind, system=system, output=output, lines=issues.ISSUE_OUTPUT_LINES)
@@ -603,13 +635,14 @@ def report_issue(
         return False
     if attach and kind != "feature" and output:
         # Only the full report has room for the package versions.
-        full = issues.problem_report(kind, system={**system, "Packages": _package_versions(s)}, output=output)
+        packages = {"Packages": _package_versions(s)} if compiled is None else {}
+        full = issues.problem_report(kind, system={**system, **packages}, output=output)
         if attach == "clipboard":
             from pyapp.DONT_CHANGE.scripts.standalone.clipboard import copy_to_clipboard
 
             copy_to_clipboard(full)
         else:  # "folder": a file to drag into the issue
-            folder = DONT_CHANGE / "tmp" / "reports"
+            folder = DONT_CHANGE / "tmp" / "reports" if compiled is None else Path(compiled.FOLDER) / "reports"
             folder.mkdir(parents=True, exist_ok=True)
             path = folder / time.strftime("report_%Y-%m-%d_%H-%M-%S.txt")
             path.write_text(full, encoding="utf-8")

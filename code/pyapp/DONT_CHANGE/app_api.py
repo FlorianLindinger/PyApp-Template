@@ -478,17 +478,21 @@ def close_to_tray(notify: bool = True) -> bool:
     For the app's own GUI window, any framework (call it once the window is shown). The tray icon
     restores it; its Stop, and the Stop shortcut, still close the app. ``notify=False`` hides it
     without the Windows notification that explains the tray icon. The setting
-    close_app_window_to_tray does the same without code. Without the launcher or a window: False.
+    close_app_window_to_tray does the same without code. Works in Windows launcher runs and
+    compiled EXEs with a GUI window; otherwise False.
     """
-    hwnd = support.own_gui_window() if _launched else 0
+    compiled = _compiled_program()
+    hwnd = support.own_gui_window() if _launched or compiled is not None else 0
     if not hwnd:
         return False
     try:
         from pyapp.DONT_CHANGE import pyapp_settings as paths
 
-        support.close_to_tray(
-            hwnd, support.program_name(), paths.ICON_PATH, str(_launch.get("stop_request", "")), notify
-        )
+        if compiled is None:
+            name, icon, request = support.program_name(), paths.ICON_PATH, str(_launch.get("stop_request", ""))
+        else:
+            name, icon, request = compiled.NAME, str(compiled.program_file()), str(compiled.STOP_REQUEST)
+        support.close_to_tray(hwnd, name, icon, request, notify)
         return True
     except Exception:
         support.note_failure("close_to_tray")
@@ -640,18 +644,19 @@ def report_issue(
         App-specific lines for the system section, e.g. {"Version": "1.2.0", "Camera": "XY-1"}.
 
     Returns False when there is nowhere to report (no repository found), no browser, or without
-    the launcher.
+    the launcher. A compiled app needs github_repository in the settings: it does not use the git
+    remote. "folder" is then "reports" in its data folder.
     """
     if kind not in ("bug", "feature", "either"):
         raise ValueError('kind must be "bug", "feature" or "either"')
     if attach not in ("clipboard", "folder", None):
         raise ValueError('attach must be "clipboard", "folder" or None')
-    if not _launched:
+    compiled = _compiled_program()
+    if not _launched and compiled is None:
         return False
     try:
-        return support.report_issue(
-            kind, title, description, include_log, attach, dict(extra or {}), str(_launch.get("launch_mode", ""))
-        )
+        mode = str(_launch.get("launch_mode", "")) if _launched else ""
+        return support.report_issue(kind, title, description, include_log, attach, dict(extra or {}), mode, compiled)
     except Exception:
         support.note_failure("report_issue")
         return False
@@ -660,13 +665,18 @@ def report_issue(
 def instance_count() -> int:
     """How many copies of this app are running now, this one included (0 without the launcher).
 
-    Counts the runs the launcher started from this project folder, whatever their window kind;
-    useful e.g. to open a read-only view in a second copy. instance_policy decides whether a second
+    Counts the runs the launcher started from this project folder, whatever their window kind, or in
+    a compiled app the running copies of this .exe; useful e.g. to open a read-only view in a second copy. instance_policy decides whether a second
     start runs at all.
     """
-    if not _launched:
+    compiled = _compiled_program()
+    if not _launched and compiled is None:
         return 0
     try:
+        if compiled is not None:
+            from pyapp.DONT_CHANGE.scripts import compiled_lifecycle
+
+            return compiled_lifecycle.instance_count()
         return support.instance_count()
     except Exception:
         support.note_failure("instance_count")
@@ -816,11 +826,18 @@ def set_title(text: str) -> bool:
     """Set the title of the app's console window, or of the browser terminal's tab.
 
     For your own GUI window, set its title with the GUI toolkit (Tkinter: root.title(...)). Useful
-    for progress in a console app, e.g. set_title("Processing 3 of 10"). Without the launcher: False.
+    for progress in a console app, e.g. set_title("Processing 3 of 10"). False without the launcher
+    and in a compiled app without a console.
     """
-    if not _launched:
+    if not _launched and _compiled_program() is None:
         return False
     from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_title
+
+    if not _launched:
+        import ctypes
+
+        if not ctypes.windll.kernel32.GetConsoleWindow():
+            return False
 
     set_terminal_title(text)
     return True
@@ -862,7 +879,7 @@ def ask_yes_no(question: str, title: Optional[str] = None) -> bool:
 
 @contextlib.contextmanager
 def keep_awake(display: bool = False) -> Generator[None, None, None]:
-    """Prevent automatic sleep during a block in a launched Windows app.
+    """Prevent automatic sleep during a block in a launched or compiled Windows app.
 
     Parameters
     ----------
@@ -874,7 +891,7 @@ def keep_awake(display: bool = False) -> Generator[None, None, None]:
     Enter and exit each block on the same thread. Overlapping blocks keep their
     combined requests until each ends. Without the launcher this has no effect.
     """
-    if not _launched or os.name != "nt":
+    if os.name != "nt" or (not _launched and _compiled_program() is None):
         yield
         return
     from pyapp.DONT_CHANGE.scripts.standalone.power import set_awake
@@ -921,14 +938,22 @@ def report_error(error: Optional[BaseException] = None, note: str = "") -> Optio
 
     Call it in an ``except`` block (``error`` defaults to the error being handled). The crash log
     looks like the launcher's own, with source lines and values, and lands in the crash log folder.
-    Without the launcher (or with crash logs turned off): None, nothing is written.
+    In a compiled app it has the traceback without values. Without the launcher (or with crash
+    logs turned off): None, nothing is written.
     """
-    if not _launched:
+    compiled = _compiled_program()
+    if not _launched and compiled is None:
         return None
     if error is None:
         error = sys.exc_info()[1]
         if error is None:
             raise ValueError("report_error() needs an error, or must be called in an except block")
+    if compiled is not None:
+        import importlib
+
+        # By name: only a compiled program has this package.
+        saved = importlib.import_module("pyapp_build.app_logs").save_error(error, note)
+        return str(saved) if saved is not None else None
     try:
         from pyapp.DONT_CHANGE.scripts.runtime import _pyapp as protocol
         from pyapp.DONT_CHANGE.scripts.runtime import process_exit

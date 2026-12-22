@@ -5,10 +5,11 @@
 
 Each program is a single .exe without a console, started without Python and uv on PATH. It checks its
 version details, a module loaded by name, worker processes, the log, the license texts, installing and
-deleting a package, launcher and EXE settings parity, the crash messages of a Python error and of an interpreter crash, and uninstalling.
+deleting a package, pyapp_api, the taskbar menu, the restart after a crash, launcher and EXE settings parity,
+the crash messages of a Python error and of an interpreter crash, and uninstalling.
 
-Windows opens for a moment and the checks answer them: leave the PC alone for that minute. The program has
-a unique name; its disposable data folder and its files in AppData and in the Recycle Bin are removed afterwards.
+Its windows open on a desktop nobody sees and the checks answer them there. Set PYAPP_TEST_VISIBLE_WINDOWS=1
+to watch them; only then does the check know a taskbar and tray. The program has a unique name; its disposable data folder and its files in AppData and in the Recycle Bin are removed afterwards.
 Needs the internet for the package. Nuitka needs a C compiler or downloads one.
 """
 
@@ -30,6 +31,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import _ui
+from _hidden_desktop import hidden, is_hidden
 from _paths import CODE_DIR, DONT_CHANGE_DIR, VENV_PYTHON
 from test_compilation_presets import copy_launcher
 
@@ -152,6 +154,82 @@ def window_probe(result, check_tray):
     return {{"restored": restored, "vetoed": vetoed, "closed": accepted, "titled": titled, "with_icon": with_icon, "forwarded": forwarded}}
 
 
+def use_api():
+    """The functions that need the launcher's parts of the build."""
+    import tkinter as tk
+    import webbrowser
+
+    from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
+
+    opened = []
+    webbrowser.open = lambda address, *_: opened.append(address) or True
+    print("a line for the report")
+    try:
+        raise ValueError("handled on purpose")
+    except ValueError:
+        crash_log = pyapp_api.report_error(note="probe")
+    with pyapp_api.keep_awake():
+        found = {{"instances": pyapp_api.instance_count(), "title": pyapp_api.set_title("x")}}
+    found["report"] = Path(crash_log).read_text(encoding="utf-8")
+    Path(crash_log).unlink()
+    found["issue"] = pyapp_api.report_issue("bug", attach=None) and opened[0]
+    window = tk.Tk()
+    window.update()
+    hwnd = own_gui_window()
+    found["close to tray"] = pyapp_api.close_to_tray(notify=False)
+    closed = []
+    window.protocol("WM_DELETE_WINDOW", lambda: closed.append(True))
+    import ctypes
+
+    ctypes.WinDLL("user32").PostMessageW(ctypes.c_void_p(hwnd), 0x0010, 0, 0)
+    observe(window, lambda: closed, 2)
+    found["stayed open"] = not closed
+    window.destroy()
+    return found
+
+
+def use_menu(result):
+    """Shows a window until the taskbar menu's Stop; the test starts the tasks of the menu itself."""
+    import ctypes
+    import tkinter as tk
+
+    from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
+    from pyapp.DONT_CHANGE.scripts.desktop.app_window_settings import is_topmost
+    from pyapp_build import jump_list
+
+    write = jump_list.set_tasks
+
+    def record(app_id, tasks):
+        write(app_id, tasks)
+        staging = result.with_suffix(".writing")
+        staging.write_text(json.dumps({{"id": app_id, "tasks": [task._asdict() for task in tasks]}}), encoding="utf-8")
+        staging.replace(result.with_suffix(".menu"))
+
+    jump_list.set_tasks = record
+    window = tk.Tk()
+    window.title("Compiled menu probe")
+    window.update()
+    hwnd = own_gui_window()
+    user = ctypes.WinDLL("user32")
+    seen = {{}}
+    # "starts" counts the runs: the menu's Restart ends this one and starts another.
+    starts = result.with_suffix(".starts")
+    with starts.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(sys.argv[1:]) + "\\n")
+
+    def look():
+        # The first run of the entry turns it on, a hidden window means the tray.
+        for name, now in (("topmost", is_topmost(hwnd)), ("hidden", not user.IsWindowVisible(ctypes.c_void_p(hwnd)))):
+            if now and name not in seen:
+                seen[name] = True
+                result.with_suffix("." + name).touch()
+        window.after(100, look)
+
+    look()
+    window.mainloop()
+    return seen
+
+
 def main():
     task = os.environ["EXE_PROBE_TEST"]
     result = Path(os.environ["EXE_PROBE_RESULT"])
@@ -224,6 +302,10 @@ def main():
         found = use_features()
     elif task == "package":
         found = use_package_again()
+    elif task == "api":
+        found = use_api()
+    elif task == "menu":
+        found = use_menu(result)
     elif task == "error":
         raise RuntimeError("an error on purpose")
     elif task == "crash":
@@ -451,7 +533,11 @@ def _build(app: _App, backend: str) -> None:
         main_args=["configured argument"],
         main_environment={"EXE_PROBE_CONFIG": "from settings"},
         instance_policy="focus",
+        restart_after_crash=1,
+        log_path="run %Y-%m-%d.txt",
     )
+    actions = ("logs", "crash_logs", "minimize_to_tray", "always_on_top", "restart", "stop")
+    menu = SimpleNamespace(program_name=app.name, github_repository="", taskbar_jump_list=dict.fromkeys(actions, "on"))
     recovery = source / "recover.py"
     recovery.write_text(
         "import os, sys\nfrom pathlib import Path\n"
@@ -463,7 +549,13 @@ def _build(app: _App, backend: str) -> None:
         built_with=versions,
         user_settings_file=source / "settings.py",
         recovery_script=recovery,
-        entries=(("Licenses", "folder", build_jump_list.LICENSES_TARGET, ""),),
+        entries=build_jump_list.menu_entries(menu, licenses=True, logs=True, crash_logs=True),
+        issues={
+            "github_repository": "example/app",
+            "problem_reports": True,
+            "feature_requests": True,
+            "issue_log_lines": 20,
+        },
     )
     with compilation.temporary_compiler(python, backend, fallback_dir=app.work) as env:
         extra = [
@@ -504,7 +596,9 @@ def _check(app: _App, parity_only: bool) -> List[Tuple[str, str]]:
         ("settings, profile, focus and restart", _check_parity),
         ("details, module, workers, install", _check_features),
         ("installed package, delete it", _check_package),
-        ("message after a Python error", _check_error),
+        ("pyapp_api functions", _check_api),
+        ("taskbar menu", _check_menu),
+        ("restart and message after a Python error", _check_error),
         ("message after a crash", _check_crash),
         ("uninstall", _check_uninstall),
     )
@@ -673,13 +767,73 @@ def _check_package(app: _App) -> None:
     _expect("package", found, {"worker": PACKAGE, "size": True, "deleted": "deleted", "left": 0})
 
 
+def _check_api(app: _App) -> None:
+    code, found, _ = app.run("api")
+    _expect("exit code", code, 0)
+    report, issue = str(found.pop("report")), str(found.pop("issue"))
+    for part in ("a line for the report", "(the program kept running): probe", "handled on purpose"):
+        _expect(f"{part!r} in the crash log", part in report, True)
+    _expect("the report's address", issue.startswith("https://github.com/example/app/issues/new?"), True)
+    _expect("the report has the output", "a%20line%20for%20the%20report" in issue, True)
+    _expect("functions", found, {"instances": 1, "title": False, "close to tray": True, "stayed open": True})
+    logs = [path.name for path in (app.documents / LOGS).glob("*.txt")]
+    _expect("configured log names", all(name.startswith("run 2") for name in logs) and bool(logs), True)
+
+
+def _check_menu(app: _App) -> None:
+    result = app.work / "menu.json"
+    first = app.start("menu", result)
+    second = None
+    try:
+        _wait_for_file(result.with_suffix(".menu"))
+        menu = json.loads(result.with_suffix(".menu").read_text(encoding="utf-8"))
+        _ui.info(f"AppUserModelID: {menu['id'] or 'none, found by the .exe file'}")
+        tasks = {task["title"]: task for task in menu["tasks"] if task["title"]}
+        names = ["Logs", "Crash Logs", "Minimize to tray", "Always on top (on/off)", "Restart", "Stop"]
+        _expect("menu", list(tasks)[: len(names)], names)
+        for name in names:
+            icon = Path(tasks[name]["icon"])
+            _expect(f"permanent icon of {name}", (icon.is_file(), app.local in icon.parents), (True, True))
+        _expect("the menu starts the user's file", Path(tasks["Restart"]["program"]), app.program)
+        for name, seen in (("Always on top (on/off)", "topmost"), ("Minimize to tray", "hidden")):
+            if seen == "hidden" and is_hidden():
+                _ui.info("Minimize to tray was not checked: the hidden desktop has no taskbar.")
+                continue
+            _run_task(tasks[name])
+            _wait_for_file(result.with_suffix("." + seen))
+        choice = json.loads((app.documents / "always_on_top.json").read_text(encoding="utf-8"))
+        _expect("remembered choice", choice, {"windows": True})
+        result.with_suffix(".menu").unlink()
+        # Replaces the running copy, although the instance policy would only show it.
+        second = app.start("menu", result, arguments=[tasks["Restart"]["arguments"]])
+        first.wait(timeout=30)
+        _wait_for_file(result.with_suffix(".menu"))
+        starts = result.with_suffix(".starts").read_text(encoding="utf-8").splitlines()
+        _expect("arguments of both starts", starts, ['["configured argument"]'] * 2)
+        _run_task(tasks["Stop"])
+        _expect("exit code after Stop", second.wait(timeout=30), 0)
+    finally:
+        for process in (first, second):
+            if process is not None and process.poll() is None:
+                terminate_tree(process.pid)
+        (app.documents / "always_on_top.json").unlink(missing_ok=True)
+
+
+def _run_task(task: Dict[str, str]) -> None:
+    """What Windows does for a click in the menu."""
+    minimized = subprocess.STARTUPINFO()
+    minimized.dwFlags, minimized.wShowWindow = subprocess.STARTF_USESHOWWINDOW, 7
+    command = f'"{task["program"]}" {task["arguments"]}'
+    subprocess.run(command, startupinfo=minimized, timeout=30, check=False)  # noqa: S603 - the program's own menu
+
+
 def _check_error(app: _App) -> None:
     close = 2  # follows Open the crash log and Copy traceback
     code, _, texts = app.run("error", [(app.name, FIRST_BUTTON + close)])
     _expect("the program failed", code != 0, True)
     _expect("the message names the error", "an error on purpose" in texts[0], True)
     logs = list((app.documents / CRASH_LOGS).glob("*.txt"))
-    _expect("crash logs", len(logs), 1)
+    _expect("crash logs of the start and the restart", len(logs), 2)
     _expect("the crash log has the traceback", "Traceback" in logs[0].read_text(encoding="utf-8"), True)
 
 
@@ -784,4 +938,4 @@ def _empty_recycle_bin(drive: str, name: str) -> None:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_ui.run(main))
+    raise SystemExit(_ui.run(hidden(main)))

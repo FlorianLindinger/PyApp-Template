@@ -519,6 +519,11 @@ class CheckAllTests(unittest.TestCase):
                 self.assertEqual(code, 1)
         self.assertNotIn(tool.LINUX_STEP, tool.GROUPS["quick"])
 
+    def test_full_covers_the_colors_and_the_linux_leak_check_of_github(self):
+        self.assertTrue(any(("FORCE_COLOR", "1") in step.env for step in tool.GROUPS["full"]))
+        code, _ran = self.run_main({tool.LINUX_APP_STEP.label: 1}, ["full"])
+        self.assertEqual(code, 1)
+
     def test_slow_steps_get_no_launcher_variables_and_no_input(self):
         with mock.patch.object(tool.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, mock.patch.dict(
             tool.os.environ, {"PYAPP_PYTHON": "x", "OTHER": "kept"}

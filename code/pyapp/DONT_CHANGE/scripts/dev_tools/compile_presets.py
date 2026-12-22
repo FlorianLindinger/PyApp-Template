@@ -196,8 +196,6 @@ def load_options(
     # Preset names also form an output-directory component.
     if not selected or any(character not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for character in selected):
         raise SetupError("Preset names must use lowercase letters, numbers, hyphens or underscores.")
-    # Nuitka's single file runs from a temporary folder: Windows would keep a new, useless menu for each start.
-    jump_list = jump_list and not (backend == "nuitka" and chosen_mode == "onefile")
     return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend), jump_list, **switches)
 
 

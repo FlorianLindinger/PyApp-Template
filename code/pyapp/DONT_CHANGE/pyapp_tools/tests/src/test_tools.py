@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -22,6 +23,7 @@ from project_location import DONT_CHANGE
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
     import _git
+    import _hidden_desktop
     import _ui
     import check_path_lengths as paths_tool
     import ignore_local_environment_pins as pins_tool
@@ -390,7 +392,7 @@ class CleanWindowsTests(unittest.TestCase):
 class LinuxTests(unittest.TestCase):
     def test_a_missing_wsl_fails_with_the_command_that_fixes_it(self):
         failed = RuntimeError("WSL is missing.")
-        with mock.patch.object(linux_tool, "_wsl", side_effect=failed), mock.patch.object(
+        with mock.patch.object(linux_tool, "run_linux", side_effect=failed), mock.patch.object(
             _ui, "error"
         ) as error, mock.patch("builtins.print"):
             self.assertEqual(linux_tool.main(["--no-build"]), 1)
@@ -401,14 +403,14 @@ class LinuxTests(unittest.TestCase):
         with mock.patch.object(linux_tool, "_on_linux", return_value=True), mock.patch.object(
             linux_tool.subprocess, "run", return_value=done
         ) as run:
-            self.assertEqual(linux_tool._wsl("Ubuntu", ["which", "gcc"]), "out")
-            self.assertEqual(linux_tool._linux_path("Ubuntu", DONT_CHANGE), str(DONT_CHANGE.resolve()))
+            self.assertEqual(linux_tool.run_linux("Ubuntu", ["which", "gcc"]), "out")
+            self.assertEqual(linux_tool.linux_path("Ubuntu", DONT_CHANGE), str(DONT_CHANGE.resolve()))
         self.assertEqual([call.args[0] for call in run.call_args_list], [["which", "gcc"]])
 
     def test_missing_skipped_or_failed_shell_tests_fail_even_without_a_build(self):
         for result in ("Ran 0 tests in 0s", "Ran 8 tests in 1s\nOK (skipped=1)", RuntimeError("failed")):
             with self.subTest(result=result), mock.patch.object(
-                linux_tool, "_wsl", side_effect=["", "/home/user/work", "/mnt/d/test_fallback.py", result, ""]
+                linux_tool, "run_linux", side_effect=["", "/home/user/work", "/mnt/d/test_fallback.py", result, ""]
             ) as wsl, mock.patch("builtins.print"):
                 self.assertEqual(linux_tool.main(["--distribution", "Debian", "--no-build"]), 1)
                 distribution, command = wsl.call_args_list[-2].args
@@ -423,7 +425,9 @@ class LinuxTests(unittest.TestCase):
             probe = {"platform": "linux", "args": reported, "program": "Linux probe", "cwd": project + "/code"}
 
             fake = functools.partial(_fake_wsl, calls=calls, line="header\nPROBE " + json.dumps(probe))
-            with self.subTest(passes=passes), mock.patch.object(linux_tool, "_wsl", fake), mock.patch("builtins.print"):
+            with self.subTest(passes=passes), mock.patch.object(linux_tool, "run_linux", fake), mock.patch(
+                "builtins.print"
+            ):
                 if passes:
                     linux_tool.check_fallback_start("Ubuntu", linux_temp)
                 else:
@@ -596,6 +600,42 @@ class ToolOutputTests(unittest.TestCase):
             _ui.use_utf8(console)
             console.reconfigure.assert_not_called()
         _ui.use_utf8(None)  # a pythonw launch has no stream
+
+
+@unittest.skipUnless(os.name == "nt", "Windows only")
+class HiddenDesktopTests(unittest.TestCase):
+    def test_a_script_runs_again_there_and_can_reach_the_users_desktop(self):
+        source = str(Path(_hidden_desktop.__file__).parent)
+        # The first process counts as the user's, also when this test already runs on a hidden desktop.
+        script = (
+            f"import os, sys; sys.path.insert(0, {source!r}); import _hidden_desktop as desktop\n"
+            "if 'INNER' not in os.environ:\n"
+            "    os.environ['INNER'] = '1'; desktop.is_hidden = lambda: False\n"
+            "    raise SystemExit(desktop.run_hidden())\n"
+            "print(desktop.is_hidden(), sys.argv[1:], sys.stdin.read(), sys.flags.utf8_mode, flush=True)\n"
+            "raise SystemExit(desktop.run_visible() if desktop.is_hidden() else 7)\n"
+        )
+        env = {key: value for key, value in os.environ.items() if key not in ("CI", _hidden_desktop.SHOW_VARIABLE)}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "script.py"
+            path.write_text(script, encoding="utf-8")
+            # Fixed test code with this interpreter.
+            done = subprocess.run(  # noqa: S603
+                [sys.executable, "-X", "utf8", str(path), "a b"],
+                input="typed",
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+                check=False,
+            )
+        self.assertEqual(done.stdout.splitlines(), ["True ['a b'] typed 1", "False ['a b']  1"], done.stderr)
+        self.assertEqual(done.returncode, 7)
+
+    def test_the_user_and_ci_keep_the_windows_where_they_are(self):
+        for name in ("CI", _hidden_desktop.SHOW_VARIABLE):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: "1"}):
+                self.assertIsNone(_hidden_desktop.run_hidden())
 
 
 class AllPythonsTests(unittest.TestCase):

@@ -16,6 +16,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Callable, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
+from pyapp.DONT_CHANGE.scripts import compiled_extras
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_BOLD,
@@ -553,7 +554,9 @@ def start_test(program: Path, name: str, seconds: float = START_TEST_SECONDS, *,
             raise SetupError(f"{program.name} ended with exit code {ended} at its start.")
 
     # The program this run has just built; its own folder must not be in use afterwards.
-    env = {**os.environ, build_parts.BROWSER_CHILD: "1"} if browser else None
+    env = {**os.environ, compiled_extras.TEST_START: "1"}
+    if browser:
+        env[build_parts.BROWSER_CHILD] = "1"
     process = subprocess.Popen([str(program)], stdin=subprocess.PIPE, cwd=tempfile.gettempdir(), env=env)  # noqa: S603
     try:
         end = time.monotonic() + seconds

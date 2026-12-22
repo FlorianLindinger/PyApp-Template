@@ -11,9 +11,9 @@ import os
 import re
 import shutil
 import subprocess
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import ModuleType, SimpleNamespace
-from typing import Dict, List, NamedTuple, Optional, Sequence, Union
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
@@ -22,14 +22,20 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
     DATA_FOLDER,
     LICENSES,
     LICENSES_TARGET,
+    ON_TOP,
     SETTINGS_TARGET,
+    STOP,
     SYSTEM,
+    TRAY,
     menu_entries,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.license_texts import INTRODUCTION, section
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
+from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOG_NAME, LOG_NAME
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
 
 PACKAGE = "pyapp_build"
+LICENSE_PLACEHOLDER = "[Replace this notice with the complete text of your chosen project license."
 BROWSER_CHILD = "PYAPP_COMPILED_BROWSER_CHILD"
 # Own splash screens in extra_args win.
 SPLASH_OPTIONS = {"nuitka": "--onefile-windows-splash-screen-image", "pyinstaller": "--splash"}
@@ -60,6 +66,7 @@ from pathlib import Path
 
 NAME = {name!r}
 INFO = {info!r}  # read by pyapp_api
+OPTIONS = {options!r}  # developer settings that compiled_extras.py applies
 SETTINGS_NAME = {settings_name!r}
 SETTINGS_CONTENTS = {settings_contents!r}
 FOLDER = Path()
@@ -70,6 +77,7 @@ START_ARGS = ()
 START_DIR = ""
 STOP_REQUEST = ""
 FORWARD_FOLDER = None
+_end = None
 MAIN_ARGS = {main_args!r}
 MAIN_ENVIRONMENT = {main_environment!r}
 
@@ -80,6 +88,9 @@ def start():
     if not worker:
         if "PYAPP_UNINSTALL" in os.environ:
             _finish_uninstall()
+        from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import take_restart_argument
+
+        take_restart_argument(sys.argv)
 {browser_start}
         START_ARGS, START_DIR = tuple(sys.argv[1:]), os.getcwd()
     os.environ.update(MAIN_ENVIRONMENT)
@@ -88,18 +99,21 @@ def start():
         from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import start as start_lifecycle
 
         try:
-            if {has_recovery!r}:
-                from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import supervise_recovery
+            if {supervised!r}:
+                from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import supervise
                 from .app_splash import start as close_splash
 
-                supervise_recovery(
-                    program_file(), Path(__file__).with_name("crash_recovery.txt"), {folder!r}, MAIN_ARGS,
-                    lambda: close_splash(0),
+                script = Path(__file__).with_name("crash_recovery.txt")
+                supervise(
+                    program_file(), script if script.is_file() else None, {folder!r}, MAIN_ARGS,
+                    lambda: close_splash(0), OPTIONS["restart_after_crash"],
                 )
             STOP_REQUEST, FORWARD_FOLDER = start_lifecycle(program_file(), NAME, {instance_policy!r}, {stop_timeout!r})
         except (OSError, RuntimeError) as error:
+            from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import no_restart
             from .text_dialog import show
 
+            no_restart()
             show(NAME, str(error), ("Close",))
             raise SystemExit(1) from error
         os.environ.pop({browser_child!r}, None)
@@ -148,7 +162,7 @@ def start():
     if worker:
         return
     os.environ.update(USER_SETTINGS_PATH=SETTINGS_PATH, PROJECT_DIR=str(portable))
-    for part in (_logs, _record_fault, _splash, _windows, _menu, _updates):
+    for part in (_end_actions, _logs, _record_fault, _splash, _windows, _menu, _updates, _system):
         try:
             part()
         except Exception:  # an extra must not stop the program
@@ -156,8 +170,31 @@ def start():
     os.environ.update(LOG_DIR=LOG_DIR, CRASH_LOG_DIR=CRASH_LOG_DIR, LOG_PATH=LOG_FILE)
 
 
+def _end_actions():
+    global _end
+    if STOP_REQUEST:
+        from pyapp.DONT_CHANGE.scripts.compiled_extras import EndActions
+
+        _end = EndActions(NAME, OPTIONS["end"], Path(__file__).parent, STOP_REQUEST, lambda: LOG_FILE)
+
+
+def _system():
+    if STOP_REQUEST:
+        from pyapp.DONT_CHANGE.scripts import compiled_extras
+
+        compiled_extras.keep_awake(OPTIONS["prevent_sleep"], OPTIONS["keep_display_awake"])
+        compiled_extras.start_with_windows(program_file(), {folder!r}, OPTIONS["start_with_windows"])
+
+
+    issues = INFO["issues"]
+    if issues and issues["issue_log_lines"]:
+        from pyapp.DONT_CHANGE.scripts.app_api_support import record_printed_output
+
+        record_printed_output(issues["issue_log_lines"])
+
+
 def _record_fault():
-    if {has_recovery!r}:
+    if {supervised!r}:
         from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import record_fault_location
 
         record_fault_location(LOG_FILE)
@@ -176,6 +213,11 @@ def _windows():
 
     window_options = {window_settings!r}
     if window_options:
+        from pyapp.DONT_CHANGE.scripts.compiled_extras import remembered_on_top
+
+        window_options["app_window_always_on_top"] = remembered_on_top(
+            FOLDER / "always_on_top.json", window_options["app_window_always_on_top"]
+        )
         manage_windows(
             NAME, window_options, {launch_mode!r}, Path(__file__).with_name("app.ico"),
             FOLDER / "window-placement.json", STOP_REQUEST,
@@ -189,14 +231,39 @@ def _windows():
     install_windows_stop_handlers(run_stop_callbacks)
 
 
+def _menu_actions():
+    """The taskbar menu's entries for the running program; the files that they write."""
+    from pyapp.DONT_CHANGE.scripts.compiled_extras import MenuRequests, WindowActions
+    from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import instance_folder, stop_this_run
+
+    def stop():
+        stop_this_run(STOP_REQUEST, {stop_timeout!r})
+
+    windows = WindowActions(
+        NAME, str(program_file()), FOLDER / "always_on_top.json", OPTIONS["tray_notification"], stop
+    )
+    actions = {{{tray!r}: windows.minimize_to_tray, {on_top!r}: windows.toggle_on_top, {stop!r}: stop}}
+    names = {{{tray!r}: "tray", {on_top!r}: "on-top", {stop!r}: "stop"}}
+    wanted = [address for _, kind, address, _ in {entries!r} if kind == "signal"]
+    requests = MenuRequests(instance_folder(program_file()))
+    requests.watch({{names[each]: actions[each] for each in wanted}})
+    return {{each: str(requests.path(names[each])) for each in wanted}}
+
+
 def uninstall(places):
     """pyapp_api.uninstall: the program's files and the given ones."""
     from .app_uninstall import uninstall as ask
 
     local = Path(os.environ["LOCALAPPDATA"], {folder!r})
     own = [*local.glob("packages*"), local / "update_check.json"]
-    own += [FOLDER / name for name in ("logs", "crash logs", {licenses!r})]
-    return ask(NAME, [*own, *places], [local, FOLDER], True)
+    own.append(local / "icons")
+    own += [FOLDER / name for name in ("logs", "crash logs", {licenses!r}, "always_on_top.json", "window-placement.json")]
+    agreed = ask(NAME, [*own, *places], [local, FOLDER], True)
+    if agreed:
+        from pyapp.DONT_CHANGE.scripts.compiled_extras import start_with_windows
+
+        start_with_windows(program_file(), {folder!r}, False)
+    return agreed
 
 
 def program_file():
@@ -235,7 +302,13 @@ def _logs():
         from .app_logs import CRASH_LOGS, LOGS, start
 
         LOG_DIR, CRASH_LOG_DIR = str(FOLDER / LOGS), str(FOLDER / CRASH_LOGS)
-        log = start(NAME, str(FOLDER), {version!r}, console={console!r}, report_url={report_url!r}, build={build!r})
+        from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import was_restarted
+
+        log = start(
+            NAME, str(FOLDER), {version!r}, console={console!r}, report_url={report_url!r}, build={build!r},
+            file_names=OPTIONS["log_file_names"], on_crash=_end.crashed if _end is not None else None,
+            quiet=was_restarted(),
+        )
         LOG_FILE = str(log) if log is not None else ""
 
 
@@ -271,6 +344,9 @@ def _menu():
     from .app_jump_list import start
     from .app_logs import system_line
 
+    if not {entries!r}:
+        return
+    signals = _menu_actions() if STOP_REQUEST else {{}}
     texts = {{{marker!r}: str(FOLDER), {system!r}: quote(system_line(NAME, {version!r}, {build!r}))}}
     entries = []
     for title, kind, address, icon in {entries!r}:
@@ -286,6 +362,10 @@ def _menu():
             if license_path is None:
                 continue
             address = str(license_path)
+        elif kind == "signal":
+            address = signals.get(address, "")
+            if not address:
+                continue
         else:
             for marker, text in texts.items():
                 address = address.replace(marker, text)
@@ -293,7 +373,14 @@ def _menu():
             entries.append((title, kind, address, icon))
     if entries and entries[-1][1] == "separator":
         entries.pop()
-    start(entries, str(Path(__file__).parent))
+    from pyapp.DONT_CHANGE.scripts.compiled_extras import install_menu_icons, menu_identity
+
+    try:
+        icons = str(install_menu_icons(Path(__file__).parent, Path(os.environ["LOCALAPPDATA"], {folder!r}, "icons")))
+    except OSError:
+        icons = ""  # the menu then shows the program's icon
+    menu_identity(program_file())
+    start(entries, icons, program=str(program_file()))
 '''
 BROWSER_START = """        if os.environ.get({child!r}, "") != "1":
             try:
@@ -364,6 +451,8 @@ class Parts(NamedTuple):
     window_settings: Optional[Dict[str, object]] = None
     interrupt_action: str = "interrupt"
     recovery_script: Optional[Path] = None
+    issues: Optional[Dict[str, Any]] = None  # where pyapp_api.report_issue sends reports
+    options: Optional[Dict[str, Any]] = None  # OPTIONS of the package
 
 
 def file_name(program_name: str) -> str:
@@ -395,7 +484,7 @@ def parts_for(
     return Parts(
         name=s.program_name,
         version=version,
-        entries=menu_entries(s, True, logs and not console, logs) if jump_list else (),
+        entries=menu_entries(s, True, logs and not console, logs, variant == "browser") if jump_list else (),
         logs=logs,
         console=console,
         splash=splash_wanted(s, variant),
@@ -427,6 +516,15 @@ def parts_for(
         interrupt_action=getattr(s, "keyboard_interrupt_action", "interrupt"),
         recovery_script=Path(paths.DEV_SETTINGS_PATH).parent / s.after_interpreter_crash_script
         if getattr(s, "after_interpreter_crash_script", "")
+        else None,
+        options=_options(s, logs),
+        issues={
+            "github_repository": s.github_repository.strip(),
+            "problem_reports": getattr(s, "problem_reports", True),
+            "feature_requests": getattr(s, "feature_requests", True),
+            "issue_log_lines": getattr(s, "issue_log_lines", 0),
+        }
+        if named
         else None,
         browser=variant == "browser",
         # Only a web address: the project's files are not part of the build.
@@ -481,7 +579,13 @@ def add_to_build(
         )
     settings_target = parts.user_settings_file
     defaults = parts.user_settings_defaults or settings_target
+    options_value, data = _bundled_options(parts, folder)
     code = PACKAGE_CODE.format(
+        options=options_value,
+        supervised=parts.recovery_script is not None or options_value["restart_after_crash"] > 0,
+        tray=TRAY,
+        on_top=ON_TOP,
+        stop=STOP,
         settings_name=settings_target.name if settings_target is not None else "",
         settings_contents=defaults.read_bytes() if defaults is not None and defaults.is_file() else None,
         name=parts.name,
@@ -494,7 +598,6 @@ def add_to_build(
         window_settings=parts.window_settings or {},
         launch_mode="browser" if parts.browser else "conhost" if parts.console else "no_terminal",
         interrupt_action=parts.interrupt_action,
-        has_recovery=parts.recovery_script is not None,
         browser_child=BROWSER_CHILD,
         version=parts.version,
         console=parts.console,
@@ -520,11 +623,12 @@ def add_to_build(
             "user_state_mode": parts.user_state_mode,
             "user_data_folder": parts.user_data_folder,
             "name": parts.name,
+            "issues": parts.issues or {},
         },
     )
     (package / "__init__.py").write_text(code, encoding="utf-8")
     env["PYTHONPATH"] = str(folder) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    data: List[Path] = []
+    data += _menu_icons(parts.entries, folder)
     if parts.window_settings and Path(paths.ICON_PATH).is_file():
         icon = folder / "app.ico"
         shutil.copyfile(paths.ICON_PATH, icon)
@@ -534,12 +638,8 @@ def add_to_build(
         recovery = folder / "crash_recovery.txt"
         shutil.copyfile(parts.recovery_script, recovery)
         data.append(recovery)
-    if _write_licenses(folder / LICENSES, python):
-        # The file that people open from the taskbar menu also tells them what they have.
-        texts = (folder / LICENSES).read_text(encoding="utf-8")
-        title = f"{parts.name} {parts.version}".strip() + (f" ({parts.build})" if parts.build else "")
-        (folder / LICENSES).write_text(f"{title}\n\n{texts}", encoding="utf-8")
-        data.append(folder / LICENSES)
+    (folder / LICENSES).write_text(_licenses(parts, folder, python), encoding="utf-8")
+    data.append(folder / LICENSES)
     own_splash = any(argument.startswith(SPLASH_OPTIONS[backend]) for argument in extra_args)
     options = _splash_options(parts, folder, backend) if parts.splash and not own_splash else []
     options += _details_options(parts, folder, backend, extra_args)
@@ -594,6 +694,72 @@ def _copyright() -> str:
             if match:
                 return match.group(1).strip()
     return ""
+
+
+def _options(s: Union[ModuleType, SimpleNamespace], logs: bool) -> Dict[str, Any]:
+    """The developer settings that compiled_extras.py applies, with sound files as they are configured."""
+    from pyapp.DONT_CHANGE.scripts.config import EVENT_ACTIONS
+
+    def name(setting: str, default: str) -> str:
+        return PureWindowsPath(str(getattr(s, setting, "") or default)).name
+
+    # The rest needs a window that stays open after the end: "close", "flash", "highlight", "to_front".
+    possible = ("sound", "notify", "open_log", "open_crash_log")
+    end: Dict[str, Any] = {"logs": logs, "sounds": {}, "texts": {}}
+    end["texts"]["title"] = getattr(s, "windows_notification_title", s.program_name)
+    for outcome in ("success", "failure"):
+        names = EVENT_ACTIONS["on_" + outcome]
+        end[outcome] = [each for each in possible if each in names and getattr(s, names[each], False)]
+        end["sounds"][outcome] = getattr(s, "sound_after_" + outcome, "") if "sound" in end[outcome] else ""
+        end["texts"][outcome] = getattr(s, "windows_notification_message_on_" + outcome, "{message}")
+    return {
+        "restart_after_crash": getattr(s, "restart_after_crash", 0),
+        "prevent_sleep": getattr(s, "prevent_sleep", False),
+        "keep_display_awake": getattr(s, "keep_display_awake", False),
+        "start_with_windows": getattr(s, "start_with_windows", False),
+        "tray_notification": getattr(s, "notify_when_hidden_in_tray", True),
+        "log_file_names": (name("log_path", LOG_NAME), name("crash_log_path", CRASH_LOG_NAME)),
+        "end": end,
+    }
+
+
+def _bundled_options(parts: Parts, folder: Path) -> Tuple[Dict[str, Any], List[Path]]:
+    """The options with sounds that exist on every PC, and the sound files to add to the build."""
+    from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file
+
+    options = parts.options or _options(SimpleNamespace(program_name=parts.name), parts.logs)
+    sounds: Dict[str, str] = {}
+    data: List[Path] = []
+    windows = Path(os.environ.get("WINDIR", r"C:\Windows"))
+    for outcome, sound in options["end"]["sounds"].items():
+        path = (
+            Path(make_abs_path_relative_to_file(os.path.expandvars(sound), paths.DEV_SETTINGS_PATH)) if sound else None
+        )
+        if path is None:
+            continue
+        if windows in path.parents:
+            sounds[outcome] = str(PureWindowsPath("%WINDIR%") / path.relative_to(windows))
+        elif path.is_file():
+            data.append(folder / f"sound-{outcome}{path.suffix}")
+            shutil.copyfile(path, data[-1])
+            sounds[outcome] = data[-1].name
+        else:
+            print_warn(f"{parts.name} plays no sound after a {outcome}: {path} does not exist.")
+    return {**options, "end": {**options["end"], "sounds": sounds}}, data
+
+
+def _menu_icons(entries: Sequence[Entry], folder: Path) -> List[Path]:
+    """The icons of the taskbar menu, as in the launcher's: the app's own, else the bundled ones."""
+    from pyapp.DONT_CHANGE.scripts.compiled_extras import MENU_ICON_PREFIX
+    from pyapp.DONT_CHANGE.scripts.desktop.shortcuts import jump_list_icon
+
+    copies: List[Path] = []
+    for name in sorted({icon for _, _, _, icon in entries if icon}):
+        source = jump_list_icon(name, "")
+        if source and Path(source).is_file():
+            copies.append(folder / f"{MENU_ICON_PREFIX}{name}.ico")
+            shutil.copyfile(source, copies[-1])
+    return copies
 
 
 def _details_options(parts: Parts, folder: Path, backend: str, extra_args: Sequence[str]) -> List[str]:
@@ -655,6 +821,31 @@ def _splash_options(parts: Parts, folder: Path, backend: str) -> List[str]:
         (hooks / f"hook-{PACKAGE}.py").write_text(PYINSTALLER_HOOK.format(script=drawn.stdout), encoding="utf-8")
         options.append(f"--additional-hooks-dir={hooks}")
     return options
+
+
+def _licenses(parts: Parts, folder: Path, python: str) -> str:
+    """licenses.txt: the app and its license, PyApp-Template's (its code is in the build), Python and the packages."""
+    # The file that people open from the taskbar menu also tells them what they have.
+    title = f"{parts.name} {parts.version}".strip() + (f" ({parts.build})" if parts.build else "")
+    sections = [f"{title}\n" + (f"{parts.github_page}\n" if parts.github_page else "")]
+    for path in sorted(Path(paths.SHORTCUT_OUTPUT_DIR).glob("LICEN[CS]E*")):
+        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        if LICENSE_PLACEHOLDER in text:
+            print_info(f"{path.name} still has the placeholder for your app's license, so the build contains none.")
+        elif text.strip():
+            sections.append(section(f"License of {parts.name}", text))
+    sections.append(INTRODUCTION)
+    launcher = Path(paths.SCRIPTS_DIR).parent
+    # Below the rule, the file describes the launcher's folder.
+    mit = (launcher / "LICENSE.md").read_text(encoding="utf-8").replace("\r\n", "\n").split("\n---\n")[0]
+    sections.append(section("PyApp-Template (starts this program)", mit.lstrip("# ")))
+    if parts.browser:
+        xterm = launcher / "browser_terminal" / "web" / "LICENSE-xterm.js.txt"
+        sections.append(section("xterm.js", xterm.read_text(encoding="utf-8")))
+    collected = folder / "package_licenses.txt"
+    if _write_licenses(collected, python):
+        sections.append(collected.read_text(encoding="utf-8")[len(INTRODUCTION) :].lstrip("\n"))
+    return "\n".join(sections)
 
 
 def _write_licenses(target: Path, python: str) -> bool:

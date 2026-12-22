@@ -214,10 +214,12 @@ def show(
     open_path: Optional[str] = None,
     display_name: str = "",
     compiled: bool = False,
+    wait: bool = True,
 ) -> Optional[str]:
     """Return an actionable problem, or None when Windows accepted the request (not proof of delivery).
 
     With ``display_name``, an app ID Windows does not know yet is registered under that name first.
+    ``wait=False`` does not wait for the answer and returns None, for a program that is ending.
     """
     if not app_id:
         return "Windows notification needs an app ID. Run Setup and start using a generated shortcut."
@@ -242,15 +244,18 @@ def show(
     env.update(PYAPP_TOAST_XML=xml, PYAPP_TOAST_APP_ID=app_id)
     encoded = base64.b64encode(TOAST_SCRIPT.encode("utf-16-le")).decode("ascii")
     # The system Windows PowerShell executable runs a fixed script; all configured text is data.
+    output = subprocess.PIPE if wait else subprocess.DEVNULL
     process = subprocess.Popen(  # noqa: S603
         [paths.POWERSHELL_EXE, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
         env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=output,
+        stderr=output,
         encoding="utf-8",
         errors="replace",
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    if not wait:  # reading the answer needs threads, which some Pythons refuse to start at their end
+        return None
     try:
         stdout, stderr = process.communicate(timeout=WAIT_SECONDS)
     except subprocess.TimeoutExpired:

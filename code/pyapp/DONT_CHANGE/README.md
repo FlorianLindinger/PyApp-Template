@@ -512,7 +512,8 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `banner.py` | Reads the banner font and prints the ASCII-art program name in `BANNER_COLORS`, with `app_version` below it; Setup and the developer tools reveal it from left to right. |
 | `traceback_render.py` | Turns traceback reports into colored or plain text. |
 | `runtime_state.py` | The instance registry (one record per running copy), stop requests and graceful close, the app's clean environment, unique log names. |
-| `compiled_lifecycle.py` | Single-instance focus and restart for Windows EXEs, using the outer executable's path. |
+| `compiled_lifecycle.py` | Single-instance focus, Stop, restart and restarts after a crash for Windows EXEs, using the outer executable's path. |
+| `compiled_extras.py` | Settings that Windows EXEs apply themselves: sleep, start at sign-in, sounds and notifications at the end, and the taskbar menu's icons and actions. |
 | `instance_policy.py` | What to do when the app is already running: the dialog with the choices `instance_policy` allows (show, open another one, restart). |
 | `browser_links.py` | The browser terminal's stable address and its start link (`<name>://start`). |
 | `settings_defaults.py` | Compare template settings in working files, the staged Git index or pushed commit tips without executing or modifying settings. |

@@ -23,6 +23,16 @@ logs and crash logs are now in `Documents/<program_name>`:
 
 **New and changed**
 
+- Compiled Windows apps do more of what folder launches do:
+  - The taskbar menu has **Minimize to tray**, **Always on top**, **Restart** and **Stop**, and its entries show their own
+    icons. Nuitka's single `.exe` has the menu too.
+  - `restart_after_crash`, `prevent_sleep`, `keep_display_awake`, `start_with_windows`, `log_file_name` and
+    `crash_log_file_name` apply, and the actions `sound`, `notify`, `open_log` and `open_crash_log` of `on_success` and
+    `on_failure`. With the default settings, a compiled app now plays the failure sound after an error.
+  - `pyapp_api`: `report_error()`, `report_issue()`, `keep_awake()`, `set_title()`, `close_to_tray()` and
+    `instance_count()` work.
+- `licenses.txt` of compiled apps also has your app's license, the MIT license of PyApp-Template, whose code is in the
+  program, and the address of `github_repository`, if set. Replace the placeholder in `LICENSE.md` before you build.
 - Titles of prefilled GitHub issues are cleaned like the report. User names with spaces are removed completely.
 - `update-launcher` compares its download with the checksum GitHub reports. A download that ends early is a
   clear message instead of a traceback.
@@ -34,6 +44,7 @@ logs and crash logs are now in `Documents/<program_name>`:
 - New `code/pyapp/DEVELOPER_SETTINGS_EXPLANATION.md`: all settings in one table, to search. Setup adds it and keeps it at the
   version of the launcher.
 - A `pyapp_api` function that returns `False` because of an error writes the reason to `tmp/diagnostics.log`.
+- The launcher's tests open their windows on a separate, invisible Windows desktop, so they are not in your way.
 - The template has a security policy (`.github/SECURITY.md`). Setup removes it from apps, like the contributing guide.
 - The browser terminal's description says that everyone who can read the project folder can read its key.
 - **update-app** installs another release of your app in a downloaded copy, newer or older, and `--undo` goes back.
@@ -113,7 +124,7 @@ logs and crash logs are now in `Documents/<program_name>`:
   Folder builds open the bundled notices directly.
 
 - Save GUI preferences and layout in `gui-state.json` in both storage modes. Setup and the
-  launcher use `.pyapp-locks/` subfolders for settings and GUI state locks. Existing saved
+  launcher use hidden `.pyapp-locks/` subfolders for settings and GUI state locks. Existing saved
   profiles remain readable.
 
 - Preferred storage modes check the settings file and enabled log folders before picking a

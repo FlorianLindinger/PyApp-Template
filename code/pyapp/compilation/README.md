@@ -247,6 +247,20 @@ native interpreter crash. It receives the launch arguments followed by `crashed`
 `%LOCALAPPDATA%/PyApp/recovery/`. Add any packages used only by the recovery script to the build's
 `include_packages` list.
 
+These settings also apply to compiled Windows apps:
+
+| Setting | In the compiled program |
+| --- | --- |
+| `restart_after_crash` | A second process watches the program and starts it again after 3 seconds. The crash message appears only after the last attempt. |
+| `prevent_sleep`, `keep_display_awake` | As in folder launches |
+| `start_with_windows` | Registered at each start of the program, so it follows a moved `.exe`; removed by a build without the setting and by `pyapp_api.uninstall()`. `windows_startup_launch_mode` does not apply. |
+| `on_success`, `on_failure` | `sound`, `notify`, `open_log` and `open_crash_log`. The other actions need a window that stays open. |
+| `log_file_name`, `crash_log_file_name` | As in folder launches, but with a number instead of the ID of the run when the name exists |
+
+The program notices how it ends through the end of the main script, an exception and `sys.exit()`. After
+`raise SystemExit(1)` it runs the actions of `on_success`, and after `os._exit()` or a crash of the
+interpreter none. `on_ctrl_c` does not apply.
+
 ## Taskbar menu
 
 With `"jump_list": true` the program writes its own right-click menu (jump list) a few seconds after
@@ -262,15 +276,18 @@ the launcher, with your `jump_list_labels` and jump list pictures (`icons/README
 | `check_for_updates` | Opens the newest release of `github_repository` in the browser. The title shows the program's version. |
 | `change_version` | Opens the list of all releases in the browser, with the program's version in the title |
 | `help` | Opens `help_url_or_path` in the browser, when it is a web address (a file is not part of the build) |
+| `minimize_to_tray`, `always_on_top` | Hides the windows of the running program in the notification area, or keeps them on top. The last choice for *Always on top* counts at the next start. Not in browser builds. |
+| `restart` | Closes the running copies and starts the program |
+| `stop` | Closes the running copies; ends them after `stop_timeout_seconds` |
 | *GitHub page* | Opens `github_repository`; always above the last entry |
 | *Version 1.2.0 and licenses* | Always the last entry; shows `app_version` and opens the [license texts](#license-texts) |
 
 The GitHub entries need `github_repository` to be set: a repository only found through the git remote
 could be private, so it is not built into a program you share. *compile-app* prints the entries.
 
-Not in Nuitka's single `.exe` (it runs from a temporary folder, where Windows cannot keep a menu) and
-not in Linux builds. In PyInstaller's single `.exe` the entries show the program's icon. Windows
-Terminal shows its own menu; the classic console and GUI windows show the program's.
+The icons are saved in `%LOCALAPPDATA%\<program_name>\icons`, because a single `.exe` unpacks its files into
+a temporary folder. Linux builds have no menu. Windows Terminal shows its own menu; the classic console
+and GUI windows show the program's.
 
 Windows builds also support `pyapp_api.open_settings()` for an in-app button, including builds
 without a taskbar menu. `on_settings_changed()` watches the active file and reloads an imported
@@ -279,7 +296,9 @@ without a taskbar menu. `on_settings_changed()` watches the active file and relo
 file when it exists.
 
 A Windows EXE app can call `confirm_close()` or `on_close()` for its GUI window, and
-`minimize_to_tray()` to keep a running window in the notification area. With
+`minimize_to_tray()` or `close_to_tray()` to keep a running window in the notification area.
+`report_error()`, `report_issue()`, `keep_awake()`, `set_title()` (with a console) and `instance_count()`
+work too. `report_issue()` needs `github_repository`. With
 `instance_policy = "focus"` at build time, another start of the same EXE path restores the
 running window when available.
 `restart()` restarts the EXE with its original command-line arguments and working directory.
@@ -381,7 +400,9 @@ closed in the same way.
 A build contains other people's software, and most licenses ask you to pass their text on. *compile-app*
 collects the texts of Python and of every package in the app's environment. The program saves them as
 `licenses.txt` beside its logs, with the program's version and compiler at the top, and the last entry of
-the taskbar menu opens them. Check the result: a
+the taskbar menu opens them. The file starts with the address of `github_repository`, if set, and your own
+license: the `LICENSE` file in the project folder, once you have replaced its placeholder. The MIT license of
+PyApp-Template follows, because the program contains its code. Check the result: a
 package without a text is listed with the name of its license only, and some licenses ask for more. For
 example, the LGPL of PySide6 asks you to say that you use it and to let people replace it.
 

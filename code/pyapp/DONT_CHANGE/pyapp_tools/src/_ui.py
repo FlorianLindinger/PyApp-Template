@@ -48,8 +48,14 @@ def run(main: Callable[[], Optional[int]], failure_context: str = "") -> Optiona
 
     In a terminal, a check that takes a while first says how long it usually does.
     """
+    inner = False
     if interactive():
-        import _durations  # only the tools, which have this folder on their import path, get here
+        import _hidden_desktop  # only the tools, which have this folder on their import path, get here
+
+        # A run on the hidden desktop belongs to the same tool outside it, which prints and waits for both.
+        inner = _hidden_desktop.is_hidden()
+    if interactive() and not inner:
+        import _durations
 
         note = _durations.announcement(sys.argv)
         if note:
@@ -59,12 +65,13 @@ def run(main: Callable[[], Optional[int]], failure_context: str = "") -> Optiona
 
         main = _github_summary.reporting(main, Path(sys.argv[0]).stem)
     try:
-        if interactive() and os.environ.get("PYAPP_TOOL") == Path(sys.argv[0]).name:
+        if interactive() and not inner and os.environ.get("PYAPP_TOOL") == Path(sys.argv[0]).name:
             return _run_interactive(main)
         return main()
     except KeyboardInterrupt:
         warn("Stopped with Ctrl+C.")
-        _wait_after_interrupt()
+        if not inner:
+            _wait_after_interrupt()
         return 130
     except (OSError, RuntimeError) as problem:  # includes timeouts and missing files
         if failure_context:

@@ -499,8 +499,8 @@ hide_root_items = {
 # False: the log is removed when the app printed nothing and ended successfully. True: it stays and tells
 # when the app ran, and for how long.
 keep_log_without_prints = False
-# Names of the files in "logs" and "crash logs". Accepts strftime codes. An ID of the run is added at the end.
-# Compiled apps use fixed names.
+# Names of the files in "logs" and "crash logs". Accepts strftime codes. An ID of the run is added at the end
+# (in compiled apps a number, if the name exists).
 log_file_name = "log_%Y-%m-%d_%H-%M-%S.txt"
 crash_log_file_name = "crash_log_%Y-%m-%d_%H-%M-%S.txt"
 # Text added before each print and input in the log file (same format as print_prefix):

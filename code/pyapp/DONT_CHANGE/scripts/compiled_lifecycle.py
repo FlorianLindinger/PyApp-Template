@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,44 +15,77 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from .runtime_state import ProcessRegistry
 from .standalone.processes import matches_identity, process_identity
 
+# First argument of a start from the taskbar menu's Restart: end the running copies first.
+RESTART_ARGUMENT = "--pyapp-restart"
+_REPLACE = "PYAPP_COMPILED_REPLACE"
 RESTART_FROM = "PYAPP_COMPILED_RESTART_FROM"
 RECOVERY_STAGE = "PYAPP_COMPILED_RECOVERY_STAGE"
 _FAULT_LOCATION = "PYAPP_COMPILED_FAULT_LOCATION"
+# Set by the supervising process: the run folder of this attempt, and how many restarts are left.
+_RUN_FOLDER = "PYAPP_COMPILED_RUN_FOLDER"
+_RESTARTS_LEFT = "PYAPP_COMPILED_RESTARTS_LEFT"
+_RESTARTED = "PYAPP_COMPILED_RESTARTED"
+_NO_RESTART = "no-restart"  # file in the run folder
 _RESTART_TIMEOUT = 30.0
 _FOCUS_TIMEOUT = 5.0
+RESTART_DELAY_SECONDS = 3.0
+_CONTROL_C_EXIT = 0xC000013A  # also a closed console window
+
+_registry: Optional[ProcessRegistry] = None
+_supervised_run: Optional[Path] = None
+_restarts_left = 0
+_restarted = False
+
+
+def take_restart_argument(arguments: List[str]) -> None:
+    """Remove the taskbar menu's restart argument and let this start replace the running copies."""
+    if arguments[1:2] == [RESTART_ARGUMENT]:
+        del arguments[1]
+        os.environ[_REPLACE] = "1"  # the process that runs the main script can be a child of this one
+
+
+def instance_folder(program: Path) -> Path:
+    """Where the running copies of this .exe are recorded; also for the taskbar menu's requests."""
+    # The outer EXE's path. One-file builds unpack into a fresh directory per run.
+    executable = os.path.normcase(str(program.resolve()))
+    identity = hashlib.sha256(os.fsencode(executable)).hexdigest()
+    return Path(os.environ["LOCALAPPDATA"]) / "PyApp" / "instances" / identity
 
 
 def start(program: Path, name: str, policy: str, stop_timeout: float) -> Tuple[str, Path]:
     """Wait for a restarting instance and claim this executable's single-instance slot."""
+    global _registry
+    _take_supervision()
     _wait_for_restart()
+    if os.environ.pop(_REPLACE, ""):
+        policy = "replace"
 
     from .app_api_support import forward_start
     from .desktop.windows_focus import focus_instance
     from .instance_policy import decide
-    from .runtime_state import ProcessRegistry
 
-    # Use the outer EXE's path. One-file builds unpack into a fresh directory per run.
-    executable = os.path.normcase(str(program.resolve()))
-    identity = hashlib.sha256(os.fsencode(executable)).hexdigest()
-    root = Path(os.environ["LOCALAPPDATA"]) / "PyApp" / "instances" / identity
-    registry = ProcessRegistry(root)
+    registry = _registry = ProcessRegistry(instance_folder(program))
     until = time.monotonic() + _FOCUS_TIMEOUT
     allowed: Set[int] = set()
     while True:
         with registry.lock():
             records, _ = registry.records()
             if policy == "allow" or all(record["pid"] in allowed for record in records):
-                run = tempfile.TemporaryDirectory(prefix="pyapp-run-")
-                atexit.register(run.cleanup)
-                registry.register(run_dir=run.name, compiled=True)
-                atexit.register(_remove, registry.remove)
+                if _supervised_run is not None:
+                    directory = _supervised_run
+                else:
+                    run = tempfile.TemporaryDirectory(prefix="pyapp-run-")
+                    atexit.register(run.cleanup)
+                    directory = Path(run.name)
+                registry.register(run_dir=str(directory), compiled=True)
+                atexit.register(_remove, registry)
                 from pyapp.DONT_CHANGE.pyapp_settings import STOP_REQUEST_FILE_NAME
 
-                directory = Path(run.name)
                 return str(directory / STOP_REQUEST_FILE_NAME), directory
         if policy == "focus":
             # A concurrent start can register before it has created its first window.
@@ -141,6 +175,40 @@ def watch_stop(stop_request: str, cleanup: Callable[[], None]) -> None:
     threading.Thread(target=stop, name="PyApp compiled Stop", daemon=True).start()
 
 
+def stop_this_run(stop_request: str, timeout: float) -> None:
+    """The taskbar menu's Stop: close like the Stop shortcut does, and end the process when that takes too long."""
+    from .runtime_state import ShutdownWait
+    from .standalone.processes import terminate_tree
+
+    record: Dict[str, Any] = {"pid": os.getpid(), "run_dir": str(Path(stop_request).parent), "compiled": True}
+    closing = ShutdownWait(record, timeout, None)
+    while closing.waiting():  # a program that closes in time ends this thread
+        time.sleep(0.05)
+    terminate_tree(os.getpid())
+
+
+def instance_count() -> int:
+    """How many copies of this .exe are running, this one included."""
+    return 1 + (len(_registry.records()[0]) if _registry is not None else 0)
+
+
+def no_restart() -> None:
+    """Tell the supervising process that this run must not be started again after a crash."""
+    if _supervised_run is not None:
+        with contextlib.suppress(OSError):
+            (_supervised_run / _NO_RESTART).touch()
+
+
+def will_restart() -> bool:
+    """Whether restart_after_crash starts the program again when it ends with an error now."""
+    return _supervised_run is not None and _restarts_left > 0 and not (_supervised_run / _NO_RESTART).exists()
+
+
+def was_restarted() -> bool:
+    """Whether restart_after_crash started this run."""
+    return _restarted
+
+
 def restart(program: Path, arguments: Sequence[str], directory: str) -> None:
     """Start the outer EXE again, with the original arguments and working directory."""
     with process_identity(os.getpid()) as identity:
@@ -151,17 +219,38 @@ def restart(program: Path, arguments: Sequence[str], directory: str) -> None:
     subprocess.Popen([str(program), *arguments], cwd=directory, env=env, close_fds=True)  # noqa: S603
 
 
-def supervise_recovery(
-    program: Path, script: Path, folder: str, main_args: Sequence[str], close_splash: Callable[[], object]
+def supervise(
+    program: Path,
+    script: Optional[Path],
+    folder: str,
+    main_args: Sequence[str],
+    close_splash: Callable[[], object],
+    restarts: int = 0,
 ) -> None:
-    """Run the app and, after a native interpreter crash, run the bundled recovery script once."""
+    """Run the app in a child process and react to its crash; returns at once in that child.
+
+    Parameters
+    ----------
+    program
+        The .exe file.
+    script
+        after_interpreter_crash_script, run once after a native interpreter crash; None: no script.
+    folder
+        Name of the folder for the script's logs.
+    main_args
+        Configured arguments, passed to the script.
+    close_splash
+        Closes the splash screen of this process.
+    restarts
+        restart_after_crash: how often a crashed app is started again.
+    """
     from .standalone.processes import exit_code_looks_like_interpreter_crash
 
     stage = os.environ.pop(RECOVERY_STAGE, "")
     if stage == "child" or (not stage and os.environ.get("CRASH_RECOVERY") == "1"):
         return
     close_splash()
-    if stage == "recover":
+    if stage == "recover" and script is not None:
         import runpy
 
         sys.argv = [str(script), *main_args, *sys.argv[1:], "crashed"]
@@ -180,13 +269,31 @@ def supervise_recovery(
     arguments = [str(program), *sys.argv[1:]]
     env = _outer_environment()
     env[RECOVERY_STAGE] = "child"
-    with tempfile.TemporaryDirectory(prefix="pyapp-fault-") as directory:
-        location = Path(directory) / "location"
-        child_env = {**env, _FAULT_LOCATION: str(location)}
-        code = _wait_for_app(arguments, child_env)
-        crashed = exit_code_looks_like_interpreter_crash(code) or _has_fault(location)
-    if crashed:
-        _start_recovery(arguments, env, program, folder, code)
+    attempt = 0
+    while True:
+        run = Path(tempfile.mkdtemp(prefix="pyapp-run-"))
+        try:
+            location = run / "location"
+            supervision = {
+                _FAULT_LOCATION: str(location),
+                _RUN_FOLDER: str(run),
+                _RESTARTS_LEFT: str(restarts - attempt),
+                _RESTARTED: "1" if attempt else "",
+            }
+            code = _wait_for_app(arguments, {**env, **supervision})
+            crashed = exit_code_looks_like_interpreter_crash(code) or _has_fault(location)
+            stopped = _ended_on_request(run, code)
+        finally:
+            shutil.rmtree(run, ignore_errors=True)  # a program the app started can still use a file in it
+        env.pop(_REPLACE, None)
+        env.pop(RESTART_FROM, None)
+        if crashed and script is not None:
+            _start_recovery(arguments, env, program, folder, code)
+            break
+        if not code or stopped or attempt >= restarts:
+            break
+        attempt += 1
+        time.sleep(RESTART_DELAY_SECONDS)
     raise SystemExit(code - 2**32 if code >= 2**31 else code)
 
 
@@ -207,6 +314,14 @@ def record_fault_location(log_file: str) -> None:
     faulthandler.enable(stream)
     atexit.register(faulthandler.disable)
     pointer.write_text(str(fault_file), encoding="utf-8")
+
+
+def _ended_on_request(run: Path, code: int) -> bool:
+    from pyapp.DONT_CHANGE.pyapp_settings import STOP_REQUEST_FILE_NAME
+
+    return code & 0xFFFFFFFF == _CONTROL_C_EXIT or any(
+        (run / name).exists() for name in (STOP_REQUEST_FILE_NAME, _NO_RESTART)
+    )
 
 
 def _has_fault(location: Path) -> bool:
@@ -258,6 +373,15 @@ def _outer_environment() -> Dict[str, str]:
 # --- Private helpers ---
 
 
+def _take_supervision() -> None:
+    """Read what the supervising process passed; removed, so programs started by the app do not get it."""
+    global _supervised_run, _restarts_left, _restarted
+    _restarted = bool(os.environ.pop(_RESTARTED, ""))
+    folder, left = os.environ.pop(_RUN_FOLDER, ""), os.environ.pop(_RESTARTS_LEFT, "")
+    if folder and Path(folder).is_dir():
+        _supervised_run, _restarts_left = Path(folder), int(left or 0)
+
+
 def _wait_for_restart() -> None:
     data = os.environ.pop(RESTART_FROM, "")
     if not data:
@@ -274,10 +398,15 @@ def _wait_for_restart() -> None:
                 return
         if time.monotonic() >= until:
             # The original run is still alive. Starting anyway could open a second copy.
+            no_restart()
             raise SystemExit(1)
         time.sleep(0.1)
 
 
-def _remove(remove: Callable[[], None]) -> None:
+def _remove(registry: ProcessRegistry) -> None:
     with contextlib.suppress(OSError):
-        remove()
+        registry.remove()
+        if not any(registry.directory.glob("*.json")):  # the last copy also removes the menu's requests
+            for path in registry.directory.glob("menu *"):
+                path.unlink()
+            registry.directory.rmdir()

@@ -33,7 +33,8 @@ Running single files with `python -m unittest` from `tests/src` works too; set
 ## Windows during the tests
 
 Workers, Git and checker children and WPF helpers open no extra console windows; captured
-checker output is forwarded with its exit codes. Two probes need real windows:
+checker output is forwarded with its exit codes. Everything else opens on a
+[hidden desktop](../README.md#windows-during-the-tests), except these two probes, which need the taskbar:
 
 - The caption, opacity and topmost probe uses an off-screen, nonactivating tool window with
   `WS_VISIBLE` (a hidden window can accept a topmost request without getting `WS_EX_TOPMOST`).
@@ -42,7 +43,7 @@ checker output is forwarded with its exit codes. Two probes need real windows:
   it changes Windows' behavior and made the native checks unreliable. Its notification balloons
   are intercepted.
 
-To watch the normally hidden taskbar and API probe, set `PYAPP_TEST_VISIBLE_WINDOWS=1` for the run
+To watch the windows, also the normally hidden taskbar and API probe, set `PYAPP_TEST_VISIBLE_WINDOWS=1` for the run
 (PowerShell: `$env:PYAPP_TEST_VISIBLE_WINDOWS = '1'`, afterwards
 `Remove-Item Env:PYAPP_TEST_VISIBLE_WINDOWS`). How things actually look stays a manual check in
 [the release checklist](../../docs/RELEASE_CHECKLIST.md).
@@ -62,6 +63,7 @@ To watch the normally hidden taskbar and API probe, set `PYAPP_TEST_VISIBLE_WIND
 | `test_terminal_window.py` | close-policy capabilities, dedicated WT windows, native alpha/caption/topmost/Close styles and real conhost launch/wrap-mode toggles preserving other flags |
 | `test_runtime_options.py` | power flags/release, maximize startup, hidden-window focus, crash codes/recovery arguments and recursion guard, generated batch ownership, live console prefixes, syntax/build tools and color opt-out |
 | `test_build_parts.py` | compiled apps: logs, crash logs and messages of a program without a console, closing the splash, its picture, the `.exe` name and details, license texts, the update hint, the problem report, the start test of a finished build |
+| `test_compiled_extras.py` | compiled apps: start at sign-in, permanent menu icons, taskbar menu requests, what happens at the end, recorded output |
 | `test_system_tray.py` | app-name/icon notification payloads and repeat counts (balloon delivery intercepted), icon-before-hide recovery, Restore/Stop, owner safety, external/duplicate restore, simulated Explorer restart, native conhost geometry/maximized restoration and quiet cleanup |
 | `test_completion.py` | hidden native-window completion/focus, close/recovery/foreground outcome combinations, taskbar activity/highlight/flash, notification safety/text/delivery and defaults |
 | `test_banner.py` | the banner font renders the app name, supports German letters and Latin-1, skips missing characters; the console font it needs |

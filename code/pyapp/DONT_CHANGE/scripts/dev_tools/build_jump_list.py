@@ -10,6 +10,7 @@ import re
 from types import ModuleType, SimpleNamespace
 from typing import Dict, List, Union
 
+from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import RESTART_ARGUMENT
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 
@@ -18,18 +19,23 @@ LICENSES_TARGET = "<licenses file>"  # resolved when the build registers its tas
 # In the address of a new issue: filled in when the program runs, which knows its Windows and Python.
 SETTINGS_TARGET = "<settings file>"
 SYSTEM = "PYAPP_SYSTEM_LINE"
+TRAY, ON_TOP, STOP = "<tray>", "<on top>", "<stop>"  # files that the running program watches
 DATA_FOLDER = "<data folder>"  # in an address: only the running program knows where Documents is
 
 
 def menu_entries(
-    s: Union[ModuleType, SimpleNamespace], licenses: bool = False, logs: bool = False, crash_logs: bool = False
+    s: Union[ModuleType, SimpleNamespace],
+    licenses: bool = False,
+    logs: bool = False,
+    crash_logs: bool = False,
+    browser: bool = False,
 ) -> List[Entry]:
     """The entries of taskbar_jump_list that work without the launcher, in settings order.
 
     GitHub addresses need an explicit github_repository: a repository only found through the git
     remote may be private, and the build is given to others. ``licenses``, ``logs`` and ``crash_logs``
-    say which files the program makes available; the app's GitHub page and
-    the license texts come last.
+    say which files the program makes available. A ``browser`` terminal has no window to hide or
+    keep on top. The app's GitHub page and the license texts come last.
     """
     from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator, title_with_version
     from pyapp.DONT_CHANGE.scripts.github.issues import VERSION_FIELD, github_page, new_issue_url, update_repository
@@ -43,6 +49,10 @@ def menu_entries(
     found: Dict[str, Entry] = {
         "logs": ("Logs", "folder", f"{DATA_FOLDER}\\{LOGS}" if logs else "", "logs"),
         "crash_logs": ("Crash Logs", "folder", f"{DATA_FOLDER}\\{CRASH_LOGS}" if crash_logs else "", "crash_logs"),
+        "minimize_to_tray": ("Minimize to tray", "signal", "" if browser else TRAY, "minimize_to_tray"),
+        "always_on_top": ("Always on top (on/off)", "signal", "" if browser else ON_TOP, "always_on_top"),
+        "stop": ("Stop", "signal", STOP, "stop"),
+        "restart": ("Restart", "start", RESTART_ARGUMENT, "restart"),
         "settings": (
             "Open Settings",
             "editor",

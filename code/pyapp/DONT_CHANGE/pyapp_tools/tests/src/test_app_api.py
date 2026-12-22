@@ -1028,6 +1028,40 @@ class WindowsTests(unittest.TestCase):
         self.assertEqual(show.call_args.kwargs, {"open_path": "C:\\out", "display_name": "My App", "compiled": True})
         tray.assert_called_once_with("My App", "Done", "", "renamed.exe", None)
 
+    def test_compiled_apps_have_the_functions_of_a_launcher_run(self):
+        issues = {
+            "github_repository": "me/app",
+            "problem_reports": True,
+            "feature_requests": False,
+            "issue_log_lines": 5,
+        }
+        compiled = mock.Mock(
+            NAME="My App",
+            STOP_REQUEST="request",
+            INFO={"version": "1.2", "build": "Nuitka", "issues": issues},
+            program_file=lambda: "app.exe",
+        )
+        with mock.patch.object(app_api, "_launched", False), mock.patch.object(
+            app_api, "_compiled_program", return_value=compiled
+        ), mock.patch.object(app_api_support, "own_gui_window", return_value=42), mock.patch.object(
+            app_api_support, "close_to_tray"
+        ) as tray, mock.patch("webbrowser.open", return_value=True) as browser, mock.patch(
+            "pyapp.DONT_CHANGE.scripts.standalone.power.set_awake"
+        ) as awake, mock.patch("ctypes.windll.kernel32.GetConsoleWindow", return_value=0):
+            self.assertTrue(app_api.close_to_tray(notify=False))
+            tray.assert_called_once_with(42, "My App", "app.exe", "request", False)
+            self.assertTrue(app_api.report_issue("bug", description="It fails", include_log=False))
+            address = browser.call_args.args[0]
+            self.assertIn("github.com/me/app/issues/new?template=bug.yml", address)
+            self.assertIn("compiled%20.exe%20%28Nuitka%29", address)
+            self.assertFalse(app_api.report_issue("feature"), "switched off")
+            compiled.INFO["issues"] = {}
+            self.assertFalse(app_api.report_issue("bug"), "no github_repository")
+            self.assertEqual(app_api.instance_count(), 1)
+            self.assertFalse(app_api.set_title("x"), "no console")
+            with app_api.keep_awake():
+                awake.assert_called_once_with(True, False)
+
     def test_open_settings_edits_the_selected_file_in_either_distribution(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "settings.py"

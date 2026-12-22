@@ -6,9 +6,11 @@ Standalone: uses the standard library and file_tools.py, app_logs.py and text_di
 from __future__ import annotations
 
 import base64
+import ctypes
 import hashlib
 import json
 import os
+import stat
 import sys
 import tempfile
 import uuid
@@ -536,7 +538,14 @@ def _lock_path(path: Path) -> Path:
 
 
 def _lock(path: Path) -> ContextManager[object]:
-    return FileLock(_lock_path(path), timeout=5)
+    file = _lock_path(path)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        # The user opens this folder for the settings and logs: the locks only raise questions there.
+        attributes = file.parent.stat().st_file_attributes
+        if not attributes & stat.FILE_ATTRIBUTE_HIDDEN:
+            ctypes.windll.kernel32.SetFileAttributesW(str(file.parent), attributes | stat.FILE_ATTRIBUTE_HIDDEN)
+    return FileLock(file, timeout=5)
 
 
 def _decode(data: object) -> _Profile:

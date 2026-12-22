@@ -51,9 +51,9 @@ def check_linux_shell_tests(distribution: str) -> None:
         ("test_app_api.py", "LinuxApiTests"),
         ("test_user_state.py", "test_linux_"),
     ):
-        output = _wsl(
+        output = run_linux(
             distribution,
-            ["python3", "-B", _linux_path(distribution, folder / name), "-v", "-k", selected],
+            ["python3", "-B", linux_path(distribution, folder / name), "-v", "-k", selected],
             include_stderr=True,  # unittest writes its report to stderr even on success.
         )
         _ui.info(output)
@@ -74,9 +74,9 @@ def check_fallback_start(distribution: str, linux_temp: str) -> None:
         (pyapp / "developer_settings.py").write_text(SETTINGS, encoding="utf-8")
         (code / "main.py").write_text(PROBE, encoding="utf-8")
         project = linux_temp + "/my app"
-        _wsl(distribution, ["mkdir", "-p", project])
-        _wsl(distribution, ["cp", "-r", _linux_path(distribution, code), project])
-    result = _wsl(
+        run_linux(distribution, ["mkdir", "-p", project])
+        run_linux(distribution, ["cp", "-r", linux_path(distribution, code), project])
+    result = run_linux(
         distribution,
         ["sh", f"{project}/code/pyapp/fallback_start/{SHELL_FILE}", "extra"],
         timeout=START_TIMEOUT_SECONDS,
@@ -114,7 +114,7 @@ def check_build(distribution: str, linux_temp: str) -> None:
 def _check_build_mode(distribution: str, linux_temp: str, python: str, mode: str) -> None:
     build = f"{linux_temp}/build {mode}"
     output = build + "/output"
-    _wsl(distribution, ["mkdir", "-p", output])
+    run_linux(distribution, ["mkdir", "-p", output])
     bundled = mode == "onefile"
     packages: List[str] = []
     job = {
@@ -139,75 +139,28 @@ def _check_build_mode(distribution: str, linux_temp: str, python: str, mode: str
         (Path(folder) / "message.txt").write_text("bundled data", encoding="utf-8")
         shutil.copyfile(WORKER, Path(folder) / WORKER.name)
         for name in ("probe.py", "job.json", "message.txt", WORKER.name):
-            _wsl(distribution, ["cp", _linux_path(distribution, Path(folder) / name), build])
+            run_linux(distribution, ["cp", linux_path(distribution, Path(folder) / name), build])
     _ui.step(f"Building a {mode} probe with Python {python} and Nuitka in Linux ...")
-    _wsl(distribution, ["python3", f"{build}/{WORKER.name}", f"{build}/job.json"], timeout=BUILD_TIMEOUT_SECONDS)
-    archives = _wsl(distribution, ["find", output, "-maxdepth", "1", "-name", "*.tar.gz"]).splitlines()
+    run_linux(distribution, ["python3", f"{build}/{WORKER.name}", f"{build}/job.json"], timeout=BUILD_TIMEOUT_SECONDS)
+    archives = run_linux(distribution, ["find", output, "-maxdepth", "1", "-name", "*.tar.gz"]).splitlines()
     if len(archives) != 1:
         raise RuntimeError(f"Expected one archive in {output}, found {archives}.")
     unpacked = build + "/unpacked"
-    _wsl(distribution, ["mkdir", "-p", unpacked])
-    _wsl(distribution, ["tar", "-xzf", archives[0], "-C", unpacked])
+    run_linux(distribution, ["mkdir", "-p", unpacked])
+    run_linux(distribution, ["tar", "-xzf", archives[0], "-C", unpacked])
     program = unpacked + ("/probe.dist/probe.bin" if mode == "standalone" else "/probe.bin")
     probe = _probe_output(
-        _wsl(distribution, ["env", "-i", "PATH=/usr/bin:/bin", program, "built"], timeout=START_TIMEOUT_SECONDS)
+        run_linux(distribution, ["env", "-i", "PATH=/usr/bin:/bin", program, "built"], timeout=START_TIMEOUT_SECONDS)
     )
     if probe.get("platform") != "linux" or probe.get("args") != ["built"]:
         raise RuntimeError(f"The built program reported {probe}.")
     _ui.success(f"The Linux {mode} build runs from its extracted archive.")
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--distribution", default="Ubuntu", help="the WSL distribution (default Ubuntu)")
-    parser.add_argument(
-        "--no-build", action="store_true", help="run the shell tests and fallback start without building"
-    )
-    arguments = parser.parse_args(argv)
-    distribution = arguments.distribution
-    if _on_linux():
-        _ui.heading("Linux")
-    else:
-        _ui.heading("Linux in WSL")
-        _ui.fields([("Distribution", distribution)])
-    try:
-        _wsl(distribution, ["python3", "-c", "import sys; sys.exit(sys.version_info < (3, 8))"])
-    except RuntimeError:
-        if _on_linux():
-            _ui.error("python3 is missing or older than 3.8.")
-            return 1
-        _ui.error(
-            f"WSL with {distribution} and its python3 (3.8 or newer) is not ready. As administrator: "
-            f"wsl --install -d {distribution}; then in Linux: sudo apt-get install python3"
-        )
-        return 1
-    linux_temp = _wsl(distribution, ["mktemp", "-d"])
-    try:
-        _ui.step("Running the Linux shell tests ...")
-        check_linux_shell_tests(distribution)
-        _ui.step("Starting the app through the Linux fallback start ...")
-        check_fallback_start(distribution, linux_temp)
-        if not arguments.no_build:
-            check_build(distribution, linux_temp)
-    except RuntimeError as error:
-        _ui.error(str(error))
-        return 1
-    finally:
-        _wsl(distribution, ["rm", "-rf", linux_temp], check=False)
-    _ui.success("Linux works.")
-    return 0
-
-
-# --- Private helpers ---
-
-
-def _on_linux() -> bool:
-    return sys.platform == "linux"
-
-
-def _wsl(
+def run_linux(
     distribution: str, arguments: List[str], timeout: float = 120, check: bool = True, *, include_stderr: bool = False
 ) -> str:
+    """Run a command in WSL, or directly on Linux, and return its output; RuntimeError when it fails."""
     command = arguments
     if not _on_linux():
         # An argument list for wsl.exe --exec: no Windows or Linux shell reads the paths.
@@ -234,14 +187,63 @@ def _wsl(
     return (result.stdout + result.stderr if include_stderr else result.stdout).strip()
 
 
-def _linux_path(distribution: str, path: Path) -> str:
+def linux_path(distribution: str, path: Path) -> str:
+    """The path of a Windows file in WSL; on Linux the resolved path."""
     if _on_linux():
         return str(path.resolve())
-    return _wsl(distribution, ["wslpath", "-a", "-u", str(path.resolve())])
+    return run_linux(distribution, ["wslpath", "-a", "-u", str(path.resolve())])
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--distribution", default="Ubuntu", help="the WSL distribution (default Ubuntu)")
+    parser.add_argument(
+        "--no-build", action="store_true", help="run the shell tests and fallback start without building"
+    )
+    arguments = parser.parse_args(argv)
+    distribution = arguments.distribution
+    if _on_linux():
+        _ui.heading("Linux")
+    else:
+        _ui.heading("Linux in WSL")
+        _ui.fields([("Distribution", distribution)])
+    try:
+        run_linux(distribution, ["python3", "-c", "import sys; sys.exit(sys.version_info < (3, 8))"])
+    except RuntimeError:
+        if _on_linux():
+            _ui.error("python3 is missing or older than 3.8.")
+            return 1
+        _ui.error(
+            f"WSL with {distribution} and its python3 (3.8 or newer) is not ready. As administrator: "
+            f"wsl --install -d {distribution}; then in Linux: sudo apt-get install python3"
+        )
+        return 1
+    linux_temp = run_linux(distribution, ["mktemp", "-d"])
+    try:
+        _ui.step("Running the Linux shell tests ...")
+        check_linux_shell_tests(distribution)
+        _ui.step("Starting the app through the Linux fallback start ...")
+        check_fallback_start(distribution, linux_temp)
+        if not arguments.no_build:
+            check_build(distribution, linux_temp)
+    except RuntimeError as error:
+        _ui.error(str(error))
+        return 1
+    finally:
+        run_linux(distribution, ["rm", "-rf", linux_temp], check=False)
+    _ui.success("Linux works.")
+    return 0
+
+
+# --- Private helpers ---
+
+
+def _on_linux() -> bool:
+    return sys.platform == "linux"
 
 
 def _found(distribution: str, tool: str) -> bool:
-    return bool(_wsl(distribution, ["which", tool], check=False))
+    return bool(run_linux(distribution, ["which", tool], check=False))
 
 
 def _probe_output(output: str) -> Dict[str, object]:
