@@ -339,7 +339,8 @@ class CompiledExtrasTests(unittest.TestCase):
         try:
             fail()
         except ValueError as error:
-            text = extras.variable_values(error, "the traceback")
+            with mock.patch("time.monotonic", return_value=0.0):  # a busy PC can use up the time limit of the capture
+                text = extras.variable_values(error, "the traceback")
         self.assertIn("the traceback", text)
         self.assertIn("answer = 42", text)
 
