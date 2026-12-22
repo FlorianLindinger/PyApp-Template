@@ -802,5 +802,6 @@ Built something with PyApp-Template? [Share your app](https://github.com/Florian
 ## License
 
 PyApp-Template uses the [MIT license](code/pyapp/DONT_CHANGE/LICENSE.md). Before publishing
-your own app, replace the placeholder in [`LICENSE.md`](LICENSE.md) with your project's license.
+your own app, replace the placeholder in [`LICENSE`](LICENSE) with your project's license. List code
+and files from others in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Redistributed Python and third-party packages keep their own licenses.
