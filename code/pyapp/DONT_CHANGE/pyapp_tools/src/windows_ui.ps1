@@ -63,6 +63,19 @@ function Wait-Element([scriptblock]$Find, [int]$Seconds, [string]$What) {
     throw "UI Automation did not find $What"
 }
 
+function Wait-NotificationArea([scriptblock]$Locate, [int]$Seconds, [string]$What) {
+    # The area of a notification part that can be clicked. It can have an area for a moment and lose it again
+    # before it is really on the screen, and it ignores clicks while the notification slides in.
+    return Wait-Element {
+        $part = @(& $Locate)[0]
+        if ($part -and !$part.Current.BoundingRectangle.IsEmpty) {
+            Start-Sleep -Milliseconds 1200
+            $settled = $part.Current.BoundingRectangle
+            if (!$settled.IsEmpty) { $settled }
+        }
+    } $Seconds $What
+}
+
 function Get-Identity([string]$Shortcut, [string]$Mode) {
     $shell = New-Object -ComObject Shell.Application
     $identity = $shell.Namespace($env:PROBE_PROJECT).ParseName($Shortcut).ExtendedProperty('System.AppUserModel.ID')
@@ -181,25 +194,18 @@ if ($toastButton) {
             Where-Object { $_.LastWriteTime -ge $started } | Select-Object -First 1
     } 60 'the crash log of the started app')
     Write-Output "Crash log written after $([int]((Get-Date) - $started).TotalSeconds) s" | Out-Host
-    # The first notification exists some time before it is on the screen; until then it has no area.
-    $button = Wait-Element {
-        Find-InNotifications $condition | Where-Object { !$_.Current.BoundingRectangle.IsEmpty }
-    } 60 "the notification button '$toastButton'"
-    Start-Sleep -Milliseconds 1200   # it ignores clicks while the notification slides in
-    $area = $button.Current.BoundingRectangle
+    $area = Wait-NotificationArea { Find-InNotifications $condition } 60 "the notification button '$toastButton'"
 }
 if ($action -eq 'update-notification') {
     $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
     $texts = [System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-    $notice = Wait-Element {
+    $area = Wait-NotificationArea {
         $core = [IntPtr]::Zero
         while (($core = [Probe.Native]::FindWindowEx([IntPtr]::Zero, $core, 'Windows.UI.Core.CoreWindow', [NullString]::Value)) -ne [IntPtr]::Zero) {
             $element::FromHandle($core).FindAll($scope::Descendants, $texts) |
                 Where-Object { $_.Current.Name -like "*$env:PROBE_TEXT*" -and !$_.Current.BoundingRectangle.IsEmpty } | Select-Object -First 1
         }
     } 90 "the notification '$env:PROBE_TEXT'"
-    Start-Sleep -Milliseconds 1200   # it ignores clicks while the notification slides in
-    $area = @($notice)[0].Current.BoundingRectangle
 }
 if ($action -eq 'extract') {
     # Explorer's own "Extract All", which copies the download mark to every file. 20: no progress window or questions.
