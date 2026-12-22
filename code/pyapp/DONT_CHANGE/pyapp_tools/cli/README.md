@@ -4,7 +4,11 @@ Turns a Python script or GUI into a Windows app that others can start with a dou
 downloads the newest release of [PyApp-Template](https://github.com/FlorianLindinger/PyApp-Template).
 It needs [uv](https://docs.astral.sh/uv/). Run Setup on Windows when you're ready.
 
-To run this version from GitHub, install Git and replace `pyapp-template` below with:
+These examples use CLI 1.2.0 or later. If you previously used 0.1.0, use
+`uvx --from "pyapp-template==1.2.0" pyapp-template` in place of `uvx pyapp-template`
+to avoid running Setup automatically.
+
+To run the CLI from the GitHub repository, install Git and replace `pyapp-template` below with:
 
 ```
 uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=code/pyapp/DONT_CHANGE/pyapp_tools/cli" pyapp-template
@@ -13,17 +17,17 @@ uvx --from "git+https://github.com/FlorianLindinger/PyApp-Template#subdirectory=
 ## A new app
 
 ```
-pyapp-template new "My App"
+uvx pyapp-template new "My App"
 ```
 
-Creates the folder `My App` with an example app named "My App". With just `pyapp-template new`,
+Creates the folder `My App` with an example app named "My App". With just `uvx pyapp-template new`,
 the folder and app are both named `App built with PyApp-Template`. Run the generated Setup file
 before starting the app from its shortcut. Put your code in `code/main.py`.
 
-Choose the Python version and packages that Setup will install:
+You can choose the Python version and packages before running Setup.
 
 ```
-pyapp-template new "My App" --python 3.13 --packages pandas PySide6
+uvx pyapp-template new "My App" --python 3.13 --packages pandas PySide6
 ```
 
 Both can be changed later in `code/pyapp/developer_settings.py`, like everything else.
@@ -32,7 +36,7 @@ Both can be changed later in `code/pyapp/developer_settings.py`, like everything
 
 ```
 cd my-project
-pyapp-template add
+uvx pyapp-template add
 ```
 
 Adds the launcher to the project in the current folder. Run the generated Setup file when ready.

@@ -10,26 +10,34 @@ import re
 from types import ModuleType, SimpleNamespace
 from typing import Dict, List, Union
 
+from pyapp.DONT_CHANGE.scripts.compiled_lifecycle import RESTART_ARGUMENT
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 
-LICENSES = "licenses.txt"  # the program's copy of the license texts, in its data folder
+LICENSES = "licenses.txt"
+LICENSES_TARGET = "<licenses file>"  # resolved when the build registers its taskbar menu
 # In the address of a new issue: filled in when the program runs, which knows its Windows and Python.
+SETTINGS_TARGET = "<settings file>"
 SYSTEM = "PYAPP_SYSTEM_LINE"
+TRAY, ON_TOP, STOP = "<tray>", "<on top>", "<stop>"  # files that the running program watches
 DATA_FOLDER = "<data folder>"  # in an address: only the running program knows where Documents is
 
 
 def menu_entries(
-    s: Union[ModuleType, SimpleNamespace], licenses: bool = False, logs: bool = False, crash_logs: bool = False
+    s: Union[ModuleType, SimpleNamespace],
+    licenses: bool = False,
+    logs: bool = False,
+    crash_logs: bool = False,
+    browser: bool = False,
 ) -> List[Entry]:
     """The entries of taskbar_jump_list that work without the launcher, in settings order.
 
     GitHub addresses need an explicit github_repository: a repository only found through the git
     remote may be private, and the build is given to others. ``licenses``, ``logs`` and ``crash_logs``
-    say what the program writes into its data folder; the app's GitHub page and
-    the license texts come last.
+    say which files the program makes available. A ``browser`` terminal has no window to hide or
+    keep on top. The app's GitHub page and the license texts come last.
     """
-    from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator
+    from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator, title_with_version
     from pyapp.DONT_CHANGE.scripts.github.issues import VERSION_FIELD, github_page, new_issue_url, update_repository
 
     labels: Dict[str, str] = getattr(s, "jump_list_labels", None) or {}
@@ -41,7 +49,17 @@ def menu_entries(
     found: Dict[str, Entry] = {
         "logs": ("Logs", "folder", f"{DATA_FOLDER}\\{LOGS}" if logs else "", "logs"),
         "crash_logs": ("Crash Logs", "folder", f"{DATA_FOLDER}\\{CRASH_LOGS}" if crash_logs else "", "crash_logs"),
-        "project_folder": ("Open program folder", "folder", "", "project_folder"),
+        "minimize_to_tray": ("Minimize to tray", "signal", "" if browser else TRAY, "minimize_to_tray"),
+        "always_on_top": ("Always on top (on/off)", "signal", "" if browser else ON_TOP, "always_on_top"),
+        "stop": ("Stop", "signal", STOP, "stop"),
+        "restart": ("Restart", "start", RESTART_ARGUMENT, "restart"),
+        "settings": (
+            "Open Settings",
+            "editor",
+            SETTINGS_TARGET if getattr(s, "user_settings_path", "") else "",
+            "settings",
+        ),
+        "project_folder": ("Open app folder", "folder", "", "project_folder"),
         # Only a web address: the project's files are not part of the build.
         "help": ("Help", "url", help_address if re.match(r"https?://", help_address) else "", "help"),
         "report_problem": (
@@ -62,6 +80,13 @@ def menu_entries(
             f"https://github.com/{repository}/releases/latest" if repository else "",
             "check_for_updates",
         ),
+        # A compiled program cannot replace itself: the page has the downloads of every version.
+        "change_version": (
+            "Change version",
+            "url",
+            f"https://github.com/{repository}/releases" if repository else "",
+            "change_version",
+        ),
     }
     entries: List[Entry] = []
     for name, mode in modes.items():
@@ -73,7 +98,10 @@ def menu_entries(
         elif name in found:
             title, kind, address, icon = found[name]
             if name == "project_folder" or address:
-                entries.append((labels.get(name) or title, kind, address, icon))
+                title = labels.get(name) or title
+                if name in ("check_for_updates", "change_version"):
+                    title = title_with_version(title, s)
+                entries.append((title, kind, address, icon))
     while entries and entries[-1][1] == "separator":
         entries.pop()
     if entries and licenses:
@@ -83,5 +111,5 @@ def menu_entries(
             entries.append((labels.get("github_page") or "GitHub page", "url", address, "open_code"))
         version = (getattr(s, "app_version", None) or "").strip()
         title = f"Version {version} and licenses" if version else "Licenses"
-        entries.append((labels.get("licenses") or title, "folder", f"{DATA_FOLDER}\\{LICENSES}", ""))
+        entries.append((labels.get("licenses") or title, "folder", LICENSES_TARGET, ""))
     return entries

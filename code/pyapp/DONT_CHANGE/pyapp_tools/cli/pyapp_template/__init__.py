@@ -18,6 +18,7 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence
 
@@ -145,6 +146,7 @@ def add_launcher(
     with tempfile.TemporaryDirectory(prefix=".pyapp-", dir=str(project)) as folder:
         files = _unpack(archive, Path(folder))
         _set_settings(files / SETTINGS, values, python, packages)
+        (files / "code" / "pyapp" / "default_settings.py").unlink(missing_ok=True)
         wanted = [path.relative_to(files).as_posix() for path in files.rglob("*") if path.is_file()]
         wanted = [item for item in wanted if ADDED.fullmatch(item)]
         kept = [item for item in wanted if (project / item).exists()]
@@ -278,7 +280,7 @@ def _unpack(archive: Optional[Path], folder: Path) -> Path:
         try:
             with urllib.request.urlopen(release.url, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
                 data = response.read()
-        except OSError as error:
+        except (OSError, HTTPException) as error:  # HTTPException: the connection ended early
             raise UserError(f"The download failed: {error}. {_manual_download()}") from error
         if hashlib.sha256(data).hexdigest() != release.sha256:
             raise UserError("The downloaded file is damaged (wrong checksum). Try again.")

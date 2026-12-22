@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -19,7 +20,6 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from types import FrameType
 from typing import Any, Callable, Dict, List, Optional, TextIO, Tuple, TypeVar, Union
 
 # The protocol module lives next to this file; import it before sys.path[0]
@@ -32,6 +32,20 @@ except Exception:  # the watchdog shows this output, also for launches without a
 
     traceback.print_exc()
     sys.exit(3)  # WrapperExit.INIT_FAILED: the protocol module itself failed to load
+
+
+def _load_app_stop() -> Any:
+    """Load the shared stop handlers by path: the app's import path may not contain the launcher."""
+    path = Path(__file__).resolve().parents[1] / "desktop" / "app_stop.py"
+    spec = importlib.util.spec_from_file_location("_pyapp_app_stop", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+app_stop = _load_app_stop()
 
 log_file = None
 # app_api_support.record_output once issue_log_lines records output (see record_recent_output).
@@ -646,53 +660,19 @@ def first_output_callback(browser_ui: str) -> Callable[[], None]:
 
 
 def confirm_keyboard_interrupt(program_name: str) -> bool:
-    """Ask through Windows UI, avoiding reentrant stdin/stdout operations inside a signal handler."""
-    if os.name != "nt":
-        return True  # The managed launcher is Windows-only; do not strand a direct non-Windows run.
-    import ctypes
-    from ctypes import wintypes
-
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
-    answer = user.MessageBoxW(None, f"Stop {program_name}?", program_name, 4 | 0x20 | 0x100 | 0x10000)
-    if not answer:
-        raise ctypes.WinError(ctypes.get_last_error())
-    return answer == 6  # IDYES; No is the default button.
+    return app_stop.confirm_keyboard_interrupt(program_name)
 
 
 def install_keyboard_interrupt_policy(action: str, program_name: str, stop_request: str = "") -> None:
-    """Apply Ctrl+C policy before app code; explicit Stop requests bypass ignore/confirmation.
+    def confirm(name: str) -> bool:
+        return confirm_keyboard_interrupt(name)  # looked up at Ctrl+C, so tests never open the real dialog
 
-    Only SIGINT is handled: explicit raise KeyboardInterrupt and app-installed handlers retain
-    their normal meaning. A second Ctrl+C while the native dialog is open does not open another.
-    """
-    import signal
-
-    if action == "interrupt":
-        signal.signal(signal.SIGINT, signal.default_int_handler)
-        return
-    if action not in ("ignore", "confirm"):
-        raise ValueError("Unknown keyboard_interrupt_action: " + action)
-    prompting = False
-
-    def handle(_signum: int, _frame: Optional[FrameType]) -> None:
-        nonlocal prompting
-        if stop_request and Path(stop_request).is_file():
-            raise KeyboardInterrupt
-        if action == "ignore" or prompting:
-            return
-        prompting = True
-        try:
-            try:
-                confirmed = confirm_keyboard_interrupt(program_name)
-            except OSError:
-                confirmed = True  # A failed dialog must not make it impossible to interrupt.
-            if confirmed:
-                raise KeyboardInterrupt
-        finally:
-            prompting = False
-
-    signal.signal(signal.SIGINT, handle)
+    app_stop.install_keyboard_interrupt_policy(
+        action,
+        program_name,
+        stop_request,
+        confirm=confirm,
+    )
 
 
 def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, context_lines: Tuple[int, int]) -> None:
@@ -708,6 +688,7 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
     app_api._launched = True
     app_api._launch.update(
         launch_mode=config.get("launch_mode", ""),
+        extra_args=tuple(config.get("extra_args", ())),
         app_name=config.get("program_name") or os.environ.get("PROGRAM_NAME"),
         app_version=os.environ.get("APP_VERSION"),
         project_dir=os.environ.get("PROJECT_DIR"),
@@ -722,29 +703,12 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
         context_lines=list(context_lines),
         stop_request=config.get("stop_request", ""),
         confirm_on_close=config.get("confirm_on_close", ""),
+        data_mode=config.get("data_mode", ""),
+        data_folder=config.get("data_folder", ""),
     )
     sys.modules.setdefault("pyapp_api", app_api)
     if os.name == "nt":
-        try:
-            import ctypes
-
-            def on_close(event: int) -> int:
-                # 2 = CTRL_CLOSE_EVENT (the window's X), 5/6 = sign-out/shutdown (only delivered to
-                # processes without a GUI): Windows ends this process a few seconds after this
-                # returns, so the callbacks run here, in the handler's own thread.
-                if event in (2, 5, 6):
-                    run_stop_callbacks()
-                return 0
-
-            global _close_handler
-            _close_handler = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)(on_close)
-            ctypes.windll.kernel32.SetConsoleCtrlHandler(_close_handler, True)
-        except Exception:  # noqa: S110 - nothing to report to the app; on_stop then covers Stop and Ctrl+C
-            pass
-        watch_session_end()
-
-
-_close_handler: Optional[object] = None  # kept referenced: ctypes would free a collected callback
+        app_stop.install_windows_stop_handlers(run_stop_callbacks)
 
 
 def close_first_window_to_tray(program_name: str, stop_request: str, notify: bool = True) -> None:
@@ -765,79 +729,6 @@ def close_first_window_to_tray(program_name: str, stop_request: str, notify: boo
             time.sleep(0.25)
 
     threading.Thread(target=wait_and_apply, name="PyApp close to tray", daemon=True).start()
-
-
-def watch_session_end() -> None:
-    """Run the on_stop callbacks when Windows signs out or shuts down, for apps with or without a GUI.
-
-    Windows announces the end of the session to every top-level window (WM_ENDSESSION) and ends the
-    process about five seconds later, so a hidden window of this process listens. While the
-    callbacks run, Windows lists the app as "saving" on its shutdown screen.
-    """
-
-    def run() -> None:
-        import ctypes
-        from ctypes import wintypes
-
-        user = ctypes.WinDLL("user32", use_last_error=True)
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        procedure_type = ctypes.WINFUNCTYPE(
-            ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
-        )
-
-        class WindowClass(ctypes.Structure):
-            _fields_ = (
-                ("style", wintypes.UINT),
-                ("lpfnWndProc", procedure_type),
-                ("cbClsExtra", ctypes.c_int),
-                ("cbWndExtra", ctypes.c_int),
-                ("hInstance", wintypes.HINSTANCE),
-                ("hIcon", wintypes.HICON),
-                ("hCursor", wintypes.HANDLE),
-                ("hbrBackground", wintypes.HBRUSH),
-                ("lpszMenuName", wintypes.LPCWSTR),
-                ("lpszClassName", wintypes.LPCWSTR),
-            )
-
-        user.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user.DefWindowProcW.restype = ctypes.c_ssize_t
-        user.RegisterClassW.argtypes = [ctypes.POINTER(WindowClass)]
-        user.CreateWindowExW.restype = wintypes.HWND
-        user.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
-        user.CreateWindowExW.argtypes += [ctypes.c_int] * 4
-        user.CreateWindowExW.argtypes += [wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p]
-        user.ShutdownBlockReasonCreate.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
-        user.ShutdownBlockReasonDestroy.argtypes = [wintypes.HWND]
-        user.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
-        user.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
-        kernel.GetModuleHandleW.restype = wintypes.HMODULE
-
-        def procedure(hwnd: int, message: int, wparam: int, lparam: int) -> int:
-            if message == 0x0011:  # WM_QUERYENDSESSION: never refuse the end of the session
-                return 1
-            if message == 0x0016 and wparam:  # WM_ENDSESSION, and it really ends
-                user.ShutdownBlockReasonCreate(hwnd, "Saving ...")
-                try:
-                    run_stop_callbacks()
-                finally:
-                    user.ShutdownBlockReasonDestroy(hwnd)
-                return 0
-            return user.DefWindowProcW(hwnd, message, wparam, lparam)
-
-        callback = procedure_type(procedure)  # referenced for the thread's lifetime
-        window_class = WindowClass()
-        window_class.lpfnWndProc = callback
-        window_class.hInstance = kernel.GetModuleHandleW(None)
-        window_class.lpszClassName = "PyAppSessionEnd"
-        user.RegisterClassW(ctypes.byref(window_class))
-        # A hidden top-level window: message-only windows do not receive the session broadcasts.
-        if not user.CreateWindowExW(0, "PyAppSessionEnd", "", 0, 0, 0, 0, 0, None, None, window_class.hInstance, None):
-            return
-        message = wintypes.MSG()
-        while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
-            user.DispatchMessageW(ctypes.byref(message))
-
-    threading.Thread(target=run, name="PyApp session end", daemon=True).start()
 
 
 class RecordingStream:
@@ -881,10 +772,7 @@ def finish_requested_stop(config: Dict[str, Any]) -> None:
 
 
 def run_stop_callbacks() -> None:
-    """Run the callbacks main.py registered with pyapp_api.on_stop (after a requested stop)."""
-    app_api = sys.modules.get("pyapp_api")
-    if app_api is not None and hasattr(app_api, "_run_stop_callbacks"):
-        app_api._run_stop_callbacks()
+    app_stop.run_stop_callbacks()
 
 
 def main() -> None:
@@ -974,7 +862,7 @@ def main() -> None:
     if input_prefix or log_input_prefix or browser_ui or hasattr(sys.stdout, "complete_input_line"):
         install_input_prefix(input_prefix, browser_ui, postfixes["input_postfix"])
 
-    # --- 3. Import paths: main.py's own folder first, then the code folder (for "import settings").
+    # --- 3. Import paths: main.py's own folder first, then the code folder.
     # Keep script-local imports first; code-root modules remain importable from nested entry scripts.
     sys.path[0] = str(Path(os.path.normpath(str(Path(script_path).absolute()))).parent)
     code_folder = os.path.normpath(str(Path(app_root).absolute()))
@@ -1005,6 +893,10 @@ def main() -> None:
             if isinstance(stream, PipeSplitter):
                 stream.on_output = on_output
     try:
+        if os.environ.get("USER_SETTINGS_PATH"):
+            from pyapp.DONT_CHANGE.scripts.standalone.settings_module import use_settings_file
+
+            use_settings_file(Path(os.environ["USER_SETTINGS_PATH"]), spawn_workers=True)
         install_keyboard_interrupt_policy(
             config.get("keyboard_interrupt_action", "interrupt"),
             config.get("program_name", Path(script_path).stem),

@@ -94,7 +94,7 @@ class LauncherFileTests(unittest.TestCase):
 
     def test_bootstrap_and_launcher_agree_on_the_environment_folder(self):
         settings = (DONT_CHANGE / "pyapp_settings.py").read_text(encoding="utf-8")
-        self.assertIn('GENERATED_DIR = BACKEND_DIR + "\\\\generated"', settings)
+        self.assertIn('GENERATED_DIR = make_abs("..\\\\generated")', settings)
         script = (DONT_CHANGE / "scripts" / "bootstrap" / "resolve_runtime.py").read_text(encoding="utf-8")
         self.assertIn('GENERATED_DIR = BACKEND_DIR / "generated"', script)
         batch = (DONT_CHANGE / "scripts" / "bootstrap" / "ensure_runtime.bat").read_text(encoding="utf-8")

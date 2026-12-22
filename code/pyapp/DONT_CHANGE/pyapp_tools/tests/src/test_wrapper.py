@@ -45,6 +45,70 @@ class WrapperTests(unittest.TestCase):
         )
         self.assertEqual(code, 0, output)
 
+    def test_settings_import_uses_only_the_configured_file_in_both_modes(self):
+        installed = Path(self.temporary_folder())
+        settings = installed / "my-settings.py"
+        settings.write_text("value = 'installed'\n", encoding="utf-8")
+        (installed / "neighbor.py").write_text("raise AssertionError('data folder is on sys.path')\n", encoding="utf-8")
+        source = "import settings, neighbor; print(settings.value, neighbor.value)"
+        # The fixture script stays first on sys.path; use the real code/ only for launcher imports.
+        for mode in ("installed", "portable"):
+            with self.subTest(mode=mode):
+                code, output, _ = self.run_app(
+                    source,
+                    extra_files={"settings.py": "value = 'portable'", "neighbor.py": "value = 'app'"},
+                    env={"USER_SETTINGS_PATH": str(settings)},
+                    data_mode=mode,
+                    app_root=str(DONT_CHANGE.parents[1]),
+                )
+                self.assertEqual(code, 0, output)
+                self.assertIn("installed app", output)
+
+    def test_spawned_workers_import_the_same_settings_as_main(self):
+        selected = Path(self.temporary_folder()) / "user's settings.py"
+        selected.write_text("value = 'chosen'\n", encoding="utf-8")
+        source = """
+            import multiprocessing as mp
+            import os
+            from pathlib import Path
+            import settings
+
+            def report():
+                assert settings.value == "chosen"
+                assert Path(settings.__file__) == Path(os.environ["USER_SETTINGS_PATH"])
+
+            def spawn_child():
+                child = mp.get_context("spawn").Process(target=report)
+                child.start()
+                child.join(10)
+                if child.is_alive():
+                    child.terminate()
+                    child.join()
+                assert child.exitcode == 0
+
+            if __name__ == "__main__":
+                report()
+                child = mp.get_context("spawn").Process(target=spawn_child)
+                child.start()
+                child.join(25)
+                if child.is_alive():
+                    child.terminate()
+                    child.join()
+                assert child.exitcode == 0
+            else:
+                report()
+        """
+        for mode in ("installed", "portable"):
+            with self.subTest(mode=mode):
+                code, output, _ = self.run_app(
+                    source,
+                    extra_files={"settings.py": "value = 'project default'"},
+                    env={"USER_SETTINGS_PATH": str(selected)},
+                    data_mode=mode,
+                    app_root=str(DONT_CHANGE.parents[1]),
+                )
+                self.assertEqual(code, 0, output)
+
     def test_interrupt_policy_ignores_or_confirms_ctrl_c_but_stop_always_interrupts(self):
         with mock.patch.object(sys, "path", [str(WRAPPER.parent), *sys.path]):
             wrapper = runpy.run_path(str(WRAPPER), run_name="interrupt_policy_test")
