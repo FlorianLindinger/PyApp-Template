@@ -25,7 +25,7 @@ From the repository root in PowerShell, set `$env:PYAPP_ENTRYPOINT_NO_PAUSE='1'`
 
 - `& "$tools\tests\run_all.bat" test_settings.py` runs selected files or groups. Omit
   selectors for all launcher tests. Add a regression test for bug fixes.
-- `& "$tools\checks\single\verify_launcher.bat"` runs Ruff lint/format and strict Pyrefly
+- `& "$tools\checks\single\verify_launcher.bat"` runs Ruff lint/format, strict Pyrefly and a Python 3.8 check (mypy)
   targeting 3.8. `--fix` applies Ruff fixes and formatting.
 - `& "$tools\checks\check_quick.bat"` runs static checks and regular tests.
   Development pushes default to smoke.

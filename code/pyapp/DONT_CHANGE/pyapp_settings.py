@@ -291,6 +291,8 @@ PROTECTED_SETTING_NAMES = [
     "log_input_postfix",
     "log_input_prefix",
     "log_path",
+    "log_file_name",
+    "crash_log_file_name",
     "log_path_is_relative_to_start_folder_if_relative",
     "log_print_postfix",
     "log_print_prefix",

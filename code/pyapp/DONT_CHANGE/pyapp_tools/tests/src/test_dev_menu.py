@@ -172,7 +172,7 @@ class MenuTests(unittest.TestCase):
             dev_tools, "ask", side_effect=["", "q"]
         ) as ask, mock.patch.object(dev_tools, "run_command") as run, mock.patch.object(
             dev_tools, "wait_for_enter"
-        ), contextlib.redirect_stdout(io.StringIO()) as shown:
+        ), mock.patch.dict(os.environ, {"NO_COLOR": "1"}), contextlib.redirect_stdout(io.StringIO()) as shown:
             dev_tools.cmd_compilation_menu([])
         marked = [line for line in shown.getvalue().splitlines() if line.endswith("<- Enter")]
         self.assertEqual(len(marked), 2)  # one line each time the menu is shown

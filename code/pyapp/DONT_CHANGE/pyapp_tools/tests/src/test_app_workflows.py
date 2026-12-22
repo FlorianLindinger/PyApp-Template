@@ -197,10 +197,10 @@ class SettingTests(unittest.TestCase):
         text = (DONT_CHANGE / "data/gitleaks.toml").read_text(encoding="utf-8")
         self.assertIn("useDefault = true", text)
         patterns = re.findall(r"^    '''(.+)''',$", text, flags=re.MULTILINE)
-        self.assertEqual(len(patterns), 3)
+        self.assertEqual(len(patterns), 4)
         for pattern in patterns:
             with self.subTest(pattern=pattern):
-                self.assertRegex(pattern, r"^\^code/pyapp/DONT_CHANGE/[\w/\\.]+\$$")
+                self.assertRegex(pattern, r"^\^code/pyapp/DONT_CHANGE/[\w/\\.-]+\$$")
                 path = pattern[1:-1].replace("\\.", ".")
                 self.assertTrue((DONT_CHANGE.parents[2] / path).is_file(), path)
 

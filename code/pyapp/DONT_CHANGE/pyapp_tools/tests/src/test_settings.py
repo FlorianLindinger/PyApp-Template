@@ -617,6 +617,30 @@ class DefaultsTests(unittest.TestCase):
             self.assertEqual(module.crash_log_path, config.OLDER_SETTINGS["crash_log_path"])
         self.assertEqual(set(config.OLDER_SETTINGS) & set(config.default_setting_expressions()), set())
 
+    def test_the_log_file_names_set_the_names_in_the_log_folders(self):
+        with support.temporary_settings(append(['log_file_name = "app_%Y.log"'])) as (_, load):
+            module = load()
+            config.fill_missing_settings(module)
+            config.validate(module)
+            self.assertEqual(module.log_path, "..\\..\\logs\\app_%Y.log")
+            self.assertEqual(module.crash_log_path, config.OLDER_SETTINGS["crash_log_path"])
+        for bad in ("", "logs/app.txt", "..\\app.txt", "%H:%M.txt", "%D.txt", "%Q.txt", 'a"b.txt', None):
+            line = f"log_file_name = {bad!r}"
+            with self.subTest(name=bad), support.temporary_settings(append([line])) as (
+                _,
+                load,
+            ), self.assertRaisesRegex(SettingsError, "log_file_name"):
+                config.validate(load())
+
+    def test_an_older_log_path_needs_no_note_about_the_file_name(self):
+        def older(text: str) -> str:
+            return re.sub(r"(?m)^log_file_name\b.*\n", "", text) + '\nlog_path = "own.txt"\n'
+
+        with support.temporary_settings(older) as (_, load):
+            module = load()
+            self.assertEqual(config.fill_missing_settings(module), [])
+            self.assertEqual(module.log_path, "own.txt")
+
     def test_event_lists_become_one_switch_per_action(self):
         with support.temporary_settings(append(['on_failure = ["notify", "open_crash_log"]'])) as (_, load):
             module = load()

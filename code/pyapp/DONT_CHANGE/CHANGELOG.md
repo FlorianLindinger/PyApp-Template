@@ -15,6 +15,7 @@ logs and crash logs are now in `Documents/<program_name>`:
   `Documents/<program_name>/logs` and `crash logs`.
 - `developer_settings.py` no longer lists `log_path`, `crash_log_path` and their two `..._is_relative_to_start_folder...`
   settings. Values your app already sets still work: the full path in portable mode, the file name otherwise.
+  To choose only the names of the files, set `log_file_name` and `crash_log_file_name`.
 - To keep everything where it was, add `user_state_mode = "portable"` to `developer_settings.py`, best before
   the update. To use another folder than Documents, set `user_data_folder`.
 - If Documents cannot be written, for example because of Windows ransomware protection or an offline network folder,

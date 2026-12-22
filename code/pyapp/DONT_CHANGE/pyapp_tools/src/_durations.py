@@ -17,7 +17,7 @@ USUAL: Dict[str, Seconds] = {
     "check_changelog.py": (0, 2),
     "check_repository.py": (1, 10),
     "project_copy.py": (0, 2),
-    "verify_launcher.py": (1, 5),
+    "verify_launcher.py": (4, 15),
     "verify_launcher.py --latest": (3, 10),
     "run_regressions.py": (180, 360),
     "run_regressions.py -j": (40, 120),

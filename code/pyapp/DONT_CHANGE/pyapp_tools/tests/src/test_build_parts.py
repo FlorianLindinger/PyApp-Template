@@ -460,6 +460,9 @@ class TextDialog(unittest.TestCase):
                     get_text, command = 0xD, 0x111
                     box = ctypes.c_void_p(user.GetDlgItem(ctypes.c_void_p(window), 100))
                     user.SendMessageW(box, get_text, 200, read)
+                    if not read.value:
+                        time.sleep(0.05)  # the window exists before it has its text
+                        continue
                     user.PostMessageW(ctypes.c_void_p(window), command, answer, 0)
                     return
                 time.sleep(0.05)

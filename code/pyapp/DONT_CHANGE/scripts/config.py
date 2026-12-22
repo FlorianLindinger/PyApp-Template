@@ -143,6 +143,8 @@ OLDER_SETTINGS: Dict[str, object] = {
     "log_path_is_relative_to_start_folder_if_relative": False,
     "crash_log_path_is_relative_to_start_folder_if_relative": False,
 }
+# The file name in the default of an older path comes from the setting that replaced it.
+LOG_FILE_NAMES = {"log_path": "log_file_name", "crash_log_path": "crash_log_file_name"}
 OUTCOMES = ("success", "failure", "keyboard_interrupt")
 # What can happen when the app ends: {list setting: {action in it: the setting name the launcher reads}}. An app made
 # with an older launcher can still set those names directly, instead of the list.
@@ -188,6 +190,19 @@ SHORTCUT_NAME_SETTINGS = (
 
 def _number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _valid_file_name(value: object) -> bool:
+    """Whether a file name, with its date placeholders filled in, is one Windows accepts."""
+    if not isinstance(value, str):
+        return False
+    if "%" in value:
+        if _strftime_problem(value):
+            return True  # reported with its own message
+        from datetime import datetime
+
+        value = datetime.now().astimezone().strftime(value)
+    return bool(value.strip(" .")) and not re.search(r'[<>:"/\\|?*\x00-\x1f]', value)
 
 
 def _strftime_problem(value: str) -> Optional[str]:
@@ -425,6 +440,9 @@ def fill_missing_settings(module: Union[ModuleType, SimpleNamespace]) -> List[st
             continue
         setattr(module, name, value)
         filled.append(name)
+    for path, name in LOG_FILE_NAMES.items():
+        if hasattr(module, path) and name in filled:
+            filled.remove(name)  # the project sets the whole path: no note about the name
     _fill_older_settings(module)
     _apply_event_actions(module, filled)
     vars(module)["MISSING_SETTINGS_FILLED_IN"] = filled
@@ -433,9 +451,14 @@ def fill_missing_settings(module: Union[ModuleType, SimpleNamespace]) -> List[st
 
 def _fill_older_settings(module: Union[ModuleType, SimpleNamespace]) -> None:
     """Give the settings that are no longer listed their default, unless the project's file sets them."""
-    for name, value in OLDER_SETTINGS.items():
-        if not hasattr(module, name):
-            setattr(module, name, value)
+    for name, default in OLDER_SETTINGS.items():
+        if hasattr(module, name):
+            continue
+        value = default
+        file_name = getattr(module, LOG_FILE_NAMES.get(name, ""), None)
+        if isinstance(value, str) and isinstance(file_name, str):
+            value = value.rpartition("\\")[0] + "\\" + file_name
+        setattr(module, name, value)
 
 
 def _apply_event_actions(module: Union[ModuleType, SimpleNamespace], filled: List[str]) -> None:
@@ -781,6 +804,12 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "help_url_or_path",
     ):
         need(name, lambda v: isinstance(v, str), 'use a path text or "" to disable')
+    for name in LOG_FILE_NAMES.values():
+        need(
+            name,
+            _valid_file_name,
+            'use a file name such as "log_%Y-%m-%d.txt", without a folder and the characters < > : " / \\ | ? *',
+        )
     for name in ("terminal_bg_color", "terminal_text_color"):
         need(
             name,
@@ -875,8 +904,8 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "log_print_prefix",
         "log_input_prefix",
         *PRINT_POSTFIX_SETTINGS,
-        "log_path",
-        "crash_log_path",
+        *LOG_FILE_NAMES,
+        *LOG_FILE_NAMES.values(),
     ):
         value = get(name)
         if isinstance(value, str) and "%" in value:
