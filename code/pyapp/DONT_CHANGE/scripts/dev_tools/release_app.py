@@ -19,7 +19,7 @@ from typing import Dict, List, NamedTuple, Optional, Union
 from urllib.parse import quote
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import app_version_text, edit_settings, settings
+from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ask,
     finish_tool,
@@ -35,6 +35,7 @@ from pyapp.DONT_CHANGE.scripts.errors import SetupError, git_missing
 from pyapp.DONT_CHANGE.scripts.github.issues import URL_LIMIT, detected_repository, issue_target
 from pyapp.DONT_CHANGE.scripts.github.template_workflows import is_template_repository
 from pyapp.DONT_CHANGE.scripts.github.update_check import version_key
+from pyapp.DONT_CHANGE.scripts.settings_edit import edit_settings
 
 CHANGELOG = "CHANGELOG.md"
 SETTINGS_FILE = "code/pyapp/developer_settings.py"

@@ -56,8 +56,7 @@ def main() -> None:
     can_install = not install_problem()
     if not url:
         if can_install and _answer("Enter = close, v = install another version:") == "v":
-            pause_on_success = False
-            cmd_update_app(["--choose"])
+            pause_on_success = not cmd_update_app(["--choose"], window_closes=True)
         return
     if notes:
         print_heading("Release notes")
@@ -68,7 +67,7 @@ def main() -> None:
     if can_install:
         answer = _answer("i = install it, v = choose another version, Enter = open the release page, n = close:")
         if answer in ("i", "v"):
-            cmd_update_app(["--choose"] if answer == "v" else [])
+            pause_on_success = not cmd_update_app(["--choose"] if answer == "v" else [], window_closes=True)
             return
     else:
         answer = _answer("Open the release page? Enter = yes, n = no:")
@@ -94,11 +93,13 @@ def _answer(question: str) -> str:
 
 
 def _change_version() -> None:
+    global pause_on_success
     from pyapp.DONT_CHANGE.scripts.console_tools import print_info
     from pyapp.DONT_CHANGE.scripts.dev_tools.update_app import cmd_update_app, install_problem
 
     problem = install_problem()
-    cmd_update_app(["--list" if problem else "--choose"])
+    # The new window waits for this one, which therefore closes by itself.
+    pause_on_success = not cmd_update_app(["--list" if problem else "--choose"], window_closes=True)
     if problem:
         print()
         print_info(problem)

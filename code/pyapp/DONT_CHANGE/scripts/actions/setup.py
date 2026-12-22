@@ -12,6 +12,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Dict, List, Optional, Tuple, Union
 
 from pyapp.DONT_CHANGE.pyapp_settings import (
+    DATA_DIR,
     DEV_SETTINGS_PATH,
     ICON_PATH,
     INSTALL_ENVIRONMENT_WHEN_GENERATING_SHORTCUTS,
@@ -59,7 +60,7 @@ from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 from pyapp.DONT_CHANGE.scripts.errors import git_missing
 from pyapp.DONT_CHANGE.scripts.github.app_hooks import HOOKS_PATH, sync_git_hooks
 from pyapp.DONT_CHANGE.scripts.github.app_workflows import sync_app_workflows, wanted_workflows
-from pyapp.DONT_CHANGE.scripts.github.template_workflows import remove_template_contributing, remove_template_workflows
+from pyapp.DONT_CHANGE.scripts.github.template_workflows import remove_template_guides, remove_template_workflows
 from pyapp.DONT_CHANGE.scripts.launcher_ui import delete_finished_run_folders
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import PROMPT_MODES, UserStateCancelled
@@ -148,15 +149,7 @@ def _setup() -> None:
     if len(filenames) != len(set(filenames)):
         raise ValueError("Shortcut names collide after Windows filename sanitization; choose distinct names.")
     if INSTALL_ENVIRONMENT_WHEN_GENERATING_SHORTCUTS:
-        from pyapp.DONT_CHANGE.scripts.env.pythons import interpreter_version, version_text
-        from pyapp.DONT_CHANGE.scripts.env.venv import ensure_environment
-
-        print_heading("Environment")
-        app = ensure_environment(interactive=True)
-        where = "code\\pyapp\\generated\\.venv"
-        print(
-            f"  {styled('ready', ANSI_GOOD)}  Python {version_text(interpreter_version(app.exe))}  {styled(where, ANSI_DIM)}"
-        )
+        _prepare_environment()
     installed = _prepare_user_settings(s)
     targets_by_kind = shortcut_targets(s, installed=installed)
     from pyapp.DONT_CHANGE.scripts.desktop.splash import warn_about_long_messages
@@ -170,106 +163,20 @@ def _setup() -> None:
         if installed is None and targets_by_kind[kind]:
             Path(targets_by_kind[kind]).mkdir(parents=True, exist_ok=True)  # so the shortcut can open it right away
 
-    template_files_removed = 0
-    try:
-        # Before the app's own workflows are added, which would count as "something else".
-        template_files_removed = len(remove_template_workflows())
-        template_files_removed += remove_template_contributing()
-    except Exception:
-        note_ignored("remove_template_workflows")  # tidying only; the files do nothing in an app
-    if template_files_removed:
-        files = "1 file" if template_files_removed == 1 else f"{template_files_removed} files"
-        print_info(f"Removed {files} from .github that only PyApp-Template itself needs.")
-    added, removed_workflows = sync_workflows(s)
-    if added or removed_workflows:
-        print_heading("GitHub Actions")
-        for name in added:
-            print(f"  {styled('+', ANSI_GOOD)} {name}")
-        for name in removed_workflows:
-            print(f"  {styled('-', ANSI_DIM)} {styled('removed ' + name, ANSI_DIM)}")
+    _refresh_settings_explanation()
+    _sync_github_files(s)
 
-    hook_checks = list(s.git_hooks)
-    try:
-        if any(getattr(s, "test_runs", {}).get(key) for key in ("commit", "commit_main", "push", "push_main")):
-            hook_checks.append("test_runs")
-        hooks = sync_git_hooks(hook_checks)
-    except Exception:
-        hooks = ""
-        note_ignored("sync_git_hooks")  # the app runs without its Git hooks
-    if hooks == "on":
-        print_info(f"Git hooks on ({', '.join(hook_checks) or 'code/git_hooks'}): core.hooksPath = {HOOKS_PATH}")
-    elif hooks == "off":
-        print_info("Git hooks off: removed core.hooksPath, as git_hooks is empty.")
-    elif hooks == "no git":
-        print_warn(
-            git_missing(
-                "git_hooks: without it, the checks before commits do not run",
-                "Then run Setup again. The Git inside GitHub Desktop is not found by other programs.",
-            )
-        )
-    elif hooks.startswith("other:"):
-        print_info(
-            f"git_hooks is not active: this repository's core.hooksPath is {hooks[6:]!r}, set by something else."
-        )
+    _sync_hooks(s)
 
     folders_by_label = [("project folder", SHORTCUT_OUTPUT_DIR)]
     if s.start_menu_shortcuts:
         start_menu = str(Path(special_folder(CSIDL_PROGRAMS)) / sanitize_filename(s.program_name))
         folders_by_label.append(("Start Menu", start_menu))
-    desktop = special_folder(CSIDL_DESKTOPDIRECTORY) if s.desktop_shortcuts else None
     print_heading("Shortcuts")
-    created: List[str] = []
     previous = read_created_shortcuts()
     names_by_kind = {d[0]: d[1] for d in definitions}
     main_kind = main_start_kind(names_by_kind, s.program_name)
-    names_by_places: Dict[str, List[str]] = {}  # one line per set of places, not per shortcut
-    try:
-        for kind, name, icon, launcher, args, shortcut_app_id, description in definitions:
-            places = list(folders_by_label)
-            if desktop and kind in s.desktop_shortcuts:
-                places.append(("Desktop", desktop))
-            for label, folder in places:
-                created.append(
-                    generate_shortcut(
-                        start_menu_name(kind, name, s.program_name) if label == "Start Menu" else name,
-                        icon,
-                        launcher,
-                        args=args,
-                        app_id=shortcut_app_id,
-                        description=description,
-                        start_minimized=kind != "stop",  # Stop shows a short countdown
-                        output_dir=folder,
-                        headless=kind in HEADLESS_KINDS,
-                        # The Start menu recommends one new shortcut; not e.g. STOP.
-                        promote=kind == main_kind,
-                    )
-                )
-            names_by_places.setdefault(", ".join(label for label, _ in places), []).append(
-                _short_name(name, s.program_name)
-            )
-        for where, names in names_by_places.items():
-            print(f"  {styled('+', ANSI_GOOD)} {len(names)} in {where}  {styled(', '.join(names), ANSI_DIM)}")
-        try:
-            from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_APP_ID_SUFFIX, NO_TERMINAL_APP_ID_SUFFIX
-            from pyapp.DONT_CHANGE.scripts.desktop.win_notifications import sync_app_ids
-
-            # Every way to start has its own identity; notifications use the one of the running start.
-            sync_app_ids([app_id, app_id + NO_TERMINAL_APP_ID_SUFFIX, app_id + BROWSER_APP_ID_SUFFIX], s.program_name)
-        except OSError as error:
-            print_warn(f"Could not register the app for Windows notifications: {error}")
-        try:
-            sync_jump_lists(s, app_id)
-        except OSError as error:
-            print_warn(f"Could not write the taskbar jump list: {error}")
-        startup_shortcut = create_windows_startup_shortcut(s, app_id)
-        if startup_shortcut:
-            created.append(startup_shortcut)
-            print(f"  {styled('+', ANSI_GOOD)} Windows sign-in  {styled(_short(startup_shortcut), ANSI_DIM)}")
-    except BaseException:
-        # Stopped halfway (e.g. a Desktop write blocked by Controlled Folder Access): record every
-        # shortcut that exists now, so the next Setup or remove_shortcuts still knows about it.
-        write_created_shortcuts(previous + created, read_start_link())
-        raise
+    created = _create_shortcuts(s, app_id, definitions, folders_by_label, main_kind, previous)
     removed = remove_shortcuts(previous, keep=created)
     start_link = sync_start_link(s, app_id)
     write_created_shortcuts(created + leftover_shortcuts(previous, removed + created), start_link)
@@ -283,12 +190,7 @@ def _setup() -> None:
         names = list(dict.fromkeys(_short_name(stem, s.program_name) for stem in stems))
         print(f"  {styled(f'- {len(removed)} old removed  ' + ', '.join(names), ANSI_DIM)}")
     if s.browser_terminal_shortcut_name:
-        from pyapp.DONT_CHANGE.scripts.browser_links import page_url
-
-        print_heading("Browser terminal")
-        print(f"  bookmark    {page_url(s, app_id)}  {styled('(while running)', ANSI_DIM)}")
-        if start_link:
-            print(f"  start link  {start_link}://start")
+        _show_browser_addresses(s, app_id, start_link)
     delete_finished_run_folders()
     from pyapp.DONT_CHANGE.scripts.github.update_check import tell_about_update
 
@@ -336,3 +238,151 @@ def _prepare_user_settings(s: Union[ModuleType, SimpleNamespace]) -> Optional[Pa
             'Set user_settings_path = "" to disable the Settings shortcut.'
         )
     return installed
+
+
+# --- Private helpers ---
+
+
+def _prepare_environment() -> None:
+    """Create or update the app's Python environment."""
+    from pyapp.DONT_CHANGE.scripts.env.pythons import interpreter_version, version_text
+    from pyapp.DONT_CHANGE.scripts.env.venv import ensure_environment
+
+    print_heading("Environment")
+    app = ensure_environment(interactive=True)
+    where = "code\\pyapp\\generated\\.venv"
+    print(
+        f"  {styled('ready', ANSI_GOOD)}  Python {version_text(interpreter_version(app.exe))}  {styled(where, ANSI_DIM)}"
+    )
+
+
+def _refresh_settings_explanation(folder: Path = Path(DEV_SETTINGS_PATH).parent) -> None:
+    """Put this launcher version's table of all settings next to developer_settings.py."""
+    source = Path(DATA_DIR) / "project_files" / "code" / "pyapp" / "DEVELOPER_SETTINGS_EXPLANATION.md"
+    target = folder / source.name
+    try:
+        text = source.read_text(encoding="utf-8")
+        if not target.is_file() or target.read_text(encoding="utf-8") != text:
+            target.write_text(text, encoding="utf-8")
+    except (OSError, UnicodeError):
+        note_ignored("refresh the settings explanation")  # only documentation
+
+
+def _sync_github_files(s: Union[ModuleType, SimpleNamespace]) -> None:
+    """Remove the template's own files from .github and add or remove the app's workflows."""
+    template_files_removed = 0
+    try:
+        # Before the app's own workflows are added, which would count as "something else".
+        template_files_removed = len(remove_template_workflows())
+        template_files_removed += len(remove_template_guides())
+    except Exception:
+        note_ignored("remove_template_workflows")  # tidying only; the files do nothing in an app
+    if template_files_removed:
+        files = "1 file" if template_files_removed == 1 else f"{template_files_removed} files"
+        print_info(f"Removed {files} from .github that only PyApp-Template itself needs.")
+    added, removed_workflows = sync_workflows(s)
+    if added or removed_workflows:
+        print_heading("GitHub Actions")
+        for name in added:
+            print(f"  {styled('+', ANSI_GOOD)} {name}")
+        for name in removed_workflows:
+            print(f"  {styled('-', ANSI_DIM)} {styled('removed ' + name, ANSI_DIM)}")
+
+
+def _sync_hooks(s: Union[ModuleType, SimpleNamespace]) -> None:
+    """Switch the Git hooks on or off as the settings say, and tell what is active."""
+    hook_checks = list(s.git_hooks)
+    try:
+        if any(getattr(s, "test_runs", {}).get(key) for key in ("commit", "commit_main", "push", "push_main")):
+            hook_checks.append("test_runs")
+        hooks = sync_git_hooks(hook_checks)
+    except Exception:
+        hooks = ""
+        note_ignored("sync_git_hooks")  # the app runs without its Git hooks
+    if hooks == "on":
+        print_info(f"Git hooks on ({', '.join(hook_checks) or 'code/git_hooks'}): core.hooksPath = {HOOKS_PATH}")
+    elif hooks == "off":
+        print_info("Git hooks off: removed core.hooksPath, as git_hooks is empty.")
+    elif hooks == "no git":
+        print_warn(
+            git_missing(
+                "git_hooks: without it, the checks before commits do not run",
+                "Then run Setup again. The Git inside GitHub Desktop is not found by other programs.",
+            )
+        )
+    elif hooks.startswith("other:"):
+        print_info(
+            f"git_hooks is not active: this repository's core.hooksPath is {hooks[6:]!r}, set by something else."
+        )
+
+
+def _create_shortcuts(
+    s: Union[ModuleType, SimpleNamespace],
+    app_id: str,
+    definitions: List[Tuple[str, str, str, str, str, Optional[str], str]],  # shortcut_definitions()
+    folders_by_label: List[Tuple[str, str]],
+    main_kind: str,
+    previous: List[str],
+) -> List[str]:
+    """Create every shortcut and register the app with Windows; returns the files created."""
+    created: List[str] = []
+    names_by_places: Dict[str, List[str]] = {}  # one line per set of places, not per shortcut
+    desktop = special_folder(CSIDL_DESKTOPDIRECTORY) if s.desktop_shortcuts else None
+    try:
+        for kind, name, icon, launcher, args, shortcut_app_id, description in definitions:
+            places = list(folders_by_label)
+            if desktop and kind in s.desktop_shortcuts:
+                places.append(("Desktop", desktop))
+            for label, folder in places:
+                created.append(
+                    generate_shortcut(
+                        start_menu_name(kind, name, s.program_name) if label == "Start Menu" else name,
+                        icon,
+                        launcher,
+                        args=args,
+                        app_id=shortcut_app_id,
+                        description=description,
+                        start_minimized=kind != "stop",  # Stop shows a short countdown
+                        output_dir=folder,
+                        headless=kind in HEADLESS_KINDS,
+                        # The Start menu recommends one new shortcut; not e.g. STOP.
+                        promote=kind == main_kind,
+                    )
+                )
+            names_by_places.setdefault(", ".join(label for label, _ in places), []).append(
+                _short_name(name, s.program_name)
+            )
+        for where, names in names_by_places.items():
+            print(f"  {styled('+', ANSI_GOOD)} {len(names)} in {where}  {styled(', '.join(names), ANSI_DIM)}")
+        try:
+            from pyapp.DONT_CHANGE.pyapp_settings import BROWSER_APP_ID_SUFFIX, NO_TERMINAL_APP_ID_SUFFIX
+            from pyapp.DONT_CHANGE.scripts.desktop.win_notifications import sync_app_ids
+
+            # Every way to start has its own identity; notifications use the one of the running start.
+            sync_app_ids([app_id, app_id + NO_TERMINAL_APP_ID_SUFFIX, app_id + BROWSER_APP_ID_SUFFIX], s.program_name)
+        except OSError as error:
+            print_warn(f"Could not register the app for Windows notifications: {error}")
+        try:
+            sync_jump_lists(s, app_id)
+        except OSError as error:
+            print_warn(f"Could not write the taskbar jump list: {error}")
+        startup_shortcut = create_windows_startup_shortcut(s, app_id)
+        if startup_shortcut:
+            created.append(startup_shortcut)
+            print(f"  {styled('+', ANSI_GOOD)} Windows sign-in  {styled(_short(startup_shortcut), ANSI_DIM)}")
+    except BaseException:
+        # Stopped halfway (e.g. a Desktop write blocked by Controlled Folder Access): record every
+        # shortcut that exists now, so the next Setup or remove_shortcuts still knows about it.
+        write_created_shortcuts(previous + created, read_start_link())
+        raise
+    return created
+
+
+def _show_browser_addresses(s: Union[ModuleType, SimpleNamespace], app_id: str, start_link: str) -> None:
+    """Print the page's bookmark address and start link."""
+    from pyapp.DONT_CHANGE.scripts.browser_links import page_url
+
+    print_heading("Browser terminal")
+    print(f"  bookmark    {page_url(s, app_id)}  {styled('(while running)', ANSI_DIM)}")
+    if start_link:
+        print(f"  start link  {start_link}://start")

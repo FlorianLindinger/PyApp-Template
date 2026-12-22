@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import codecs
 import importlib.util
+import io
 import os
 import py_compile
 import re
@@ -21,8 +22,8 @@ from project_location import CODE, DONT_CHANGE
 
 # isort: split
 
-from pyapp.DONT_CHANGE.scripts import config, entrypoint
-from pyapp.DONT_CHANGE.scripts.errors import SettingsError
+from pyapp.DONT_CHANGE.scripts import config, entrypoint, settings_edit
+from pyapp.DONT_CHANGE.scripts.errors import SettingsError, SetupError
 from pyapp.DONT_CHANGE.scripts.settings_defaults import comparison_revisions, settings_difference
 
 
@@ -495,6 +496,32 @@ class SetupUserSettingsTests(unittest.TestCase):
         self.assertFalse(self.portable.exists())
         self.choose.assert_not_called()
 
+    def test_a_blocked_data_folder_keeps_the_settings_in_the_project(self):
+        self.installed.write_text("Blocks the folder", encoding="utf-8")
+        with mock.patch("sys.stderr", io.StringIO()):
+            self.assertIsNone(self.setup._prepare_user_settings(self.settings))
+        self.assertEqual(self.portable.read_bytes(), self.source.read_bytes())
+        self.settings.user_state_mode = "installed"
+        with self.assertRaisesRegex(SetupError, "user_state_mode") as raised:
+            self.setup._prepare_user_settings(self.settings)
+        self.assertIn(str(self.installed), str(raised.exception))
+
+    def test_an_older_project_moves_its_settings_once_and_does_not_ask_after_an_edit(self):
+        self.source.unlink()  # no default_settings.py: code/settings.py is also what the app ships
+        self.portable.write_bytes(b"color = 'green'\r\n")
+        self.assertEqual(self.setup._prepare_user_settings(self.settings), self.installed)
+        self.assertEqual(self.target.read_bytes(), b"color = 'green'\r\n")
+        self.target.write_bytes(b"color = 'red'\r\n")
+        self.assertEqual(self.setup._prepare_user_settings(self.settings), self.installed)
+        self.assertEqual(self.portable.read_bytes(), b"color = 'green'\r\n")
+        self.choose.assert_not_called()
+        # An edit of the old file must not be ignored silently.
+        later = self.target.stat().st_mtime + 10
+        os.utime(self.portable, (later, later))
+        self.choose.return_value = 1
+        self.assertIsNone(self.setup._prepare_user_settings(self.settings))
+        self.choose.assert_called_once()
+
     def test_prompt_portable_setup_creates_the_editable_project_file(self):
         self.settings.user_state_mode = "prompt_portable"
         self.assertIsNone(self.setup._prepare_user_settings(self.settings))
@@ -581,6 +608,15 @@ class DefaultsTests(unittest.TestCase):
             self.assertEqual(module.terminal_shortcut_name, "Other App")  # f"{program_name}" of the project
             config.validate(module)
 
+    def test_the_older_log_paths_still_work_without_being_listed(self):
+        with support.temporary_settings(append(['log_path = "..\\\\own\\\\app.txt"'])) as (_, load):
+            module = load()
+            self.assertEqual(config.fill_missing_settings(module), [])
+            config.validate(module)
+            self.assertEqual(module.log_path, "..\\own\\app.txt")
+            self.assertEqual(module.crash_log_path, config.OLDER_SETTINGS["crash_log_path"])
+        self.assertEqual(set(config.OLDER_SETTINGS) & set(config.default_setting_expressions()), set())
+
     def test_event_lists_become_one_switch_per_action(self):
         with support.temporary_settings(append(['on_failure = ["notify", "open_crash_log"]'])) as (_, load):
             module = load()
@@ -615,7 +651,7 @@ class DefaultsTests(unittest.TestCase):
 
     def test_editing_a_missing_setting_appends_it(self):
         with support.temporary_settings(lambda text: re.sub(r"(?m)^uv_version\b.*\n", "", text)) as (path, load):
-            config.edit_settings({"uv_version": ">=0.9"})
+            settings_edit.edit_settings({"uv_version": ">=0.9"})
             self.assertEqual(load().uv_version, ">=0.9")
             self.assertIn("\r\n", path.read_bytes().decode("utf-8")[-20:])
 
@@ -697,7 +733,7 @@ class EditingTests(unittest.TestCase):
             return text + 'uv_cache = "global"  # trailing comment\r\n'
 
         with support.temporary_settings(with_comment) as (path, load):
-            config.edit_settings({"program_name": value, "uv_cache": "local", "python_version": "3.13"})
+            settings_edit.edit_settings({"program_name": value, "uv_cache": "local", "python_version": "3.13"})
             raw = path.read_bytes()
             module = load()
         self.assertEqual(raw.count(b"\n"), raw.count(b"\r\n"), "line endings changed")
@@ -709,7 +745,7 @@ class EditingTests(unittest.TestCase):
     def test_a_byte_order_mark_is_accepted_and_kept(self):
         with support.temporary_settings(lambda text: "\ufeff" + text) as (path, load):
             config.validate(load())
-            config.edit_settings({"python_version": "3.13"})
+            settings_edit.edit_settings({"python_version": "3.13"})
             self.assertEqual(load().python_version, "3.13")
             self.assertEqual(path.read_bytes().count(codecs.BOM_UTF8), 1)
             self.assertTrue(path.read_bytes().startswith(codecs.BOM_UTF8))
@@ -719,18 +755,18 @@ class EditingTests(unittest.TestCase):
             return text + '\r\nuv_version = (\r\n    "0.1.0"\r\n)  # note\r\nlast_line = 1\r\n'
 
         with support.temporary_settings(parenthesized) as (path, load):
-            config.edit_settings({"uv_version": "0.2.0"})
+            settings_edit.edit_settings({"uv_version": "0.2.0"})
             module = load()
             self.assertEqual((module.uv_version, module.last_line), ("0.2.0", 1))
             self.assertIn(")  # note", path.read_bytes().decode("utf-8"))
 
     def test_a_quick_edit_of_the_same_length_is_not_hidden_by_old_bytecode(self):
         with support.temporary_settings() as (path, load):
-            config.edit_settings({"uv_cache": "local"})
+            settings_edit.edit_settings({"uv_cache": "local"})
             py_compile.compile(str(path), cfile=importlib.util.cache_from_source(str(path)))
             self.assertEqual(load().uv_cache, "local")
             modified = path.stat().st_mtime
-            config.edit_settings({"uv_cache": "share"})  # same length
+            settings_edit.edit_settings({"uv_cache": "share"})  # same length
             # Same size and modification time as recorded in the .pyc: it would still look valid.
             os.utime(str(path), (modified, modified))
             self.assertEqual(load().uv_cache, "share")
@@ -738,7 +774,7 @@ class EditingTests(unittest.TestCase):
     def test_strings_with_line_breaks_and_controls_stay_valid_python(self):
         value = 'a\nb\rc\td\x00e\x7f "q" \\ 名前 😀'
         with support.temporary_settings() as (path, load):
-            config.edit_settings({"program_name": value})
+            settings_edit.edit_settings({"program_name": value})
             ast.parse(path.read_text(encoding="utf-8"))
             self.assertEqual(load().program_name, value)
 
@@ -747,7 +783,7 @@ class EditingTests(unittest.TestCase):
             before = path.read_bytes()
             for value in (float("inf"), float("nan")):
                 with self.assertRaises(SettingsError):
-                    config.edit_settings({"stop_timeout_seconds": value})
+                    settings_edit.edit_settings({"stop_timeout_seconds": value})
             self.assertEqual(path.read_bytes(), before)
 
     def test_package_entries_with_line_breaks_are_rejected_without_writing(self):
@@ -755,16 +791,16 @@ class EditingTests(unittest.TestCase):
         with support.temporary_settings(append(block)) as (path, _):
             before = path.read_bytes()
             with self.assertRaises(SettingsError):
-                config.set_list_setting("packages", ["a\nb", "c"])
+                settings_edit.set_list_setting("packages", ["a\nb", "c"])
             self.assertEqual(path.read_bytes(), before)
 
     def test_package_string_round_trip_preserves_quotes_and_backslashes(self):
         packages = ['pywin32; sys_platform == "win32"', "requests>=2", "a\\b"]
         with support.temporary_settings() as (_, load):
-            config.set_list_setting("packages", packages)
+            settings_edit.set_list_setting("packages", packages)
             self.assertIsInstance(load().packages, str)
             self.assertEqual(config.package_entries(load()), packages)
-            config.set_list_setting("packages", [])
+            settings_edit.set_list_setting("packages", [])
             self.assertIsInstance(load().packages, str)
             self.assertEqual(config.package_entries(load()), [])
 
@@ -784,7 +820,7 @@ class EditingTests(unittest.TestCase):
         block = ['packages = """', "requests>=2  # via x", "numpy==2.1", '"""']
         with support.temporary_settings(append(block)) as (path, load):
             config.validate(load())
-            config.set_list_setting("packages", ["a", "b>=1"])
+            settings_edit.set_list_setting("packages", ["a", "b>=1"])
             self.assertEqual(support.load_settings_file(path).packages.split(), ["a", "b>=1"])  # still a block
 
     def test_comments_in_a_requirements_block_survive_edits(self):
@@ -801,7 +837,7 @@ class EditingTests(unittest.TestCase):
         ]
         with support.temporary_settings(append(block)) as (path, load):
             # Kept, upgraded (same package), removed and added entries at once.
-            config.set_list_setting("packages", ["requests>=2", "numpy>=2.1", "scipy==1.0", "pillow"])
+            settings_edit.set_list_setting("packages", ["requests>=2", "numpy>=2.1", "scipy==1.0", "pillow"])
             self.assertEqual(config.package_entries(load()), ["requests>=2", "numpy>=2.1", "scipy==1.0", "pillow"])
             text = path.read_text(encoding="utf-8")
             expected = [
@@ -817,10 +853,10 @@ class EditingTests(unittest.TestCase):
             self.assertIn("\n".join(expected), text)
             self.assertNotIn("six", text)
             # Upgrading an entry keeps the comment that explains it.
-            config.set_list_setting("packages", ["requests>=2.32", "numpy>=2.1", "scipy==1.0", "pillow"])
+            settings_edit.set_list_setting("packages", ["requests>=2.32", "numpy>=2.1", "scipy==1.0", "pillow"])
             self.assertIn("requests>=2.32  # pinned because of the proxy bug\n", path.read_text(encoding="utf-8"))
             # Removing every package keeps the notes, so they are there when packages come back.
-            config.set_list_setting("packages", [])
+            settings_edit.set_list_setting("packages", [])
             self.assertEqual(config.package_entries(load()), [])
             self.assertIn("# numerics", path.read_text(encoding="utf-8"))
 
@@ -829,7 +865,7 @@ class EditingTests(unittest.TestCase):
         # Kept as is, the comment's "\t" and "\n" would become a tab and a line break: "ew" a package.
         block = ['packages = r"""', r"# built from C:\temp\new", "numpy", '"""']
         with support.temporary_settings(append(block)) as (_, load):
-            config.set_list_setting("packages", ["requests"])
+            settings_edit.set_list_setting("packages", ["requests"])
             self.assertEqual(config.package_entries(load()), ["requests"])
 
     def test_settings_keep_the_packages_string(self):
@@ -846,7 +882,7 @@ class EditingTests(unittest.TestCase):
 
     def test_unknown_setting_is_an_error(self):
         with support.temporary_settings(), self.assertRaises(SettingsError):
-            config.edit_settings({"no_such_setting": 1})
+            settings_edit.edit_settings({"no_such_setting": 1})
 
 
 if __name__ == "__main__":

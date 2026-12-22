@@ -77,7 +77,7 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
   Run `& $run dev run-tests --suite all` once at the end only for changes to shared code,
   calculations or saved data. Skip the full run if a hook covers it. Rerun only failures.
 - For app failures read the newest traceback in `crash logs/` and output in `logs/`
-  (overrides `crash_log_path`, `log_path`). Check adjacent `*_variables.txt` for locals
+  (installed mode: in `user_data_folder`). Check adjacent `*_variables.txt` for locals
   (auto-saved up to 1 MB, larger on request).
   Check `code/pyapp/DONT_CHANGE/tmp/diagnostics.log` for suppressed launcher errors.
 

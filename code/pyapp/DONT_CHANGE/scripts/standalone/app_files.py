@@ -16,11 +16,13 @@ import fnmatch
 import hashlib
 import json
 import os
+import posixpath
 import shutil
 import stat
 import sys
 import time
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence
 
@@ -29,6 +31,7 @@ BACKUP_FILES = "files.zip"
 RECORD = "update.json"
 RESTORE_FILE = "Restore this version.cmd"
 CHANGED_LATER = "changed after the update"
+USER_DATA = "user data"
 ATTEMPTS = 20  # an editor or virus scanner may hold a file briefly
 DELAY_SECONDS = 0.5
 
@@ -113,7 +116,14 @@ def plan_update(root: Path, shipped: Optional[Dict[str, str]], new: Dict[str, st
     return Plan(steps, modified, kept)
 
 
-def apply_update(root: Path, release: Release, steps: Sequence[Step], backup: Path, details: Dict[str, Any]) -> None:
+def apply_update(
+    root: Path,
+    release: Release,
+    steps: Sequence[Step],
+    backup: Path,
+    details: Dict[str, Any],
+    user_files: Sequence[Path] = (),
+) -> None:
     """Back up every affected file, then change them; any failure puts all of them back.
 
     Parameters
@@ -128,11 +138,16 @@ def apply_update(root: Path, release: Release, steps: Sequence[Step], backup: Pa
         A folder that does not exist yet.
     details
         JSON values to keep in the backup's record, such as the two versions.
+    user_files
+        Files the update leaves alone, of which the backup gets a copy too.
     """
     for step in steps:
         if file_hash(root / step.path) != step.before or (step.after and release.files.get(step.path) != step.after):
             raise OSError(f"{step.path} changed since the preview. Start the update again.")
     backup.mkdir(parents=True)
+    for file in user_files:
+        (backup / USER_DATA).mkdir(exist_ok=True)
+        shutil.copy2(file, backup / USER_DATA)
     with zipfile.ZipFile(backup / BACKUP_FILES, "w", zipfile.ZIP_DEFLATED) as bundle:
         for step in steps:
             if step.before:
@@ -166,6 +181,8 @@ def restore(backup: Path) -> Dict[str, Any]:
     """
     record = read_record(backup)
     root = (backup / record["root"]).resolve()
+    _require_complete(backup, record)
+    _write_record(backup, {**record, "state": "applying"})  # until every file is back
     with zipfile.ZipFile(backup / BACKUP_FILES) as bundle:
         for values in reversed(record["steps"]):
             step = Step(*values)
@@ -234,10 +251,22 @@ def _require_safe(name: str) -> None:
 def _matches(name: str, patterns: Sequence[str]) -> bool:
     path = name.casefold()
     for value in patterns:
-        pattern = value.replace("\\", "/").strip("/").casefold()
+        pattern = posixpath.normpath(value.replace("\\", "/").strip("/")).casefold()  # also "./code/presets"
         if fnmatch.fnmatchcase(path, pattern) or path.startswith(pattern + "/"):
             return True
     return False
+
+
+def _require_complete(backup: Path, record: Dict[str, Any]) -> None:
+    """Raise OSError, before anything is changed, when the saved files cannot all be read."""
+    try:
+        with zipfile.ZipFile(backup / BACKUP_FILES) as bundle:
+            for values in record["steps"]:
+                step = Step(*values)
+                if step.before and hashlib.sha256(bundle.read(step.path)).hexdigest() != step.before:
+                    raise OSError(f"{step.path} is damaged in {backup / BACKUP_FILES}.")
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError) as error:
+        raise OSError(f"{backup / BACKUP_FILES} is damaged: {error}") from error
 
 
 def _write(target: Path, contents: bytes) -> None:

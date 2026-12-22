@@ -31,7 +31,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
     styled,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools import compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
@@ -258,16 +258,16 @@ def _build_details(archive: Path) -> str:
 
 def linux_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
     """Group the presets Linux can build by output format: (title, [(preset, label, description)])."""
-    presets = compilation._presets()
-    base = compilation._base_presets()
+    presets = compile_presets.all_presets()
+    base = compile_presets.base_presets()
     formats = {"standalone": "Folder executable", "onefile": "Single executable"}
     rows: List[Tuple[str, bool, Tuple[str, str, str]]] = []
-    for name in compilation.menu_order(presets, base):
+    for name in compile_presets.menu_order(presets, base):
         try:
             mode = _linux_options(name, None).mode
         except SetupError:
             continue  # a Windows preset
-        row = (name, compilation.menu_label(name, base), str(presets[name].get("description", "")))
+        row = (name, compile_presets.menu_label(name, base), str(presets[name].get("description", "")))
         rows.append((mode, name not in base, row))
     groups = [
         (
@@ -293,7 +293,7 @@ def cmd_compile_linux(arguments: List[str]) -> None:
     if options.choose and options.preset is None:
         run_choice_menu(
             lambda: compilation.choose_build_preset(
-                compilation.LINUX_CONFIG, lambda name: _is_linux_preset(name, options.mode), mode=options.mode
+                compile_presets.LINUX_CONFIG, lambda name: _is_linux_preset(name, options.mode), mode=options.mode
             ),
             lambda preset: _compile_linux(options, preset),
         )
@@ -324,8 +324,8 @@ def _is_linux_preset(preset: str, mode: Optional[str]) -> bool:
     return True
 
 
-def _linux_options(preset: Optional[str], mode: Optional[str]) -> compilation.BuildOptions:
-    build = compilation.load_options(preset, mode, None, compilation.LINUX_CONFIG)
+def _linux_options(preset: Optional[str], mode: Optional[str]) -> compile_presets.BuildOptions:
+    build = compile_presets.load_options(preset, mode, None, compile_presets.LINUX_CONFIG)
     if build.backend != "nuitka":
         raise SetupError("Linux builds use Nuitka; choose a preset without a PyInstaller backend.")
     if build.variant != "terminal":
@@ -341,7 +341,7 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
     validate(app)
     print_heading("Compile Linux app")
     print_info(f"WSL: {options.distribution}; Python: {app.python_version}; preset: {build.preset}; mode: {build.mode}")
-    print_info("Linux settings: " + compilation.settings_source(compilation.LINUX_CONFIG))
+    print_info("Linux settings: " + compile_presets.settings_source(compile_presets.LINUX_CONFIG))
     if options.dry_run:
         print_info("Nuitka options: " + subprocess.list2cmdline(build.extra_args))
         return

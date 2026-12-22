@@ -31,7 +31,6 @@ from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import (
     DEV_SETTINGS_PATH,
     all_packages,
-    edit_settings,
     package_entries,
     parse_requirements,
     project_source,
@@ -39,7 +38,6 @@ from pyapp.DONT_CHANGE.scripts.config import (
     requirement_key,
     requirements_file_entries,
     requirements_file_path,
-    set_list_setting,
     settings,
 )
 from pyapp.DONT_CHANGE.scripts.console_tools import (
@@ -54,6 +52,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
 from pyapp.DONT_CHANGE.scripts.dev_tools import pyproject_import as project
 from pyapp.DONT_CHANGE.scripts.env.project_dependencies import legacy_array
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
+from pyapp.DONT_CHANGE.scripts.settings_edit import edit_settings, set_list_setting
 
 # Where to look, and for which names (exact names, then requirements*.txt).
 SEARCH_FOLDERS = (paths.PYTHON_SCRIPTS_DIR, paths.SHORTCUT_OUTPUT_DIR)  # code/ and the project folder

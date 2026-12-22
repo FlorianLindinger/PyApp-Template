@@ -18,6 +18,7 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Sequence
 
@@ -279,7 +280,7 @@ def _unpack(archive: Optional[Path], folder: Path) -> Path:
         try:
             with urllib.request.urlopen(release.url, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
                 data = response.read()
-        except OSError as error:
+        except (OSError, HTTPException) as error:  # HTTPException: the connection ended early
             raise UserError(f"The download failed: {error}. {_manual_download()}") from error
         if hashlib.sha256(data).hexdigest() != release.sha256:
             raise UserError("The downloaded file is damaged (wrong checksum). Try again.")

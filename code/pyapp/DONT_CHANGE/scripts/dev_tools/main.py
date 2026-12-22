@@ -37,7 +37,6 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cm
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests, cmd_test_preview
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import clear_tool_result, run_menu_action, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
-    LINUX_CONFIG,
     cmd_clean_compilation,
     cmd_compilation_edit,
     cmd_compilation_help,
@@ -45,9 +44,8 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
     cmd_compilation_rebuild,
     cmd_compile_app,
     cmd_validate_syntax,
-    configured_preset,
-    preset_menu_groups,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.compile_presets import LINUX_CONFIG, configured_preset, preset_menu_groups
 from pyapp.DONT_CHANGE.scripts.dev_tools.housekeeping import (
     cmd_clean,
     cmd_remove_shortcuts,
@@ -458,7 +456,7 @@ def run_command(name: str, arguments: List[str]) -> None:
     if "--dry-run" in arguments or "--help" in arguments or "-h" in arguments:
         label = ""
     with tool_progress(label):
-        return COMMANDS[name](arguments)
+        COMMANDS[name](arguments)
 
 
 def cmd_menu(_arguments: List[str]) -> None:

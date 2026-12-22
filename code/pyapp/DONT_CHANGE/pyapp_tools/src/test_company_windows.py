@@ -204,7 +204,7 @@ def _boot(binary: Path, password: Path, archive: Path, output: Path, timeout: in
                     finally:
                         run("controlvm", clone, "poweroff")
             finally:
-                run("unregistervm", clone, "--delete")
+                windows.delete_vm(run, clone, base)
                 proxy.shutdown()
             if proxy.refused:
                 (output / "refused_by_guest.txt").write_text("\n".join(proxy.refused), encoding="utf-8")

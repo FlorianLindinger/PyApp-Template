@@ -34,7 +34,7 @@ from _paths import CODE_DIR, DONT_CHANGE_DIR, VENV_PYTHON
 from test_compilation_presets import copy_launcher
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
@@ -302,7 +302,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             name = f"PyApp exe test {uuid.uuid4().hex[:8]}"
             app = _App(name, Path(folder).resolve(), backend)
             try:
-                _ui.step(f"Building with {compilation.BACKENDS[backend][1]} ...")
+                _ui.step(f"Building with {compile_presets.BACKENDS[backend][1]} ...")
                 _build(app, backend)
                 results += [(backend, check, result) for check, result in _check(app, arguments.parity_only)]
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
@@ -435,7 +435,7 @@ def _build(app: _App, backend: str) -> None:
     main_script.write_text(MAIN, encoding="utf-8")
     (source / "plugins" / "__init__.py").touch()
     (source / "plugins" / "by_name.py").write_text('VALUE = "loaded by name"\n', encoding="utf-8")
-    build = compilation.load_options(PRESETS[backend], None, None, config=app.work / "no_settings.json")
+    build = compile_presets.load_options(PRESETS[backend], None, None, config=app.work / "no_settings.json")
     output, package = app.work / "output", app.work / "parts"
     package.mkdir()
     python = str(VENV_PYTHON)

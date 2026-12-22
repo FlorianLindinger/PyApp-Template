@@ -32,7 +32,7 @@ import _ui
 from _paths import CODE_DIR, VENV_PYTHON
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compilation
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 
 PROBE = """import os
@@ -110,7 +110,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     arguments = parser.parse_args(argv)
     presets = arguments.presets or [
         name
-        for name, value in compilation._base_presets().items()
+        for name, value in compile_presets.base_presets().items()
         if isinstance(value, dict) and value.get("mode") == "onefile"
     ]
     _ui.heading("Test the compilation presets")
@@ -130,17 +130,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         gui = prepare_gui(work) if any(name in GUI_PRESETS for name in presets) else probe
         # Only preset defaults: a missing settings file.
         no_settings = work / "no_settings.json"
-        builds: Dict[str, compilation.BuildOptions] = {}
+        builds: Dict[str, compile_presets.BuildOptions] = {}
         for name in presets:
             try:
-                selected = compilation.load_options(name, None, None, config=no_settings)
+                selected = compile_presets.load_options(name, None, None, config=no_settings)
                 if selected.mode != "onefile":
                     raise ValueError("the Windows preset check requires a single-file preset")
                 builds[name] = selected
             except Exception as error:  # a broken preset is a result, not a crash of the whole run
                 results.append([name, "", f"invalid preset: {error}"])
         # One temporary installation per compiler, shared by its presets.
-        for backend in compilation.BACKENDS:
+        for backend in compile_presets.BACKENDS:
             names = [name for name, build in builds.items() if build.backend == backend]
             if not names:
                 continue
@@ -191,10 +191,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 def _test_preset(
-    name: str, build: compilation.BuildOptions, probe: Path, output: Path, env: Dict[str, str]
+    name: str, build: compile_presets.BuildOptions, probe: Path, output: Path, env: Dict[str, str]
 ) -> List[str]:
     """[name, build time, result] for one preset: build the probe, start it, check what it wrote."""
-    _ui.step(f"Building with the preset {name} ({compilation.BACKENDS[build.backend][1]}) ...")
+    _ui.step(f"Building with the preset {name} ({compile_presets.BACKENDS[build.backend][1]}) ...")
     started = time.monotonic()
     # No questions while building, e.g. whether Nuitka may download a C compiler.
     extra = [*build.extra_args, "--assume-yes-for-downloads"] if build.backend == "nuitka" else build.extra_args

@@ -8,6 +8,7 @@ from types import ModuleType, SimpleNamespace
 from typing import List, Optional, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
+from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import (
     PREFERRED_MODES,
@@ -30,24 +31,29 @@ def select_storage(
     name = getattr(s, "program_name", "") or "PyApp"
     folder = installed_directory(name, getattr(s, "user_data_folder", ""))
     configured = getattr(s, "user_settings_path", "")
-    files = None
+    files, defaults = None, None
     if configured:
         portable = Path(settings_file(configured, None, developer_file=developer_file))
         files = (portable, folder / portable.name)
+        defaults = _unedited_defaults(portable, files[1], developer_file)
     mode = getattr(s, "user_state_mode", "portable")
-    return data_storage(
-        locations(
-            getattr(s, "user_state_id", "") or name,
-            mode,
-            Path(paths.GENERATED_DIR),
-            folder,
-            app_name=name,
-        ),
-        interactive=interactive,
-        settings_files=files,
-        compare_profiles=bool(getattr(s, "user_state_id", "")),
-        log_folders=_log_folders(s, folder) if mode in PREFERRED_MODES else ((), ()),
-    )
+    try:
+        return data_storage(
+            locations(
+                getattr(s, "user_state_id", "") or name,
+                mode,
+                Path(paths.GENERATED_DIR),
+                folder,
+                app_name=name,
+            ),
+            interactive=interactive,
+            settings_files=files,
+            compare_profiles=bool(getattr(s, "user_state_id", "")),
+            log_folders=_log_folders(s, folder) if mode in PREFERRED_MODES else ((), ()),
+            default_settings=defaults,
+        )
+    except OSError as error:
+        raise SetupError(f"The app's data cannot be opened: {error}") from error
 
 
 def installed_data(
@@ -98,8 +104,28 @@ def prepare_settings(
             if other.is_file():
                 defaults = other
         if defaults.is_file():
-            seed_file(target, defaults.read_bytes())
+            try:
+                seed_file(target, defaults.read_bytes())
+            except OSError as error:
+                raise SetupError(
+                    f'The app cannot write to its data folder "{target.parent}": {error}\n'
+                    "Allow the app to write there (Windows Security: Ransomware protection), check the drive, or set "
+                    "user_data_folder or user_state_mode in developer_settings.py."
+                ) from error
     return str(target)
+
+
+def _unedited_defaults(portable: Path, installed: Path, developer_file: str) -> Optional[bytes]:
+    """The shipped settings; None when a copy equal to them may still be the one the user edited last."""
+    try:
+        source = settings_defaults(portable, developer_file)
+        # Without default_settings.py the project's settings file is both: what the app ships, and what the
+        # user may go on editing. Then only an edit after the installed copy was saved counts.
+        if source == portable and installed.is_file() and portable.stat().st_mtime > installed.stat().st_mtime:
+            return None
+        return source.read_bytes()
+    except OSError:
+        return None
 
 
 def _log_folders(s: Union[ModuleType, SimpleNamespace], installed: Path) -> Tuple[List[Path], List[Path]]:

@@ -86,7 +86,7 @@ class CompilationPresetChecks(unittest.TestCase):
 
             def build(
                 name: str,
-                _options: preset_tool.compilation.BuildOptions,
+                _options: preset_tool.compile_presets.BuildOptions,
                 probe: Path,
                 output: Path,
                 _env: Dict[str, str],

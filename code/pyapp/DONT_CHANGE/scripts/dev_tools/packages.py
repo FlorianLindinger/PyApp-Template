@@ -15,7 +15,6 @@ from pyapp.DONT_CHANGE.scripts.config import (
     requirement_key,
     requirements_file_entries,
     requirements_file_path,
-    set_list_setting,
     settings,
     validate,
 )
@@ -49,6 +48,7 @@ from pyapp.DONT_CHANGE.scripts.env.venv import (
     sync,
 )
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
+from pyapp.DONT_CHANGE.scripts.settings_edit import set_list_setting
 
 
 def cmd_add(arguments: List[str]) -> None:

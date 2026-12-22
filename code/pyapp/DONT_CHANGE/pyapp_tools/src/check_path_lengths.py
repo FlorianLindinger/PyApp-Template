@@ -232,10 +232,10 @@ def _launcher_update(existing: List[Entry]) -> Iterator[Entry]:
 def _builds(existing: List[Entry]) -> Iterator[Entry]:
     try:
         from pyapp.DONT_CHANGE.scripts.config import main_script_path
-        from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
+        from pyapp.DONT_CHANGE.scripts.dev_tools import compilation, compile_presets
 
         stem = Path(main_script_path()).stem
-        presets = compilation._presets()
+        presets = compile_presets.all_presets()
     except Exception:
         return
     packages = VENV_PYTHON.parent.parent / "Lib" / "site-packages"

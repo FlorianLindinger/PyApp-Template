@@ -40,6 +40,7 @@ when nothing special has to be done: people often open just the newest release.
 1. Close the app and commit or back up your project.
 2. Run `update-launcher` in `code/pyapp/Open Developer Tools Menu.cmd`. Without internet, pass the
    downloaded file: `update-launcher --zip PATH`.
+   <Only in a major version: write `update-launcher --allow-major` here; without it, the tool refuses the update.>
 3. Run `Setup - run first and after folder move.cmd`.
 
 Your code, settings, packages and icons stay. The previous launcher is kept in

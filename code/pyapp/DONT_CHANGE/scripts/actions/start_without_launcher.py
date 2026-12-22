@@ -189,7 +189,14 @@ def user_settings_file(settings: Dict[str, object], program: str) -> Optional[Pa
                 stream.write(defaults.read_bytes())
         except OSError as error:
             warn(f"The user settings could not be created: {error}")
-            return None
+            if target == portable or text_setting(settings, "user_state_mode") == "installed":
+                return None
+            # As with the launcher, another folder is better than no settings.
+            try:
+                portable.write_bytes(defaults.read_bytes())
+            except OSError:
+                return None
+            return portable
     return target
 
 

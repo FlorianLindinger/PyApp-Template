@@ -354,15 +354,25 @@ def run_checks(clone: Path, marker: Path, log: Path, timeout: float, moved: Path
     _ui.step("Smoke tests: starting without internet ...")
     if not check("Starts without internet", run_app("ok", clone, {**env, **NO_INTERNET})):
         return results
-    _ui.step("Smoke tests: switching to portable storage ...")
+    _ui.step("Smoke tests: a data folder that cannot be written ...")
     settings = clone / "code" / "pyapp" / "developer_settings.py"
-    with settings.open("a", encoding="utf-8") as stream:
-        stream.write('user_state_mode = "portable"\n')
-    installed_logs = files_in(logs, "log_*.txt")
     portable_logs = clone / "logs"
+    with settings.open("a", encoding="utf-8") as stream:
+        stream.write(f"user_data_folder = {str(log / 'blocked by this file')!r}\n")
+    if not check(
+        "Starts with a blocked data folder",
+        run_app("ok", clone, env) and "probe print" in newest_text(portable_logs, "log_*.txt"),
+    ):
+        return results
+    _ui.step("Smoke tests: switching to portable storage ...")
+    with settings.open("a", encoding="utf-8") as stream:
+        stream.write(f'user_data_folder = {str(data_root)!r}\nuser_state_mode = "portable"\n')
+    installed_logs = files_in(logs, "log_*.txt")
+    fallback_logs = files_in(portable_logs, "log_*.txt")
     if not check(
         "Portable log",
         run_app("ok", clone, env)
+        and len(files_in(portable_logs, "log_*.txt")) > len(fallback_logs)
         and "probe print" in newest_text(portable_logs, "log_*.txt")
         and files_in(logs, "log_*.txt") == installed_logs,
     ):

@@ -20,13 +20,14 @@ import sys
 import tempfile
 import time
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Union
 from urllib.parse import quote
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import app_version_text, edit_settings, settings
+from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_CAUTION,
     ask,
@@ -41,9 +42,10 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm
 from pyapp.DONT_CHANGE.scripts.env.venv import refuse_mutation_while_running
-from pyapp.DONT_CHANGE.scripts.errors import SetupError
+from pyapp.DONT_CHANGE.scripts.errors import SettingsError, SetupError
 from pyapp.DONT_CHANGE.scripts.github.issues import update_repository
 from pyapp.DONT_CHANGE.scripts.github.update_check import fetch_releases, version_key
+from pyapp.DONT_CHANGE.scripts.settings_edit import edit_settings
 from pyapp.DONT_CHANGE.scripts.standalone import app_files, launcher_swap
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import atomic_json
 
@@ -63,9 +65,22 @@ USER_DATA = ("code/pyapp/generated/app-data",)
 Settings = Union[ModuleType, SimpleNamespace]
 
 
-def cmd_update_app(arguments: List[str]) -> None:
-    """Install another release of the app, newer or older, or undo the last update."""
-    parser = argparse.ArgumentParser(prog="update-app", description=cmd_update_app.__doc__)
+def cmd_update_app(arguments: List[str], *, window_closes: bool = False) -> bool:
+    """Install another release of the app, newer or older, or undo the last update.
+
+    Parameters
+    ----------
+    arguments
+        The command line.
+    window_closes
+        The caller's window closes by itself when this returns True, so nobody is asked to close it.
+
+    Returns
+    -------
+    bool
+        Whether a new window has taken over and waits for this one to close.
+    """
+    parser = argparse.ArgumentParser(prog="update-app", description=(cmd_update_app.__doc__ or "").split("\n")[0])
     parser.add_argument("version", nargs="?", help="a release such as 1.2.0 (default: the newest)")
     parser.add_argument("--choose", action="store_true", help="choose from a list of all releases")
     parser.add_argument("--list", action="store_true", help="only list the releases")
@@ -80,12 +95,10 @@ def cmd_update_app(arguments: List[str]) -> None:
         if problem:
             raise SetupError(problem)
     if options.undo:
-        _undo()
-        return
+        return _undo(s, window_closes)
     current = app_version_text(s).lstrip("v")
     if options.zip:
-        _install(s, current, None, Path(options.zip), options.check)
-        return
+        return _install(s, current, None, Path(options.zip), options.check, window_closes=window_closes)
     repository = update_repository(s)
     if not repository:
         raise SetupError(
@@ -97,11 +110,11 @@ def cmd_update_app(arguments: List[str]) -> None:
         raise SetupError(problem)
     if options.list:
         print_choices(_release_lines(releases, current))
-        return
+        return False
     release = _choose(releases, current) if options.choose else _find(releases, current, options.version)
     if release is None:
-        return
-    _install(s, current, release, None, options.check, repository)
+        return False
+    return _install(s, current, release, None, options.check, repository, window_closes=window_closes)
 
 
 def install_problem() -> str:
@@ -127,18 +140,19 @@ def run_job(job_path: Path, wait_pid: int, status: Callable[[str, str], None]) -
         print("Changing the files ...")
         if job["action"] == "undo":
             record = app_files.restore(backup)
-            _write_shipped(record.get("from", ""), record.get("shipped_before"))
+            _record_shipped(record.get("from", ""), record.get("shipped_before"))
             done = f"Version {record.get('from') or 'before the update'} is back."
         else:
             _apply(job, backup)
             done = f"Version {job['to']} is installed. The previous one is kept in\n{backup}"
     except (OSError, SetupError) as error:
         print(f"\nThe update did not finish: {error}")
-        print("Close the app and editors, then try again.")
-        if not _interrupted(backup):
-            print("The previous version is in place.")
-        else:
+        state = _state(backup)
+        if state == "applying":
             print(f"Some files could not be put back. Run this file:\n{backup / app_files.RESTORE_FILE}")
+        else:
+            print("The previous version is in place." if state == "restored" else "Nothing was changed.")
+        print("Close the app and editors, then try again.")
         status(title, "FAILED")
         input("\nPress Enter to close this window.")
         return 1
@@ -163,11 +177,12 @@ def run_job(job_path: Path, wait_pid: int, status: Callable[[str, str], None]) -
 # --- Private helpers ---
 
 
-def _interrupted(backup: Path) -> bool:
+def _state(backup: Path) -> str:
+    """The state of an update's record, "" if it stopped before any file was changed."""
     try:
-        return app_files.read_record(backup)["state"] == "applying"
+        return str(app_files.read_record(backup).get("state", ""))
     except OSError:
-        return False  # stopped before any file was changed
+        return ""
 
 
 def _find(releases: List[Dict[str, Any]], current: str, version: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -189,6 +204,8 @@ def _find(releases: List[Dict[str, Any]], current: str, version: Optional[str]) 
 def _choose(releases: List[Dict[str, Any]], current: str) -> Optional[Dict[str, Any]]:
     shown = releases[:RELEASES_SHOWN]
     print_choices(_release_lines(shown, current))
+    if len(releases) > len(shown):
+        print_info(f"{len(releases) - len(shown)} older ones are not shown; type the version of one, such as 1.2.0.")
     answer = ask("Choose a number or type a version (Enter = cancel):").strip()
     if answer.isdecimal() and 1 <= int(answer) <= len(shown):
         return shown[int(answer) - 1]
@@ -215,9 +232,13 @@ def _install(
     archive: Optional[Path],
     check: bool,
     repository: str = "",
-) -> None:
-    if any(_interrupted(folder) for folder in BACKUP_DIR.glob("app-*")):
+    *,
+    window_closes: bool = False,
+) -> bool:
+    if any(_state(folder) == "applying" for folder in BACKUP_DIR.glob("app-*")):
         raise SetupError("The last update was interrupted. Put the files back first: update-app --undo")
+    if not check:
+        _tell_if_running(s)
     UPDATE_DIR.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(dir=UPDATE_DIR, prefix=""))
     handed_off = False
@@ -239,15 +260,12 @@ def _install(
         _show(s, current, version, values, release, plan, shipped is not None, OWN_FILE in target.files)
         if not plan.steps:
             print_success("All files already match this version.")
-            return
+            return False
         if check:
             print_info("Nothing was changed.")
-            return
-        refuse_mutation_while_running()
-        if not confirm(f"\nInstall version {version}?"):
-            finish_tool("CANCELLED")
-            print_info("Nothing was changed.")
-            return
+            return False
+        if not _confirm_and_close(s, f"install version {version}"):
+            return False
         _start_window(
             stage,
             {
@@ -259,14 +277,16 @@ def _install(
                 "files": target.files,
                 "backup": str(BACKUP_DIR / time.strftime("app-%y%m%d%H%M%S")),
             },
+            window_closes,
         )
         handed_off = True
+        return True
     finally:
         if not handed_off:
             shutil.rmtree(stage, ignore_errors=True)
 
 
-def _undo() -> None:
+def _undo(s: Settings, window_closes: bool) -> bool:
     records = []
     for folder in sorted(BACKUP_DIR.glob("app-*"), reverse=True):
         try:
@@ -280,13 +300,43 @@ def _undo() -> None:
     folder, record = records[0]
     print_fields([("Installed", record.get("to")), ("Back to", record.get("from")), ("Backup", folder)])
     print_info("Your settings and files stay as they are now.")
-    refuse_mutation_while_running()
-    if not confirm(f"\nGo back to version {record.get('from')}?"):
+    _tell_if_running(s)
+    if not _confirm_and_close(s, f"go back to version {record.get('from')}"):
+        return False
+    UPDATE_DIR.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(dir=UPDATE_DIR, prefix=""))
+    _start_window(stage, {"action": "undo", "backup": str(folder)}, window_closes)
+    return True
+
+
+def _running() -> bool:
+    from pyapp.DONT_CHANGE.scripts.runtime_state import ProcessRegistry
+
+    return bool(ProcessRegistry(paths.PROCESS_REGISTRY_DIR).records()[0])
+
+
+def _tell_if_running(s: Settings) -> None:
+    """Before a download: the taskbar menu of the running app is where most users come from."""
+    if _running():
+        print_warn(f"{s.program_name} is running. It will be closed once you confirm. Save your work first.")
+
+
+def _confirm_and_close(s: Settings, action: str) -> bool:
+    """Ask, then close the running app; False when the user declined."""
+    running = _running()
+    question = f"close {s.program_name} and {action}" if running else action
+    if not confirm(f"\n{question[0].upper()}{question[1:]}?"):
         finish_tool("CANCELLED")
         print_info("Nothing was changed.")
-        return
-    UPDATE_DIR.mkdir(parents=True, exist_ok=True)
-    _start_window(Path(tempfile.mkdtemp(dir=UPDATE_DIR, prefix="")), {"action": "undo", "backup": str(folder)})
+        return False
+    if running:
+        from pyapp.DONT_CHANGE.scripts.launcher_ui import stop_running_instances
+
+        _, _, problems = stop_running_instances(s.stop_timeout_seconds, report=print_info)
+        if problems:
+            raise SetupError("The app could not be closed. Nothing was changed.\n" + "\n".join(problems))
+    refuse_mutation_while_running()
+    return True
 
 
 def _apply(job: Dict[str, Any], backup: Path) -> None:
@@ -301,13 +351,15 @@ def _apply(job: Dict[str, Any], backup: Path) -> None:
         [app_files.Step(*step) for step in job["steps"]],
         backup,
         {"from": job["from"], "to": job["to"], "shipped_before": before.get("files")},
+        user_files,
     )
-    for file in user_files:
-        (backup / "user data").mkdir(exist_ok=True)
-        shutil.copy2(file, backup / "user data")
-    _write_shipped(job["to"], job["files"])
+    # The new version is installed from here on: a problem is a warning, not a failed update.
+    _record_shipped(job["to"], job["files"])
     if local:
-        edit_settings(local)
+        try:
+            edit_settings(local)
+        except (OSError, SettingsError, SetupError) as error:
+            print_warn(f"This copy may need internet at its next start; run make-self-contained again ({error}).")
 
 
 def _show(
@@ -402,7 +454,7 @@ def _download(repository: str, tag: str, target: Path) -> None:
             request, timeout=DOWNLOAD_TIMEOUT_SECONDS
         ) as response, target.open("wb") as stream:
             shutil.copyfileobj(response, stream)
-    except OSError as error:
+    except (OSError, HTTPException) as error:  # HTTPException: the connection ended early
         raise SetupError(f"The download of {tag} failed: {error}") from error
 
 
@@ -437,6 +489,14 @@ def _write_shipped(version: str, files: Optional[Dict[str, str]]) -> None:
         atomic_json(SHIPPED_PATH, {"version": version, "files": files})
 
 
+def _record_shipped(version: str, files: Optional[Dict[str, str]]) -> None:
+    """_write_shipped after the files have changed. Without the record, the next update asks GitHub."""
+    try:
+        _write_shipped(version, files)
+    except OSError as error:
+        print_warn(f"The list of the app's files could not be saved ({error}).")
+
+
 def _self_contained_settings() -> Dict[str, object]:
     if not Path(paths.SELF_CONTAINED_UNDO_PATH).is_file():
         return {}
@@ -458,7 +518,7 @@ def _user_files() -> List[Path]:
     return [file for file in candidates if file.is_file()]
 
 
-def _start_window(stage: Path, job: Dict[str, Any]) -> None:
+def _start_window(stage: Path, job: Dict[str, Any], window_closes: bool) -> None:
     job_path = stage / "job.json"
     atomic_json(job_path, job)
     # As in update-launcher: import before the files change, and pass paths as arguments, never as code.
@@ -474,6 +534,9 @@ def _start_window(stage: Path, job: Dict[str, Any]) -> None:
         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
         close_fds=True,
     )
+    if window_closes:
+        print_success("Ready. A new window changes the files and runs Setup.")
+        return
     finish_tool("INPUT REQUIRED")
     print_success("Ready.")
     print_info(

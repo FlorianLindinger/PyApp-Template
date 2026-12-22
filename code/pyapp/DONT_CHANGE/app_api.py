@@ -294,8 +294,11 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
                 display_name=name,
                 compiled=True,
             )
+        if problem is not None:
+            support.note_failure(f"notify: {problem}")
         return problem is None
     except Exception:
+        support.note_failure("notify")
         return False
 
 
@@ -415,6 +418,7 @@ def flash() -> bool:
         flash_window(hwnd)
         return True
     except Exception:
+        support.note_failure("flash")
         return False
 
 
@@ -432,6 +436,7 @@ def bring_to_front() -> bool:
 
         return focus_window(hwnd)
     except Exception:
+        support.note_failure("bring_to_front")
         return False
 
 
@@ -463,6 +468,7 @@ def minimize_to_tray(notify: bool = True) -> bool:
         ctypes.windll.user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE: the controller then moves it to the tray
         return True
     except Exception:
+        support.note_failure("minimize_to_tray")
         return False
 
 
@@ -485,6 +491,7 @@ def close_to_tray(notify: bool = True) -> bool:
         )
         return True
     except Exception:
+        support.note_failure("close_to_tray")
         return False
 
 
@@ -507,6 +514,7 @@ def confirm_close(question: Optional[str] = "Do you really want to close {app}?"
         support.confirm_close(hwnd, text, name, str(request))
         return True
     except Exception:
+        support.note_failure("confirm_close")
         return False
 
 
@@ -527,6 +535,7 @@ def on_close(callback: Optional[Callable[[], bool]]) -> bool:
         support.on_close(hwnd, callback, str(request))
         return True
     except Exception:
+        support.note_failure("on_close")
         return False
 
 
@@ -543,6 +552,7 @@ def open_log() -> bool:
             return support.show_in_explorer(compiled.LOG_DIR, compiled.LOG_FILE)
         return support.show_in_explorer(os.environ.get("LOG_DIR", ""), os.environ.get("LOG_PATH", ""))
     except Exception:
+        support.note_failure("open_log")
         return False
 
 
@@ -558,6 +568,7 @@ def open_crash_logs() -> bool:
         folder = os.environ.get("CRASH_LOG_DIR", "") if compiled is None else compiled.CRASH_LOG_DIR
         return support.show_in_explorer(folder)
     except Exception:
+        support.note_failure("open_crash_logs")
         return False
 
 
@@ -642,6 +653,7 @@ def report_issue(
             kind, title, description, include_log, attach, dict(extra or {}), str(_launch.get("launch_mode", ""))
         )
     except Exception:
+        support.note_failure("report_issue")
         return False
 
 
@@ -657,6 +669,7 @@ def instance_count() -> int:
     try:
         return support.instance_count()
     except Exception:
+        support.note_failure("instance_count")
         return 0
 
 
@@ -940,6 +953,7 @@ def report_error(error: Optional[BaseException] = None, note: str = "") -> Optio
             print(f"Crash log written: {path}", file=sys.stderr)
         return path
     except Exception:
+        support.note_failure("report_error")
         return None
 
 
@@ -1266,6 +1280,7 @@ def _open_page(page: str) -> bool:
     try:
         return support.open_page(page) if compiled is None else support.open_address(compiled.INFO[page])
     except Exception:
+        support.note_failure("open the page " + page)
         return False
 
 

@@ -27,7 +27,8 @@ from pyapp.DONT_CHANGE.scripts.standalone.app_update_hint import version_key
 
 STATE_PATH = Path(paths.TEMPORARY_DIR) / "update_check.json"
 LATEST_RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
-RELEASES_URL = "https://api.github.com/repos/{repository}/releases?per_page=100"
+RELEASES_URL = "https://api.github.com/repos/{repository}/releases?per_page=100&page={page}"
+_RELEASES_PER_PAGE, _RELEASE_PAGES = 100, 10  # GitHub shows no more than 1000 releases
 CHECK_INTERVAL_SECONDS = 24 * 3600
 TIMEOUT_SECONDS = 4
 
@@ -59,7 +60,8 @@ def fetch_latest(repository: str = paths.TEMPLATE_REPOSITORY) -> Optional[Dict[s
 def fetch_release(repository: str) -> Tuple[Optional[Dict[str, str]], str]:
     """Like fetch_latest, plus why there is no release: (release, "") or (None, a sentence for people).
 
-    The release also has "notes": the text written on GitHub when it was published ("" for none).
+    The release also has "notes": the text written on GitHub when it was published ("" for none), "zip": the
+    address of its archive, and "sha256": the checksum GitHub reports for that file ("" when it has none).
     """
     import urllib.request
 
@@ -83,12 +85,14 @@ def fetch_release(repository: str) -> Tuple[Optional[Dict[str, str]], str]:
         return None, f'The newest release of {repository} is tagged "{version}", which is not a version such as v1.2.0.'
     # The release's own .zip (release.py's DONT_CHANGE zip), else GitHub's archive of the tagged repository.
     assets = [item for item in data.get("assets") or [] if isinstance(item, dict)]
-    zips = [str(item.get("browser_download_url")) for item in assets if str(item.get("name", "")).endswith(".zip")]
+    archive: Dict[str, Any] = next((item for item in assets if str(item.get("name", "")).endswith(".zip")), {})
+    digest = str(archive.get("digest") or "")
     return {
         "version": version.lstrip("v"),
         "date": str(data.get("published_at") or "")[:10],
         "url": str(data.get("html_url") or f"https://github.com/{repository}/releases"),
-        "zip": zips[0] if zips else str(data.get("zipball_url") or ""),
+        "zip": str(archive.get("browser_download_url") or data.get("zipball_url") or ""),
+        "sha256": digest[len("sha256:") :] if digest.startswith("sha256:") else "",
         "notes": str(data.get("body") or ""),
     }, ""
 
@@ -102,15 +106,22 @@ def fetch_releases(repository: str) -> Tuple[List[Dict[str, Any]], str]:
 
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         return [], f'"{repository}" is not a GitHub repository such as "owner/name".'
-    request = urllib.request.Request(  # noqa: S310 - a fixed https address, as in fetch_release
-        RELEASES_URL.format(repository=repository),
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "PyApp-Template-update-check"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
-            data = json.loads(response.read().decode("utf-8"))
-    except Exception as error:
-        return [], _request_problem(error, repository)
+    found: List[Any] = []
+    for page in range(1, _RELEASE_PAGES + 1):
+        request = urllib.request.Request(  # noqa: S310 - a fixed https address, as in fetch_release
+            RELEASES_URL.format(repository=repository, page=page),
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "PyApp-Template-update-check"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+                data = json.loads(response.read().decode("utf-8"))
+        except Exception as error:
+            return [], _request_problem(error, repository)
+        if not isinstance(data, list):
+            break
+        found += data
+        if len(data) < _RELEASES_PER_PAGE:
+            break
     releases = [
         {
             "version": str(item["tag_name"]).lstrip("v"),
@@ -120,7 +131,7 @@ def fetch_releases(repository: str) -> Tuple[List[Dict[str, Any]], str]:
             "notes": str(item.get("body") or ""),
             "prerelease": bool(item.get("prerelease")),
         }
-        for item in (data if isinstance(data, list) else [])
+        for item in found
         if isinstance(item, dict) and not item.get("draft") and version_key(str(item.get("tag_name") or ""))
     ]
     if not releases:

@@ -13,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Callable, Dict, Generator, Iterable, List, NamedTuple, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings, validate
@@ -36,7 +36,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     tool_step,
     wait_for_enter,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import (
     confirm,
     normalized,
@@ -51,67 +51,13 @@ from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, data_folde
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock, atomic_json
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 
-FOLDER = Path(paths.BACKEND_DIR) / "compilation"
-PRESETS = FOLDER / "presets.json"
-# The app's own presets. Both files also have the settings for all builds of a platform (the two keys
-# below); the values in this one win.
-CUSTOM_PRESETS = FOLDER / "modifiable_presets.json"
-WINDOWS_SETTINGS = "all-windows-builds"
-LINUX_SETTINGS = "all-linux-builds"
-# The settings files of launchers before 1.2.0. An app that still has one keeps using it.
-CONFIG = FOLDER / "settings.json"
-LINUX_CONFIG = FOLDER / "linux_settings.json"
-# The shipped presets, used when the project's presets.json is missing.
-DEFAULT_PRESETS = Path(paths.DATA_DIR) / "compilation_presets.json"
 # The builds: compilation/output/<platform>/<preset> (ignored by Git).
-OUTPUT = FOLDER / "output"
-FALLBACK_PRESET = "pyinstaller-exe"
-LINUX_FALLBACK_PRESET = "nuitka-folder-console"
+OUTPUT = compile_presets.FOLDER / "output"
 MARKER = ".pyapp-compilation"
 REBUILD_POLICY = Path(paths.GENERATED_DIR) / "compilation-rebuild.json"
 REBUILD_ACTIONS = ("prompt", "replace", "number", "cancel")
 REBUILD_LABELS = {"prompt": "Ask each time", "replace": "Replace", "number": "Add a number"}
 START_TEST_SECONDS = 30.0
-WINDOWS_VARIANTS = ("terminal", "no_terminal", "browser")
-BUILD_PACKAGES = ("nuitka", "ordered-set", "zstandard")
-# The compilers a preset can choose ("backend"): the packages each needs and its display name.
-BACKENDS = {"nuitka": (BUILD_PACKAGES, "Nuitka"), "pyinstaller": (("pyinstaller",), "PyInstaller")}
-# Options compile-app sets itself, per backend; extra_args must not contain them.
-RESERVED = {
-    "nuitka": (
-        "--output-dir",
-        "--output-filename",
-        "--report",
-        "--remove-output",
-        "--mode",
-        "--standalone",
-        "--onefile",
-        "--windows-console-mode",
-        "--disable-console",
-        "--run",
-    ),
-    "pyinstaller": (
-        "--distpath",
-        "--workpath",
-        "--specpath",
-        "--name",
-        "--onefile",
-        "--onedir",
-        "--console",
-        "--nowindowed",
-        "--windowed",
-        "--noconsole",
-        "--icon",
-        "--noconfirm",
-        "-F",
-        "-D",
-        "-c",
-        "-w",
-        "-n",
-        "-i",
-        "-y",
-    ),
-}
 
 
 def installed_packages(python: str) -> Dict[str, str]:
@@ -149,7 +95,7 @@ def temporary_compiler(
     dependencies at their installed versions. They go to the PC's temp folder (OUTPUT if that
     fails unless the caller supplies another fallback). The caller creates the fallback folder.
     """
-    packages, name = BACKENDS[backend]
+    packages, name = compile_presets.BACKENDS[backend]
     installed = installed_packages(python)
     env = os.environ.copy()
     if all(package in installed for package in packages):
@@ -196,249 +142,10 @@ def lto_options(python: str, extra: List[str], env: Dict[str, str]) -> Tuple[Lis
     return _without_lto(extra), {**env, "CCFLAGS": f"{env.get('CCFLAGS', '')} -emit-llvm".strip()}
 
 
-class BuildOptions(NamedTuple):
-    """Validated configuration after preset, settings and command-line overrides."""
-
-    preset: str
-    mode: str
-    variant: str
-    extra_args: List[str]
-    backend: str = "nuitka"
-    jump_list: bool = False  # give the program a taskbar menu (Windows)
-    logs: bool = True  # let the program write logs and crash logs (Windows)
-    start_test: bool = True  # --release: start the finished program once
-
-
-def _object(path: Path) -> Dict[str, object]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise SetupError(f"Cannot read compilation configuration {path}: {error}") from error
-    if not isinstance(value, dict):
-        raise SetupError(f"{path}: expected a JSON object.")
-    return {str(key): item for key, item in value.items()}
-
-
-def _strings(value: object, setting: str) -> List[str]:
-    if not isinstance(value, list):
-        raise SetupError(f"{setting} must be a list of strings.")
-    result: List[str] = []
-    for item in value:
-        if not isinstance(item, str) or not item.strip():
-            raise SetupError(f"{setting} must contain nonempty strings.")
-        result.append(item)
-    return result
-
-
-def settings_source(config: Optional[Path] = None) -> str:
-    """Where the build settings are, for messages; ``config`` as in load_options."""
-    path = CONFIG if config is None else config
-    key = _settings_key(path)
-    return str(path) if key is None or path.is_file() else f'"{key}" in {CUSTOM_PRESETS}'
-
-
-def load_options(
-    preset: Optional[str], mode: Optional[str], variant: Optional[str], config: Optional[Path] = None
-) -> BuildOptions:
-    """Resolve command line > build settings > preset into the build options.
-
-    ``config`` is CONFIG (Windows, the default), LINUX_CONFIG or another settings file.
-    """
-    data = _build_settings(config)
-    known = {
-        "preset",
-        "backend",
-        "mode",
-        "variant",
-        "jobs",
-        "unbuffered",
-        "extra_args",
-        "plugins",
-        "include_packages",
-        "include_package_data",
-        "include_data_files",
-        "include_data_dirs",
-        "jump_list",
-        "logs",
-        "also_folder",  # ignored for compatibility with existing settings files
-        "start_test",
-    }
-    unknown = set(data) - known
-    if unknown:
-        raise SetupError("Unknown compilation settings: " + ", ".join(sorted(unknown)))
-    selected = preset if preset is not None else data.get("preset", _fallback_preset(config))
-    presets = _base_presets()
-    if isinstance(selected, str) and selected not in presets:
-        presets.update(_custom_presets(presets))
-    if not isinstance(selected, str) or selected not in presets:
-        raise SetupError(f"Unknown compilation preset {selected!r}. Choose: {', '.join(presets)}")
-    definition = presets[selected]
-    if not isinstance(definition, dict):
-        raise SetupError(f"Preset {selected}: expected a JSON object.")
-    chosen_mode = mode if mode is not None else data.get("mode")
-    if chosen_mode is None:
-        chosen_mode = definition.get("mode")
-    chosen_variant = variant if variant is not None else data.get("variant")
-    if chosen_variant is None:
-        chosen_variant = definition.get("variant")
-    if not isinstance(chosen_mode, str) or chosen_mode not in ("standalone", "onefile"):
-        raise SetupError("Compilation mode must be standalone or onefile.")
-    if not isinstance(chosen_variant, str) or chosen_variant not in WINDOWS_VARIANTS:
-        raise SetupError("Compilation variant must be terminal, no_terminal or browser.")
-    if chosen_variant == "browser" and chosen_mode != "onefile":
-        raise SetupError("A browser terminal build requires onefile mode.")
-    backend = data.get("backend") or definition.get("backend") or "nuitka"
-    if backend not in BACKENDS:
-        raise SetupError("Compilation backend must be nuitka or pyinstaller.")
-    name = BACKENDS[str(backend)][1]
-    extra = _strings(definition.get("extra_args", []), f"Preset {selected} extra_args")
-    jobs = data.get("jobs")
-    if jobs is not None:
-        if isinstance(jobs, bool) or not isinstance(jobs, int) or jobs < 1:
-            raise SetupError("Compilation jobs must be null (automatic) or a positive integer.")
-        if backend == "nuitka":
-            extra.append(f"--jobs={jobs}")  # PyInstaller does not compile C, so it has no jobs option
-    unbuffered = data.get("unbuffered")
-    if unbuffered is None:
-        unbuffered = definition.get("unbuffered", False)
-    if not isinstance(unbuffered, bool):
-        raise SetupError("Compilation unbuffered must be true, false or null (preset default).")
-    if unbuffered:
-        if backend != "nuitka":
-            raise SetupError("unbuffered is a Nuitka option; set it to false or null for PyInstaller presets.")
-        extra.append("--python-flag=unbuffered")
-    for key in ("plugins", "include_packages", "include_package_data", "include_data_files", "include_data_dirs"):
-        for item in _strings(data.get(key, []), key):
-            if key in ("include_data_files", "include_data_dirs") and ("=" not in item or not all(item.split("=", 1))):
-                raise SetupError(f"{key} entries must be source=destination mappings.")
-            extra.append(_nuitka_option(key, item) if backend == "nuitka" else _pyinstaller_option(key, item))
-    own_arguments = _strings(data.get("extra_args", []), "extra_args")
-    if backend == "pyinstaller":  # it would look for the picture in the build folder
-        code = Path(paths.PYTHON_SCRIPTS_DIR)
-        own_arguments = [
-            f"--splash={code / arg[len('--splash=') :]}" if arg.startswith("--splash=") else arg
-            for arg in own_arguments
-        ]
-    extra += own_arguments
-    if any(arg.startswith(RESERVED[str(backend)]) for arg in extra):
-        raise SetupError(
-            f"Extra arguments must be {name} options; mode, console, name, icon and output paths are reserved."
-        )
-    jump_list = data.get("jump_list", True)
-    if not isinstance(jump_list, bool):
-        raise SetupError("Compilation jump_list must be true or false.")
-    switches = {"logs": True, "start_test": True}
-    for key, default in switches.items():
-        switch = data.get(key, default)
-        if not isinstance(switch, bool):
-            raise SetupError(f"Compilation {key} must be true or false.")
-        switches[key] = switch
-    # Preset names also form an output-directory component.
-    if not selected or any(character not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for character in selected):
-        raise SetupError("Preset names must use lowercase letters, numbers, hyphens or underscores.")
-    # Nuitka's single file runs from a temporary folder: Windows would keep a new, useless menu for each start.
-    jump_list = jump_list and not (backend == "nuitka" and chosen_mode == "onefile")
-    return BuildOptions(selected, chosen_mode, chosen_variant, extra, str(backend), jump_list, **switches)
-
-
-def _presets() -> Dict[str, Dict[str, object]]:
-    """List the base and custom presets, keeping the base list available for repairs."""
-    presets = _base_presets()
-    try:
-        presets.update(_custom_presets(presets))
-    except SetupError as error:
-        print_warn(error)
-    return {name: value if isinstance(value, dict) else {} for name, value in presets.items()}
-
-
-def _windows_presets() -> Dict[str, Dict[str, object]]:
-    return {name: preset for name, preset in _presets().items() if preset.get("mode") == "onefile"}
-
-
-def configured_preset(config: Optional[Path] = None) -> str:
-    """The preset configured for this build platform."""
-    try:
-        return str(_build_settings(config).get("preset") or _fallback_preset(config))
-    except SetupError:
-        return _fallback_preset(config)
-
-
-def _fallback_preset(config: Optional[Path]) -> str:
-    return LINUX_FALLBACK_PRESET if config == LINUX_CONFIG else FALLBACK_PRESET
-
-
-def _console_text(variant: object) -> str:
-    return {"no_terminal": "no console (GUI)", "browser": "browser terminal"}.get(str(variant), "console")
-
-
-def _build_kind(preset: Dict[str, object]) -> str:
-    """What a preset builds, e.g. "exe, no console"."""
-    build = "exe" if preset.get("mode") == "onefile" else "folder"
-    return f"{build}, {_console_text(preset.get('variant'))}"
-
-
-def preset_menu_groups() -> List[Tuple[str, List[Tuple[str, str, str]]]]:
-    """Group Windows builds by launch mode, with preset and custom choices in each.
-
-    A copy the app has not changed is left out: it builds the same as the preset next to it.
-    """
-    presets = _windows_presets()
-    base = _base_presets()
-    variants = {"terminal": "Console", "no_terminal": "No console", "browser": "Browser"}
-    settings: Dict[str, object]
-    try:
-        settings = _build_settings()
-    except SetupError:
-        settings = {}  # keep the edit and help options reachable
-    groups: Dict[Tuple[str, bool], List[Tuple[str, str, str]]] = {
-        (variant, custom): [] for variant in variants for custom in (False, True)
-    }
-    configured = configured_preset()
-    unchanged = {name for name, copy in _custom_copies(base).items() if presets.get(name) == copy} - {configured}
-    for name in menu_order((name for name in presets if name not in unchanged), base):
-        preset = presets[name]
-        original_variant = str(preset.get("variant", ""))
-        variant = str(settings.get("variant") or original_variant)
-        if variant not in variants:
-            continue
-        custom = name not in base
-        label = menu_label(name, base)
-        if variant != original_variant and original_variant in variants:
-            label += f" ({variants[original_variant]})"
-        description = str(preset.get("description", ""))
-        override = settings.get("backend")
-        if isinstance(override, str) and override in BACKENDS and override != preset.get("backend", "nuitka"):
-            description = f"Uses {BACKENDS[override][1]} from the Windows build settings."
-        groups[variant, custom].append((name, label, description))
-    return [
-        (f"Windows {variants[variant]} · {'Custom' if custom else 'Presets'}", rows)
-        for (variant, custom), rows in groups.items()
-        if rows
-    ]
-
-
-def menu_order(presets: Iterable[str], base: Iterable[str]) -> List[str]:
-    """Standard presets first, then their editable copies in the same order, then the app's other presets."""
-    names, standard = list(presets), list(base)
-    ordered = [name for name in standard if name in names]
-    ordered += [f"custom-{name}" for name in standard if f"custom-{name}" in names]
-    return ordered + [name for name in names if name not in ordered]
-
-
-def menu_label(name: str, base: Iterable[str]) -> str:
-    """The compiler of a standard preset or its copy; other presets keep the name from the settings file."""
-    standard = set(base)
-    original = name[len("custom-") :] if name not in standard and name.startswith("custom-") else name
-    if original not in standard:
-        return name
-    compiler = "PyInstaller" if original.startswith("pyinstaller") else "Nuitka"
-    return compiler + (" optimized" if "-optimized" in original else "")
-
-
 def _preset_lines(presets: Dict[str, Dict[str, object]], current: str) -> Dict[str, str]:
     """One aligned line per preset: name, build type, console, use; the configured one is marked."""
     width = max((len(name) for name in presets), default=0)
-    kinds = {name: _build_kind(value) for name, value in presets.items()}
+    kinds = {name: compile_presets.build_kind(value) for name, value in presets.items()}
     kind_width = max((len(kind) for kind in kinds.values()), default=0)
     return {
         name: f"{styled('*', ANSI_GOOD) if name == current else ' '} {styled(name.ljust(width), ANSI_BOLD)}  "
@@ -449,8 +156,8 @@ def _preset_lines(presets: Dict[str, Dict[str, object]], current: str) -> Dict[s
 
 def _print_preset_table(presets: Dict[str, Dict[str, object]], current: str, numbered: bool = False) -> None:
     """The lines of _preset_lines, with the app's own presets under a heading."""
-    base = _base_presets()
-    own_heading = f"Your presets (change them in compilation/{CUSTOM_PRESETS.name})"
+    base = compile_presets.base_presets()
+    own_heading = f"Your presets (change them in compilation/{compile_presets.CUSTOM_PRESETS.name})"
     for number, (name, line) in enumerate(_preset_lines(presets, current).items(), start=1):
         if own_heading and name not in base:
             print(f"\n  {styled(own_heading, ANSI_BOLD)}")
@@ -512,22 +219,22 @@ def cmd_compilation_help(_arguments: List[str]) -> None:
     print()
     print_info("Try PyInstaller for a quick first build. Choose No console for a GUI that has its own window.")
     print_info("Build time, startup, size, and runtime speed vary with the app and machine.")
-    print_fields([("More", FOLDER / "README.md")])
+    print_fields([("More", compile_presets.FOLDER / "README.md")])
 
 
 def cmd_compilation_presets(_arguments: List[str]) -> None:
     """Show the Windows executable presets and which one is used."""
     print_heading("Compilation presets")
-    current = configured_preset()
-    _print_preset_table(_windows_presets(), current)
+    current = compile_presets.configured_preset()
+    _print_preset_table(compile_presets.windows_presets(), current)
     print()
     print_info('* = used by compile-app ("preset" in the Windows settings). Other choices: compile-app --preset NAME.')
     print_fields(
         [
-            ("Windows settings", settings_source()),
-            ("Linux settings", settings_source(LINUX_CONFIG)),
-            ("Presets", _base_presets_file()),
-            ("Your presets", CUSTOM_PRESETS),
+            ("Windows settings", compile_presets.settings_source()),
+            ("Linux settings", compile_presets.settings_source(compile_presets.LINUX_CONFIG)),
+            ("Presets", compile_presets.base_presets_file()),
+            ("Your presets", compile_presets.CUSTOM_PRESETS),
             ("Output", OUTPUT),
         ]
     )
@@ -579,7 +286,11 @@ def cmd_validate_syntax(_arguments: List[str]) -> None:
 
 
 def output_folder(
-    build: BuildOptions, platform: str = "windows", keep: bool = False, *, github_group: Optional[str] = None
+    build: compile_presets.BuildOptions,
+    platform: str = "windows",
+    keep: bool = False,
+    *,
+    github_group: Optional[str] = None,
 ) -> Path:
     """Choose the output path for the preset, build mode and console variant."""
     if github_group is not None:
@@ -587,7 +298,7 @@ def output_folder(
         name = build.mode
     else:
         directory = OUTPUT / platform
-        definition = _presets().get(build.preset, {})
+        definition = compile_presets.all_presets().get(build.preset, {})
         name = build.preset
         if definition.get("mode", build.mode) != build.mode:
             name += "-" + build.mode
@@ -599,7 +310,7 @@ def output_folder(
 
 
 def select_build_output(
-    build: BuildOptions,
+    build: compile_presets.BuildOptions,
     action: str,
     *,
     platform: str = "windows",
@@ -638,7 +349,7 @@ def select_build_output(
 def cmd_compilation_rebuild(_arguments: List[str]) -> None:
     """Choose whether to ask, replace, or keep both when rebuilding a preset."""
     rules = _read_rebuild_rules()
-    presets = list(_presets())
+    presets = list(compile_presets.all_presets())
     print_heading("When a build already exists")
     print_info("These local defaults apply only when the selected preset's output folder already exists.")
     print_choices(
@@ -659,17 +370,22 @@ def cmd_compilation_rebuild(_arguments: List[str]) -> None:
 
 def cmd_compilation_edit(_arguments: List[str]) -> None:
     """Edit custom presets, platform defaults, and files to bundle."""
-    path = CUSTOM_PRESETS
+    path = compile_presets.CUSTOM_PRESETS
     if not path.is_file():
-        starter = _object(Path(paths.DATA_DIR) / "project_files/code/pyapp/compilation/modifiable_presets.json")
+        starter = compile_presets.read_object(
+            Path(paths.DATA_DIR) / "project_files/code/pyapp/compilation/modifiable_presets.json"
+        )
         custom = {
             # Without the settings an old file still provides: they would have no effect here.
             **{
                 key: starter[key]
-                for old, key in ((CONFIG, WINDOWS_SETTINGS), (LINUX_CONFIG, LINUX_SETTINGS))
+                for old, key in (
+                    (compile_presets.CONFIG, compile_presets.WINDOWS_SETTINGS),
+                    (compile_presets.LINUX_CONFIG, compile_presets.LINUX_SETTINGS),
+                )
                 if not old.is_file()
             },
-            **_custom_copies(_base_presets()),
+            **compile_presets.custom_copies(compile_presets.base_presets()),
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         # Another picker may have created the file while this one was preparing the copy.
@@ -678,9 +394,11 @@ def cmd_compilation_edit(_arguments: List[str]) -> None:
     open_in_editor(str(path))
     print_info(f"Opened {path}")
     print_info("Change a custom-... preset or add your own. The all-... entries apply to every build.")
-    for old in (CONFIG, LINUX_CONFIG):
+    for old in (compile_presets.CONFIG, compile_presets.LINUX_CONFIG):
         if old.is_file():
-            print_info(f"{old} still has the settings for all builds and is used instead of {_settings_key(old)}.")
+            print_info(
+                f"{old} still has the settings for all builds and is used instead of {compile_presets.settings_key(old)}."
+            )
     wait_for_enter("Save your changes, then press Enter to reload the list.")
 
 
@@ -755,14 +473,14 @@ def choose_build_preset(
 ) -> Optional[str]:
     """Choose a preset by number, optionally filtering to compatible presets."""
     while True:
-        current = configured_preset(config)
+        current = compile_presets.configured_preset(config)
         print_heading("Choose a build preset")
         if accepts is None:
-            presets = _windows_presets()
+            presets = compile_presets.windows_presets()
         else:
             presets = {
                 name: preset
-                for name, preset in _presets().items()
+                for name, preset in compile_presets.all_presets().items()
                 if (mode is None or preset.get("mode") == mode) and accepts(name)
             }
             print_info("Linux presets use Nuitka in terminal mode.")
@@ -773,7 +491,7 @@ def choose_build_preset(
         if accepts is None:
             print("  h = Help")
         print("  r = What to do when a build already exists")
-        print(f"  e = Edit your presets: opens compilation/{CUSTOM_PRESETS.name}")
+        print(f"  e = Edit your presets: opens compilation/{compile_presets.CUSTOM_PRESETS.name}")
         print()
         question = f"Choose a preset (Enter = {current or 'cancel'}, q = cancel):"
         answer = ask(question).strip().lower()
@@ -799,7 +517,7 @@ def choose_build_preset(
 def cmd_compile_app(arguments: List[str]) -> None:
     """Build a Windows .exe using a preset."""
     parser = argparse.ArgumentParser(description=cmd_compile_app.__doc__)
-    parser.add_argument("variant", nargs="?", choices=WINDOWS_VARIANTS, default=None)
+    parser.add_argument("variant", nargs="?", choices=compile_presets.WINDOWS_VARIANTS, default=None)
     parser.add_argument("--mode", choices=("onefile",), default=None)
     parser.add_argument("--preset", help="preset name; overrides the Windows build settings")
     parser.add_argument("--dry-run", action="store_true", help="show the build command without running it")
@@ -830,9 +548,7 @@ def start_test(program: Path, name: str, seconds: float = START_TEST_SECONDS, *,
     def check(ended: Optional[int]) -> None:
         new = sorted(set(crash_logs.glob("*.txt")) - before)
         if new:
-            raise SetupError(
-                f"{program.name} crashed at its start:\n{new[-1].read_text(encoding='utf-8', errors='replace')}"
-            )
+            raise SetupError(f"{program.name} crashed at its start:\n{_written_text(new[-1])}")
         if ended:
             raise SetupError(f"{program.name} ended with exit code {ended} at its start.")
 
@@ -862,7 +578,7 @@ def print_build_result(preset: str, compiler: str, label: str, artifact: Path) -
 
 
 def _build(
-    build: BuildOptions,
+    build: compile_presets.BuildOptions,
     s: Union[ModuleType, SimpleNamespace],
     python: str,
     target: Path,
@@ -887,7 +603,7 @@ def _build(
             browser=build.variant == "browser",
         )
 
-    compiler = BACKENDS[build.backend][1]
+    compiler = compile_presets.BACKENDS[build.backend][1]
     parts = build_parts.parts_for(s, build.variant, build.jump_list, build.logs, compiler)
     print_heading("Compile app")
     print_fields(
@@ -895,7 +611,7 @@ def _build(
             ("Preset", build.preset),
             ("Compiler", compiler),
             ("Build", "a single .exe file"),
-            ("Console", _console_text(build.variant)),
+            ("Console", compile_presets.console_text(build.variant)),
             ("Program name", name + ".exe"),
             ("Splash screen", "yes" if parts.splash else "no"),
             ("Logs", f"{'crash logs in ' if parts.console else 'in '}Documents\\{name}" if build.logs else "none"),
@@ -1001,14 +717,18 @@ def _compile_selected(options: argparse.Namespace, preset: Optional[str]) -> Non
     _compile_build(options, _windows_options(preset, options.mode, options.variant))
 
 
-def _windows_options(preset: Optional[str], mode: Optional[str], variant: Optional[str]) -> BuildOptions:
-    build = load_options(preset, mode, variant)
+def _windows_options(
+    preset: Optional[str], mode: Optional[str], variant: Optional[str]
+) -> compile_presets.BuildOptions:
+    build = compile_presets.load_options(preset, mode, variant)
     if build.mode != "onefile":
         raise SetupError("Windows compilation only builds a single .exe. Choose a onefile preset or use Make portable.")
     return build
 
 
-def _compile_build(options: argparse.Namespace, build: BuildOptions, github_group: Optional[str] = None) -> bool:
+def _compile_build(
+    options: argparse.Namespace, build: compile_presets.BuildOptions, github_group: Optional[str] = None
+) -> bool:
     if build.backend == "pyinstaller":
         for argument in build.extra_args:
             option, separator, picture = argument.partition("=")
@@ -1017,7 +737,7 @@ def _compile_build(options: argparse.Namespace, build: BuildOptions, github_grou
             if not Path(picture).is_file():
                 raise SetupError(
                     f"PyInstaller splash image is missing or is not a file: {Path(picture).resolve()}\n"
-                    f"Check --splash in {settings_source()}. Relative paths start in the code folder."
+                    f"Check --splash in {compile_presets.settings_source()}. Relative paths start in the code folder."
                 )
     action = options.on_existing or ("prompt" if options.choose else "replace")
     destination = select_build_output(
@@ -1045,75 +765,8 @@ def _compile_build(options: argparse.Namespace, build: BuildOptions, github_grou
     return True
 
 
-def _base_presets() -> Dict[str, object]:
-    return _without_settings(_object(_base_presets_file()))
-
-
-def _base_presets_file() -> Path:
-    return PRESETS if PRESETS.is_file() else DEFAULT_PRESETS
-
-
-def _without_settings(presets: Dict[str, object]) -> Dict[str, object]:
-    return {name: value for name, value in presets.items() if name not in (WINDOWS_SETTINGS, LINUX_SETTINGS)}
-
-
-def _settings_key(config: Path) -> Optional[str]:
-    """The key in CUSTOM_PRESETS that replaces this settings file."""
-    return {CONFIG: WINDOWS_SETTINGS, LINUX_CONFIG: LINUX_SETTINGS}.get(config)
-
-
-def _build_settings(config: Optional[Path] = None) -> Dict[str, object]:
-    """The settings for all builds of a platform: the app's own values over the standard ones.
-
-    An unreadable file is an error, never a build without its settings.
-    """
-    path = CONFIG if config is None else config
-    if path.is_file():
-        return _object(path)
-    key = _settings_key(path)
-    merged: Dict[str, object] = {}
-    for source in (_base_presets_file(), CUSTOM_PRESETS):
-        if key is None or not source.is_file():
-            continue
-        values = _object(source).get(key, {})
-        if not isinstance(values, dict):
-            raise SetupError(f"{source}, {key}: expected a JSON object.")
-        merged.update({str(name): value for name, value in values.items()})
-    return merged
-
-
-def _custom_presets(base: Dict[str, object]) -> Dict[str, object]:
-    path = CUSTOM_PRESETS
-    if not path.is_file():
-        return {}
-    custom = _without_settings(_object(path))
-    duplicates = sorted(base.keys() & custom.keys())
-    if duplicates:
-        joined = ", ".join(duplicates)
-        raise SetupError(f"{path}: choose new names for custom presets: {joined}.")
-    for name, definition in custom.items():
-        if not isinstance(definition, dict):
-            raise SetupError(f"{path}, preset {name}: expected a JSON object.")
-    return custom
-
-
-def _custom_copies(base: Dict[str, object]) -> Dict[str, Dict[str, object]]:
-    """The editable presets that a new custom preset file starts with."""
-    copies: Dict[str, Dict[str, object]] = {}
-    for preset, definition in base.items():
-        if not isinstance(definition, dict):
-            continue
-        name = f"custom-{preset}"
-        index = 2
-        while name in base or name in copies:
-            name = f"custom-{preset}-{index}"
-            index += 1
-        copies[name] = dict(definition)
-    return copies
-
-
 def _read_rebuild_rules() -> Dict[str, object]:
-    return _object(REBUILD_POLICY) if REBUILD_POLICY.is_file() else {}
+    return compile_presets.read_object(REBUILD_POLICY) if REBUILD_POLICY.is_file() else {}
 
 
 def _rebuild_rule(preset: str) -> str:
@@ -1289,35 +942,16 @@ def _ask_build_without_lto(preset: str) -> bool:
         return True
 
 
-def _nuitka_option(key: str, item: str) -> str:
-    """The Nuitka option for one entry of a structured settings list."""
-    flags = {
-        "plugins": "enable-plugin",
-        "include_packages": "include-package",
-        "include_package_data": "include-package-data",
-        "include_data_files": "include-data-files",
-        "include_data_dirs": "include-data-dir",
-    }
-    return f"--{flags[key]}={item}"
+# --- Private helpers ---
 
 
-def _pyinstaller_option(key: str, item: str) -> str:
-    """The PyInstaller option for one entry of a structured settings list."""
-    if key == "plugins":
-        raise SetupError("plugins are Nuitka plugins; PyInstaller finds its hooks itself. Remove them for this preset.")
-    if key == "include_packages":
-        return f"--collect-submodules={item}"
-    if key == "include_package_data":
-        return f"--collect-data={item}"
-    source, destination = item.split("=", 1)
-    # PyInstaller reads relative sources from its spec folder, so they are made absolute here.
-    data = Path(source) if Path(source).is_absolute() else Path(paths.PYTHON_SCRIPTS_DIR) / source
-    if key == "include_data_dirs":
-        return f"--add-data={data}{os.pathsep}{destination}"
-    # Nuitka names the target file; PyInstaller names only its folder and keeps the file name.
-    target = Path(destination)
-    if target.name != data.name:
-        raise SetupError(
-            f"include_data_files {item}: PyInstaller keeps the file name; use the same name on both sides."
-        )
-    return f"--add-data={data}{os.pathsep}{target.parent.as_posix() or '.'}"
+def _written_text(file: Path, seconds: float = 3) -> str:
+    """The text of a file another process has just created, once it has written it."""
+    end = time.monotonic() + seconds
+    text = ""
+    while time.monotonic() < end:
+        before, text = text, file.read_text(encoding="utf-8", errors="replace")
+        if text and text == before:
+            break
+        time.sleep(0.1)
+    return text

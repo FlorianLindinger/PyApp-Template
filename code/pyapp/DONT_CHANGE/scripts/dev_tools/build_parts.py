@@ -128,7 +128,7 @@ def start():
         storage = data_storage(
             locations(INFO["user_state_id"] or NAME, mode, generated, installed, app_name=NAME),
             interactive=not worker, settings_files=settings_files, compare_profiles=bool(INFO["user_state_id"]),
-            log_folders=log_folders,
+            log_folders=log_folders, default_settings=SETTINGS_CONTENTS,
         )
     except UserStateCancelled:
         raise SystemExit(0) from None

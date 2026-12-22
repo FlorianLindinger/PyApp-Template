@@ -453,7 +453,7 @@ desktop checks in the [release checklist](../docs/RELEASE_CHECKLIST.md).
 | `maintain/setup_test_pc.bat` | Prepares a new PC for all checks and says what you have to do yourself. See [A new PC](#a-new-pc). |
 | `maintain/setup_windows_vm.bat` | Opens the VM setup menu. Also accepts `-WindowsIso PATH`, `-Guest` or `-Snapshot` for [clean Windows testing](#prepare-the-guest-once). |
 | `maintain/release.bat [patch\|minor\|major\|X.Y.Z]` | Checks that a release is possible, runs `check_all` (including the [clean Windows test](#clean-windows-11) on the candidate ZIP for a full release. `--quick` runs only the quick checks), sets `LAUNCHER_VERSION`, saves the `PROTECTED_*` lists of `pyapp_settings.py` in `data/protected_baseline.json` (until the next MAJOR version the tests refuse to take an entry off), turns the `## unreleased` changelog section into `## <version> - <date>` and writes a zip of the tracked `DONT_CHANGE` files to `pyapp_tools/maintain/zip_releases` (ignored by Git except its `.gitignore`). Without a version it only checks. It refuses uncommitted changes unless you pass `--allow-dirty`, and commits nothing. It does not offer to run again. Also available as `link - release.cmd` in `pyapp_tools`. |
-| `maintain/update_project_files.bat [--check]` | Makes `data/project_files` (what `Create missing project files.cmd` copies) match the files Git tracks outside `DONT_CHANGE`, without the `.ico` files: adds, replaces and removes files. Run it after changing a file outside `DONT_CHANGE` and commit both together. `--check` only lists the differences (exit code 1), as the `check_all` step "Project files copy" does. Does nothing in an app made from the template. |
+| `maintain/update_project_files.bat [--check]` | Makes `data/project_files` (what `Create missing project files.cmd` copies) match the files Git tracks outside `DONT_CHANGE`, without the `.ico` files: adds, replaces and removes files. Also rewrites `code/pyapp/DEVELOPER_SETTINGS_EXPLANATION.md`, the table of all settings, from `data/developer_settings_default.py`. Run it after changing a file outside `DONT_CHANGE` or the settings and commit both together. `--check` only lists the differences (exit code 1), as the `check_all` step "Project files copy" does. Does nothing in an app made from the template. |
 | `maintain/regenerate_jump_list_icons.bat` | Rebuilds the bundled jump list ICOs from the dedicated jump list PNGs and shared overlay PNGs using the standard icon renderer. |
 | `maintain/make_import_map.bat` | Regenerates `data/import_to_package.txt`, the import name to PyPI project list that `find_imports` uses for packages that aren't installed yet. Needs internet and takes a few minutes; progress is cached in `DONT_CHANGE/tmp`, so an interrupted run continues. Cached projects older than 30 days are read again. Options: `--count` (default 8000), `--workers`, `--output`, `--cache`, `--max-age-days`, `--refresh` (read every project again). |
 | `maintain/enable_git_hooks.bat [--off]` | Turns both hooks on (or off) for this clone and for every later clone of the same repository on this PC: it sets `core.hooksPath` here and adds an `includeIf "hasconfig:remote.*.url:<this origin>**"` to your global Git configuration that points to `~/.gitconfig-pyapp-hooks` (Git 2.36+). Clones of other repositories and other PCs are not affected; Setup never changes Git settings, so people who clone the template do not get the hooks. In VS Code, the popup shows the hook's leading summary; full diagnostics are under **Show Command Output** (or View → Output → Git). |
@@ -544,9 +544,10 @@ run locally. Merges on GitHub use the repository's own checks.
 The template's own workflows (`.github/workflows/pyapp-template-launcher-tests.yml` and
 `pyapp-template-fresh-clone.yml`) run only for pushes and pull requests to `main`, on purpose: work on
 `dev` is checked by the pre-push hook and reaches CI through a pull request into `main`. Their actions
-are pinned by release tag, not by commit SHA. Changing a workflow also needs its new digest in
+are pinned by commit SHA, with the release in a comment; change both together. Changing a workflow
+also needs its new digest in
 `KNOWN_TEMPLATE_WORKFLOWS` (`scripts/github/template_workflows.py`), and changing
-`.github/CONTRIBUTING.md` one in `KNOWN_CONTRIBUTING`.
+`.github/CONTRIBUTING.md` or `.github/SECURITY.md` one in `KNOWN_GUIDES`.
 
 `pyapp-template-compile.yml` runs `test_compilation_presets` for pushes to `main`: it builds every preset and starts
 the result. GitHub's Windows has Visual Studio, so this also tests Microsoft's compiler; a PC without it tests zig.
@@ -556,7 +557,7 @@ the result. GitHub's Windows has Visual Studio, so this also tests Microsoft's c
 only runs when started by hand: raise `version` in `cli/pyproject.toml`, merge to `main`, then Actions >
 "Publish the command pyapp-template on PyPI" > Run workflow. Started on another branch, it builds and tries the
 package but uploads nothing. PyPI trusts this workflow file together with the GitHub environment `pypi`
-(trusted publishing), so there is no token; renaming either needs the same change in the project's settings on
+(trusted publishing), so there is no token. The environment accepts only the branch `main`; renaming either needs the same change in the project's settings on
 PyPI. A version on PyPI cannot be replaced, only followed by a higher one.
 
 Use the [release checklist](../docs/RELEASE_CHECKLIST.md) to record the candidate commit, automated results,

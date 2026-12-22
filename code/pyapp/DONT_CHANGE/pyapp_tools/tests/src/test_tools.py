@@ -290,6 +290,7 @@ class CleanWindowsTests(unittest.TestCase):
         calls: List[Tuple[str, ...]] = []
         output = root / "online"
         disabled: Set[str] = set()
+        clone_folders: List[Path] = []
         clock = iter(range(0, 100, 3))
 
         def fake_vbox(command: List[str], **kwargs: object):
@@ -303,6 +304,10 @@ class CleanWindowsTests(unittest.TestCase):
             calls.append((op, *args))
             if op == "clonevm" and case == "clone failed":
                 return mock.Mock(returncode=1, stderr="no snapshot")
+            if op == "clonevm":  # VirtualBox leaves this folder when the clone is deleted
+                logs = Path(args[args.index("--basefolder") + 1], args[args.index("--name") + 1], "Logs")
+                logs.mkdir(parents=True)
+                clone_folders.append(logs.parent)
             if op == "sharedfolder" and "PyAppInput" in args:
                 share = Path(args[args.index("--hostpath") + 1])
                 self.assertEqual(args[-4:], ["--readonly", "--automount", "--auto-mount-point", "Y:"])
@@ -354,6 +359,7 @@ class CleanWindowsTests(unittest.TestCase):
         self.assertEqual(calls[0][:4], ("clonevm", "Source VM", "--snapshot", "Automated-Testing"))
         clone = calls[0][calls[0].index("--uuid") + 1]
         clones = [call[call.index("--uuid") + 1] for call in calls if call[0] == "clonevm"]
+        self.assertFalse([folder for folder in clone_folders if folder.exists()])
         if case == "wrong portable":
             self.assertEqual(len(clones), 1)
         if case in ("pass", "network enabled", "offline failed", "desktop failed"):

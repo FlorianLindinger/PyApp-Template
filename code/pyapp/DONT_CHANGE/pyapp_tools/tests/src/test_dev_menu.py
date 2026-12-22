@@ -16,7 +16,7 @@ from unittest import mock
 
 import project_location  # also makes this checkout's code importable
 from pyapp.DONT_CHANGE.scripts import console_tools
-from pyapp.DONT_CHANGE.scripts.dev_tools import app_checks, app_tests, common, compilation, linux_build
+from pyapp.DONT_CHANGE.scripts.dev_tools import app_checks, app_tests, common, compilation, compile_presets, linux_build
 from pyapp.DONT_CHANGE.scripts.dev_tools import main as dev_tools
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 
@@ -45,8 +45,8 @@ class MenuTests(unittest.TestCase):
                     self.assertIn(name.ljust(24), row.line)
                     self.assertNotIn(".exe", row.line)
                 names |= {row.arguments[-1] for row in rows}
-        base = compilation._base_presets()
-        self.assertEqual(names, {name for name, value in compilation._windows_presets().items() if name in base})
+        base = compile_presets.base_presets()
+        self.assertEqual(names, {name for name, value in compile_presets.windows_presets().items() if name in base})
         self.assertEqual(
             [entry.command for title, _ in dev_tools.COMPILATION_GROUPS for entry in groups[title]],
             [name for _, group in dev_tools.COMPILATION_GROUPS for name in group],
@@ -144,26 +144,26 @@ class MenuTests(unittest.TestCase):
         explorer.assert_called_once_with(str(program.parent), str(program), new_window=True)
 
     def test_the_copies_have_the_order_of_their_originals_and_other_presets_follow(self):
-        base = compilation._base_presets()
+        base = compile_presets.base_presets()
         own = {
             "mine": {"mode": "onefile", "variant": "browser"},
             "old-folder": {"mode": "standalone"},
-            **{name: {**copy, "lto": "changed"} for name, copy in compilation._custom_copies(base).items()},
+            **{name: {**copy, "lto": "changed"} for name, copy in compile_presets.custom_copies(base).items()},
         }
-        with mock.patch.object(compilation, "_custom_presets", return_value=own):
-            groups = dict(compilation.preset_menu_groups())
+        with mock.patch.object(compile_presets, "_custom_presets", return_value=own):
+            groups = dict(compile_presets.preset_menu_groups())
             single = [name for name, _, _ in groups["Windows Browser · Presets"]]
             yours = [name for name, _, _ in groups["Windows Browser · Custom"]]
         self.assertEqual(yours, [*(f"custom-{name}" for name in single), "mine"])
 
     def test_unchanged_copies_are_hidden_unless_one_is_the_default(self):
-        copies = compilation._custom_copies(compilation._base_presets())
-        with mock.patch.object(compilation, "_custom_presets", return_value=copies):
+        copies = compile_presets.custom_copies(compile_presets.base_presets())
+        with mock.patch.object(compile_presets, "_custom_presets", return_value=copies):
             for default in ("nuitka-exe", "custom-nuitka-exe"):
                 with self.subTest(default=default), mock.patch.object(
-                    compilation, "configured_preset", return_value=default
+                    compile_presets, "configured_preset", return_value=default
                 ):
-                    groups = compilation.preset_menu_groups()
+                    groups = compile_presets.preset_menu_groups()
                     shown = [row[0] for title, rows in groups if "Custom" in title for row in rows]
                     self.assertEqual(shown, [default] if default in copies else [])
 
@@ -378,7 +378,9 @@ class MenuTests(unittest.TestCase):
                     encoding="utf-8",
                 )
                 script = str(Path(app_tests.__file__).with_name("suite_runner.py"))
-                extra = ["discover", "-s", folder] if framework == "unittest" else ["-p", "no:cacheprovider", folder]
+                # --rootdir: pytest would also look at the temporary folder's other content, which other tests delete.
+                pytest_options = ["-p", "no:cacheprovider", f"--rootdir={folder}", folder]
+                extra = ["discover", "-s", folder] if framework == "unittest" else pytest_options
                 result = subprocess.run(  # noqa: S603
                     [sys.executable, "-B", script, "all", framework, *extra],
                     env={**os.environ, "PYAPP_TEST_PROGRESS": str(target)},

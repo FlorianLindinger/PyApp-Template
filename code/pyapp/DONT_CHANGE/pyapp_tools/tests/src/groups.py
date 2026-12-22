@@ -62,6 +62,8 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
     # The Git hooks and the checks they run.
     "git": (
         "test_git_snapshots.py",
+        "test_app_gate.py",
+        "test_app_gate_settings.py",
         "test_settings_snapshots.py",
         "test_git.py",
         "test_app_hooks.py",
@@ -76,7 +78,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
     # Static checks of the shipped files: Python 3.8, line endings, references, what must stay stable.
     "files": ("test_files.py", "test_python38.py", "test_template_contract.py"),
     # Real uv, PyPI and a second Python download: skipped unless PYAPP_SLOW_TESTS=1 (run_slow.bat).
-    "slow": ("test_dev_tools_real_uv.py",),
+    "slow": ("test_dev_tools_real_uv.py", "test_real_download.py"),
 }
 
 

@@ -17,6 +17,7 @@ from typing import Dict, Optional, Tuple
 from project_location import DONT_CHANGE
 
 SCRIPT = DONT_CHANGE / "scripts" / "actions" / "start_without_launcher.py"
+NO_CACHES = shutil.ignore_patterns("__pycache__")  # other tests write there at the same time
 LINUX_START = DONT_CHANGE.parent / "fallback_start" / "Start without launcher --LINUX.sh"
 
 APP = """\
@@ -149,7 +150,7 @@ class FallbackStartTests(unittest.TestCase):
                 (code / "app" / "run.py").write_text("import settings\nprint('volume', settings.volume)\n", "utf-8")
                 if not damaged:
                     helpers = code / "pyapp" / "DONT_CHANGE" / "scripts" / "standalone"
-                    shutil.copytree(DONT_CHANGE / "scripts" / "standalone", helpers)
+                    shutil.copytree(DONT_CHANGE / "scripts" / "standalone", helpers, ignore=NO_CACHES)
                 status, output = self.start(code)
                 if damaged:
                     self.assertIn("cannot find the user settings", output)
@@ -160,6 +161,23 @@ class FallbackStartTests(unittest.TestCase):
                 file = (code if mode == "portable" else data) / "settings.py"
                 file.write_text("volume = 70\n", encoding="utf-8")
                 self.assertIn("volume 70", self.start(code)[1])
+
+    def test_a_blocked_data_folder_uses_the_settings_in_the_project(self):
+        for mode, used in (("prompt_installed", True), ("installed", False)):
+            with self.subTest(mode=mode):
+                code = self.project(f'main_script_path = "../app/run.py"\nuser_state_mode = "{mode}"\n')
+                blocker = code.parent / "blocked"
+                blocker.write_text("", encoding="utf-8")
+                with (code / "pyapp" / "developer_settings.py").open("a", encoding="utf-8") as file:
+                    file.write(f"user_data_folder = {str(blocker / 'data')!r}\n")
+                (code / "pyapp" / "default_settings.py").write_text("volume = 3\n", encoding="utf-8")
+                (code / "app" / "run.py").write_text("import settings\nprint('volume', settings.volume)\n", "utf-8")
+                helpers = code / "pyapp" / "DONT_CHANGE" / "scripts" / "standalone"
+                shutil.copytree(DONT_CHANGE / "scripts" / "standalone", helpers, ignore=NO_CACHES)
+                output = self.start(code)[1]
+                self.assertIn("could not be created", output)
+                self.assertEqual("volume 3" in output, used, output)
+                self.assertEqual((code / "settings.py").is_file(), used)
 
     def test_requirement_names(self):
         requirement_names = runpy.run_path(str(SCRIPT))["requirement_names"]

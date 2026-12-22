@@ -14,6 +14,7 @@ import textwrap
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple, cast
@@ -27,7 +28,13 @@ from project_location import DONT_CHANGE
 from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
 from pyapp.DONT_CHANGE.scripts import compiled_lifecycle
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, license_texts
+from pyapp.DONT_CHANGE.scripts.dev_tools import (
+    build_jump_list,
+    build_parts,
+    compilation,
+    compile_presets,
+    license_texts,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import named_modules
 from pyapp.DONT_CHANGE.scripts.standalone import (
     app_logs,
@@ -580,14 +587,21 @@ class BuildParts(unittest.TestCase):
             tkinter.Tk().destroy()
         except Exception as error:
             self.skipTest(f"no Tk window: {error}")
-        for backend, size in (("pyinstaller", (560, 300)), ("nuitka", (648, 388))):
-            with self.subTest(backend), tempfile.TemporaryDirectory() as folder:
-                options = build_parts._splash_options(build_parts.Parts("App"), Path(folder), backend)
+        sizes = {"pyinstaller": (560, 300), "nuitka": (648, 388)}
+        folders = {backend: self.folder / backend for backend in sizes}
+        for folder in folders.values():
+            folder.mkdir()
+        parts = build_parts.Parts("App")
+        with ThreadPoolExecutor() as pool:  # drawing one takes several seconds
+            drawn = {name: pool.submit(build_parts._splash_options, parts, folders[name], name) for name in sizes}
+        for backend, size in sizes.items():
+            options = drawn[backend].result()
+            with self.subTest(backend):
                 self.assertTrue(options[0].startswith(build_parts.SPLASH_OPTIONS[backend]))
                 picture = Path(options[0].split("=", 1)[1]).read_bytes()
                 self.assertEqual(picture[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual((int.from_bytes(picture[16:20], "big"), int.from_bytes(picture[20:24], "big")), size)
-                hook = Path(folder, "hooks", f"hook-{build_parts.PACKAGE}.py")
+                hook = Path(folders[backend], "hooks", f"hook-{build_parts.PACKAGE}.py")
                 self.assertEqual(hook.is_file(), backend == "pyinstaller")
                 if hook.is_file():
                     self.assertIn("pyapp_move_bar", hook.read_text(encoding="utf-8"))
@@ -728,17 +742,17 @@ class BuildParts(unittest.TestCase):
     def test_relative_pictures_start_at_the_code_folder_like_the_data_files(self):
         settings = self.folder / "settings.json"
         settings.write_text(json.dumps({"extra_args": ["--splash=own.png"]}), encoding="utf-8")
-        build = compilation.load_options("pyinstaller-exe", None, None, settings)
+        build = compile_presets.load_options("pyinstaller-exe", None, None, settings)
         self.assertIn(f"--splash={Path(compilation.paths.PYTHON_SCRIPTS_DIR) / 'own.png'}", build.extra_args)
 
     def test_the_logs_setting(self):
         settings = self.folder / "settings.json"
         for content, expected in (("{}", True), ('{"logs": false}', False)):
             settings.write_text(content, encoding="utf-8")
-            self.assertIs(compilation.load_options("nuitka-exe", None, None, settings).logs, expected)
+            self.assertIs(compile_presets.load_options("nuitka-exe", None, None, settings).logs, expected)
         settings.write_text('{"logs": "yes"}', encoding="utf-8")
         with self.assertRaisesRegex(compilation.SetupError, "logs"):
-            compilation.load_options("nuitka-exe", None, None, settings)
+            compile_presets.load_options("nuitka-exe", None, None, settings)
 
     @unittest.skipUnless(os.name == "nt", "Windows programs")
     def test_the_start_test_notices_a_broken_program(self):
@@ -762,6 +776,11 @@ class BuildParts(unittest.TestCase):
         report.parent.mkdir()
         code = f"import time; open({str(report)!r}, 'w').write('ValueError: wrong'); time.sleep(60)"
         with self.assertRaisesRegex(compilation.SetupError, "ValueError: wrong"):
+            start(code)
+        # The log exists before its text: as when the PC is busy.
+        report.unlink()
+        code = f"import time; f = open({str(report)!r}, 'w'); time.sleep(1); f.write('ValueError: late'); f.close(); time.sleep(60)"
+        with self.assertRaisesRegex(compilation.SetupError, "ValueError: late"):
             start(code)
 
     def test_license_texts_of_the_packages_are_complete(self):

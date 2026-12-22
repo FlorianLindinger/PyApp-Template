@@ -13,7 +13,7 @@ See [startup](README.md#what-happens-when-you-start-the-app) and [file map](READ
 - Keep launcher code Python 3.8 compatible and standard-library only. It runs before package
   installation. `scripts/app_api_support.py` also runs under the app's Python.
 - Limit `scripts/config.py` top-level imports to modules available in the snapshot fixture
-  (`copy_app_checker` in `pyapp_tools/tests/src/test_git_snapshots.py`).
+  (`copy_app_checker` in `pyapp_tools/tests/src/snapshot_fixture.py`).
 - Put private helpers below `# --- Private helpers ---` unless needed at import. Use NumPy docstrings.
 - Preserve line endings per file (`.bat` and `.cmd` require CRLF). Prefer byte edits.
   Windows files hidden by `hide_root_items` can reject `"w"`. Use `"r+b"` and truncate.

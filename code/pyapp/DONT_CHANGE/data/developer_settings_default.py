@@ -39,6 +39,7 @@ user_state_id: str = f"{program_name}"
 # One storage choice for user settings, logs, crash logs and the GUI profile.
 # "prompt_installed" uses installed storage unless both copies differ and you choose portable.
 # "prompt_portable" uses portable storage unless both copies differ and you choose installed.
+# If the location cannot be written, both use the other one for that run.
 # "installed" and "portable" always use the selected location. "prefer_installed" and "prefer_portable"
 # fall back if the preferred settings, profile or enabled log folders cannot be written.
 user_state_mode: str = "prompt_installed"
@@ -235,8 +236,8 @@ desktop_shortcuts: List[str] = []
 # region Logging and crash files
 
 # --- Logging and prints ---
-# Write a log file (location: log_path below). Logging turns stdout/stderr into pipes,
-# so turn the terminal one off if the app needs a real console (TTY):
+# Write a log file into the folder "logs" (in user_data_folder; in portable mode in the project folder).
+# Logging turns stdout/stderr into pipes, so turn the terminal one off if the app needs a real console (TTY):
 enable_log_for_terminal_start = True
 # Without a terminal, the log is the only place where prints end up:
 enable_log_for_no_terminal_start = True
@@ -245,17 +246,10 @@ enable_log_for_no_terminal_start = True
 print_prefix = ""
 input_prefix = ""
 
-# --- Log files ---
-# Accepts strftime codes, e.g. "log_%Y-%m-%d_%H-%M-%S.txt". "" to disable.
-# Installed mode uses the filename in user_data_folder/logs. Portable mode uses this full path.
-log_path = "..\\..\\logs\\log_%Y-%m-%d_%H-%M-%S.txt"
-
 # --- Crash logs ---
-# A text file with the error report, written after every failure and after Ctrl+C. It also has everything the app printed, if logging is on.
+# A text file with the error report in the folder "crash logs" (next to "logs"), written after every failure and
+# after Ctrl+C. It also has everything the app printed, if logging is on.
 enable_crash_log = True
-# Accepts strftime codes, e.g. "crash_log_%Y-%m-%d_%H-%M-%S.txt". "" to disable.
-# Installed mode uses the filename in user_data_folder/crash logs. Portable mode uses this full path.
-crash_log_path = "..\\..\\crash logs\\crash_log_%Y-%m-%d_%H-%M-%S.txt"
 
 # endregion
 
@@ -513,10 +507,6 @@ hide_root_items: Dict[str, bool] = {
 # False: the log is removed when the app printed nothing and ended successfully. True: it stays and tells
 # when the app ran, and for how long.
 keep_log_without_prints = False
-# A relative log_path starts at: False = this file, True = the folder of the starting shortcut.
-log_path_is_relative_to_start_folder_if_relative = False
-# A relative crash_log_path starts at: False = this file, True = the folder of the starting shortcut.
-crash_log_path_is_relative_to_start_folder_if_relative = False
 # Text added before each print and input in the log file (same format as print_prefix):
 log_print_prefix = "%y-%m-%d %H:%M | "
 log_input_prefix = ""

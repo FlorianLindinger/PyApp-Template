@@ -352,7 +352,7 @@ def issue_form_url(s: Any, report: Dict[str, Any], template: bool = False) -> st
         issues.VERSION_FIELD: issues.version_line(_crash_system_lines(s, report)),
         "log": shareable_report(report),  # last: shortened first when the address gets too long
     }
-    title = error_summary(report, limit=120)
+    title = error_summary(report, limit=1000)  # new_issue_url cleans it before it is shortened
     return (
         issues.template_issue_url("bug", title, fields) if template else issues.new_issue_url(s, "bug", title, fields)
     )

@@ -15,7 +15,7 @@ import time
 import traceback
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Set, Tuple
 
 DONT_CHANGE = Path(__file__).resolve().parents[1]
 # Forwarded starts: a listener file per running app, and one small JSON file per forwarded start.
@@ -24,6 +24,7 @@ FORWARD_DIR = DONT_CHANGE / "tmp" / "forwarded"
 PROGRESS_STATES = {"none": 0, "indeterminate": 1, "normal": 2, "error": 4, "paused": 8}
 
 
+_noted_failures: Set[str] = set()  # note_failure
 _shutdown_thread: Optional[threading.Thread] = None
 _shutdown_folder: Optional[Path] = None
 _shutdown_done = threading.Event()
@@ -172,6 +173,19 @@ def own_gui_window() -> int:
     return found[0] if found else 0
 
 
+def note_failure(context: str) -> None:
+    """Record why a pyapp_api function returns its neutral value: once per context, in diagnostics.log.
+
+    A compiled program has no such log.
+    """
+    if context in _noted_failures or "pyapp_build" in sys.modules:
+        return
+    _noted_failures.add(context)  # e.g. set_progress in a loop must not fill the log
+    from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
+
+    note_ignored("pyapp_api: " + context)
+
+
 def with_taskbar(action: Callable[[Any, Any, int], None]) -> bool:
     """Run action(taskbar, interface, hwnd) with Windows' ITaskbarList3; False if not possible.
 
@@ -250,6 +264,7 @@ def with_taskbar(action: Callable[[Any, Any, int], None]) -> bool:
             com.co_uninitialize(initialized)
         return True
     except Exception:
+        note_failure("taskbar progress or badge")
         return False
 
 

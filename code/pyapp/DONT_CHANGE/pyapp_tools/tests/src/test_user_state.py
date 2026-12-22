@@ -494,6 +494,37 @@ class UserStateTests(unittest.TestCase):
                 fallback.rmdir()
         self.assertEqual(self.open("prefer_installed").path, self.global_ / "gui-state.json")
 
+    def test_prompt_modes_use_the_other_location_when_the_preferred_one_is_blocked(self):
+        choose = mock.Mock()
+        files = (self.root / "project" / "settings.py", self.global_ / "settings.py")
+        for mode, target, expected in (
+            ("prompt_installed", self.global_, "portable"),
+            ("prompt_portable", self.local, "installed"),
+        ):
+            with self.subTest(mode=mode), mock.patch("sys.stderr", io.StringIO()) as shown:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("Blocks the directory", encoding="utf-8")
+                paths = user_state.StatePaths(self.local, self.global_, mode)
+                selected = user_state.data_storage(paths, interactive=True, choose=choose, settings_files=files)
+                self.assertEqual(selected.mode, expected)
+                self.assertIn(str(target), shown.getvalue())
+                target.unlink()
+        # Checking creates nothing, and with no writable location the preferred one stays selected.
+        self.assertFalse(self.local.exists() or self.global_.exists() or files[0].parent.exists())
+        with mock.patch.object(user_state, "_check_creatable", side_effect=PermissionError("denied")):
+            self.assertEqual(user_state.data_storage(paths, settings_files=files).mode, "portable")
+        choose.assert_not_called()
+
+    def test_unchanged_shipped_settings_are_no_conflict(self):
+        files = (self.root / "project" / "settings.py", self.global_ / "settings.py")
+        for file, text in zip(files, (b"volume = 3\r\n", b"volume = 70\n")):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(text)
+        paths = user_state.StatePaths(self.local, self.global_, "prompt_installed")
+        for shipped, expected in ((b"volume = 3\n", "installed"), (b"volume = 1\n", "prompt_installed")):
+            selected = user_state.data_storage(paths, settings_files=files, default_settings=shipped)
+            self.assertEqual(selected.mode, expected)
+
     def test_prompt_copies_a_single_existing_profile_to_the_preferred_location(self):
         choose = mock.Mock()
         local = self.open("prompt_portable", defaults={"width": 10}, choose=choose)

@@ -146,6 +146,10 @@ def check_update(app: Path, root: Path, marker: Path) -> None:
     if not any(app.glob("*.lnk")):
         raise RuntimeError("The app has no shortcuts after the update.")
     start("after the update")
+    # The app keeps its data in the installed folder now, with the settings the user had before.
+    moved, project_settings = fresh.installed_data_root(marker) / "settings.py", app / "code/settings.py"
+    if not moved.is_file() or moved.read_bytes() != project_settings.read_bytes():
+        raise RuntimeError(f"The user's settings were not taken over to {moved}.")
 
 
 def check_app_update(app: Path, root: Path, marker: Path, shipped: List[str]) -> None:

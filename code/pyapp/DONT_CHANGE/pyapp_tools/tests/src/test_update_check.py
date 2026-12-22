@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import io
 import json
 import os
@@ -12,6 +14,7 @@ import tempfile
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Dict, List, Optional
 from unittest import mock
@@ -104,6 +107,38 @@ class UpdateCheckTests(unittest.TestCase):
                 self.assertIsNone(release)
                 self.assertIn(expected, problem)
         self.assertIn("not a GitHub repository", update_check.fetch_release("not a repository")[1])
+
+    def test_the_launcher_download_is_compared_with_githubs_checksum(self):
+        data = b"the archive"
+        address = "https://example.com/launcher.zip"
+        good = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "release.zip"
+            for digest, content, problem in (
+                ("sha256:" + "0" * 64, data, "wrong checksum"),
+                ("sha256:" + good, IncompleteRead(b"the"), "download failed"),
+                ("sha256:" + good, data, ""),
+                (None, data, ""),  # GitHub's archive of a tag has none
+            ):
+                release = {
+                    "tag_name": "v3.0.0",
+                    "assets": [{"name": "launcher.zip", "browser_download_url": address, "digest": digest}],
+                }
+                answers = [mock.MagicMock(), mock.MagicMock()]
+                answers[0].__enter__.return_value.read.return_value = json.dumps(release).encode()
+                answers[1].__enter__.return_value.read.side_effect = [content]
+                with self.subTest(digest=digest, problem=problem), mock.patch(
+                    "urllib.request.urlopen", side_effect=answers
+                ), contextlib.redirect_stdout(io.StringIO()) as output:
+                    if problem:
+                        with self.assertRaisesRegex(SetupError, problem):
+                            update_launcher._download_latest(target)
+                        self.assertFalse(target.exists())
+                    else:
+                        update_launcher._download_latest(target)
+                        self.assertEqual(target.read_bytes(), data)
+                        self.assertEqual("no checksum" in output.getvalue(), digest is None)
+                        target.unlink()
 
     def test_same_or_older_releases_are_not_shown(self):
         with mock.patch.object(update_check.paths, "LAUNCHER_VERSION", "2.0.0"):

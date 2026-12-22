@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import os
 import re
 import shutil
@@ -19,11 +20,19 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Set
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.console_tools import finish_tool, print_fields, print_heading, print_info, print_success
+from pyapp.DONT_CHANGE.scripts.console_tools import (
+    finish_tool,
+    print_fields,
+    print_heading,
+    print_info,
+    print_success,
+    print_warn,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.github.update_check import fetch_latest, version_key
@@ -206,9 +215,14 @@ def _download_latest(target: Path) -> Path:
     request = urllib.request.Request(latest["zip"], headers={"User-Agent": "PyApp-Template-update"})  # noqa: S310
     try:
         with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:  # noqa: S310
-            target.write_bytes(response.read())
-    except OSError as error:
-        raise SetupError(f"The download failed: {error}") from error
+            data = response.read()
+    except (OSError, HTTPException) as error:  # HTTPException: the connection ended early
+        raise SetupError(f"The download failed, nothing was changed: {error}") from error
+    if not latest.get("sha256"):
+        print_warn("GitHub reports no checksum for this file, so the download could not be compared with it.")
+    elif hashlib.sha256(data).hexdigest() != latest["sha256"]:
+        raise SetupError("The downloaded file is damaged (wrong checksum); nothing was changed. Try again.")
+    target.write_bytes(data)
     return target
 
 

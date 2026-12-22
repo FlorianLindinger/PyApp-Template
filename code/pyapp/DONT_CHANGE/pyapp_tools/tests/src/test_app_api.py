@@ -240,6 +240,19 @@ class WithoutLauncherTests(unittest.TestCase):
             self.assertEqual(closed, [True])
             asked.assert_called_once()
 
+    def test_a_failing_function_records_the_reason_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "diagnostics.log"
+            with mock.patch("pyapp.DONT_CHANGE.scripts.diagnostics.DIAGNOSTICS_LOG_PATH", str(log)), mock.patch.object(
+                app_api, "_launched", True
+            ), mock.patch.object(app_api.support, "_noted_failures", set()), mock.patch.object(
+                app_api.support, "instance_count", side_effect=OSError("registry unreadable")
+            ):
+                self.assertEqual([app_api.instance_count(), app_api.instance_count()], [0, 0])
+            text = log.read_text(encoding="utf-8")
+        self.assertEqual(text.count("pyapp_api: instance_count"), 1)
+        self.assertIn("registry unreadable", text)
+
     def test_instance_count_counts_the_running_launcher_records(self):
         from pyapp.DONT_CHANGE.scripts import runtime_state
 
@@ -377,6 +390,26 @@ class WithoutLauncherTests(unittest.TestCase):
         self.assertIn("App: Example", text)
         self.assertNotIn("Last output", issues.problem_report("feature", system={}, output=output))
         self.assertEqual(issues.problem_report("bug", system={}, output=output, lines=1).count("\n"), 1)
+
+    def test_home_folders_with_spaces_are_removed_completely(self):
+        from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import clean_text
+
+        users = "C:\\" + "Users\\"
+        with mock.patch.dict(os.environ, {"USERPROFILE": users + "Anna Maria Beck", "HOME": "/data/Anna Beck"}):
+            for text, expected in (
+                (users + "Other Person\\x.txt", "%USERPROFILE%\\x.txt"),
+                (repr(users + "Other Person\\x.txt"), "'%USERPROFILE%\\\\x.txt'"),
+                ((users + "Other Person\\x.txt").replace("\\", "/"), "%USERPROFILE%/x.txt"),
+                (users + "bob and D:\\y", "%USERPROFILE% and D:\\y"),
+            ):
+                self.assertEqual(clean_text(text), expected)
+            home = os.environ["USERPROFILE" if os.name == "nt" else "HOME"]
+            short = "%USERPROFILE%" if os.name == "nt" else "~"
+            # Also where no further folder tells where the name ends.
+            self.assertEqual(clean_text(f"No access: {home}"), f"No access: {short}")
+            self.assertEqual(clean_text(f"{home} is full"), f"{short} is full")
+            if os.name == "nt":
+                self.assertEqual(clean_text(repr(home).upper()), "'%USERPROFILE%'")
 
     def test_report_issue_opens_the_prefilled_form_and_copies_the_full_report(self):
         from pyapp.DONT_CHANGE.scripts import app_api_support as api_support

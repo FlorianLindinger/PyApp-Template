@@ -2,12 +2,44 @@
 
 What changed for people who update their apps. [Versions](README.md#versions) explains the numbers.
 
-## unreleased
+## 2.0.0 - unreleased
 
+**What to do:** run `update-launcher --allow-major`, then Setup.
+
+**Settings and logs move to Documents.** If `developer_settings.py` of your app has no `user_state_mode`, its settings,
+logs and crash logs are now in `Documents/<program_name>`:
+
+- The next start copies the existing settings file there. The old file and logs stay in the project folder.
+  If you edit the old file later, the app asks which one to use.
+- The folders of a custom `log_path` or `crash_log_path` are no longer used, only their file names. The files go to
+  `Documents/<program_name>/logs` and `crash logs`.
+- `developer_settings.py` no longer lists `log_path`, `crash_log_path` and their two `..._is_relative_to_start_folder...`
+  settings. Values your app already sets still work: the full path in portable mode, the file name otherwise.
+- To keep everything where it was, add `user_state_mode = "portable"` to `developer_settings.py`, best before
+  the update. To use another folder than Documents, set `user_data_folder`.
+- If Documents cannot be written, for example because of Windows ransomware protection or an offline network folder,
+  the app uses the project folder for that run and says so.
+
+**New and changed**
+
+- Titles of prefilled GitHub issues are cleaned like the report. User names with spaces are removed completely.
+- `update-launcher` compares its download with the checksum GitHub reports. A download that ends early is a
+  clear message instead of a traceback.
+- The GitHub Actions of the workflows are pinned to commits, so a moved tag cannot change what they run.
+- Browser terminal: xterm.js 6. Full-screen programs that use synchronized output flicker less, and wrapped lines are
+  searched correctly. A program can show its progress as a bar and in the tab title (`ESC ] 9 ; 4 ; 1 ; 42 BEL`, as in
+  Windows Terminal) and copy text to the clipboard (OSC 52), but not read it. Alt+arrow keys reach the program as such
+  instead of as Ctrl+arrow keys.
+- New `code/pyapp/DEVELOPER_SETTINGS_EXPLANATION.md`: all settings in one table, to search. Setup adds it and keeps it at the
+  version of the launcher.
+- A `pyapp_api` function that returns `False` because of an error writes the reason to `tmp/diagnostics.log`.
+- The template has a security policy (`.github/SECURITY.md`). Setup removes it from apps, like the contributing guide.
+- The browser terminal's description says that everyone who can read the project folder can read its key.
 - **update-app** installs another release of your app in a downloaded copy, newer or older, and `--undo` goes back.
   *Check for updates* in the taskbar menu offers it to users, and the new entry *Change version* lists all releases.
-  Both show the installed version. Existing apps add `"change_version": "on"` to `taskbar_jump_list`. Only files your releases contain change; settings, data
-  and logs stay, also in portable mode. The new setting `keep_on_update` protects shipped files that users edit.
+  Both show the installed version. Existing apps add `"change_version": "on"` to `taskbar_jump_list`. Only files your
+  releases contain change; settings, data and logs stay, also in portable mode. The new setting `keep_on_update` protects shipped files that users edit.
+  A running app is closed once the user confirms, and from the taskbar menu the first window closes itself.
 - `pyapp_api.data_folder()` returns the folder for files the app saves. It follows `user_state_mode`.
 - The developer menu starts with the common tools. **All tools** lists the rest, and typing a name or a part of it
   works everywhere in it. Entries have readable names, and the ones that remove packages or shortcuts are orange.

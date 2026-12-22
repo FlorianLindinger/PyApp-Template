@@ -222,22 +222,49 @@ def data_storage(
     settings_files: Optional[Tuple[Path, Path]] = None,
     compare_profiles: bool = True,
     log_folders: Tuple[Sequence[Path], Sequence[Path]] = ((), ()),
+    default_settings: Optional[bytes] = None,
 ) -> StatePaths:
-    """Select storage, prompting only when both copies of a file disagree."""
+    """Select storage, prompting only when both copies of a file disagree.
+
+    Parameters
+    ----------
+    paths
+        The two locations and the requested mode.
+    interactive
+        Whether a dialog may ask, and a changed location is reported on stderr.
+    choose
+        Replaces the dialog.
+    settings_files
+        The portable and the installed settings file.
+    compare_profiles
+        Whether differing GUI profiles are a conflict.
+    log_folders
+        The portable and the installed log folders, checked by the "prefer" modes.
+    default_settings
+        The shipped settings. A copy that still equals them in the location not preferred is no conflict.
+    """
     if paths.mode in PREFERRED_MODES:
         return _prefer_writable(paths, settings_files, log_folders, check_profile=compare_profiles)
     if paths.mode not in PROMPT_MODES:
         return paths
 
+    fallback = _fallback_mode(paths, settings_files)
+    if fallback is not None:
+        mode, problem = fallback
+        selected = replace(paths, mode=mode)
+        if interactive:
+            print(f"Data folder not writable ({problem}). Using {selected.active} for this run.", file=sys.stderr)
+        return selected
+
     conflicts = []
     if settings_files is not None:
         portable, installed = settings_files
-        if (
-            portable.is_file()
-            and installed.is_file()
-            and (portable.read_bytes().replace(b"\r\n", b"\n") != installed.read_bytes().replace(b"\r\n", b"\n"))
-        ):
-            conflicts.append(f"Python settings:\nInstalled: {installed}\nPortable: {portable}")
+        if portable.is_file() and installed.is_file():
+            contents = [file.read_bytes().replace(b"\r\n", b"\n") for file in settings_files]
+            other = contents[0 if _preferred_mode(paths) == "installed" else 1]
+            unchanged = default_settings is not None and other == default_settings.replace(b"\r\n", b"\n")
+            if not unchanged and contents[0] != contents[1]:
+                conflicts.append(f"Python settings:\nInstalled: {installed}\nPortable: {portable}")
     if compare_profiles:
         portable_file, installed_file = _profile_sources(paths)
         if portable_file.is_file() and installed_file.is_file():
@@ -404,6 +431,27 @@ def _prefer_writable(
     raise OSError("Neither user data location is writable.\n" + "\n".join(problems))
 
 
+def _fallback_mode(paths: StatePaths, settings_files: Optional[Tuple[Path, Path]]) -> Optional[Tuple[str, OSError]]:
+    """The other location and the problem when only the preferred one of a prompt mode cannot be written."""
+    folders = {"installed": [paths.installed], "portable": [paths.portable]}
+    if settings_files is not None:
+        folders["portable"].append(settings_files[0].parent)
+    preferred = _preferred_mode(paths)
+    other = "portable" if preferred == "installed" else "installed"
+    try:
+        for folder in folders[preferred]:
+            _check_creatable(folder)
+        return None
+    except OSError as error:
+        problem = error
+    try:
+        for folder in folders[other]:
+            _check_creatable(folder)
+    except OSError:
+        return None  # the error names the preferred location
+    return other, problem
+
+
 def _profile_sources(paths: StatePaths) -> Tuple[Path, Path]:
     portable = _profile_source(
         paths.portable_file,
@@ -440,8 +488,28 @@ def _profile_version(path: Path) -> object:
 
 def _check_directory_writable(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryFile(dir=folder):
-        pass
+    _check_creatable(folder)
+
+
+def _check_creatable(folder: Path) -> None:
+    """Raise OSError when nothing can be written to a folder; a missing one is not created."""
+    # tempfile retries a denied folder about two billion times before Python 3.13.
+    name = f".pyapp-{uuid.uuid4().hex}"
+    for candidate in (folder, *folder.parents):
+        if not candidate.is_dir():
+            if candidate.exists():
+                raise NotADirectoryError(f"{candidate} is not a folder")
+            continue
+        probe = candidate / name
+        if candidate == folder:
+            with probe.open("xb"):
+                pass
+            probe.unlink()
+        else:
+            probe.mkdir()
+            probe.rmdir()
+        return
+    raise FileNotFoundError(f"{folder} cannot be reached")
 
 
 def _check_writable(path: Path) -> None:

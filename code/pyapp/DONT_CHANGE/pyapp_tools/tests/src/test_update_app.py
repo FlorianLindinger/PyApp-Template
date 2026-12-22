@@ -12,6 +12,7 @@ import tempfile
 import types
 import unittest
 import zipfile
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Dict, List, Optional
 from unittest import mock
@@ -24,6 +25,7 @@ from pyapp.DONT_CHANGE.scripts.github import update_check
 from pyapp.DONT_CHANGE.scripts.standalone import app_files
 
 SETTINGS = app_files.MARKER
+_real_download = update_app._download  # most tests replace it
 VERSION_1 = {
     SETTINGS: 'program_name = "App"\napp_version = "1.0.0"\n',
     "code/main.py": "print(1)\n",
@@ -102,7 +104,7 @@ class AppFilesTests(_Project):
 
     def test_changed_files_are_reported_and_keep_patterns_win(self):
         self.write({"code/main.py": "mine\n", "code/old/module.py": "mine\n", "code/presets/a.json": "mine\n"})
-        plan = app_files.plan_update(self.root, self.old.files, self.new.files, ["code\\presets"])
+        plan = app_files.plan_update(self.root, self.old.files, self.new.files, [".\\code\\presets"])
         self.assertEqual(plan.modified, ["code/main.py"])
         self.assertEqual(sorted(plan.kept), ["code/old/module.py", "code/presets/a.json"])
         self.apply(self.new, plan)
@@ -229,6 +231,7 @@ class UpdateCommandTests(_Project):
                 _self_contained_settings=mock.Mock(return_value={}),
                 _user_files=mock.Mock(return_value=[self.root / "code/settings.py"]),
                 _download=self.download,
+                _running=mock.Mock(return_value=False),
             ),
             mock.patch.object(update_app.paths, "BACKEND_DIR", str(self.root / "code/pyapp")),
             mock.patch.object(update_app, "update_repository", return_value="owner/app"),
@@ -308,8 +311,100 @@ class UpdateCommandTests(_Project):
     def test_an_app_started_meanwhile_stops_the_second_window(self):
         before = self.contents()
         with mock.patch.object(update_app, "refuse_mutation_while_running", side_effect=[None, SetupError("running")]):
-            self.assertIn("previous version is in place", self.run_tool())
+            self.assertIn("Nothing was changed", self.run_tool())
         self.assertEqual((self.code, self.contents()), (1, before))
+
+    def test_a_running_app_is_named_before_the_download_and_closed_after_the_answer(self):
+        self.settings.stop_timeout_seconds = 5.0
+        before = self.contents()
+        stop = "pyapp.DONT_CHANGE.scripts.launcher_ui.stop_running_instances"
+        with mock.patch.object(update_app, "_running", return_value=True):
+            with mock.patch(stop) as close, mock.patch.object(update_app, "confirm", return_value=False) as ask:
+                shown = self.run_tool()
+            self.assertLess(shown.index("App is running"), shown.index("Downloading"))
+            self.assertIn("Close App and install version 2.0.0?", ask.call_args.args[0])
+            close.assert_not_called()
+            with mock.patch(stop, return_value=(0, 0, ["busy"])), self.assertRaisesRegex(SetupError, "busy"):
+                self.run_tool()
+            self.assertEqual(self.contents(), before)
+            with mock.patch(stop, return_value=(1, 0, [])) as close:
+                self.run_tool()
+            close.assert_called_once()
+        self.assertEqual(self.contents(), {**VERSION_2, **USER_FILES})
+
+    def test_the_window_of_the_taskbar_menu_closes_itself_only_after_the_handover(self):
+        for accepted in (False, True):
+            with self.subTest(accepted=accepted), mock.patch.object(
+                update_app, "confirm", return_value=accepted
+            ), mock.patch.object(update_app, "_choose", return_value=self.releases("2.0.0")[0]), mock.patch.object(
+                update_app.subprocess, "Popen"
+            ), contextlib.redirect_stdout(io.StringIO()) as output:
+                check_for_updates._change_version()
+            self.assertEqual(check_for_updates.pause_on_success, not accepted)
+            self.assertNotIn("Close this window", output.getvalue())
+
+    def test_a_download_that_ends_early_is_a_clear_error(self):
+        with mock.patch.object(
+            update_app.urllib.request, "urlopen", side_effect=IncompleteRead(b"PK")
+        ), self.assertRaisesRegex(SetupError, "v2.0.0 failed"):
+            _real_download("owner/app", "v2.0.0", self.folder / "x.zip")
+
+    def test_a_problem_after_the_change_does_not_call_the_update_failed(self):
+        with mock.patch.object(update_app, "_write_shipped", side_effect=PermissionError("locked")), mock.patch.object(
+            update_app, "_self_contained_settings", return_value={"uv_prefer": "local"}
+        ), mock.patch.object(update_app, "edit_settings", side_effect=PermissionError("read-only")):
+            shown = self.run_tool()
+            self.assertEqual((self.code, self.contents()), (0, {**VERSION_2, **USER_FILES}))
+            self.assertIn("Version 2.0.0 is installed", shown)
+            self.assertNotIn("previous version is in place", shown)
+            self.assertIn("run make-self-contained again", shown)
+            shown = self.run_tool("--undo")
+        self.assertEqual((self.code, self.contents()), (0, {**VERSION_1, **USER_FILES}))
+        self.assertIn("Version 1.0.0 is back", shown)
+
+    def test_a_failure_before_the_change_says_that_nothing_was_changed(self):
+        before = self.contents()
+        missing = [self.root / "code/gone.py"]
+        with mock.patch.object(update_app, "_user_files", return_value=missing):
+            self.assertIn("Nothing was changed", self.run_tool())
+        self.assertEqual((self.code, self.contents()), (1, before))
+
+    def test_an_undo_with_a_damaged_backup_changes_nothing(self):
+        self.run_tool()
+        (backup,) = (self.root / "code/pyapp/generated/backups").iterdir()
+        archive = backup / app_files.BACKUP_FILES
+        intact = archive.read_bytes()
+        with zipfile.ZipFile(archive) as bundle:
+            first = bundle.infolist()[0]
+        # The end of the ZIP is missing, then one saved file is damaged inside an intact ZIP.
+        flipped = bytearray(intact)
+        flipped[first.header_offset + 30 + len(first.filename) + 1] ^= 0xFF
+        for damaged in (intact[: len(intact) // 2], bytes(flipped)):
+            archive.write_bytes(damaged)
+            shown = self.run_tool("--undo")
+            self.assertEqual((self.code, self.contents()), (1, {**VERSION_2, **USER_FILES}))
+            self.assertIn("damaged", shown)
+            self.assertIn("Nothing was changed", shown)
+            self.assertNotIn("previous version is in place", shown)
+        archive.write_bytes(intact)
+        self.run_tool("--undo")
+        self.assertEqual(self.contents(), {**VERSION_1, **USER_FILES})
+
+    def test_an_undo_that_stops_halfway_is_not_called_finished(self):
+        self.run_tool()
+        real = app_files._write
+
+        def write(target: Path, contents: bytes) -> None:
+            if target.name == "main.py":
+                raise PermissionError("open in an editor")
+            real(target, contents)
+
+        with mock.patch.object(app_files, "_write", write):
+            self.assertIn("could not be put back", self.run_tool("--undo"))
+        with self.assertRaisesRegex(SetupError, "interrupted"):
+            self.run_tool("--check", "2.0.0")
+        self.run_tool("--undo")
+        self.assertEqual(self.contents(), {**VERSION_1, **USER_FILES})
 
     def test_a_test_version_is_not_offered_as_the_newest(self):
         releases = self.releases("2.0.0rc1", "1.0.0")
@@ -334,6 +429,25 @@ class ReleaseListTests(unittest.TestCase):
         self.assertEqual([(r["version"], r["prerelease"]) for r in releases], [("1.10.0", True), ("1.2.0", False)])
         self.assertEqual(update_check.fetch_releases("../x")[0], [])
 
+    def test_more_than_one_page_of_releases_is_read(self):
+        pages = [[{"tag_name": f"v1.{page}.{item}"} for item in range(size)] for page, size in ((1, 100), (0, 2))]
+        answers = [mock.MagicMock(), mock.MagicMock()]
+        for answer, page in zip(answers, pages):
+            answer.__enter__.return_value.read.return_value = json.dumps(page).encode()
+        with mock.patch("urllib.request.urlopen", side_effect=answers) as opened:
+            releases, problem = update_check.fetch_releases("owner/app")
+        self.assertEqual((problem, len(releases), releases[-1]["version"]), ("", 102, "1.0.0"))
+        self.assertTrue(opened.call_args.args[0].full_url.endswith("&page=2"))
+
+    def test_the_choice_says_how_many_older_releases_it_leaves_out(self):
+        releases = [{"version": f"1.{n}.0", "date": "", "prerelease": False} for n in range(30, 0, -1)]
+        with mock.patch.object(update_app, "ask", return_value="1.2.0"), mock.patch.object(
+            update_app, "print_choices"
+        ), contextlib.redirect_stdout(io.StringIO()) as printed:
+            chosen = update_app._choose(releases, "1.0.0")
+        self.assertEqual(chosen, releases[28])
+        self.assertIn("10 older", printed.getvalue())
+
     def answer_with(self, answer: str, problem: str, url: Optional[str]) -> mock.Mock:
         """The Check for updates window with one answer; returns the mock of update-app."""
         found = ("App 2.0 is available", "You have version 1.0.", url, True, "")
@@ -353,13 +467,13 @@ class ReleaseListTests(unittest.TestCase):
     def test_change_version_lists_the_releases_and_a_git_checkout_only_shows_them(self):
         for problem, option in (("", "--choose"), ("This folder is a Git checkout.", "--list")):
             with self.subTest(problem=problem), mock.patch.object(sys, "argv", ["check_for_updates.py", "choose"]):
-                self.answer_with("", problem, None).assert_called_once_with([option])
+                self.answer_with("", problem, None).assert_called_once_with([option], window_closes=True)
 
     def test_check_for_updates_can_install_choose_or_open_the_page(self):
         url = "https://github.com/owner/app/releases/tag/v2.0"
-        self.answer_with("i", "", url).assert_called_once_with([])
-        self.answer_with("v", "", url).assert_called_once_with(["--choose"])
-        self.answer_with("v", "", None).assert_called_once_with(["--choose"])
+        self.answer_with("i", "", url).assert_called_once_with([], window_closes=True)
+        self.answer_with("v", "", url).assert_called_once_with(["--choose"], window_closes=True)
+        self.answer_with("v", "", None).assert_called_once_with(["--choose"], window_closes=True)
         for answer, problem, opened in (("", "", True), ("n", "", False), ("i", "Git checkout", True)):
             with self.subTest(answer=answer, problem=problem):
                 install = self.answer_with(answer, problem, url)

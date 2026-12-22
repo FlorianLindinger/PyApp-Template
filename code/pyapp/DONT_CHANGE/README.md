@@ -11,6 +11,7 @@ or change it. Single topics have their own documents:
 
 | Document | Covers |
 | --- | --- |
+| [DEVELOPER_SETTINGS_EXPLANATION.md](../DEVELOPER_SETTINGS_EXPLANATION.md) | Every setting with its default, to search |
 | [docs/RUNTIME_SETTINGS.md](docs/RUNTIME_SETTINGS.md) | Working folders, Ctrl+C policies, interpreter-crash cleanup, starting with Windows, logging and startup time |
 | [docs/RUNTIME_OPTIONS.md](docs/RUNTIME_OPTIONS.md) | Maximize and power options, recovery arguments, batch entry points, browser controls, app/backend communication |
 | [docs/WINDOW_LIFECYCLE.md](docs/WINDOW_LIFECYCLE.md) | Tray, foreground and completion transitions for each window host |
@@ -177,7 +178,7 @@ new tab of the default browser.
   `instance_policy = "focus"`).
 - **The address** is stable per project copy (`scripts\browser_links.py`):
   `http://<name>.localhost:<port>/<key>/`, with a port derived from the taskbar identity and a
-  per-PC key in `generated\browser_terminal_key.txt` (not committed), or `browser_terminal_address`.
+  per-PC key in `generated\browser_terminal_key.txt` (not committed, readable for everyone who can read the folder), or `browser_terminal_address`.
   Setup shows it and registers the start link `<name>://start` for the current user (HKCU), which
   starts the browser terminal shortcut's launcher.
 - **Icons and colors.** Window icon and `color` changes cannot pass through a pseudoconsole:
@@ -281,7 +282,7 @@ passed to the shortcut generator are still honored.
 
 The "open" shortcuts carry no path: on every click their `B\*.bat` runs
 `scripts\actions\open_file.py` / `open_folder.py`, which read the current settings
-(`main_script_path`, `user_settings_path`, `log_path`, `crash_log_path`) and open the file in VS Code
+(`main_script_path`, `user_settings_path`, the log folders) and open the file in VS Code
 (else Notepad) or the folder in Explorer. So they follow a changed setting without Setup, and their
 command line stays short. Resolving costs about 0.2 s per click compared with a stored path.
 
@@ -478,7 +479,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | --- | --- |
 | `start_program.py` | Launch: settings, instance policy, environment, run folder, starts and waits for the watchdog. |
 | `stop_program.py` | The Stop shortcut. |
-| `setup.py` | Setup: banner, environment, shortcuts (project folder, Start Menu, Desktop), removal of stale ones, Git hooks, GitHub workflows, the package-files question. |
+| `setup.py` | Setup: banner, environment, shortcuts (project folder, Start Menu, Desktop), removal of stale ones, Git hooks, GitHub workflows, `DEVELOPER_SETTINGS_EXPLANATION.md` of this launcher version, the package-files question. |
 | `create_project_files.py` | Run by `Create missing project files.cmd`: copies the project files that do not exist yet and lists the created and the skipped ones. |
 | `open_file.py`, `open_folder.py` | The "open" shortcuts (resolve the target from the settings). |
 | `tray_program.py` | The jump list's "Minimize to tray": signals each running watchdog (named event); a Windows notification when nothing runs. |
@@ -540,7 +541,7 @@ Each has a `main()`, run by `entrypoint.py`, except `start_without_launcher.py`.
 | `app_hooks.py` | Points the app's Git repository at `data/git_hooks/` (`git_hooks` in the settings); `pyapp_tools/src/run_app_hooks.py` runs the chosen checks. |
 | `app_workflows.py` | The GitHub Actions an app can switch on (`github_actions` in the settings); Setup copies them from `data/workflows/`. |
 | `issues.py` | `github_repository`: the app's GitHub repository (found in the git remote `origin` when empty) or issue form; the address of a prefilled problem report or feature request (none when `problem_reports` / `feature_requests` is off); the repository for update checks. |
-| `template_workflows.py` | Removes the template's own `.github/workflows/pyapp-template-*.yml` and `.github/CONTRIBUTING.md` from an app, each only when unchanged; the workflows also only while the app has added none. |
+| `template_workflows.py` | Removes the template's own `.github/workflows/pyapp-template-*.yml`, `.github/CONTRIBUTING.md` and `.github/SECURITY.md` from an app, each only when unchanged; the workflows also only while the app has added none. |
 | `app_update.py` | `check_for_app_updates`: in the app's process, on a background thread, asks GitHub at most once a day for a release newer than `app_version` and shows one Windows notification per version (a click opens the release page); state in `tmp/app_update_check.json`. |
 | `update_check.py` | `check_for_launcher_updates`: asks GitHub at most once a day for a newer launcher release and tells the developer in Setup and the developer menu; choices are stored in `tmp/update_check.json`, never in the settings. |
 
@@ -596,6 +597,7 @@ wiring lives in the module that uses them.
 | `pytest_plugin/pyapp_test_suite.py` | The same selection in the worker processes of parallel tests. |
 | `migration.py` | check-migration, also once from Setup. |
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
+| `compile_presets.py` | Reads, validates and lists the compilation presets and build settings. |
 | `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts and taskbar menu. |
 | `named_modules.py` | Finds the app's own modules that its code loads by name, which compilers miss. |
 | `build_jump_list.py` | The entries of a compiled app's taskbar menu (`jump_list` in `compilation/modifiable_presets.json`). |

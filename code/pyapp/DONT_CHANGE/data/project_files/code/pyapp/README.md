@@ -23,6 +23,7 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | Item | What it is | You | Git |
 | --- | --- | --- | --- |
 | [developer_settings.py](developer_settings.py) | All settings of the app: name, version, Python, packages, shortcuts, logs, windows | edit | commit |
+| [DEVELOPER_SETTINGS_EXPLANATION.md](DEVELOPER_SETTINGS_EXPLANATION.md) | Every setting with its default, to search; Setup keeps it up to date | read | commit |
 | [DEVELOPER_CHECKLIST.md](DEVELOPER_CHECKLIST.md) | What to do, from the first start to a release | read | commit |
 | `package_files_seen.json` | Your answers when Setup offered the packages of a `requirements.txt`, `pyproject.toml`, ...: not asked again (on any PC) until such a file changes | leave alone | commit |
 | [Open Developer Tools Menu.cmd](Open%20Developer%20Tools%20Menu.cmd) | Menu of all developer tools | use | commit |
@@ -36,6 +37,8 @@ environment it runs in, its icons and tools. Your own code lives one folder up, 
 | `.gitignore` | Keeps the environment, caches and per-PC files out of Git | rarely | commit |
 
 ## developer_settings.py
+
+[All settings in one searchable table](DEVELOPER_SETTINGS_EXPLANATION.md)
 
 Start with the Quick start region for the app name, Python, packages and entry point.
 Fold regions in VS Code to browse the other topics. Choose **Project > settings-diff**
@@ -108,10 +111,10 @@ on the end user's machine. Installed runs share this folder across releases.
 
 | `user_state_mode` | How the app selects where to store its data |
 | --- | --- |
-| `prompt_installed` (default) | Use installed storage. Ask which location to use for this run when the two copies of a settings file or profile differ. |
-| `prompt_portable` | Use portable storage and ask about the same differences. |
-| `installed` | Use `user_data_folder` for settings, logs, crash logs and the GUI profile. |
-| `portable` | Use `user_settings_path`, `log_path` and `crash_log_path` in the project. GUI state stays in `code/pyapp/generated/app-data/<id>/gui-state.json`. |
+| `prompt_installed` (default) | Use installed storage. Ask which location to use for this run when the two copies of a settings file or profile differ. Use portable storage for this run if the installed folder cannot be written, for example because of Windows ransomware protection or an offline network drive. |
+| `prompt_portable` | Use portable storage, with the same question and the same fallback the other way round. |
+| `installed` | Use `user_data_folder` for settings, logs, crash logs and the GUI profile. The app does not start if that folder cannot be written. |
+| `portable` | Use `user_settings_path` and the folders `logs` and `crash logs` in the project. GUI state stays in `code/pyapp/generated/app-data/<id>/gui-state.json`. |
 | `prefer_installed` | Try installed storage first. Fall back to portable if the settings, GUI profile or enabled log folders cannot be written. |
 | `prefer_portable` | Try portable storage first. Fall back to installed if the settings, GUI profile or enabled log folders cannot be written. |
 
@@ -125,7 +128,8 @@ workers. Setup and app startup preserve edits
 to existing files. Existing apps without `default_settings.py` can continue using their project
 settings file as the source for a new installed copy.
 
-Prompt modes compare settings file contents and GUI profile data. Choosing a location leaves
+Prompt modes compare settings file contents and GUI profile data. A copy that still equals the shipped
+defaults is no conflict. Choosing a location leaves
 both copies in place. Setup with redirected input defers a conflict until an interactive start
 or until the Settings shortcut is opened. Installed logs use the configured filenames under
 `logs/` and `crash logs/`.
@@ -349,7 +353,8 @@ It compares the files of the installed release with those of the new one, so no 
   meant to edit in `keep_on_update`, for example `["code/presets"]`. If a new version no longer has a changed file, it stays.
 - If the files of the installed release cannot be found on GitHub, nothing is removed.
 
-A new window changes the files after this one closes, then runs Setup. If a file cannot be written, all files are put
+If the app is running, it is closed once you confirm. A new window changes the files after this one closes, then runs
+Setup. From the taskbar menu, this window closes by itself. If a file cannot be written, all files are put
 back. Each update keeps `generated/backups/app-<time>/` with the previous files, a copy of the settings and window
 layout, and `Restore this version.cmd`, which also works after a power cut or when the new version does not start. The
 folder can be deleted. An older version may not read settings saved by a newer one.
@@ -527,7 +532,7 @@ The launcher creates and maintains this folder. Change packages and the Python v
 | `app_files.json` | The files of the installed release after `update-app` | Ignored |
 | `update/` | Temporary: what `update-launcher` or `update-app` downloaded; safe to delete when no update is running | Ignored |
 | `shortcuts_created_by_setup.json` | Shortcuts Setup created on this PC, so it can remove old ones | Ignored |
-| `browser_terminal_key.txt` | The secret part of the browser terminal address on this PC. Keeping it preserves bookmarks. | Ignored |
+| `browser_terminal_key.txt` | The secret part of the browser terminal address on this PC. Keeping it preserves bookmarks. Whoever can read the project folder can read it. | Ignored |
 | `registered_app_ids.json` | The taskbar identities Setup registered with Windows for notifications on this PC, so it can remove old ones | Ignored |
 | `jump_list_icons/` | Jump list icons made from your own `icons/<name>_symbol.png` pictures; Setup makes them again when missing | Ignored |
 | `always_on_top.json` | The last choice of the jump list's "Always on top (on/off)", used at the next start, on this PC | Ignored |
@@ -581,6 +586,7 @@ None of these is needed to run your app (paths from the project folder):
 | --- | --- |
 | `.github/workflows/pyapp-template-*.yml` | The template's own test workflows; they do nothing in your app. Setup removes them if unchanged. |
 | `.github/CONTRIBUTING.md` | How to work on the template itself. Setup removes it if unchanged. |
+| `.github/SECURITY.md` | Where to report a security problem in the template. Setup removes it if unchanged. |
 | `AGENTS.md` | Instructions for AI coding agents. Keep it if you use one. |
 | `code/pyproject.toml` | Ruff, Pyrefly and pytest settings. Without it, the checks use the tools' defaults. |
 | `code/pyapp_api.py` | Only needed if your code uses `import pyapp_api` and also runs without the launcher. |

@@ -211,7 +211,7 @@ def _print_template_report_link(error: BaseException) -> None:
         with contextlib.suppress(Exception):  # broken settings must not cost the link
             system = issues.system_lines(settings(), python_version=issues.app_python_version())
             fields[issues.VERSION_FIELD] = issues.version_line(system)
-        url = issues.template_issue_url("bug", f"{type(error).__name__}: {error}"[:120], fields)
+        url = issues.template_issue_url("bug", f"{type(error).__name__}: {error}", fields)
         print(
             "\nThis is an error of the launcher (PyApp-Template), not of the app. To report it, open\n"
             f"{url}\nand paste the error text above into the form (check it for private data first).",

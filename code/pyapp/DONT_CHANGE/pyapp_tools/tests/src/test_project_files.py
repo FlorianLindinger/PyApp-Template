@@ -4,6 +4,7 @@ tool, and data/project_files, the copy of the template's files it uses (pyapp_to
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,9 +20,11 @@ import support  # noqa: F401 - first: makes the template importable
 
 from project_location import DONT_CHANGE
 from pyapp.DONT_CHANGE.scripts.actions import create_project_files as tool
+from pyapp.DONT_CHANGE.scripts.config import default_setting_expressions
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
     import project_copy
+    import settings_table
 
 BATCH = DONT_CHANGE / "Create missing project files.cmd"
 
@@ -139,6 +142,29 @@ class ProjectCopyTests(unittest.TestCase):
     def test_the_icons_are_left_out(self):
         self.assertTrue(project_copy._left_out("code/pyapp/icons/stop.ico"))
         self.assertFalse(project_copy._left_out("code/pyapp/icons/icon.png"))
+
+    def test_the_settings_table_lists_every_setting_and_is_current(self):
+        source = settings_table.DEFAULTS.read_text(encoding="utf-8")
+        page = settings_table.table(source)
+        names = default_setting_expressions(str(settings_table.DEFAULTS))
+        self.assertEqual([name for name in names if f"\n| `{name}` | " not in page], [])
+        rows = [line for line in page.splitlines() if line.startswith("| `")]
+        self.assertEqual([row for row in rows if len(re.findall(r"(?<!\\)\|", row)) != 4], [])
+        if project_copy.is_template():
+            self.assertTrue(settings_table.current(), "run pyapp_tools/maintain/update_project_files.bat")
+
+    def test_setup_keeps_the_settings_explanation_current(self):
+        from pyapp.DONT_CHANGE.scripts.actions import setup
+
+        original = tool.PROJECT_FILES / "code" / "pyapp" / settings_table.TABLE.name
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / original.name
+            for before in (None, "from an older launcher"):
+                with self.subTest(before=before):
+                    if before is not None:
+                        page.write_text(before, encoding="utf-8")
+                    setup._refresh_settings_explanation(Path(folder))
+                    self.assertEqual(page.read_text(encoding="utf-8"), original.read_text(encoding="utf-8"))
 
     @unittest.skipUnless(project_copy.is_template(), "an app: its files differ from the template's copy")
     @unittest.skipUnless((DONT_CHANGE.parents[2] / ".git").exists(), "not a Git checkout")
