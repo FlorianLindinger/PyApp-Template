@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+## 2.2.0 - 2026-12-23
+
 **What to do:** run `update-launcher`, then Setup. If GitHub builds your `.exe`, commit the changed workflow.
 
 The [developer checklist](data/project_files/code/pyapp/DEVELOPER_CHECKLIST.md#secure-the-repository-on-github)
