@@ -47,6 +47,13 @@ class ReadmeExampleChecks(unittest.TestCase):
         )
         self.assertEqual(check_examples.documented_commands(guide), ["package-files", "run-tests"])
 
+    def test_readme_examples_may_use_settings_above_them_but_no_unknown_ones(self):
+        settings = 'program_name = "Demo"\nshortcut = ""\n'
+        values = check_examples.with_examples(settings, ['program_name = "My App"\n', "shortcut = program_name\n"])
+        self.assertEqual(values["shortcut"], "My App")
+        with self.assertRaisesRegex(RuntimeError, "renamed"):
+            check_examples.with_examples(settings, ["renamed = 1\n"])
+
 
 class CompilationPresetChecks(unittest.TestCase):
     def test_space_for_large_checks(self):

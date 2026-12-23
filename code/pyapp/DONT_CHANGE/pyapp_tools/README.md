@@ -79,7 +79,7 @@ logs, screenshots and `results.json`. To choose another empty directory, pass
 | History | The leak check over every commit on every branch and tag: the quick check reads only outgoing commits, a release publishes all of them. |
 | Latest tools | Fresh isolated Ruff and Pyrefly via uv. The monthly GitHub workflow runs `verify_launcher.py --latest` too. |
 | Candidate | Exact ZIP contents against tracked working files. The real updater extracts and swaps the launcher in a customized fixture, encounters a Windows sharing violation, retries and rolls back. Checks app code, settings, dependencies, lock file, icon and a read-only ZIP destination. |
-| Documentation | Checks the quick-start setting names and developer commands, then runs the CSV example with the documented Python and pandas in an isolated environment. Replaces the dialogs with the sample file and checks the result. |
+| Documentation | Pastes the README's settings examples into `developer_settings.py` and validates the result, as a start does. Checks that the guide names only existing developer commands. |
 | Workflows | The syntax of the template's and the apps' GitHub workflow files (actionlint) |
 | App checks | Run `dev check-ruff-pyrefly` with the app's own lint, format and type rules. App Pyrefly warnings remain informational. |
 | Slow | Real downloads, supported Python checks, a fresh clone of HEAD, path lengths, Node.js browser tests, the app's tests and Linux in WSL (shell tests, fallback start and build) |
