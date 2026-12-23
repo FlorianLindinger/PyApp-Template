@@ -20,6 +20,9 @@ so that papers can cite your app.
   `THIRD_PARTY_NOTICES.md` for code and files from others. Compiled apps show both under *Licenses*.
   An existing `LICENSE.md` keeps working, and *Create missing project files* adds no second license file.
 
+**Clearer default icon:** the three cubes have dark outlines. Apps without their own `icon.png` get it
+with `code/pyapp/icons/regenerate icons.cmd`, then Setup.
+
 The [README](data/project_files/README.md) now walks you through the demo, your first GitHub release
 and updating an app while preserving user data. It also explains every developer setting.
 A 14-second animation shows the same demo crashing under `pythonw.exe` and PyApp-Template.
