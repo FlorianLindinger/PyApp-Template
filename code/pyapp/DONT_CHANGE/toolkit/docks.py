@@ -104,6 +104,7 @@ class DockWorkspace(DockArea):
         if home:
             anchor = next(panel for panel in self._return_buttons if panel in home)
             self.tabifyDockWidget(anchor, dock)
+        dock.setFloating(False)  # Qt leaves a floating panel in its own window
         dock.show()
         (dock if show or shown is None else shown).raise_()
         self._layout_timer.start()
