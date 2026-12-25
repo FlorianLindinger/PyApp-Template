@@ -4,6 +4,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **Toolkit for PySide6 apps:** `code/pyapp/DONT_CHANGE/toolkit` has a window with a settings sidebar, widgets that
+  remember their values, movable tabs and background threads. It is optional: apps that don't import it need no extra
+  packages. [Start an app with it](toolkit/README.md#start-an-app-with-it).
+
 ## 2.2.0 - 2026-12-23
 
 **What to do:** run `update-launcher`, then Setup. If GitHub builds your `.exe`, commit the changed workflow.

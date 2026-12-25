@@ -508,6 +508,9 @@ being committed or pushed.
 The demo imports `pyapp_api`. You can use the same helpers in a console script or another
 GUI framework. They are optional.
 
+For a PySide6 app, the optional [toolkit](code/pyapp/DONT_CHANGE/toolkit/README.md) adds a window with a settings
+sidebar, widgets that remember their values, movable tabs and background threads.
+
 | Call | What it does |
 | --- | --- |
 | `pyapp_api.message_box("Done")` | Display a Windows message. |
