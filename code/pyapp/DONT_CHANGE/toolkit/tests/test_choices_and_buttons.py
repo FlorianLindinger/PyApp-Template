@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
+from typing import Literal
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -28,6 +30,7 @@ from ..choices import (
     SourceDropdown,
 )
 from ..item_order import complete_order, edit_item_order
+from ..text_field import TextField
 from .helpers import returns
 
 
@@ -174,14 +177,88 @@ def test_file_path_field_keeps_its_path_if_the_dialog_is_cancelled(
     qapp: QApplication, monkeypatch: pytest.MonkeyPatch
 ):
     paths: list[str] = []
-    field = FilePathSelector("old.csv", "Open", trigger_function=paths.append)
-    paths.clear()
+    field = FilePathSelector(paths.append, "old.csv", "Open")
     monkeypatch.setattr(QFileDialog, "getOpenFileName", returns(("", "")))
     field.widget.click()
     assert field.get() == "old.csv" and not paths
     monkeypatch.setattr(QFileDialog, "getOpenFileName", returns(("new.csv", "")))
     field.widget.click()
     assert field.get() == "new.csv" and paths == ["new.csv"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "dialog", "answer"),
+    [
+        ("open", "getOpenFileName", ("new", "")),
+        ("save", "getSaveFileName", ("new", "")),
+        ("folder", "getExistingDirectory", "new"),
+    ],
+)
+def test_the_file_path_field_asks_for_what_it_needs(
+    qapp: QApplication,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: Literal["open", "save", "folder"],
+    dialog: str,
+    answer: object,
+):
+    asked: list[tuple[object, ...]] = []
+
+    def ask(_parent: object, *args: object) -> object:
+        asked.append(args)
+        return answer
+
+    monkeypatch.setattr(QFileDialog, dialog, ask)
+    field = FilePathSelector(
+        None, "old", "Choose", mode=mode, file_filter="Data (*.csv)"
+    )
+    field.widget.click()
+    assert field.get() == "new" and asked[0][:2] == ("Choose", "old")
+    assert ("Data (*.csv)" in asked[0]) == (mode != "folder")
+
+
+def test_file_path_field_passes_on_a_finished_change_once(qapp: QApplication):
+    calls: list[str] = []
+    field = FilePathSelector(calls.append, "a.csv")
+    field.path_box.selectAll()
+    QTest.keyClicks(field.path_box, "b.csv")
+    assert field.get() == "b.csv" and not calls  # still typing
+    QTest.keyClick(field.path_box, Qt.Key.Key_Return)
+    field.set("c.csv")
+    QTest.keyClick(field.path_box, Qt.Key.Key_Return)
+    assert calls == ["b.csv"]
+    field.set_and_trigger("d.csv")
+    assert calls == ["b.csv", "d.csv"]
+
+
+def test_a_function_set_later_gets_the_users_changes(qapp: QApplication):
+    calls: list[object] = []
+    dropdown, path = Dropdown(["Slow", "Fast"]), FilePathSelector()
+    dropdown.trigger_function = path.trigger_function = calls.append
+    dropdown.widget.setCurrentIndex(1)
+    QTest.keyClicks(path.path_box, "a")
+    QTest.keyClick(path.path_box, Qt.Key.Key_Return)
+    assert calls == ["Fast", "a"]
+
+
+@pytest.mark.parametrize(("rows", "columns"), [(1, 5), (2, 3)])
+def test_radio_buttons_find_the_columns_they_need(
+    qapp: QApplication, rows: int, columns: int
+):
+    assert RadioButtons(None, "ABCDE", rows=rows).columns == columns
+
+
+def test_text_field_passes_on_a_finished_change_once(qapp: QApplication):
+    calls: list[str] = []
+    field = TextField(calls.append, "Beam 1", label="Name", placeholder_text="None")
+    field.widget.selectAll()
+    QTest.keyClicks(field.widget, "Beam 2")
+    assert field.get() == "Beam 2" and not calls  # still typing
+    QTest.keyClick(field.widget, Qt.Key.Key_Return)
+    QTest.keyClick(field.widget, Qt.Key.Key_Return)
+    assert calls == ["Beam 2"]
+    field.set("Beam 3")
+    QTest.keyClick(field.widget, Qt.Key.Key_Return)
+    assert field.get() == "Beam 3" and calls == ["Beam 2"]
 
 
 def test_complete_order_drops_unknown_and_appends_new_items():

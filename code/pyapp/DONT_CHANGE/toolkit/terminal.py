@@ -45,7 +45,21 @@ def message_color(line: str) -> str | None:
 
 
 class OutputTerminal(QWidget):
-    """Display messages and optionally mirror print calls."""
+    """Shows `logging` messages from INFO on and printed text, errors in red.
+
+    Parameters
+    ----------
+    label
+        Text next to it.
+    label_pos
+        "left", "right", "top" or "bottom" of the control.
+    copy_prints_to_log
+        Also show what ``print`` writes. It still goes to the console too.
+    max_history
+        Lines to keep.
+    min_lines
+        Height that it does not go below.
+    """
 
     # signal for thread safety for external log call
     _append_log_signal = Signal(str, bool)

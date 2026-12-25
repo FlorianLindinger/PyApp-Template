@@ -4,11 +4,73 @@ Optional building blocks for a GUI: a window with a settings sidebar, widgets th
 dockable tabs, background threads and messages. Copied from
 [Camaconda](https://github.com/FlorianLindinger/Camaconda), which uses them.
 
+<img src="https://raw.githubusercontent.com/FlorianLindinger/PyApp-Template/media/toolkit.png" width="820" alt="An example window: a level bar at the top, a searchable sidebar with number fields, a slider, a list and foldable sections, messages below it, and three tabs beside it.">
+
+Everything here except the plot comes from the toolkit.
+
 - An app that does not import the toolkit is not affected by it and needs no extra packages.
 - It needs `PySide6` and `numpy` and runs on Python 3.8 and newer, as far as PySide6 supports your Python. On
   Python 3.8 you get PySide6 6.6, the last one for it. The launcher itself never loads the toolkit.
 - `update-launcher` replaces this folder: never edit it in an app. See [Change a widget](#change-a-widget).
 - It is new: names can still change in a minor version. The launcher's `CHANGELOG.md` says so.
+
+## What it offers
+
+Look here before you write a widget, a dialog or a thread. The names are classes and functions; the docstring of each
+one explains its parameters.
+
+| You need | Use | File |
+| --- | --- | --- |
+| **Window** | | |
+| A main window with a settings sidebar, a title bar, a banner and messages | `SidebarWindow` | `windows.py` |
+| The same with a live image | `ImageWindow` | `image_window.py` |
+| Foldable groups of settings; the search above them is built in | `CollapsibleSection`, `Sidebar` | `sidebar.py` |
+| Tabs to move, hide and show again | `DockWorkspace` with `add_tab` | `docks.py` |
+| Panels beside each other without tabs | `DockArea` | `layouts.py` |
+| A divider that the user can drag | `horizontal_splitter`, `vertical_splitter` | `splitters.py` |
+| Widgets that wrap to the next line in a narrow window | `FlowLayout` | `layouts.py` |
+| **Settings that remember their value** | | |
+| A number, also with a slider (`add_slider`) or +/- buttons (`add_step_buttons`) | `FloatSelector`, `IntSelector` | `number_fields.py` |
+| Text | `TextField` | `text_field.py` |
+| A file to open or save, or a folder | `FilePathSelector` | `buttons.py` |
+| Yes or no | `Checkbox` | `choices.py` |
+| One of several choices | `Dropdown`, `RadioButtons` | `choices.py` |
+| A choice from a list that changes, e.g. connected devices | `SourceDropdown` | `choices.py` |
+| A table with one choice per row | `ChoiceRow` below a `ChoiceHeader` | `choices.py` |
+| Your own input that is saved like these | `ValueWidget` | `base.py` |
+| **Other controls and dialogs** | | |
+| A button that shows that its action still runs | `Button` | `buttons.py` |
+| A compact row of controls that moves what does not fit into a menu | `ScrollingRow`, `ButtonsOrMenu` | `toolbar.py` |
+| A setting in a menu | `add_control_to_menu` | `toolbar.py` |
+| A level bar with colors, marks and arrows to drag | `ColoredProgressBar` | `level_bar.py` |
+| Text that changes often but can be selected and copied | `LiveLabel` | `live_label.py` |
+| A dialog to reorder or select items | `edit_item_order`, `complete_order` | `item_order.py` |
+| A dialog that runs a test and shows a report to copy | `ReportDialog` | `report_dialog.py` |
+| **Background work** | | |
+| One slow task, then its result or error | `run_once` | `threads.py` |
+| A step that repeats, e.g. reading a device | `LoopThread` | `threads.py` |
+| A value shared between threads | `LockedValue`, `WatchedValue` | `utils.py` |
+| Heavy work in another process | `prepare_worker_process`, `call_by_name`, `clean_sys_path` | `utils.py` |
+| **Messages** | | |
+| `logging` messages in the console and below the sidebar | `setup_logging`, `OutputTerminal` | `log.py`, `terminal.py` |
+| Less noise from Qt or a chatty library | `hide_harmless_qt_messages`, `suppress_print` | `log.py`, `utils.py` |
+| **Saved settings** | | |
+| Saving other values, export, import and reset (`window.gui_state`) | `GuiStateStore` | `state_store.py` |
+
+Everything else in the files is a helper of these.
+
+## Good to know
+
+- **Saving:** only widgets with an `objectName` are saved; the others are skipped without a message. Restored values
+  call your `on_change` functions at the start, so that the app matches the window.
+- **`set()` never calls `on_change`**, unlike the setters of Qt. Use `set_and_trigger()` for that. Fields that you type
+  in call it on Enter or when they lose the focus, not on every key.
+- **The mouse wheel** scrolls the sidebar and never changes a field in it.
+- **Values that do not fit:** numbers are moved into the limits and unknown `Dropdown` choices are ignored, both
+  without a message.
+- **Closing the window** waits for the current step of each `LoopThread`, so keep the steps short.
+- **`print`:** importing the toolkit replaces it with one that `suppress_print` can silence per thread. Otherwise it
+  prints as before.
 
 ## Start an app with it
 
@@ -76,6 +138,37 @@ if __name__ == "__main__":
 
 Renaming a widget's object name forgets its saved value.
 
+## Run a slow task
+
+Anything that takes longer than about 0.1 s freezes the window if it runs in a button's function. Run it in the
+background instead:
+
+```py
+def analyze(self) -> None:
+    self.button.start_running_appearance()
+    run_once(
+        self,
+        lambda: load_and_fit(
+            "data.csv"
+        ),  # in the background: never touch a widget here
+        on_result=self.show_fit,
+        on_error=lambda error: self.status.setText(f"Failed: {error}"),
+        on_end=self.button.stop_running_appearance,
+    )
+```
+
+`run_once` is in `threads.py`. For work that repeats, use `LoopThread` as in the app above.
+
+## Add tabs
+
+```py
+self.workspace = DockWorkspace()  # from docks.py
+self.workspace.setObjectName("workspace")  # saves which tabs are shown, and where
+self.workspace.add_tab("signal", "Signal", self.signal_plot)
+self.workspace.add_tab("table", "Table", self.table, tooltip="All readings")
+self.main_widget = self.workspace
+```
+
 ## Change a widget
 
 Subclass it in your app and use your class instead. The toolkit still gets updates:
@@ -101,19 +194,6 @@ Names that start with `_` can change in any update, so avoid them in your class.
 
 If that is not enough, copy this folder to `code/toolkit` and import `toolkit.windows` and so on. You can edit the
 copy freely, but it no longer gets updates. Fix bugs in PyApp-Template instead, so that every app gets the fix.
-
-## What is in it
-
-| Module | For |
-| --- | --- |
-| `windows.py`, `sidebar.py` | `SidebarWindow`, the usual start of an app, and its collapsible sections |
-| `image_window.py` | `ImageWindow`: the same with a live image |
-| `docks.py`, `layouts.py`, `splitters.py` | Tabs that can be moved, hidden and shown again, and rows that wrap |
-| `buttons.py`, `choices.py`, `number_fields.py`, `toolbar.py`, `base.py` | Controls and rows of controls |
-| `level_bar.py`, `live_label.py`, `item_order.py`, `report_dialog.py` | Other widgets and dialogs |
-| `state_store.py`, `saved_profile.py` | Saves the named widgets and restores them at the next start |
-| `threads.py`, `utils.py` | `LoopThread`, values shared between threads, worker processes |
-| `log.py`, `terminal.py` | Log messages for the user, in the console and below the sidebar |
 
 ## Working on it (PyApp-Template only)
 

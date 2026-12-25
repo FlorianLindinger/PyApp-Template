@@ -5,7 +5,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 ## unreleased
 
 - **Toolkit for PySide6 apps:** `code/pyapp/DONT_CHANGE/toolkit` has a window with a settings sidebar, widgets that
-  remember their values, movable tabs and background threads. It is optional: apps that don't import it need no extra
+  remember their values, movable tabs and background tasks. It is optional: apps that don't import it need no extra
   packages. [Start an app with it](toolkit/README.md#start-an-app-with-it).
 - Type checkers accept a PySide6 `QMainWindow` in `save_qt_window()` and `restore_qt_window()`.
 

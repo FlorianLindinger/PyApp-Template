@@ -20,10 +20,13 @@ from PySide6.QtGui import QContextMenuEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
+    QHBoxLayout,
     QLabel,
     QMenu,
+    QStyle,
     QTabBar,
     QToolButton,
+    QWidget,
 )
 
 from .layouts import DockArea
@@ -84,11 +87,80 @@ class DockWorkspace(DockArea):
         self._layout_timer.timeout.connect(self._refresh_tab_controls)
         self._layout_timer.start()
 
+    def add_tab(
+        self,
+        name: str,
+        title: str,
+        widget: QWidget,
+        *,
+        tooltip: str = "",
+        title_control: QWidget | None = None,
+    ) -> QDockWidget:
+        """Add ``widget`` as a tab that can be moved, hidden and shown again.
+
+        The tab that is shown stays in front; at the start this is the first one.
+
+        Parameters
+        ----------
+        name
+            Unique and fixed: the saved layout finds the tab by it.
+        title
+            Text of the tab, different from the other tabs.
+        widget
+            Its content.
+        tooltip
+            Hover text of the tab.
+        title_control
+            A control for the title bar, which then stays visible above the content.
+        """
+        home = self._main_tab_group()
+        first = next((panel for panel in self._return_buttons if panel in home), None)
+        shown = next((d for d in home if not d.visibleRegion().isEmpty()), first)
+        dock = self.add_panel(name, title, widget)
+        dock.setTitleBarWidget(self._make_title_bar(dock, title_control))
+        if tooltip:
+            self.tab_tooltips[dock] = tooltip
+        if first is not None and shown is not None:
+            self.tabifyDockWidget(first, dock)
+            shown.raise_()
+        return dock
+
     def watch_dock(self, dock: QDockWidget, button: QToolButton, title: QLabel) -> None:
         self._return_buttons[dock] = button
         self._dock_titles[dock] = title
         dock.visibilityChanged.connect(self._on_visibility_changed)
         dock.topLevelChanged.connect(partial(self._on_floating_changed, dock))
+
+    def _make_title_bar(self, dock: QDockWidget, control: QWidget | None) -> QWidget:
+        bar = QWidget(dock)
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(4, 0, 4, 0)
+        title = QLabel(dock.windowTitle())
+        # the bar gets the mouse: Qt drags the panel by it
+        title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        dock.windowTitleChanged.connect(title.setText)
+        layout.addWidget(title, 1)
+        if control is not None:
+            layout.addWidget(control)
+            self.keeps_title_bar.add(dock)
+        button = QToolButton(bar)
+        button.setIcon(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarMinButton)
+        )
+        button.setToolTip("Back to tabs")
+        button.setAccessibleName("Back to tabs")
+        button.setAutoRaise(True)
+        button.clicked.connect(lambda: self.return_to_tabs(dock, show=False))
+        button.hide()
+        layout.addWidget(button)
+        bar.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+
+        def show_menu(position: QPoint) -> None:
+            self.show_dock_menu(dock, bar.mapToGlobal(position))
+
+        bar.customContextMenuRequested.connect(show_menu)
+        self.watch_dock(dock, button, title)
+        return bar
 
     def _on_floating_changed(self, dock: QDockWidget, floating: bool) -> None:
         self._dropped = None if floating else dock

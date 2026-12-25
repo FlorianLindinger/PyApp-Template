@@ -34,8 +34,19 @@ def edit_item_order(
 ) -> list[str] | None:
     """Return a reordered list of keys, or None if the dialog was cancelled.
 
-    ``checked``: the items get check boxes (these keys checked) and only the checked
-    keys are returned.
+    Parameters
+    ----------
+    parent
+        Window that the dialog belongs to.
+    title
+        Title of the dialog.
+    labels
+        Text to show for each key.
+    order
+        The keys in their current order.
+    checked
+        Keys that are checked at first: the items get check boxes, and only the checked keys
+        are returned. None: no check boxes.
     """
     dialog = QDialog(parent)
     dialog.setWindowTitle(title)

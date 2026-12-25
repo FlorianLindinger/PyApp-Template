@@ -27,6 +27,24 @@ log = logging.getLogger(__name__)
 
 
 class Checkbox(ValueWidget[bool, QCheckBox]):
+    """A setting that is on or off.
+
+    Parameters
+    ----------
+    on_change
+        Gets True or False after the user changed it.
+    label
+        Text next to the box.
+    label_pos
+        "left", "right", "top" or "bottom" of the control.
+    align
+        Side ("left"/"right") that box and label keep to; None spreads them out.
+    start_value
+        The state at first.
+    restore_closed_state, trigger_on_restored_state
+        See `ValueWidget`.
+    """
+
     def __init__(
         self,
         on_change: Callable[[bool], object] | None = None,
@@ -64,10 +82,26 @@ class Checkbox(ValueWidget[bool, QCheckBox]):
 
 
 class Dropdown(ValueWidget[str, "_PopupComboBox"]):
+    """One of several texts, chosen from a list that opens.
+
+    Parameters
+    ----------
+    values
+        The texts to choose from; the first is selected.
+    on_change
+        Gets the text that the user chose.
+    label
+        Text next to the list.
+    label_pos
+        "left", "right", "top" or "bottom" of the control.
+    restore_closed_state, trigger_on_restored_state
+        See `ValueWidget`.
+    """
+
     def __init__(
         self,
         values: Iterable[str] = (),
-        on_select_function: Callable[[str], object] | None = None,
+        on_change: Callable[[str], object] | None = None,
         label: str = "",
         label_pos: str = "left",
         restore_closed_state: bool = True,
@@ -78,7 +112,7 @@ class Dropdown(ValueWidget[str, "_PopupComboBox"]):
             trigger_on_restored_state=trigger_on_restored_state,
         )
 
-        self.trigger_function = on_select_function
+        self.trigger_function = on_change
 
         self.widget = _PopupComboBox()
         self.widget.setEditable(False)
@@ -88,8 +122,7 @@ class Dropdown(ValueWidget[str, "_PopupComboBox"]):
         )
         self.widget.setMinimumContentsLength(6)
         self.widget.addItems(list(values))
-        if on_select_function is not None:
-            self.widget.currentTextChanged.connect(on_select_function)
+        self.widget.currentTextChanged.connect(self.trigger)
 
         self.label = place_label(self, self.widget, label, label_pos)
 
@@ -115,11 +148,23 @@ class Dropdown(ValueWidget[str, "_PopupComboBox"]):
 
 
 class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
-    """Dropdown whose entries come from ``list_function() -> [(key, description), ...]``,
-    refreshed each time it opens (e.g. connected devices). ``get()`` returns the key.
+    """Dropdown whose entries are listed again each time it opens (e.g. connected devices).
 
-    ``describe`` gives the text of a key that ``set`` shows; None: ``set`` looks it up
-    with ``list_function``, which can be slow.
+    Each entry has a key, which is the value, and a description, which is shown.
+
+    Parameters
+    ----------
+    list_function
+        Returns the entries as (key, description) pairs.
+    on_change
+        Gets the key that the user chose, "" for none.
+    empty_text
+        Entry for no choice.
+    label
+        Text above the list.
+    describe
+        Gives the description of a key that ``set`` shows. None: ``set`` looks it up with
+        ``list_function``, which can be slow.
     """
 
     def __init__(
@@ -216,14 +261,34 @@ class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
 
 
 class RadioButtons(ValueWidget[Optional[int], QWidget]):
-    """Exclusive choice; the value is the index of the checked button."""
+    """Exclusive choice; the value is the index of the checked button.
+
+    Parameters
+    ----------
+    on_change
+        Gets the index that the user chose.
+    button_labels
+        One text per button; required.
+    rows
+        1: the buttons wrap when the row is too narrow. More: a fixed table.
+    columns
+        Columns of the table; None: as many as the labels need.
+    start_value
+        Index checked at first; None: the first button.
+    label
+        Text next to the buttons.
+    label_pos
+        "left", "right", "top" or "bottom" of the control.
+    restore_closed_state, trigger_on_restored_state
+        See `ValueWidget`.
+    """
 
     def __init__(
         self,
         on_change: Callable[[int | None], object] | None = None,
         button_labels: Sequence[object] | None = None,
         rows: int = 1,
-        columns: int = 1,
+        columns: int | None = None,
         start_value: int | None = None,
         label: str = "",
         label_pos: str = "left",
@@ -237,9 +302,11 @@ class RadioButtons(ValueWidget[Optional[int], QWidget]):
         if button_labels is None:
             raise ValueError("button_labels is required")
 
-        self.rows = rows
-        self.columns = columns
         self.button_labels = [str(elem) for elem in button_labels]
+        self.rows = rows
+        if columns is None:  # rounded up
+            columns = max(1, -(-len(self.button_labels) // max(1, rows)))
+        self.columns = columns
         if self.rows <= 0 or self.columns <= 0:
             raise ValueError("rows and columns must be positive integers")
         if len(self.button_labels) == 0:

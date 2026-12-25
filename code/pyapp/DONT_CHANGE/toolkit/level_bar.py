@@ -24,6 +24,25 @@ from .base import blend_colors
 
 class ColoredProgressBar(QWidget):
     # Internal scale factor: map float range to integers with this precision
+    """A bar from blue (low) to red (high) with its value beside it.
+
+    ``progress`` is the bar itself: it can be vertical and has ticks, a text and arrows that
+    the user can drag (``set_draggable_level``).
+
+    Parameters
+    ----------
+    label_text
+        Text before the value.
+    unit
+        Text after the value.
+    min_val, max_val
+        Values of the empty and the full bar.
+    label
+        Show the value.
+    label_right
+        Show it right of the bar instead of left.
+    """
+
     _SCALE = 10000
     label: None | QLabel
 

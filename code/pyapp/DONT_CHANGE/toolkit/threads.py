@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
+from functools import partial
+from typing import TypeVar
 
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, QThread, Signal, Slot
+from shiboken6 import isValid
 
 log = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 
 class LoopThread:
@@ -51,6 +57,60 @@ class LoopThread:
         self._thread.wait()
 
 
+def run_once(
+    owner: QObject,
+    task: Callable[[], T],
+    on_result: Callable[[T], object] | None = None,
+    on_error: Callable[[Exception], object] | None = None,
+    on_end: Callable[[], object] | None = None,
+) -> None:
+    """Run a slow task in the background, so that the window keeps responding.
+
+    Call it from the GUI thread. The ``on_...`` functions run there too, so they may use
+    widgets; ``task`` must not.
+
+    Parameters
+    ----------
+    owner
+        Usually the window. If it is deleted meanwhile, nothing more is called.
+    task
+        Called once in its own thread.
+    on_result
+        Gets what ``task`` returned, also None.
+    on_error
+        Gets the exception if ``task`` failed. None: it is logged.
+    on_end
+        Called last in both cases, e.g. to enable a button again.
+
+    Notes
+    -----
+    A task that still runs when the app ends is cut off.
+    """
+    call = _QueuedCall(owner)
+
+    def finish(callback: Callable[[], object] | None) -> None:
+        # runs in the thread; the callback in the GUI thread
+        try:
+            if isValid(call):
+                call.requested.emit(callback, on_end)
+        except RuntimeError:
+            pass  # the owner was deleted at this moment
+
+    def run() -> None:
+        try:
+            result = task()
+        except Exception as error:
+            if on_error is None:
+                log.exception(f"Error in {getattr(task, '__name__', 'task')}")
+                finish(None)
+            else:
+                finish(partial(on_error, error))
+        else:
+            finish(None if on_result is None else partial(on_result, result))
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 # --- Private helpers ---
 
 
@@ -82,3 +142,24 @@ class _LoopWorker(QObject):
                     continue
                 if output is not None:
                     self.data_out_signal.emit(output)
+
+
+class _QueuedCall(QObject):
+    """Makes the calls of `run_once` in the thread of its owner, then removes itself."""
+
+    requested = Signal(object, object)
+
+    def __init__(self, owner: QObject) -> None:
+        super().__init__(owner)
+        self.requested.connect(self._make_calls)
+
+    @Slot(object, object)
+    def _make_calls(self, *callbacks: Callable[[], object] | None) -> None:
+        self.deleteLater()
+        first, last = callbacks
+        try:
+            if first is not None:
+                first()
+        finally:
+            if last is not None:
+                last()

@@ -7,6 +7,7 @@ import math
 from collections.abc import Callable
 from decimal import Decimal
 
+import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QFocusEvent, QIntValidator, QKeyEvent, QValidator, QWheelEvent
 from PySide6.QtWidgets import (
@@ -26,7 +27,25 @@ from .base import ValueWidget, block_widget_signals, place_label
 
 
 class IntSelector(ValueWidget[int, "_IntSpinBox"]):
-    """Integer field that commits on Enter or focus change and clamps to its limits."""
+    """Integer field that commits on Enter or focus change and clamps to its limits.
+
+    Parameters
+    ----------
+    on_change
+        Gets the number after the user changed it.
+    start_value
+        The number at first.
+    min_int, max_int
+        Limits.
+    step
+        Change per arrow key or arrow button.
+    label
+        Text next to the field.
+    label_pos
+        "left", "right", "top" or "bottom" of the control.
+    restore_closed_state, trigger_on_restored_state
+        See `ValueWidget`.
+    """
 
     def __init__(
         self,
@@ -107,17 +126,47 @@ class IntSelector(ValueWidget[int, "_IntSpinBox"]):
         return self.widget.value()
 
     def _deselect_later(self, *_signal_args: object) -> None:
-        QTimer.singleShot(0, self.widget.lineEdit().deselect)
+        QTimer.singleShot(0, self.widget, self.widget.lineEdit().deselect)
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         """Deselect the number when the increment buttons are pressed."""
         if event.type() in (QEvent.Type.FocusIn, QEvent.Type.MouseButtonPress):
-            QTimer.singleShot(0, self.widget.lineEdit().deselect)
+            QTimer.singleShot(0, self.widget, self.widget.lineEdit().deselect)
         return super().eventFilter(obj, event)
 
 
 class FloatSelector(ValueWidget[float, "_FloatSpinBox"]):
-    """Float variant of IntSelector with the same compact behavior."""
+    """Number field that commits on Enter or focus change and clamps to its limits.
+
+    ``add_slider`` and ``add_step_buttons`` add other ways to change the number.
+
+    Parameters
+    ----------
+    on_change
+        Gets the number after the user changed it.
+    start_value
+        The number at first.
+    min_float, max_float
+        Limits.
+    step
+        Change per arrow key.
+    decimals
+        Digits after the decimal point.
+    label
+        Text next to the field.
+    label_pos
+        "left", "right", "top" or "bottom" of the control.
+    restore_closed_state, trigger_on_restored_state
+        See `ValueWidget`.
+    empty_at_minimum
+        Show nothing at the lowest value, e.g. for "no limit"; an emptied field means it.
+    select_all_on_focus
+        Select the number on a click, so that typing replaces it.
+    compact
+        A narrow field without trailing zeros.
+    significant_digits
+        Round to this many digits; the arrow keys then change the last one.
+    """
 
     def __init__(
         self,
@@ -398,15 +447,15 @@ class FloatSelector(ValueWidget[float, "_FloatSpinBox"]):
         return float(self.widget.value())
 
     def _deselect_later(self, *_signal_args: object) -> None:
-        QTimer.singleShot(0, self.widget.lineEdit().deselect)
+        QTimer.singleShot(0, self.widget, self.widget.lineEdit().deselect)
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         if event.type() in (QEvent.Type.FocusIn, QEvent.Type.MouseButtonPress):
             editor = self.widget.lineEdit()
             select = editor.selectAll if self._select_all_on_focus else editor.deselect
-            QTimer.singleShot(0, select)
+            QTimer.singleShot(0, self.widget, select)
         elif event.type() == QEvent.Type.FontChange:
-            QTimer.singleShot(0, self._update_compact_min_width)
+            QTimer.singleShot(0, self, self._update_compact_min_width)
         return super().eventFilter(obj, event)
 
 
@@ -512,8 +561,9 @@ class _FloatSpinBox(QDoubleSpinBox):
             rounded = Decimal(format(val, f".{self._significant_digits}g"))
             return format(rounded, "f").replace(".", self.locale().decimalPoint())
         text = super().textFromValue(val)
-        if self._trim_zeros and "." in text:
-            text = text.rstrip("0").rstrip(".")
+        point = self.locale().decimalPoint()
+        if self._trim_zeros and point in text:
+            text = text.rstrip("0").rstrip(point)
         return text
 
     def valueFromText(self, text: str) -> float:
@@ -540,7 +590,7 @@ class _FloatSpinBox(QDoubleSpinBox):
             return self.singleStep()
         magnitude = abs(value)
         if value * direction < 0:
-            magnitude = math.nextafter(magnitude, 0)
+            magnitude = float(np.nextafter(magnitude, 0))  # math's needs Python 3.9
         exponent = Decimal(str(magnitude)).adjusted() - self._significant_digits + 1
         return max(self.singleStep(), 10.0**exponent)
 
@@ -554,7 +604,7 @@ class _FloatSpinBox(QDoubleSpinBox):
         self._to_end()
 
     def _to_end_later(self) -> None:
-        QTimer.singleShot(0, self._to_end)
+        QTimer.singleShot(0, self, self._to_end)
 
     def _to_end(self) -> None:
         editor = self.lineEdit()
@@ -607,7 +657,7 @@ class _IntSpinBox(QSpinBox):
         self._to_end()
 
     def _to_end_later(self) -> None:
-        QTimer.singleShot(0, self._to_end)
+        QTimer.singleShot(0, self, self._to_end)
 
     def _to_end(self) -> None:
         editor = self.lineEdit()

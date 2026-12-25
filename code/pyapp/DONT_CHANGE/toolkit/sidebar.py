@@ -47,8 +47,19 @@ if TYPE_CHECKING:
 class CollapsibleSection(ValueWidget[bool, QToolButton]):
     """Titled group of widgets that folds away with a click. ``get()`` = expanded.
 
-    Nested in another section, a group of at most `FIXED_MAX_ENTRIES` entries stays
-    open (folding so few settings away saves no room) unless ``foldable``.
+    Parameters
+    ----------
+    title
+        Text of the header; the search finds the group by it.
+    *widgets
+        The settings in the group, also other groups.
+    expanded
+        Open at first.
+    tooltip
+        Hover text of the header.
+    foldable
+        Let also a small group in another group fold. By default, one of at most
+        `FIXED_MAX_ENTRIES` entries stays open: folding it saves no room.
     """
 
     FIXED_MAX_ENTRIES = 3
@@ -172,7 +183,23 @@ class CollapsibleSection(ValueWidget[bool, QToolButton]):
 
 
 class Sidebar(QScrollArea):
-    """Scrollable settings column with a search box above it (``search``)."""
+    """Scrollable settings column with a search box above it (``search``).
+
+    ``SidebarWindow`` makes one; add settings with ``add``.
+
+    Parameters
+    ----------
+    window
+        The window it belongs to.
+    expanded_state
+        Shown at first.
+    start_width, max_width, minimum_width
+        Widths [px].
+    button_label
+        Text of the button that hides and shows it.
+    spacing
+        Gap between the settings [px].
+    """
 
     _wheel_controls = (QComboBox, QAbstractSpinBox, QSlider)
     WHEEL_SPEED = 0.8  # of Qt's default scroll step per wheel notch
@@ -245,7 +272,7 @@ class Sidebar(QScrollArea):
         self.column.setMaximumWidth(max_width)  # wider only spreads the settings out
         self.column.setVisible(expanded_state)
         self._expanded_width = start_width  # also remembered while hidden
-        QTimer.singleShot(0, self._set_start_width)
+        QTimer.singleShot(0, self, self._set_start_width)
 
     @property
     def parent_splitter(self) -> QSplitter:
@@ -319,7 +346,7 @@ class Sidebar(QScrollArea):
                 and not self.parent_splitter.sizes()[0]
             ):
                 # after the handle's own release: hiding the sidebar hides the handle
-                QTimer.singleShot(0, lambda: self.set_expanded_state(False))
+                QTimer.singleShot(0, self, lambda: self.set_expanded_state(False))
         return super().eventFilter(obj, event)
 
     def add(

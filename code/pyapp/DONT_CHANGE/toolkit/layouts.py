@@ -54,6 +54,8 @@ class FlowLayout(QLayout):
 
     Parameters
     ----------
+    parent
+        Widget that gets the layout; None: set it later.
     spacing
         Gap between widgets and between rows [px].
     align_right

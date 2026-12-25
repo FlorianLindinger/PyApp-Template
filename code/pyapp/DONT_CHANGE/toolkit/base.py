@@ -108,8 +108,17 @@ def block_widget_signals(
 class ValueWidget(QWidget, Generic[V, W]):
     """A labeled input that holds a value of type ``V`` in its ``widget`` (type ``W``).
 
-    The GUI state store finds these to save and restore them; ``trigger_function``
-    gets the value whenever the user changes it.
+    ``GuiStateStore`` finds these to save and restore them, if they have an ``objectName``.
+    Subclasses make ``widget`` and implement ``get`` and ``set``.
+
+    Parameters
+    ----------
+    restore_closed_state
+        False: the value is not saved.
+    trigger_on_restored_state
+        False: a restored value does not call ``trigger_function``.
+    tooltip
+        Hover text of ``widget``.
     """
 
     widget: W
@@ -127,7 +136,7 @@ class ValueWidget(QWidget, Generic[V, W]):
         self.trigger_on_restored_state = trigger_on_restored_state
         if tooltip is not None:
             # the child class makes its widget after this
-            QTimer.singleShot(0, lambda: self.widget.setToolTip(tooltip))
+            QTimer.singleShot(0, self, lambda: self.widget.setToolTip(tooltip))
 
     def set_and_trigger(self, value: V) -> None:
         self.set(value)

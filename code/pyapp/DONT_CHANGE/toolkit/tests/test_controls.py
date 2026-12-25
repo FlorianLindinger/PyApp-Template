@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import partial
 
 import pytest
+from PySide6.QtCore import QLocale
 from PySide6.QtWidgets import (
     QApplication,
     QInputDialog,
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QToolButton,
 )
+from shiboken6 import delete
 
 from ..buttons import Button
 from ..choices import Checkbox, Dropdown, SourceDropdown
@@ -68,6 +70,44 @@ def test_number_selectors_do_not_trigger_while_constructed(qapp: QApplication):
     selector = IntSelector(calls.append, start_value=1, min_int=1, max_int=10)
     selector.widget.setValue(3)
     assert calls == [3]
+
+
+@pytest.mark.parametrize(
+    ("language", "point"),
+    [(QLocale.Language.English, "."), (QLocale.Language.German, ",")],
+)
+def test_a_compact_field_shows_no_trailing_zeros(
+    qapp: QApplication, language: QLocale.Language, point: str
+):
+    previous = QLocale()
+    QLocale.setDefault(QLocale(language))
+    try:
+        field = FloatSelector(None, 2.5, 0, 100, decimals=3, compact=True)
+        assert field.widget.lineEdit().text() == f"2{point}5"
+        field.set(20)
+        assert field.widget.lineEdit().text() == "20"
+    finally:
+        QLocale.setDefault(previous)
+
+
+def test_steps_change_the_last_significant_digit(qapp: QApplication):
+    field = FloatSelector(None, 100, 0, 1000, 0.001, 3, significant_digits=2)
+    field.widget.stepBy(1)
+    assert field.get() == 110
+    field.widget.stepBy(-1)
+    field.widget.stepBy(-1)  # below 100, the last digit is worth less
+    assert field.get() == 99
+
+
+def test_a_field_can_be_deleted_right_after_a_change(
+    qapp: QApplication, capsys: pytest.CaptureFixture[str]
+):
+    for field in (FloatSelector(None, 1, 0, 10), IntSelector(None, 1, 0, 10)):
+        field.widget.setValue(5)
+        field.widget.stepBy(1)
+        delete(field)
+    run_events_for(0.05)
+    assert "deleted" not in capsys.readouterr().err
 
 
 def test_step_buttons_change_fields_and_stay_in_the_range(qapp: QApplication):

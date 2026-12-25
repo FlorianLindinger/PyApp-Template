@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication, QLabel
 
-from ..threads import LoopThread
+from ..threads import LoopThread, run_once
 from ..utils import LockedValue, WatchedValue, suppress_print
 from .helpers import run_events_for, run_events_until
 
@@ -60,6 +60,67 @@ def test_loop_works_in_its_thread_and_survives_an_error(
     count = len(steps)
     run_events_for(0.05)
     assert len(steps) == count  # quit waits for the last step
+
+
+def test_a_slow_task_reports_back_in_the_gui_thread(qapp: QApplication):
+    owner = QLabel()
+    calls: list[tuple[object, bool]] = []
+    task_threads: list[QThread] = []
+
+    def note(what: object) -> None:
+        calls.append((what, QThread.currentThread() is owner.thread()))
+
+    def task() -> str:
+        task_threads.append(QThread.currentThread())
+        QThread.msleep(50)
+        return "done"
+
+    run_once(owner, task, note, on_end=lambda: note("end"))
+    assert not calls  # it does not wait
+    run_events_until(lambda: len(calls) == 2)
+    assert calls == [("done", True), ("end", True)]
+    assert task_threads[0] is not owner.thread()
+    run_events_for(0.05)
+    assert not owner.children()  # nothing stays behind
+
+
+def test_a_failed_task_is_passed_on_or_logged(
+    qapp: QApplication, caplog: pytest.LogCaptureFixture
+):
+    owner = QLabel()
+    calls: list[str] = []
+
+    def task() -> str:
+        raise OSError("no connection")
+
+    def note_error(error: Exception) -> None:
+        calls.append(str(error))
+
+    def note_end() -> None:
+        calls.append("end")
+
+    run_once(owner, task, calls.append, note_error, note_end)
+    run_events_until(lambda: len(calls) == 2)
+    assert calls == ["no connection", "end"] and "no connection" not in caplog.text
+    run_once(owner, task, calls.append, on_end=note_end)
+    run_events_until(lambda: len(calls) == 3)
+    assert calls[-1] == "end" and "no connection" in caplog.text
+
+
+def test_a_task_does_not_reach_a_deleted_window(qapp: QApplication):
+    owner = QLabel()
+    calls: list[object] = []
+    done: list[bool] = []
+
+    def task() -> None:
+        QThread.msleep(50)
+        done.append(True)
+
+    run_once(owner, task, calls.append)
+    owner.deleteLater()
+    run_events_until(lambda: bool(done))
+    run_events_for(0.05)
+    assert not calls
 
 
 def test_suppress_print_only_affects_this_thread(capsys: pytest.CaptureFixture[str]):

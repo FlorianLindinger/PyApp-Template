@@ -19,6 +19,15 @@ class ReportDialog(QDialog):
 
     Subclasses implement ``start_test`` and ``stop_test`` and call ``set_running``.
     Closing the dialog stops a running test.
+
+    Parameters
+    ----------
+    parent
+        Window that the dialog belongs to.
+    title
+        Title of the dialog.
+    introduction
+        What the test does, shown above the report.
     """
 
     def __init__(self, parent: QWidget, title: str, introduction: str) -> None:

@@ -10,13 +10,11 @@ from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDockWidget,
-    QHBoxLayout,
     QLabel,
     QMenu,
     QTabBar,
-    QToolButton,
-    QWidget,
 )
 
 from ..docks import DockWorkspace
@@ -30,19 +28,10 @@ class Workspace(DockWorkspace):
         super().__init__()
         self.docks: dict[str, QDockWidget] = {}
         for name in ("Image", "Plot", "Table"):
-            dock = self.add_panel(name.lower(), name, QLabel(name))
-            bar = QWidget()
-            layout = QHBoxLayout(bar)
-            title, button = QLabel(name), QToolButton()
-            layout.addWidget(title)
-            layout.addWidget(button)
-            dock.setTitleBarWidget(bar)
-            self.watch_dock(dock, button, title)
-            if self.docks:
-                self.tabifyDockWidget(self.docks["Image"], dock)
-            self.docks[name] = dock
-        self.tab_tooltips[self.docks["Plot"]] = "Values over time"
-        self.docks["Image"].raise_()
+            tooltip = "Values over time" if name == "Plot" else ""
+            self.docks[name] = self.add_tab(
+                name.lower(), name, QLabel(name), tooltip=tooltip
+            )
         self.resize(800, 400)
         self.show()
         run_events_for(0.1)
@@ -108,6 +97,30 @@ def test_hiding_the_shown_tab_shows_the_one_before_it(workspace: Workspace):
     choose(menu, "Hide Image")
     menu.close()
     assert workspace.shown() == {"Table"}  # Plot is Qt's choice
+
+
+def test_a_new_tab_stays_behind_the_shown_one(workspace: Workspace):
+    workspace.docks["Table"].raise_()
+    run_events_for(0.05)
+    control = QCheckBox("Same colors")
+    dock = workspace.add_tab("zoom", "Zoom", QLabel("Zoom"), title_control=control)
+    run_events_for(0.05)
+    assert workspace.shown() == {"Table"} and workspace.tab_bar().count() == 4
+    dock.raise_()
+    run_events_for(0.05)
+    assert control.isVisible()  # its title bar stays, unlike those of the others
+
+
+def test_the_back_to_tabs_button_shows_only_beside_the_tabs(workspace: Workspace):
+    plot = workspace.docks["Plot"]
+    button = workspace._return_buttons[plot]
+    assert button.isHidden()
+    workspace.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, plot)
+    run_events_for(0.1)
+    assert button.isVisible() and workspace.shown() == {"Image", "Plot"}
+    button.click()
+    run_events_for(0.1)
+    assert button.isHidden() and workspace.shown() == {"Image"}
 
 
 def test_the_last_panel_cannot_be_hidden_and_all_come_back(workspace: Workspace):

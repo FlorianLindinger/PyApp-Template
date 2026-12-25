@@ -232,7 +232,17 @@ def add_control_to_menu(
     label: str,
     control: Checkbox | Dropdown | IntSelector | FloatSelector,
 ) -> QAction:
-    """Offer ``control`` in ``menu``: a check mark, a submenu or a dialog for numbers."""
+    """Offer ``control`` in ``menu``: a check mark, a submenu or a dialog for numbers.
+
+    Parameters
+    ----------
+    menu
+        Gets the new entry.
+    label
+        Text of the entry.
+    control
+        The setting that the entry changes.
+    """
     if isinstance(control, Checkbox):
         action = menu.addAction(label)
         action.setCheckable(True)
