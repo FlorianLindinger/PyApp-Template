@@ -7,8 +7,7 @@ dockable tabs, background threads and messages. Copied from
 - An app that does not import the toolkit is not affected by it and needs no extra packages.
 - It needs `PySide6` and `numpy` and runs on Python 3.8 and newer, as far as PySide6 supports your Python. On
   Python 3.8 you get PySide6 6.6, the last one for it. The launcher itself never loads the toolkit.
-- `update-launcher` replaces this folder: never edit it in an app. Fix it in PyApp-Template, or copy the
-  folder into `code/` and import `toolkit` instead. The copy no longer gets updates.
+- `update-launcher` replaces this folder: never edit it in an app. See [Change a widget](#change-a-widget).
 - It is new: names can still change in a minor version. The launcher's `CHANGELOG.md` says so.
 
 ## Start an app with it
@@ -76,6 +75,32 @@ if __name__ == "__main__":
 ```
 
 Renaming a widget's object name forgets its saved value.
+
+## Change a widget
+
+Subclass it in your app and use your class instead. The toolkit still gets updates:
+
+```py
+from pyapp.DONT_CHANGE.toolkit.windows import SidebarWindow
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import QMessageBox
+
+
+class MyWindow(SidebarWindow):
+    """Asks before it closes."""
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        answer = QMessageBox.question(self, "Close", "Close the app?")
+        if answer == QMessageBox.StandardButton.Yes:
+            super().closeEvent(event)  # saves the widgets and stops the threads
+        else:
+            event.ignore()
+```
+
+Names that start with `_` can change in any update, so avoid them in your class.
+
+If that is not enough, copy this folder to `code/toolkit` and import `toolkit.windows` and so on. You can edit the
+copy freely, but it no longer gets updates. Fix bugs in PyApp-Template instead, so that every app gets the fix.
 
 ## What is in it
 
