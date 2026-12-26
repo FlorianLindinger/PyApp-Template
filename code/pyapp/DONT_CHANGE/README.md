@@ -668,7 +668,8 @@ project's own values. The dev tools that change a setting add a missing one to t
 bootstrap's fallbacks in `resolve_runtime.py` are the same values (checked by the tests).
 
 The newest heading in `CHANGELOG.md` names the same version (also checked by the tests);
-releases are tagged `v<version>` on GitHub. Setup and the `status` dev tool show the version.
+releases are tagged `v<version>` on GitHub. The command `pyapp-template` on PyPI has the same version
+([its rules](docs/RELEASE_CHECKLIST.md#publishing-the-cli-on-pypi)). Setup and the `status` dev tool show the version.
 
 ## Tests, linting and type checking
 

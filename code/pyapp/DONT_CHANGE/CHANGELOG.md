@@ -4,6 +4,12 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **`uvx pyapp-template new` accepts an empty folder** with the app's name instead of stopping. `add` with a missing
+  folder now points to `new`.
+- **`uvx pyapp-template add` works without a `code` folder:** it lists the files it would move into one and asks first.
+- `uvx pyapp-template` alone explains both commands instead of showing an error. `new` and `add` say what to do next,
+  and `--version` shows the version. From the next release on, that is the version of the PyApp-Template release.
+
 ## 2.3.0 - 2026-12-26
 
 **What to do:** run `update-launcher`, then Setup.

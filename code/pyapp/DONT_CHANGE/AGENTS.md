@@ -79,13 +79,13 @@ Removing or renaming any `PROTECTED_*` entry in `pyapp_settings.py` requires a M
 
 Follow the [release checklist](docs/RELEASE_CHECKLIST.md) for evidence, reruns and full checks
 on a clean commit. Follow [release notes](docs/RELEASE_NOTES.md) when writing them.
-The [PyPI CLI](docs/RELEASE_CHECKLIST.md#publishing-the-cli-on-pypi) has a separate version
-and publication step. Publish only when authorized.
+The [PyPI CLI](docs/RELEASE_CHECKLIST.md#publishing-the-cli-on-pypi) has the same
+version as the launcher, but its own publication step. Publish only when authorized.
 
 ### Publishing the CLI
 
-The PyPI CLI has its own version. If publishing it alongside a launcher release,
-match the GitHub tag without the v prefix in
-[the CLI's pyproject.toml](pyapp_tools/cli/pyproject.toml). Follow the
+The PyPI CLI has the version of the template release and is published after every one, even if the
+CLI did not change. `release.bat` sets it in [the CLI's pyproject.toml](pyapp_tools/cli/pyproject.toml):
+never raise it on its own. A fix of the CLI alone is a PATCH release of the template. Follow the
 [PyPI section of the release checklist](docs/RELEASE_CHECKLIST.md#publishing-the-cli-on-pypi)
 to publish on `main` and smoke-test the exact package version.

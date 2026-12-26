@@ -10,7 +10,7 @@ Before anything changes, it runs check_all: leaks, changelog, repository, Ruff, 
 test_all_pythons (Python 3.8, the configured Python and the newest) and test_fresh_clone. With the new version it also saves pyapp_settings' PROTECTED_* lists in
 data/protected_baseline.json: until the next MAJOR version, the tests refuse to take an entry off.
 The notes come from the "## unreleased" section of CHANGELOG.md, which becomes "## <version> - <date>"
-(also in toolkit/CHANGELOG.md if the toolkit changed);
+(also in toolkit/CHANGELOG.md if the toolkit changed); the command pyapp-template (cli/pyproject.toml) gets the same version;
 a new empty section is added above it. The zip holds the files of DONT_CHANGE that Git tracks, in a
 top-level DONT_CHANGE folder, and is written to DONT_CHANGE/pyapp_tools/maintain/zip_releases (Git keeps only its
 .gitkeep, so the zips stay on this PC). Nothing is committed, tagged or uploaded: review the result, commit it
@@ -40,10 +40,12 @@ from _paths import DONT_CHANGE_DIR, PROJECT_ROOT, RELEASES_FOLDER
 
 SETTINGS_PATH = DONT_CHANGE_DIR / "pyapp_settings.py"
 CHANGELOG_PATH = DONT_CHANGE_DIR / "CHANGELOG.md"
+CLI_PATH = DONT_CHANGE_DIR / "pyapp_tools" / "cli" / "pyproject.toml"  # the command pyapp-template
 BASELINE_PATH = DONT_CHANGE_DIR / "data" / "protected_baseline.json"
 CHECK_ALL = Path(__file__).with_name("check_all.py")
 LAUNCHER_FOLDER = "code/pyapp/DONT_CHANGE/"
 VERSION_LINE = re.compile(r'^LAUNCHER_VERSION = "(\d+\.\d+\.\d+)"', flags=re.MULTILINE)
+CLI_VERSION_LINE = re.compile(r'^version = "\d+\.\d+\.\d+"', flags=re.MULTILINE)
 # "## unreleased", or "## 1.2.3 - unreleased" while LAUNCHER_VERSION already names that coming version.
 UNRELEASED = re.compile(r"^## (?:(\d+\.\d+\.\d+) - )?unreleased[ \t]*$", flags=re.MULTILINE | re.IGNORECASE)
 RELEASED = re.compile(r"^## (\d+\.\d+\.\d+) - (?!unreleased)", flags=re.MULTILINE | re.IGNORECASE)
@@ -112,6 +114,14 @@ def with_released_changelog(changelog: str, version: str, date: str) -> str:
 
 def with_version(settings_text: str, version: str) -> str:
     return VERSION_LINE.sub(f'LAUNCHER_VERSION = "{version}"', settings_text, count=1)
+
+
+def with_cli_version(pyproject: str, version: str) -> str:
+    """The command's pyproject.toml with the launcher's version: both are published together."""
+    text, count = CLI_VERSION_LINE.subn(f'version = "{version}"', pyproject)
+    if count != 1:
+        raise RuntimeError(f"{CLI_PATH.name} of the command pyapp-template needs exactly one version line.")
+    return text
 
 
 def read_text(path: Path) -> Tuple[str, bool]:
@@ -312,11 +322,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     toolkit_changelog = CHANGELOG_PATH.parent / "toolkit" / "CHANGELOG.md"
     if toolkit_changelog.is_file() and has_unreleased_notes(read_text(toolkit_changelog)[0]):
         changelogs.append(toolkit_changelog)
-    originals = {path: path.read_bytes() for path in (SETTINGS_PATH, *changelogs)}
+    originals = {path: path.read_bytes() for path in (SETTINGS_PATH, CLI_PATH, *changelogs)}
     baseline_before = BASELINE_PATH.read_bytes() if BASELINE_PATH.is_file() else None
     started = time.monotonic()
     try:
         write_text(SETTINGS_PATH, with_version(settings_text, new), settings_crlf)
+        cli_text, cli_crlf = read_text(CLI_PATH)
+        write_text(CLI_PATH, with_cli_version(cli_text, new), cli_crlf)
         today = datetime.date.today().isoformat()
         for path in changelogs:
             text, crlf = read_text(path)
@@ -337,7 +349,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             BASELINE_PATH.write_bytes(baseline_before)
         _ui.error(
-            f"The release failed; {SETTINGS_PATH.name}, {CHANGELOG_PATH.name} and the protected lists are unchanged."
+            f"The release failed; {SETTINGS_PATH.name}, {CLI_PATH.name}, {CHANGELOG_PATH.name}"
+            " and the protected lists are unchanged."
         )
         if report and (report / "results.json").is_file():
             check_report.finish_candidate(report, "FAILED", time.monotonic() - started, str(error))

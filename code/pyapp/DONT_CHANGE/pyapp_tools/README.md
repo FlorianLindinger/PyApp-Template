@@ -571,7 +571,8 @@ the result. GitHub's Windows has Visual Studio, so this also tests Microsoft's c
 `test_compiled_app` is not part of it, because it answers windows on a desktop.
 
 `pyapp-template-publish-command.yml` uploads the command `pyapp-template` ([cli](cli/README.md)) to PyPI. It
-only runs when started by hand: raise `version` in `cli/pyproject.toml`, merge to `main`, then Actions >
+only runs when started by hand. The command has the version of the template release, set by `release.bat` in
+`cli/pyproject.toml`. After each release on `main`: Actions >
 "Publish the command pyapp-template on PyPI" > Run workflow. Started on another branch, it builds and tries the
 package but uploads nothing. PyPI trusts this workflow file together with the GitHub environment `pypi`
 (trusted publishing), so there is no token. The environment accepts only the branch `main`; renaming either needs the same change in the project's settings on
