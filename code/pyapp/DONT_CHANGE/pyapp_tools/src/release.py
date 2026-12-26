@@ -9,7 +9,8 @@
 Before anything changes, it runs check_all: leaks, changelog, repository, Ruff, Pyrefly, the tests,
 test_all_pythons (Python 3.8, the configured Python and the newest) and test_fresh_clone. With the new version it also saves pyapp_settings' PROTECTED_* lists in
 data/protected_baseline.json: until the next MAJOR version, the tests refuse to take an entry off.
-The notes come from the "## unreleased" section of CHANGELOG.md, which becomes "## <version> - <date>";
+The notes come from the "## unreleased" section of CHANGELOG.md, which becomes "## <version> - <date>"
+(also in toolkit/CHANGELOG.md if the toolkit changed);
 a new empty section is added above it. The zip holds the files of DONT_CHANGE that Git tracks, in a
 top-level DONT_CHANGE folder, and is written to DONT_CHANGE/pyapp_tools/maintain/zip_releases (Git keeps only its
 .gitkeep, so the zips stay on this PC). Nothing is committed, tagged or uploaded: review the result, commit it
@@ -84,6 +85,13 @@ def unreleased_notes(changelog: str) -> str:
     if not notes:
         raise RuntimeError('The "## unreleased" section of CHANGELOG.md is empty. Describe the changes first.')
     return notes
+
+
+def has_unreleased_notes(changelog: str) -> bool:
+    try:
+        return bool(unreleased_notes(changelog))
+    except RuntimeError:
+        return False
 
 
 def check_version_is_new(current: str, new: str, changelog: str) -> None:
@@ -254,7 +262,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     arguments = parser.parse_args(argv)
 
     settings_text, settings_crlf = read_text(SETTINGS_PATH)
-    changelog, changelog_crlf = read_text(CHANGELOG_PATH)
+    changelog, _ = read_text(CHANGELOG_PATH)
     current = current_version(settings_text)
     new = next_version(current, arguments.version) if arguments.version else None
     uncommitted = [line for line in git("status", "--porcelain").splitlines() if line.strip()]
@@ -299,13 +307,20 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # The zip is built from the edited files, so they are written first and put back if anything
     # fails: a retry then makes the same release instead of skipping a version.
-    originals = {path: path.read_bytes() for path in (SETTINGS_PATH, CHANGELOG_PATH)}
+    changelogs = [CHANGELOG_PATH]
+    # The toolkit's own changelog has the same versions, but only those that changed the toolkit.
+    toolkit_changelog = CHANGELOG_PATH.parent / "toolkit" / "CHANGELOG.md"
+    if toolkit_changelog.is_file() and has_unreleased_notes(read_text(toolkit_changelog)[0]):
+        changelogs.append(toolkit_changelog)
+    originals = {path: path.read_bytes() for path in (SETTINGS_PATH, *changelogs)}
     baseline_before = BASELINE_PATH.read_bytes() if BASELINE_PATH.is_file() else None
     started = time.monotonic()
     try:
         write_text(SETTINGS_PATH, with_version(settings_text, new), settings_crlf)
         today = datetime.date.today().isoformat()
-        write_text(CHANGELOG_PATH, with_released_changelog(changelog, new, today), changelog_crlf)
+        for path in changelogs:
+            text, crlf = read_text(path)
+            write_text(path, with_released_changelog(text, new, today), crlf)
         BASELINE_PATH.write_bytes(protected_baseline(new).encode("utf-8"))  # bytes: LF on every Python
         _ui.step("Building the zip ...")
         target = build_zip(
