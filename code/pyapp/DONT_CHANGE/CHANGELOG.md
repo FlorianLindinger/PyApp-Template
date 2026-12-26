@@ -8,6 +8,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   remember their values, movable tabs and background tasks. It is optional: apps that don't import it need no extra
   packages. A demo shows every part with the code to copy.
   [Start an app with it](toolkit/README.md#start-an-app-with-it). It has its own [changelog](toolkit/CHANGELOG.md).
+- **New default icon:** a glowing puzzle box. Apps without their own `icon.png` get it with
+  `code/pyapp/icons/regenerate icons.cmd`, then Setup.
 - Type checkers accept a PySide6 `QMainWindow` in `save_qt_window()` and `restore_qt_window()`.
 
 ## 2.2.0 - 2026-12-23
