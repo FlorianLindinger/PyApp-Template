@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+**What to do:** run `update-launcher`, then Setup.
+
 - **Toolkit for PySide6 apps:** `code/pyapp/DONT_CHANGE/toolkit` has a window with a settings sidebar, widgets that
   remember their values, movable tabs and background tasks. It is optional: apps that don't import it need no extra
   packages. A demo shows every part with the code to copy.
