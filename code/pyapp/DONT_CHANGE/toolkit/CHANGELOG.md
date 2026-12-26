@@ -5,6 +5,8 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+## 2.3.0 - 2026-12-26
+
 **First version**, made from the widgets of [Camaconda](https://github.com/FlorianLindinger/Camaconda).
 [What it offers](README.md#what-it-offers) lists every part, and the demo shows them.
 
