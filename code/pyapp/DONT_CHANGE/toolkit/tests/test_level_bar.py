@@ -43,10 +43,21 @@ def test_the_bar_is_filled_up_to_its_value(bar: ColoredProgressBar):
 def test_the_label_shows_the_value_beyond_the_range(qapp: QApplication):
     bar = ColoredProgressBar("Power ", " %")
     assert bar.label is not None
+    assert bar.label.text() == "Power 0 %"  # also before the first value
     for value, text in ((130, "Power 130 %"), (12.345, "Power 12.35 %")):
         bar.set(value)
         assert bar.label.text() == text
     assert bar.get_fill_percent() == pytest.approx(12.345)
+    bar.set_override_color("#123456")
+    bar.set(20)
+    assert bar.label.text() == "Power 20 %"
+
+
+@pytest.mark.parametrize("top", [1e-6, 5, 1e9])
+def test_the_bar_fits_any_range(qapp: QApplication, top: float):
+    bar = ColoredProgressBar(max_val=top)
+    bar.set(top / 4)
+    assert bar.get_fill_percent() == pytest.approx(25, abs=0.01)
 
 
 def test_a_fixed_color_replaces_the_one_of_the_value(bar: ColoredProgressBar):

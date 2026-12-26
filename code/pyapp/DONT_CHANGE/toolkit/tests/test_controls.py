@@ -141,6 +141,9 @@ def test_buttons_or_menu_show_separate_buttons_only_when_the_row_fits(
         "View",
         ((name, partial(clicks.append, name), text) for name, text in tooltips.items()),
     )
+    # starts as a menu, also where it never had room for the buttons
+    assert not group.is_expanded()
+    assert all(button.isHidden() for button in group.buttons.values())
     row = ScrollingRow()
     row.addWidget(group)
     row.resize(400, 40)

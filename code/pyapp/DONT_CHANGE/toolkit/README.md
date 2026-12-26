@@ -12,17 +12,24 @@ Everything here except the plot comes from the toolkit.
 - It needs `PySide6` and `numpy` and runs on Python 3.8 and newer, as far as PySide6 supports your Python. On
   Python 3.8 you get PySide6 6.6, the last one for it. The launcher itself never loads the toolkit.
 - `update-launcher` replaces this folder: never edit it in an app. See [Change a widget](#change-a-widget).
-- It is new: names can still change in a minor version. The launcher's `CHANGELOG.md` says so.
+- It is new: names can still change in a minor version. Its [changelog](CHANGELOG.md) says what to write instead.
 
 ## What it offers
 
+**See it running:** the demo shows every widget and dialog, and its *Code* tab shows the code of each example to copy.
+Once `PySide6` and `numpy` are installed in the app, start it in PowerShell in the `code` folder:
+
+```powershell
+.\pyapp\generated\.venv\Scripts\python.exe -m pyapp.DONT_CHANGE.toolkit.demo
+```
+
 Look here before you write a widget, a dialog or a thread. The names are classes and functions; the docstring of each
-one explains its parameters.
+one explains its parameters, and `demo.py` has an example.
 
 | You need | Use | File |
 | --- | --- | --- |
 | **Window** | | |
-| A main window with a settings sidebar, a title bar, a banner and messages | `SidebarWindow` | `windows.py` |
+| A main window with a settings sidebar, a title bar, a bottom bar, a banner and messages | `SidebarWindow` | `windows.py` |
 | The same with a live image | `ImageWindow` | `image_window.py` |
 | Foldable groups of settings; the search above them is built in | `CollapsibleSection`, `Sidebar` | `sidebar.py` |
 | Tabs to move, hide and show again | `DockWorkspace` with `add_tab` | `docks.py` |
@@ -68,6 +75,8 @@ Everything else in the files is a helper of these.
 - **The mouse wheel** scrolls the sidebar and never changes a field in it.
 - **Values that do not fit:** numbers are moved into the limits and unknown `Dropdown` choices are ignored, both
   without a message.
+- **Light and dark:** the window follows the theme of Windows while it runs. To switch it in the app, see `theme_choice`
+  in `demo.py`.
 - **Closing the window** waits for the current step of each `LoopThread`, so keep the steps short.
 - **`print`:** importing the toolkit replaces it with one that `suppress_print` can silence per thread. Otherwise it
   prints as before.
@@ -118,7 +127,7 @@ class MainWindow(SidebarWindow):
         time.sleep(self.interval_s.get())
         return math.sin(time.monotonic())
 
-    def show_reading(self, reading: object) -> None:
+    def show_reading(self, reading: float) -> None:
         """Runs in the GUI thread."""
         self.reading.setText(f"{reading:+.2f}")
 
@@ -166,6 +175,8 @@ self.workspace = DockWorkspace()  # from docks.py
 self.workspace.setObjectName("workspace")  # saves which tabs are shown, and where
 self.workspace.add_tab("signal", "Signal", self.signal_plot)
 self.workspace.add_tab("table", "Table", self.table, tooltip="All readings")
+right = Qt.DockWidgetArea.RightDockWidgetArea
+self.workspace.add_tab("fit", "Fit", self.fit_plot, area=right)  # beside the others
 self.main_widget = self.workspace
 ```
 

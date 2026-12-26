@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QLabel
 
 from ..image_window import ImageWindow
+from ..windows import SidebarWindow
 from .helpers import run_events_for, run_events_until
 
 
@@ -82,7 +83,7 @@ def test_a_theme_change_refreshes_the_widgets_once(
     run_events_for(0.05)
     refreshed: list[object] = []
     monkeypatch.setattr(
-        f"{ImageWindow.__module__}.refresh_widget_style", refreshed.append
+        f"{SidebarWindow.__module__}.refresh_widget_style", refreshed.append
     )
     for _ in range(3):
         QApplication.sendEvent(window, QEvent(QEvent.Type.ThemeChange))

@@ -111,6 +111,16 @@ def test_a_new_tab_stays_behind_the_shown_one(workspace: Workspace):
     assert control.isVisible()  # its title bar stays, unlike those of the others
 
 
+def test_a_tab_can_start_beside_the_others(workspace: Workspace):
+    right = Qt.DockWidgetArea.RightDockWidgetArea
+    fit = workspace.add_tab("fit", "Fit", QLabel("Fit"), area=right)
+    notes = workspace.add_tab("notes", "Notes", QLabel("Notes"), area=right)
+    run_events_for(0.1)
+    assert workspace.tabifiedDockWidgets(fit) == [notes]
+    assert workspace.shown() == {"Image"} and not fit.visibleRegion().isEmpty()
+    assert fit.geometry().left() > workspace.docks["Image"].geometry().right()
+
+
 def test_the_back_to_tabs_button_shows_only_beside_the_tabs(workspace: Workspace):
     plot = workspace.docks["Plot"]
     button = workspace._return_buttons[plot]

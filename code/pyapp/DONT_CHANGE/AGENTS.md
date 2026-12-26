@@ -19,7 +19,8 @@ See [startup](README.md#what-happens-when-you-start-the-app) and [file map](READ
   variables. The same applies to `scripts/standalone/` (rules in its README). `test_files.py` checks both.
 - `toolkit/` is for apps, not for the launcher, which must never import it: Python 3.8+, PySide6 and NumPy, with its
   own `ruff.toml` and `pyrefly.toml`. Import siblings relatively and nothing else. After changes run
-  `& "$tools\checks\single\test_toolkit.bat"`. Name renamed or removed parts in the changelog.
+  `& "$tools\checks\single\test_toolkit.bat"`. Record changes in `toolkit/CHANGELOG.md`,
+  renamed or removed parts first, and mention breaking ones in the launcher changelog too.
 - Put private helpers below `# --- Private helpers ---` unless needed at import. Use NumPy docstrings.
 - Preserve line endings per file (`.bat` and `.cmd` require CRLF). Prefer byte edits.
   Windows files hidden by `hide_root_items` can reject `"w"`. Use `"r+b"` and truncate.

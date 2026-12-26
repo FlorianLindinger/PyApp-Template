@@ -157,6 +157,29 @@ class FailedReleaseTests(unittest.TestCase):
             data = json.loads(baseline.read_text(encoding="utf-8"))
         self.assertEqual((data["launcher_version"], data["PROTECTED_PATHS"]), ("1.2.4", ["run.bat"]))
 
+    def test_the_toolkit_changelog_gets_the_version_only_if_it_has_notes(self):
+        for text, dated in (
+            (CHANGELOG, True),
+            ("# Toolkit\n\n## unreleased\n\n## 1.0.0 - 2026-01-01\n\n- Old\n", False),
+        ):
+            for error in (None, OSError("disk full")):
+                with self.subTest(dated=dated, error=error), tempfile.TemporaryDirectory() as folder:
+                    changelog = Path(folder) / "toolkit" / "CHANGELOG.md"
+                    changelog.parent.mkdir()
+                    changelog.write_bytes(text.encode("utf-8"))
+                    zip_path = Path(folder) / "release.zip"
+                    zip_path.write_bytes(b"")
+                    build = mock.Mock(return_value=zip_path, side_effect=error)
+                    if error:
+                        with self.assertRaises(OSError):
+                            self.release_in(folder, build)
+                    else:
+                        self.release_in(folder, build)
+                    after = changelog.read_text(encoding="utf-8")
+                    self.assertEqual("## 1.2.4 - " in after, dated and error is None)
+                    if error or not dated:
+                        self.assertEqual(after, text)
+
     def test_check_all_runs_and_quick_skips_its_slow_checks(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
             release, "CHANGELOG_PATH", Path(folder) / "CHANGELOG.md"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QThread
 from PySide6.QtWidgets import QApplication, QLabel
+from shiboken6 import delete
 
 from ..threads import LoopThread, run_once
 from ..utils import LockedValue, WatchedValue, suppress_print
@@ -60,6 +61,43 @@ def test_loop_works_in_its_thread_and_survives_an_error(
     count = len(steps)
     run_events_for(0.05)
     assert len(steps) == count  # quit waits for the last step
+
+
+def test_a_loop_calls_a_plain_function_in_the_gui_thread_too(qapp: QApplication):
+    # connected directly, it would run in the worker's thread: a crash if it uses widgets
+    label = QLabel()
+    threads: list[QThread] = []
+    loop = LoopThread(
+        lambda: QThread.msleep(5) or 1,
+        lambda _result: threads.append(QThread.currentThread()),
+    )
+    try:
+        run_events_until(lambda: len(threads) >= 3)
+    finally:
+        loop.quit()
+    assert all(thread is label.thread() for thread in threads)
+
+
+def test_a_loop_skips_results_for_a_deleted_widget(
+    qapp: QApplication, capsys: pytest.CaptureFixture[str]
+):
+    label = QLabel()
+    steps: list[int] = []
+
+    def step() -> str:
+        QThread.msleep(5)
+        steps.append(1)
+        return "text"
+
+    loop = LoopThread(step, label.setText)
+    try:
+        run_events_until(lambda: label.text() == "text")
+        delete(label)
+        count = len(steps)
+        run_events_until(lambda: len(steps) > count + 3)
+    finally:
+        loop.quit()
+    assert "Error" not in capsys.readouterr().err
 
 
 def test_a_slow_task_reports_back_in_the_gui_thread(qapp: QApplication):

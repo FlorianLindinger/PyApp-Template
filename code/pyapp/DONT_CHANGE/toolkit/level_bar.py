@@ -23,7 +23,6 @@ from .base import blend_colors
 
 
 class ColoredProgressBar(QWidget):
-    # Internal scale factor: map float range to integers with this precision
     """A bar from blue (low) to red (high) with its value beside it.
 
     ``progress`` is the bar itself: it can be vertical and has ticks, a text and arrows that
@@ -43,7 +42,6 @@ class ColoredProgressBar(QWidget):
         Show it right of the bar instead of left.
     """
 
-    _SCALE = 10000
     label: None | QLabel
 
     def __init__(
@@ -59,23 +57,25 @@ class ColoredProgressBar(QWidget):
 
         self.min_val = float(min_val)
         self.max_val = float(max_val)
+        # Qt's bar has 32-bit integers: a million steps for the largest value
+        self._scale = 1e6 / (max(abs(self.min_val), abs(self.max_val)) or 1.0)
         self._current_float_val = self.min_val
         self._override_color: str | QColor | None = None
         self._last_style_key: str | None = None
         self.progress = _TickedProgressBar()
-        # Map float range to integer range using scale factor
         self.progress.setRange(
-            int(self.min_val * self._SCALE), int(self.max_val * self._SCALE)
+            int(self.min_val * self._scale), int(self.max_val * self._scale)
         )
-        self.progress.setValue(int(self.min_val * self._SCALE))
-        self.progress.value_scale = self._SCALE
+        self.progress.setValue(int(self.min_val * self._scale))
+        self.progress.value_scale = self._scale
         self.progress.setTextVisible(False)  # hide default text inside bar
 
         layout = QHBoxLayout()
         self.label_text = label_text
         self.unit = unit
         if label:
-            self.label = QLabel(f"{label_text} {unit}")
+            self.label = QLabel()
+            self._show_value()
             if label_right:
                 layout.addWidget(self.progress)
                 layout.addWidget(self.label)
@@ -90,17 +90,15 @@ class ColoredProgressBar(QWidget):
     def set(self, value: float) -> None:
         value = float(value)
         self._current_float_val = value
-        scaled = int(np.clip(value, self.min_val, self.max_val) * self._SCALE)
+        self._show_value()
+        # Clamped: the bar stops at its ends while the label shows the real value.
+        scaled = int(np.clip(value, self.min_val, self.max_val) * self._scale)
         if self._override_color is not None:  # e.g. marks a simulated source
             self.progress.set_fill(scaled)
             self._update_frame_style()
             self.progress.set_chunk_color(QColor(self._override_color))
             return
-        # Clamped: the bar stops at the top/bottom while the label shows the real value.
         self.progress.set_fill(scaled)
-        if self.label is not None:
-            display = round(value, 2) if value != int(value) else int(value)
-            self.label.setText(f"{self.label_text}{display}{self.unit}")
         self._update_color()
 
     def get(self) -> float:
@@ -118,7 +116,7 @@ class ColoredProgressBar(QWidget):
         """Marks on the bar: list of (value, color[, label]) in the bar's units."""
         self.progress.set_markers(
             [
-                (int(np.clip(v, self.min_val, self.max_val) * self._SCALE), c, *label)
+                (int(np.clip(v, self.min_val, self.max_val) * self._scale), c, *label)
                 for v, c, *label in markers
             ]
         )
@@ -127,6 +125,12 @@ class ColoredProgressBar(QWidget):
         """Fixed bar color instead of the value-dependent one (``None`` = normal)."""
         self._override_color = color
         self.set(self._current_float_val)
+
+    def _show_value(self) -> None:
+        if self.label is not None:
+            value = self._current_float_val
+            display = round(value, 2) if value != int(value) else int(value)
+            self.label.setText(f"{self.label_text}{display}{self.unit}")
 
     def _jet_colormap(self, frac: float) -> QColor:
         """Return QColor from 0..1 using jet colormap"""

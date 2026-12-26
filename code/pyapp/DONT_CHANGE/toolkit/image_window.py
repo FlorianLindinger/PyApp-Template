@@ -8,10 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from numpy.typing import NDArray
-from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from .base import refresh_widget_style
 from .saved_profile import SavedProfile
 from .splitters import horizontal_splitter, vertical_splitter
 from .windows import SidebarWindow
@@ -54,11 +53,6 @@ class ImageWindow(SidebarWindow):
         open_profile: Callable[[], SavedProfile | None] | None = None,
         add_output_terminal: bool = True,
     ) -> None:
-        self._theme_event_types = {
-            QEvent.Type.ThemeChange,
-            QEvent.Type.ApplicationPaletteChange,
-            QEvent.Type.PaletteChange,
-        }  # first: Qt sends them from inside __init__ already
         super().__init__(
             title=title,
             icon_path=icon_path,
@@ -123,20 +117,3 @@ class ImageWindow(SidebarWindow):
         raise NotImplementedError(
             f"{type(self).__name__} must implement _repaint_image()"
         )
-
-    def event(self, event: QEvent) -> bool:
-        result = super().event(event)
-        if event.type() in self._theme_event_types:
-            self._queue_theme_refresh()
-        return result
-
-    def _queue_theme_refresh(self) -> None:
-        if self._theme_refresh_pending:
-            return
-        self._theme_refresh_pending = True
-        QTimer.singleShot(0, self, self._apply_theme_refresh)
-
-    def _apply_theme_refresh(self) -> None:
-        self._theme_refresh_pending = False
-        for widget in (self, *self.findChildren(QWidget)):
-            refresh_widget_style(widget)

@@ -1,0 +1,88 @@
+"""The demo starts, uses every part and shows the code of each example."""
+
+from __future__ import annotations
+
+import ast
+import re
+
+import pytest
+from PySide6.QtWidgets import QApplication, QDockWidget, QPlainTextEdit, QPushButton
+
+from .. import demo
+from ..buttons import Button
+from ..choices import Dropdown
+from .helpers import run_events_until
+from .test_readme import FOLDER, table_of_parts
+
+# Nothing to see: for saving, other processes and values shared between threads.
+NOT_IN_THE_DEMO = {
+    "GuiStateStore",
+    "Sidebar",  # made by SidebarWindow
+    "OutputTerminal",  # made by SidebarWindow
+    "WatchedValue",
+    "call_by_name",
+    "clean_sys_path",
+    "prepare_worker_process",
+}
+
+
+def test_the_demo_uses_every_part_in_the_readme():
+    source = (FOLDER / "demo.py").read_text(encoding="utf-8")
+    used = {n.id for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Name)}
+    used |= set(re.findall(r"\.(add_tab)\(", source))
+    assert table_of_parts().keys() - used - NOT_IN_THE_DEMO == set()
+
+
+def test_the_demo_runs(qapp: QApplication, caplog: pytest.LogCaptureFixture):
+    window = demo.DemoWindow()
+    window.show()
+    try:
+        for dock in window.workspace.findChildren(QDockWidget):
+            dock.raise_()
+            window.grab()
+        buttons = {
+            button.widget.text(): button for button in window.findChildren(Button)
+        }
+        for name in ("Information", "Problem", "Warning", "Hide what a library prints"):
+            buttons[name].widget.click()
+        assert "The signal is too high" in caplog.text
+        slow = buttons["Start a slow task"]
+        slow.widget.click()
+        assert not slow.widget.isEnabled()
+        run_events_until(lambda: "Slow task: done" in caplog.text)
+        run_events_until(slow.widget.isEnabled)
+
+        window.sidebar.findChildren(demo.ColorField)[0].set_and_trigger("#ff0000")
+        assert "Line color: #ff0000" in caplog.text
+    finally:
+        window.close()
+    assert not [record for record in caplog.records if record.exc_info]
+
+
+def test_the_dialogs_of_the_demo_work(qapp: QApplication):
+    window = demo.DemoWindow()
+    try:
+        dialog = demo.SelfTest(window)
+        dialog.start_button.click()
+        run_events_until(lambda: not dialog.running)
+        assert dialog.report.toPlainText().splitlines()[-1] == "Stage: OK"
+
+        live = demo.LiveImage(window)
+        live.show()
+        run_events_until(lambda: not live.view.pixmap().isNull())
+        live.close()
+    finally:
+        window.close()
+
+
+def test_the_demo_shows_the_code_of_every_example(qapp: QApplication):
+    viewer = demo.code_viewer()
+    (choice,) = viewer.findChildren(Dropdown)
+    (text,) = viewer.findChildren(QPlainTextEdit)
+    for title, parts in demo.EXAMPLES.items():
+        choice.set_and_trigger(title)
+        for part in parts:
+            assert re.search(
+                rf"^(def|class) {part.__name__}\b", text.toPlainText(), re.MULTILINE
+            )
+    assert not viewer.findChildren(QPushButton)

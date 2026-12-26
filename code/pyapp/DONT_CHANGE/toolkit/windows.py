@@ -6,18 +6,24 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QFont, QIcon
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QCloseEvent, QFont, QIcon, QPalette
 from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
     QBoxLayout,
+    QCheckBox,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QProxyStyle,
+    QRadioButton,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
+from .base import refresh_widget_style
 from .saved_profile import SavedProfile
 from .sidebar import Sidebar
 from .splitters import horizontal_splitter, vertical_splitter
@@ -30,7 +36,7 @@ class SidebarWindow(QMainWindow):
     """Main window with a collapsible settings sidebar, a title bar and a main area.
 
     Subclasses add settings with ``self.sidebar.add(widget, ...)`` and may replace
-    ``self.title_widget`` and ``self.main_widget``. Widget states are saved on close and
+    ``self.title_widget`` and ``self.main_widget``, or add a ``self.bottom_widget``. Widget states are saved on close and
     restored on start (see ``GuiStateStore``). A subclass ``closeEvent`` must call
     ``super().closeEvent(event)``.
 
@@ -70,8 +76,14 @@ class SidebarWindow(QMainWindow):
         add_output_terminal: bool = True,
     ) -> None:
         # Qt sends theme and layout events from inside __init__ already
+        self._theme_event_types = {
+            QEvent.Type.ThemeChange,
+            QEvent.Type.ApplicationPaletteChange,
+            QEvent.Type.PaletteChange,
+        }
         self._theme_refresh_pending = False
         self._title_widget: QWidget | None = None
+        self._bottom_widget: QWidget | None = None
         super().__init__()
         self.resize(int(default_width), int(default_height))
 
@@ -173,6 +185,24 @@ class SidebarWindow(QMainWindow):
             self.main_area_layout, self._main_widget, widget
         )
 
+    @property
+    def bottom_widget(self) -> QWidget | None:
+        """A bar over the whole width at the bottom, None at first; assign to set it."""
+        return self._bottom_widget
+
+    @bottom_widget.setter
+    def bottom_widget(self, widget: QWidget | None) -> None:
+        previous = self._bottom_widget
+        if widget is previous:
+            return
+        if previous is not None:
+            self.frame_layout.removeWidget(previous)
+            previous.hide()
+            previous.setParent(None)
+        self._bottom_widget = widget
+        if widget is not None:
+            self.frame_layout.addWidget(widget)
+
     def set_banner_colors(self, background: str, foreground: str) -> None:
         style = (
             "QLabel { "
@@ -198,6 +228,12 @@ class SidebarWindow(QMainWindow):
     def get_banner_showing_state(self) -> bool:
         return not self.top_banner.isHidden()
 
+    def event(self, event: QEvent) -> bool:
+        result = super().event(event)
+        if event.type() in self._theme_event_types:
+            self._queue_theme_refresh()
+        return result
+
     def closeEvent(self, event: QCloseEvent) -> None:
         self.sidebar.search.clear()  # save the sections as they are without search
         self.gui_state.save_state()
@@ -206,6 +242,18 @@ class SidebarWindow(QMainWindow):
         if self.output_terminal is not None:
             self.output_terminal.close()
         event.accept()
+
+    def _queue_theme_refresh(self) -> None:
+        if self._theme_refresh_pending:
+            return
+        self._theme_refresh_pending = True
+        QTimer.singleShot(0, self, self._apply_theme_refresh)
+
+    def _apply_theme_refresh(self) -> None:
+        self._theme_refresh_pending = False
+        _repair_check_mark_colors(self)
+        for widget in (self, *self.findChildren(QWidget)):
+            refresh_widget_style(widget)
 
     def _add_output_terminal(self) -> None:
         self.output_terminal = OutputTerminal(min_lines=1)
@@ -225,6 +273,28 @@ class SidebarWindow(QMainWindow):
 
 def _no_profile() -> None:
     return None
+
+
+def _repair_check_mark_colors(window: QWidget) -> None:
+    """Make checked boxes visible again after a change between light and dark.
+
+    The "windows11" style of PySide6 6.12 then gives them the background color as accent
+    color. Setting the style again gives them the right one.
+    """
+    style = QApplication.style()
+    if style.name() != "windows11" or isinstance(style, QProxyStyle):
+        return
+    for box in window.findChildren(QAbstractButton):
+        if isinstance(box, (QCheckBox, QRadioButton)) and _is_accent_lost(box):
+            QApplication.setStyle(style.name())
+            return
+
+
+def _is_accent_lost(box: QWidget) -> bool:
+    accent = box.palette().color(QPalette.ColorRole.Accent)
+    background = box.palette().color(QPalette.ColorRole.Window)
+    expected = QApplication.palette(box).color(QPalette.ColorRole.Accent)
+    return accent == background != expected
 
 
 def _replace_widget(

@@ -25,22 +25,24 @@ class LoopThread:
     step
         Called in the thread; a result other than None goes to ``on_output``.
     on_output
-        Receives the results in the GUI thread (queued signal).
+        Receives the results in the thread that made the loop, usually the GUI thread.
     start_running
         False: paused until ``start``.
     """
 
     def __init__(
         self,
-        step: Callable[[], object],
-        on_output: Callable[[object], object] | None = None,
+        step: Callable[[], T | None],
+        on_output: Callable[[T], object] | None = None,
         start_running: bool = True,
     ) -> None:
         self._thread = QThread()
         self._worker = _LoopWorker(step)
         self._worker.moveToThread(self._thread)
-        if on_output is not None:
-            self._worker.data_out_signal.connect(on_output)
+        # made here, so its slot runs in this thread; connected directly, a function that is
+        # not a method of a QObject would run in the worker's thread and could crash Qt
+        self._receiver = _OutputReceiver(on_output)
+        self._worker.data_out_signal.connect(self._receiver.receive)
         self._thread.started.connect(self._worker.run)
         self._worker.paused = not start_running
         self._thread.start()
@@ -142,6 +144,23 @@ class _LoopWorker(QObject):
                     continue
                 if output is not None:
                     self.data_out_signal.emit(output)
+
+
+class _OutputReceiver(QObject):
+    """Passes the results of a `LoopThread` on in the thread that it was made in."""
+
+    def __init__(self, on_output: Callable[..., object] | None) -> None:
+        super().__init__()
+        self._on_output = on_output
+
+    @Slot(object)
+    def receive(self, output: object) -> None:
+        if self._on_output is None:
+            return
+        owner = getattr(self._on_output, "__self__", None)
+        if isinstance(owner, QObject) and not isValid(owner):
+            return  # its widget was deleted meanwhile
+        self._on_output(output)
 
 
 class _QueuedCall(QObject):

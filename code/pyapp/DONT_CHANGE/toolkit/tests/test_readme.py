@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parents[1]
+PARTS = [path for path in FOLDER.glob("*.py") if path.name != "demo.py"]
 
 # Used by the parts in the README, not meant to be looked for.
 HELPERS = {
@@ -27,18 +28,24 @@ HELPERS = {
 }
 
 
-def test_the_readme_lists_every_part_and_its_file():
+def table_of_parts() -> dict[str, set[str]]:
+    """The names in the README's table with the files in their row."""
     text = (FOLDER / "README.md").read_text(encoding="utf-8")
     table = text.split("## What it offers")[1].split("\n## ")[0]
-    files: dict[str, set[str]] = {}  # name: the files in its row
+    files: dict[str, set[str]] = {}
     for row in table.splitlines():
         cells = row.split(" | ")
         if len(cells) == 3:
             for name in re.findall(r"`(\w+)`", cells[1]):
                 files[name] = set(re.findall(r"`(\w+\.py)`", cells[2]))
+    return files
+
+
+def test_the_readme_lists_every_part_and_its_file():
+    files = table_of_parts()
     public = {
         node.name: path.name
-        for path in FOLDER.glob("*.py")
+        for path in PARTS
         for node in ast.parse(path.read_text(encoding="utf-8")).body
         if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name[0] != "_"
     }
@@ -53,7 +60,7 @@ def test_the_readme_lists_every_part_and_its_file():
 
 def test_the_docstrings_explain_the_parameters():
     missing: list[str] = []
-    for path in FOLDER.glob("*.py"):
+    for path in PARTS:
         for node in ast.parse(path.read_text(encoding="utf-8")).body:
             if not isinstance(node, (ast.ClassDef, ast.FunctionDef)):
                 continue

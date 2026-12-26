@@ -519,6 +519,8 @@ For a PySide6 app, the optional [toolkit](code/pyapp/DONT_CHANGE/toolkit/README.
 - log messages shown inside the window
 - a window for live images
 
+Its [demo](code/pyapp/DONT_CHANGE/toolkit/README.md#what-it-offers) shows every part with the code to copy.
+
 | Call | What it does |
 | --- | --- |
 | `pyapp_api.message_box("Done")` | Display a Windows message. |

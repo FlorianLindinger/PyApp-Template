@@ -5,12 +5,15 @@ from __future__ import annotations
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray
+import pytest
+from PySide6.QtCore import QByteArray, QEvent, Qt
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QStyle,
     QToolButton,
     QWidget,
 )
@@ -22,7 +25,7 @@ from ..number_fields import FloatSelector
 from ..report_dialog import ReportDialog
 from ..sidebar import CollapsibleSection
 from ..windows import SidebarWindow
-from .helpers import run_events_for
+from .helpers import returns, run_events_for
 
 
 class Profile:
@@ -170,3 +173,85 @@ def test_flow_layout_wraps_when_the_row_gets_narrow(qapp: QApplication):
     run_events_for(0.05)
     assert [button.pos().toTuple() for button in buttons] == [(0, 0), (110, 0), (0, 30)]
     box.close()
+
+
+def test_a_new_theme_restyles_the_sidebar(qapp: QApplication):
+    before = qapp.palette()
+    window = SidebarWindow()
+    section = CollapsibleSection("Section", QLabel("setting"))
+    window.sidebar.add(section)
+    window.show()
+    run_events_for(0.05)
+    try:
+        dark = QPalette(before)
+        for role in (QPalette.ColorRole.Window, QPalette.ColorRole.Midlight):
+            dark.setColor(role, QColor("#102030"))
+        qapp.setPalette(dark)
+        run_events_for(0.1)
+        header = section.toggle.grab().toImage()
+        assert header.pixelColor(header.width() // 2, 4).name() == "#102030"
+    finally:
+        qapp.setPalette(before)
+        window.close()
+
+
+def test_the_bottom_bar_can_be_set_replaced_and_removed(qapp: QApplication):
+    window = SidebarWindow()
+    assert window.bottom_widget is None
+    first, second = QLabel("first"), QLabel("second")
+    window.bottom_widget = first
+    window.bottom_widget = second
+    window.show()
+    run_events_for(0.05)
+    assert first.parentWidget() is None
+    assert second.width() == window.sidebar_main_splitter.width()
+    assert second.height() < window.sidebar_main_splitter.height() / 4
+    window.bottom_widget = None
+    assert second.parentWidget() is None
+    window.close()
+
+
+def test_a_line_shows_where_the_panels_meet(qapp: QApplication):
+    area = DockWorkspace()
+    left = area.add_tab("left", "Left", QWidget())
+    right = area.add_panel("right", "Right", QWidget())
+    area.splitDockWidget(left, right, Qt.Orientation.Horizontal)
+    area.resize(400, 300)
+    area.show()
+    run_events_for(0.1)
+    image = area.grab().toImage()
+    ratio = image.devicePixelRatio()
+    gap = range(left.geometry().right() + 1, right.geometry().left())
+    colors = [
+        image.pixelColor(round(x * ratio), round(200 * ratio)).name() for x in gap
+    ]
+    assert len(set(colors)) == 2 and colors[0] == colors[-1]  # the line in the middle
+    area.close()
+
+
+def test_lost_colors_of_checked_boxes_are_repaired(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+):
+    # as PySide6 6.12 leaves them after a theme change with the "windows11" style
+    set_styles: list[str] = []
+    monkeypatch.setattr(QStyle, "name", returns("windows11"))
+    monkeypatch.setattr(QApplication, "setStyle", set_styles.append)
+    window = SidebarWindow()
+    box = Checkbox(label="Grid")
+    window.sidebar.add(box)
+    accent, background = QPalette.ColorRole.Accent, QPalette.ColorRole.Window
+    before = qapp.palette()
+    palette = QPalette(before)
+    palette.setColor(accent, QColor("#4cc2ff"))
+    try:
+        qapp.setPalette(palette)
+        run_events_for(0.05)
+        assert not set_styles
+        palette.setColor(accent, palette.color(background))
+        box.widget.setPalette(palette)
+        QApplication.sendEvent(window, QEvent(QEvent.Type.ThemeChange))
+        run_events_for(0.05)
+        assert set_styles == ["windows11"]
+    finally:
+        qapp.setPalette(before)
+        window.close()

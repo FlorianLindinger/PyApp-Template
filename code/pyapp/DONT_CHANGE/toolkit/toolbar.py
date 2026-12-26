@@ -57,10 +57,10 @@ class ButtonsOrMenu(QWidget):
             button.setToolTip(tooltip)
             button.clicked.connect(lambda _checked=False, call=callback: call())
             layout.addWidget(button)
+            button.hide()  # starts as a menu, see set_expanded
             self.buttons[label] = button
             action = menu.addAction(label, button.click)
             action.setToolTip(tooltip)
-        self.set_expanded(False)
 
     def is_expanded(self) -> bool:
         return self.menu_button.isHidden()

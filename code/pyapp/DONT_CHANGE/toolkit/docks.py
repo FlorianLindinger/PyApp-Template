@@ -95,6 +95,7 @@ class DockWorkspace(DockArea):
         *,
         tooltip: str = "",
         title_control: QWidget | None = None,
+        area: Qt.DockWidgetArea | None = None,
     ) -> QDockWidget:
         """Add ``widget`` as a tab that can be moved, hidden and shown again.
 
@@ -112,11 +113,24 @@ class DockWorkspace(DockArea):
             Hover text of the tab.
         title_control
             A control for the title bar, which then stays visible above the content.
+        area
+            Side to start at, e.g. ``Qt.DockWidgetArea.RightDockWidgetArea``: tabs with the
+            same side are together. None: with the largest group of tabs.
         """
-        home = self._main_tab_group()
+        if area is None:
+            home = self._main_tab_group()
+            dock = self.add_panel(name, title, widget)
+        else:
+            home = {
+                panel
+                for panel in self._return_buttons
+                if self.dockWidgetArea(panel) == area
+                and not _is_hidden_on_purpose(panel)
+                and not panel.isFloating()
+            }
+            dock = self.add_panel(name, title, widget, area)
         first = next((panel for panel in self._return_buttons if panel in home), None)
         shown = next((d for d in home if not d.visibleRegion().isEmpty()), first)
-        dock = self.add_panel(name, title, widget)
         dock.setTitleBarWidget(self._make_title_bar(dock, title_control))
         if tooltip:
             self.tab_tooltips[dock] = tooltip
@@ -143,10 +157,7 @@ class DockWorkspace(DockArea):
         if control is not None:
             layout.addWidget(control)
             self.keeps_title_bar.add(dock)
-        button = QToolButton(bar)
-        button.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_TitleBarMinButton)
-        )
+        button = _ReturnButton(bar)
         button.setToolTip("Back to tabs")
         button.setAccessibleName("Back to tabs")
         button.setAutoRaise(True)
@@ -513,3 +524,29 @@ class DockWorkspace(DockArea):
             move.modifiers(),
         )
         QCoreApplication.sendEvent(dock, motion)
+
+
+# --- Private helpers ---
+
+
+def _is_hidden_on_purpose(panel: QDockWidget) -> bool:
+    """False for a new panel, which Qt shows a moment later."""
+    explicit = Qt.WidgetAttribute.WA_WState_ExplicitShowHide
+    return panel.isHidden() and panel.testAttribute(explicit)
+
+
+class _ReturnButton(QToolButton):
+    """Puts a panel back to the tabs; its icon fits the light or dark theme."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._update_icon()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
+            self._update_icon()
+
+    def _update_icon(self) -> None:
+        icon = QStyle.StandardPixmap.SP_TitleBarMinButton
+        self.setIcon(self.style().standardIcon(icon))
