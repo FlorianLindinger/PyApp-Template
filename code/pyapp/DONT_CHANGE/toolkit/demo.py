@@ -1,8 +1,8 @@
 """All parts of the toolkit in one window, with the code of each example to copy.
 
-Start it in the app's ``code`` folder::
+Run this file with any Python that has PySide6 and NumPy, for example in the app's ``code`` folder::
 
-    pyapp\\generated\\.venv\\Scripts\\python.exe -m pyapp.DONT_CHANGE.toolkit.demo
+    pyapp\\generated\\.venv\\Scripts\\python.exe pyapp\\DONT_CHANGE\\toolkit\\demo.py
 
 It saves nothing. In your app, import from ``pyapp.DONT_CHANGE.toolkit`` instead of ``.``.
 """
@@ -15,6 +15,7 @@ import math
 import sys
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -31,6 +32,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+if not __package__:  # Run as a file: the imports with a dot need to know the package.
+    folder = Path(__file__).resolve().parent
+    sys.path[0] = str(folder.parent)
+    __package__ = folder.name
 
 from .base import ValueWidget, place_label
 from .buttons import Button, FilePathSelector

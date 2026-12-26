@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
+import sys
 
 import pytest
 from PySide6.QtWidgets import QApplication, QDockWidget, QPlainTextEdit, QPushButton
@@ -57,6 +59,23 @@ def test_the_demo_runs(qapp: QApplication, caplog: pytest.LogCaptureFixture):
     finally:
         window.close()
     assert not [record for record in caplog.records if record.exc_info]
+
+
+def test_the_demo_runs_as_a_file():
+    """As an editor starts it: without the package, and with the toolkit's folder on the import path."""
+    code = """
+import runpy, sys
+from PySide6.QtWidgets import QApplication
+QApplication.exec = lambda *_: QApplication.closeAllWindows()  # None: exit code 0
+sys.path[0] = sys.argv.pop(1)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+    command = [sys.executable, "-c", code, str(FOLDER), str(FOLDER / "demo.py")]
+    result = subprocess.run(
+        command, check=False, capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_the_dialogs_of_the_demo_work(qapp: QApplication):

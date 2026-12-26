@@ -20,8 +20,10 @@ Everything here except the plot comes from the toolkit.
 Once `PySide6` and `numpy` are installed in the app, start it in PowerShell in the `code` folder:
 
 ```powershell
-.\pyapp\generated\.venv\Scripts\python.exe -m pyapp.DONT_CHANGE.toolkit.demo
+.\pyapp\generated\.venv\Scripts\python.exe pyapp\DONT_CHANGE\toolkit\demo.py
 ```
+
+The *Run* button of your editor works too, with any Python that has both packages.
 
 Look here before you write a widget, a dialog or a thread. The names are classes and functions; the docstring of each
 one explains its parameters, and `demo.py` has an example.
