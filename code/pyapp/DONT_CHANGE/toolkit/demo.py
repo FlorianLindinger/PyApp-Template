@@ -4,7 +4,7 @@ Run this file with any Python that has PySide6 and NumPy, for example in the app
 
     pyapp\\generated\\.venv\\Scripts\\python.exe pyapp\\DONT_CHANGE\\toolkit\\demo.py
 
-It saves nothing. In your app, import from ``pyapp.DONT_CHANGE.toolkit`` instead of ``.``.
+It does not save its settings. In your app, import from ``pyapp.DONT_CHANGE.toolkit`` instead of ``.``.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import inspect
 import logging
 import math
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -49,6 +50,8 @@ from .choices import (
     SourceDropdown,
 )
 from .docks import DockWorkspace
+from .files import SafeFiles, unique_path
+from .freeze_recorder import FreezeRecorder
 from .image_window import ImageWindow
 from .item_order import complete_order, edit_item_order
 from .layouts import DockArea, FlowLayout
@@ -77,8 +80,14 @@ class DemoWindow(SidebarWindow):
             default_width=1300,
             default_height=760,
             default_sidebar_width=330,
+            recent_settings=3,  # copies of the last changed settings
+            important_settings=["gain"],  # and of these, until the user chooses others
         )
         self.sidebar.add(numbers(), text_and_files(), choices(), table(), own_input())
+        # "Recently used" needs names. In your app, give each setting its own, as "gain" has.
+        for number, setting in enumerate(self.sidebar.findChildren(ValueWidget)):
+            if not setting.objectName():
+                setting.setObjectName(f"setting_{number}")
         self.level = LiveLabel()  # updated by background_work
         self.bottom_widget = bottom_bar(self)
         self.workspace = DockWorkspace()
@@ -97,7 +106,11 @@ def main() -> int:
     app = QApplication(sys.argv)
     window = DemoWindow()
     window.show()
-    return app.exec()
+    recorder = FreezeRecorder()  # logs what the app does if the window hangs
+    recorder.start()
+    exit_code = app.exec()
+    recorder.stop()
+    return exit_code
 
 
 # --- Settings: `on_change` gets the new value ---
@@ -164,6 +177,10 @@ class ColorField(ValueWidget[str, QPushButton]):
 
     def set(self, value: str) -> None:
         self.widget.setText(value)
+
+    def make_copy(self, label: str) -> ColorField:
+        """Only for the copies in "Recently used" and "Important"."""
+        return ColorField(self.set_and_trigger, self.get(), label)
 
     def _choose(self) -> None:
         color = QColorDialog.getColor(QColor(self.get()), self)
@@ -363,6 +380,38 @@ def messages(window: DemoWindow) -> QWidget:
     )
 
 
+def files_and_freezes(_window: DemoWindow) -> QWidget:
+    folder = Path(tempfile.gettempdir()) / "Toolkit demo"
+
+    def save(fail: bool) -> None:
+        # each click adds scan_0, scan_1, ...; after an error there are no new files
+        with SafeFiles(folder / "scan.csv", folder / "scan.txt") as files:
+            data, notes = files.drafts
+            data.write_text("time,signal\n0,1\n")
+            if fail:
+                raise OSError("The disk is full")
+            notes.write_text("Measured with the demo")
+        log.info(f"Saved {' and '.join(path.name for path in files.paths)}")
+
+    def try_to_save() -> None:
+        try:
+            save(fail=True)
+        except OSError as error:
+            log.error(f"Not saved: {error}")
+
+    def freeze() -> None:  # a mistake: slow work belongs in run_once
+        time.sleep(4)
+
+    recording = unique_path(folder / "recording.bin")  # for a file written bit by bit
+    return column(
+        Button(lambda: save(fail=False), "Save two files that belong together"),
+        Button(try_to_save, "Fail while saving"),
+        QLabel(f"Next recording: {recording.name}"),
+        Button(freeze, "Freeze the window for 4 s"),
+        QLabel("The console then lists what each thread was doing."),
+    )
+
+
 def layouts(_window: DemoWindow) -> QWidget:
     wrapping = QWidget()
     flow = FlowLayout(wrapping)
@@ -406,6 +455,7 @@ EXAMPLE_TABS: list[tuple[str, str, Callable[[DemoWindow], QWidget]]] = [
     ("toolbar", "Toolbar", toolbar),
     ("dialogs", "Dialogs", dialogs),
     ("messages", "Messages", messages),
+    ("files", "Files, freezes", files_and_freezes),
     ("layouts", "Layouts", layouts),
 ]
 
@@ -420,6 +470,7 @@ EXAMPLES: dict[str, list[Callable[..., object]]] = {
     "Bottom bar": [bottom_bar],
     "Dialogs": [dialogs, SelfTest, LiveImage],
     "Messages": [messages],
+    "Files, freezes": [files_and_freezes],
     "Layouts": [layouts],
     "The window": [DemoWindow, main],
 }

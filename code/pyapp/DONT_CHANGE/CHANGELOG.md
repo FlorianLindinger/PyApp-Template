@@ -4,6 +4,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **Toolkit:** copies of the last used and the important settings on top of the sidebar, safe saving of files, and a
+  record of what the app did while its window hung. [Details](toolkit/CHANGELOG.md).
+- `pyapp_api.on_battery()` tells whether the computer runs on its battery.
 - **`uvx pyapp-template new` accepts an empty folder** with the app's name instead of stopping. `add` with a missing
   folder now points to `new`.
 - **`uvx pyapp-template add` works without a `code` folder:** it lists the files it would move into one and asks first.

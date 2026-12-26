@@ -512,11 +512,12 @@ GUI framework. They are optional.
 
 For a PySide6 app, the optional [toolkit](code/pyapp/DONT_CHANGE/toolkit/README.md) includes:
 
-- a window with a searchable settings sidebar and foldable sections
+- a window with a searchable settings sidebar, foldable sections and quick access to the last used settings
 - number, text and file fields, sliders and lists that remember their values
 - tabs that can be moved, hidden and shown again
 - background tasks that keep the window responsive
-- log messages shown inside the window
+- log messages shown inside the window, and a record of what blocked a hanging window
+- saving files without overwriting or half-written results
 - a window for live images
 
 Its [demo](code/pyapp/DONT_CHANGE/toolkit/README.md#what-it-offers) shows every part with the code to copy.

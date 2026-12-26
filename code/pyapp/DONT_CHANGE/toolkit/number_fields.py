@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QStyleOptionSpinBox,
     QToolButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from .base import ValueWidget, block_widget_signals, place_label
@@ -125,6 +126,29 @@ class IntSelector(ValueWidget[int, "_IntSpinBox"]):
     def get(self) -> int:
         return self.widget.value()
 
+    def make_copy(self, label: str) -> IntSelector:
+        copy = IntSelector(
+            self.set_and_trigger,
+            self.get(),
+            self.get_minimum(),
+            self.get_maximum(),
+            self.widget.singleStep(),
+            label,
+        )
+        copy.widget.setSpecialValueText(self.widget.specialValueText())
+        copy.widget.setPrefix(self.widget.prefix())
+        copy.widget.setSuffix(self.widget.suffix())
+        return copy
+
+    def refresh_copy(self, copy: QWidget) -> None:
+        if isinstance(copy, IntSelector):
+            limits = self.get_minimum(), self.get_maximum()
+            if limits != (copy.get_minimum(), copy.get_maximum()):
+                with QSignalBlocker(copy.widget):  # new limits can change its number
+                    copy.set_minimum(limits[0])
+                    copy.set_maximum(limits[1])
+        super().refresh_copy(copy)
+
     def _deselect_later(self, *_signal_args: object) -> None:
         QTimer.singleShot(0, self.widget, self.widget.lineEdit().deselect)
 
@@ -191,6 +215,7 @@ class FloatSelector(ValueWidget[float, "_FloatSpinBox"]):
         )
         self._select_all_on_focus = select_all_on_focus
         self._compact = compact  # a narrow field without trailing zeros
+        self._empty_at_minimum = empty_at_minimum
         self.significant_digits = significant_digits
         self.has_step_buttons = False
         self.slider: _NoWheelSlider | None = None  # see add_slider
@@ -445,6 +470,47 @@ class FloatSelector(ValueWidget[float, "_FloatSpinBox"]):
 
     def get(self) -> float:
         return float(self.widget.value())
+
+    def make_copy(self, label: str) -> FloatSelector:
+        """The field with its step buttons, but without a slider."""
+        copy = FloatSelector(
+            self.set_and_trigger,
+            self.get(),
+            self.get_minimum(),
+            self.get_maximum(),
+            self.widget.singleStep(),
+            self.widget.decimals(),
+            label,
+            empty_at_minimum=self._empty_at_minimum,
+            select_all_on_focus=self._select_all_on_focus,
+            compact=self._compact,
+            significant_digits=self.significant_digits,
+        )
+        copy.widget.setSpecialValueText(self.widget.specialValueText())
+        copy.widget.setPrefix(self.widget.prefix())
+        copy.widget.setSuffix(self.widget.suffix())
+
+        def step(change: Callable[[int], object], direction: int) -> None:
+            copy.widget.interpretText()  # a typed number counts first
+            change(direction)
+            self.refresh_copy(copy)
+
+        copy.widget.step_function = functools.partial(step, self.widget.stepBy)
+        if self.has_step_buttons:
+            copy.add_step_buttons(functools.partial(step, self.step_by))
+        return copy
+
+    def refresh_copy(self, copy: QWidget) -> None:
+        if isinstance(copy, FloatSelector):
+            field, copied = self.widget, copy.widget
+            with QSignalBlocker(copied):  # new limits can change its number
+                if copied.decimals() != field.decimals():
+                    copied.setDecimals(field.decimals())
+                if copied.minimum() != field.minimum():
+                    copy.set_minimum(field.minimum())
+                if copied.maximum() != field.maximum():
+                    copy.set_maximum(field.maximum())
+        super().refresh_copy(copy)
 
     def _deselect_later(self, *_signal_args: object) -> None:
         QTimer.singleShot(0, self.widget, self.widget.lineEdit().deselect)

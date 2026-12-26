@@ -5,6 +5,12 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+- New: `SidebarWindow(recent_settings=5, important_settings=["gain"])` shows copies of settings on top of the sidebar.
+  Your own `ValueWidget` needs a `make_copy` for it. `on_copy` can mark the copies, and `ImportantSettings.leave_out` hides
+  those that your app shows elsewhere.
+- New: `SafeFiles` and `unique_path` in `files.py`, `FreezeRecorder` in `freeze_recorder.py`.
+- `Sidebar.set_unsearched` accepts several sections.
+
 ## 2.3.0 - 2026-12-26
 
 **First version**, made from the widgets of [Camaconda](https://github.com/FlorianLindinger/Camaconda).

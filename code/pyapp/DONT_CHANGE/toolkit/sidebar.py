@@ -257,7 +257,7 @@ class Sidebar(QScrollArea):
         self.search.textChanged.connect(self._schedule_search)
         self._search_hidden: set[QWidget] = set()
         self._search_expanded: dict[CollapsibleSection, bool] = {}
-        self._unsearched: QWidget | None = None
+        self._unsearched: tuple[QWidget, ...] = ()
 
         # Toggle button
         self.toggle_button = QPushButton(button_label)
@@ -386,9 +386,9 @@ class Sidebar(QScrollArea):
     def _set_start_width(self) -> None:
         self.set_width(self._expanded_width)
 
-    def set_unsearched(self, section: QWidget) -> None:
-        """Leave out ``section`` while searching, e.g. copies of other settings."""
-        self._unsearched = section
+    def set_unsearched(self, *sections: QWidget) -> None:
+        """Leave out ``sections`` while searching, e.g. copies of other settings."""
+        self._unsearched = sections
 
     def _schedule_search(self, text: str) -> None:
         if text.strip():
@@ -410,7 +410,7 @@ class Sidebar(QScrollArea):
                     continue
                 if section.isHidden() and section not in self._search_hidden:
                     continue
-                if section is self._unsearched or not self._filter_section(
+                if section in self._unsearched or not self._filter_section(
                     section, words, False, hidden, expanded
                 ):
                     hidden.add(section)

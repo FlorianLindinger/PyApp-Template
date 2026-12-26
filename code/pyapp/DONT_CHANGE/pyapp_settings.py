@@ -211,6 +211,7 @@ PROTECTED_APP_API_NAMES = [
     "message_box",
     "ask_yes_no",
     "keep_awake",
+    "on_battery",
     "on_settings_changed",
     "report_error",
     "restart",
