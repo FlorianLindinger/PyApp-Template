@@ -8,6 +8,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 - **Toolkit:** windows open faster. New are copies of the last used and the important settings on top of the sidebar,
   safe saving of files, and a record of what the app did while its window hung. [Details](toolkit/CHANGELOG.md).
+- **Shorter README, new manual:** the README is now a start page. Everything else moved to `code/pyapp/MANUAL.md`, so it
+  stays in your project when you replace the README. Existing apps get the file with `Create missing project files.cmd`.
 - **`release-app` shows newer package versions** for the app's Python before it asks to continue, also those your
   version limits exclude. It changes no packages.
 - **Ready-made tests for toolkit windows** find icons that disappear in the dark theme, texts that are cut off, settings

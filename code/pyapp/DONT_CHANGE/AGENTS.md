@@ -60,7 +60,7 @@ Removing or renaming any `PROTECTED_*` entry in `pyapp_settings.py` requires a M
    Only defaults have annotations. Sync project files as above.
 2. Update `scripts/config.py` (shared name tuples), `scripts/settings_validation.py` (`validate`), consumers and
    `PROTECTED_SETTING_NAMES`. Search for the old name or a sibling setting in `SimpleNamespace` fixtures.
-3. Update tests. Document user-facing settings in the root README. For renames or removals
+3. Update tests. Document user-facing settings in `../MANUAL.md`. For renames or removals
    also update `../README.md` and give migration steps in the changelog. Unknown settings are ignored.
 
 **Entry batches, shortcuts and icons**

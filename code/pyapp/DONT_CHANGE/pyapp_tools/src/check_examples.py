@@ -1,4 +1,4 @@
-"""Check the settings that the README shows, and that the guide names only existing commands."""
+"""Check the settings that the README and the manual show, and that the guide names only existing commands."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import re
 import runpy
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Set
@@ -27,13 +28,19 @@ def documented_commands(guide: str) -> List[str]:
     return re.findall(r"^\| `([a-z-]+)(?=[ `])", "\n".join(tables), re.MULTILINE)
 
 
+def python_examples(text: str) -> List[str]:
+    """The Python code blocks of a document, also those inside a list."""
+    blocks = re.findall(r"^( *)```python\n(.*?)^\1```", text, re.MULTILINE | re.DOTALL)
+    return [textwrap.dedent(block) for _indent, block in blocks]
+
+
 def with_examples(settings: str, examples: List[str]) -> Dict[str, Any]:
-    """The values of developer_settings.py after pasting the README's examples into it, in their order."""
+    """The values of developer_settings.py after pasting the documents' examples into it, in their order."""
     known = _assigned(settings)
     for example in examples:
         unknown = _assigned(example) - known
         if unknown:
-            raise RuntimeError(f"The README names settings that do not exist: {sorted(unknown)}")
+            raise RuntimeError(f"The README or manual names settings that do not exist: {sorted(unknown)}")
     with tempfile.TemporaryDirectory(prefix="pyapp-example-") as folder:
         path = Path(folder) / SETTINGS.name
         path.write_text("\n".join([settings, *examples]), encoding="utf-8")
@@ -41,10 +48,12 @@ def with_examples(settings: str, examples: List[str]) -> Dict[str, Any]:
 
 
 def main() -> int:
-    text = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    examples = re.findall(r"^```python\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
-    if not examples:
-        raise RuntimeError("The README shows no settings. Adapt this check when its examples move.")
+    examples: List[str] = []
+    for document in (PROJECT_ROOT / "README.md", CODE_DIR / "pyapp" / "MANUAL.md"):
+        found = python_examples(document.read_text(encoding="utf-8"))
+        if not found:
+            raise RuntimeError(f"{document.name} shows no settings. Adapt this check when its examples move.")
+        examples += found
     values = with_examples(SETTINGS.read_text(encoding="utf-8"), examples)
     settings_validation.validate(
         SimpleNamespace(**{name: value for name, value in values.items() if not name.startswith("__")})
