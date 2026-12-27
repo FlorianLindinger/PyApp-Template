@@ -616,6 +616,7 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | `github_compilation_preset`<br>`[]` | List build presets in order when using `"compile-main"` or `"compile-all"`. |
 | `test_runs`<br>`{}` | Map triggers to test suites. See [examples for pytest and unittest](code/pyapp/README.md#test-selection). |
 | `app_test_workers`<br>`1` | Set how many pytest workers can run concurrently. Try parallel runs before making them automatic. |
+| `test_python_versions`<br>`[]` | List older Python versions, such as `["3.10"]`, on which the GitHub checks run the tests too. |
 | `app_check_exclude_folders`<br>`[]` | List project-relative folders to skip for Ruff and Pyrefly. |
 
 </details>

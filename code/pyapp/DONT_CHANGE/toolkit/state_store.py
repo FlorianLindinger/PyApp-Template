@@ -236,12 +236,20 @@ class GuiStateStore(QObject):
         }
         for widget in self._named(QSplitter):
             values[f"splitter/{widget.objectName()}"] = widget.saveState()
+        # One value that cannot be saved must not cost the others.
         for widget in self._named(ValueWidget):
             if widget.restore_closed_state:
-                values[f"value/{widget.objectName()}"] = widget.get()
+                try:
+                    values[f"value/{widget.objectName()}"] = encode_value(widget.get())
+                except Exception as error:
+                    log.warning(_failed("save", widget, error), exc_info=True)
         for widget in self._named(QWidget):
             if isinstance(widget, _SavesState):
-                values[f"custom/{widget.objectName()}"] = widget.get_saved_state()
+                try:
+                    state = encode_value(widget.get_saved_state())
+                    values[f"custom/{widget.objectName()}"] = state
+                except Exception as error:
+                    log.warning(_failed("save", widget, error), exc_info=True)
         sidebar = self._window.sidebar
         values["sidebar/expanded"] = sidebar.is_expanded()
         values["sidebar/width"] = sidebar.get_expanded_width()
@@ -285,16 +293,17 @@ class GuiStateStore(QObject):
                     widget.set_and_trigger(value)
                 else:
                     widget.set(value)
-            except (TypeError, ValueError) as e:
-                log.warning(f"Could not restore {widget.objectName()}: {e}")
+            except Exception as error:
+                # also of the app's on_change, e.g. because a device is off
+                log.warning(_failed("restore", widget, error), exc_info=True)
         for widget in self._named(QWidget):
             if isinstance(widget, _RestoresState):
                 value = self.value(f"custom/{widget.objectName()}")
                 if value is not None:
                     try:
                         widget.restore_saved_state(value)
-                    except (KeyError, TypeError, ValueError) as error:
-                        log.warning(f"Could not restore {widget.objectName()}: {error}")
+                    except Exception as error:
+                        log.warning(_failed("restore", widget, error), exc_info=True)
         sidebar = self._window.sidebar
         if (expanded := self.value("sidebar/expanded")) is not None:
             sidebar.set_expanded_state(str(expanded).lower() in ("true", "1"))
@@ -310,6 +319,10 @@ class GuiStateStore(QObject):
 
 
 # --- Private helpers ---
+
+
+def _failed(action: str, widget: QWidget, error: Exception) -> str:
+    return f"Could not {action} {widget.objectName()}: {error}"
 
 
 @runtime_checkable

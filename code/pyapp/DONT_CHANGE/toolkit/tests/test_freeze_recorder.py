@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from .. import freeze_recorder
 from ..freeze_recorder import FreezeRecorder
-from .helpers import run_events_for
+from ..testing import run_events_for
 
 
 def _busy_with_a_slow_calculation(seconds: float) -> None:

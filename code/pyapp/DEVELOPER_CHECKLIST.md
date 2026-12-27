@@ -344,6 +344,8 @@ def test_fractional_minutes() -> None:
       **Testing** view, use `add pytest`. This also installs it for your app's users.
 - [ ] When the tests get slow, try `run-tests --workers 4` with pytest. This runs tests in
       parallel. If several runs pass reliably and finish sooner, set `app_test_workers = 4`.
+- [ ] If people also use your app in their own, older Python, try `run-tests --python 3.10` and set
+      `test_python_versions = ["3.10"]`. The GitHub checks then test both versions.
 
 ## 7. Before you share it
 

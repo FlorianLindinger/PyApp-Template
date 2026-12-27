@@ -197,6 +197,8 @@ def setting_action(name: str) -> str:
         return "Next app check"
     if name == "app_test_workers":
         return "Next test run"
+    if name == "test_python_versions":
+        return "Next run of the GitHub checks"
     if name.startswith("uv_") or name in ("use_system_certificates", "register_python_globally"):
         return "Next environment setup"
     if name.endswith("_shortcut_name") or name in (

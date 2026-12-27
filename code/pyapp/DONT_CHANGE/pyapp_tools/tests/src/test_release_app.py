@@ -177,6 +177,8 @@ class ReleaseTest(unittest.TestCase):
             self.assertNotIn("by-hand", output)
             answers["pip"], answers["lock"] = (0, "[]", ""), (0, "", "")
             self.assertIn("Every package is at its newest version", self.release(False))
+            answers["export"] = (2, "", "no uv.lock")
+            self.assertIn("could not be checked", self.release(False))
 
     def test_a_failed_package_check_does_not_stop_the_release(self):
         self.add_entry()

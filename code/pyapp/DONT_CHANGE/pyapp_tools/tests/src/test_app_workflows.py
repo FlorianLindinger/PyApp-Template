@@ -190,6 +190,13 @@ class SettingTests(unittest.TestCase):
             sync_app_workflows(["compile-all"], str(source), str(target))
             self.assertEqual(path.read_bytes(), (source / "compile.yml").read_bytes())
 
+    def test_gitleaks_scans_every_commit_of_a_pull_request(self):
+        # GitHub sets "before" for a later push to a pull request too. It would leave out the earlier commits.
+        workflow = (DONT_CHANGE / "data/workflows/leaks.yml").read_text(encoding="utf-8")
+        (base,) = re.findall(r"BASE_SHA: \$\{\{ (.+) \}\}", workflow)
+        self.assertEqual(base.split(" || ")[0], "github.event.pull_request.base.sha")
+        self.assertEqual(base.split(" || ")[-1], "github.event.before")
+
     def test_the_leak_check_skips_only_existing_launcher_files_with_sample_keys(self):
         # Without this allowlist, the first push of every new app fails on the launcher's own files.
         workflow = (DONT_CHANGE / "data/workflows/leaks.yml").read_text(encoding="utf-8")

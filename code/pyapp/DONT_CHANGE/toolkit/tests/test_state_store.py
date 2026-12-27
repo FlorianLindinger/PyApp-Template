@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QApplication, QLabel
 
+from ..base import ValueWidget
 from ..number_fields import FloatSelector
 from ..state_store import GuiStateStore
+from ..testing import run_events_for
+from ..threads import LoopThread
 from ..windows import SidebarWindow
-from .helpers import run_events_for
 
 
 class Disk:
@@ -170,6 +172,55 @@ def test_a_damaged_pending_file_and_values_do_not_stop_the_start(
     for message in ("load GUI settings", "restore limit", "restore note"):
         assert f"Could not {message}" in caplog.text
     assert not window.gui_state.contains("profile/pending")
+
+
+def test_one_failing_setting_does_not_cost_the_others(
+    qapp: QApplication, caplog: pytest.LogCaptureFixture
+):
+    disk = Disk()
+    disk.values = {
+        "value/device": 3,
+        "value/path": "a",
+        "value/limit": 7,
+        "custom/note": {"text": "hello"},
+    }
+
+    def switch_on(_value: float) -> None:
+        raise OSError("The device is off.")
+
+    class PathField(ValueWidget[object, QLabel]):
+        def __init__(self) -> None:
+            super().__init__()
+            self.widget = QLabel()
+
+        def get(self) -> object:
+            return Path("a")  # not a type that can be saved
+
+        def set(self, value: object) -> None:
+            pass
+
+    class DeviceWindow(Window):
+        def __init__(self) -> None:
+            super().__init__(disk.open)
+
+        def show(self) -> None:  # before the settings are restored
+            self.device = FloatSelector(switch_on, 1, 0, 10, label="Device")
+            self.device.setObjectName("device")
+            self.path_field = PathField()
+            self.path_field.setObjectName("path")
+            self.sidebar.add(self.device, self.path_field)
+            super().show()
+
+    window = DeviceWindow()
+    assert (window.device.get(), window.limit.get()) == (3, 7)
+    assert window.note.text() == "hello"
+    assert "Could not restore device: The device is off." in caplog.text
+    window.threads.append(thread := LoopThread(lambda: None))
+    window.close()
+    assert not thread._thread.isRunning()
+    assert "Could not save path" in caplog.text
+    assert disk.values["value/device"] == 3 and disk.values["value/limit"] == 7
+    assert disk.values["custom/note"] == {"text": "hello"}
 
 
 def test_after_a_reset_the_next_start_uses_the_defaults(qapp: QApplication):

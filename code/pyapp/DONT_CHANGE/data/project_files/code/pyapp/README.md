@@ -486,6 +486,9 @@ test_runs = {
   `run-tests --workers 4`, several times. Tests with time limits, often GUI tests, can fail on a busy
   PC. GitHub's PCs are slower, so tests that pass in parallel on yours can still fail there. Use
   `run-tests --workers 4` on your PC and keep the setting at 1 in that case.
+- If people also use your app in their own, older Python, set for example `test_python_versions = ["3.10"]`. The GitHub
+  checks then run the tests on it too, with the newest packages that your `packages` setting allows.
+  `run-tests --python 3.10` does the same on your PC, without changing the app's environment.
 - `run-tests --changed` (pytest and a local PC only) runs the tests affected by changed Python code. The first
   run takes all tests to learn what each one uses. It can miss changes to data files and to
   code run in other processes, so run all tests before a release.

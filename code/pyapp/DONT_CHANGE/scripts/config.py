@@ -769,6 +769,15 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "use a whole number from 1 (one test after another), such as 4",
     )
     need(
+        "test_python_versions",
+        lambda v: (
+            isinstance(v, (list, tuple))
+            and all(isinstance(item, str) and re.fullmatch(r"3\.\d+(\.\d+)?t?", item) for item in v)
+            and len(v) == len(set(v))
+        ),
+        'use a list of distinct Python versions, such as ["3.10"]',
+    )
+    need(
         "package_indexes",
         lambda v: isinstance(v, (list, tuple)) and all(package_index_problem(i) is None for i in v),
         _first_index_problem(getattr(s, "package_indexes", None)),

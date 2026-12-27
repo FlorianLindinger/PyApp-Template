@@ -10,6 +10,14 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   safe saving of files, and a record of what the app did while its window hung. [Details](toolkit/CHANGELOG.md).
 - **`release-app` shows newer package versions** for the app's Python before it asks to continue, also those your
   version limits exclude. It changes no packages.
+- **Ready-made tests for toolkit windows** find icons that disappear in the dark theme, texts that are cut off, settings
+  that are not saved and more. [Add them to your app](toolkit/README.md#test-your-window).
+- **Test older Python versions too:** `test_python_versions = ["3.10"]` lets the GitHub checks run your app's tests on
+  Python 3.10 as well, and `run-tests --python 3.10` does so on your PC.
+- **Fixed: toolkit windows could lose saved settings** if the function of one setting failed at the start, for example
+  because a device was off.
+- **Fixed: the leak check on GitHub** now scans all commits of a pull request with Gitleaks. After a second push it
+  scanned only the new ones. Run Setup and commit the changed workflow.
 - `open_folder_path` can start in the user's Documents folder: `"{documents}/{program_name}"`.
 - `pyapp_api.on_battery()` tells whether the computer runs on its battery.
 - **`uvx pyapp-template new` accepts an empty folder** with the app's name instead of stopping. `add` with a missing

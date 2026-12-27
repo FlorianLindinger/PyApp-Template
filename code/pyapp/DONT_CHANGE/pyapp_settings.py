@@ -286,6 +286,7 @@ PROTECTED_SETTING_NAMES = [
     "github_actions",
     "github_compilation_preset",
     "test_runs",
+    "test_python_versions",
     "input_postfix",
     "input_prefix",
     "instance_policy",
