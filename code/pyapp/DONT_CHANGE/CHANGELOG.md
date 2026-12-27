@@ -12,6 +12,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   stays in your project when you replace the README. Existing apps get the file with `Create missing project files.cmd`.
 - **`release-app` shows newer package versions** for the app's Python before it asks to continue, also those your
   version limits exclude. It changes no packages.
+- **The default icon has no blue background anymore:** the puzzle box now has a dark outline instead. Apps without
+  their own `icon.png` get it with `code/pyapp/icons/regenerate icons.cmd`, then Setup.
 - **Ready-made tests for toolkit windows** find icons that disappear in the dark theme, texts that are cut off, settings
   that are not saved and more. [Add them to your app](toolkit/README.md#test-your-window).
 - **Test older Python versions too:** `test_python_versions = ["3.10"]` lets the GitHub checks run your app's tests on
