@@ -479,7 +479,11 @@ if pyapp_api.can_add_packages():
 They can be imported right away and after every later start. They are in `%LOCALAPPDATA%\<program_name>\packages`,
 together with Python's standard library (about 50 MB), because the program contains only the parts it uses itself.
 Versions fit the packages the program was built with. A build with other versions ignores the folder; the next
-`add_packages` installs everything again. Only packages with ready-made wheels work.
+`add_packages` installs everything again.
+
+Packages without a ready-made wheel are built on the PC, which works for plain Python packages. If one needs a compiler
+that the PC does not have, `add_packages` installs versions that have wheels, and the log says so. These can be much
+older, so give a minimum version if your program needs one: `add_packages("pylablib>=1.4")`.
 
 For a "Delete installed packages" button, `added_packages_size()` gives the bytes and `delete_added_packages()`
 deletes them all. It returns `"next_start"` when some are in use: the next start deletes those.

@@ -677,6 +677,27 @@ class AddedPackages(unittest.TestCase):
             app_packages._download_uv(self.root)
         self.assertEqual(["--ssl-revoke-best-effort" in command for command, _ in calls], [False, True])
 
+    def test_the_newest_versions_come_first_and_wheels_only_as_a_fallback(self):
+        ok, failed, old = (
+            app_packages.Result(True, "+ a==2"),
+            app_packages.Result(False, "Failed to build b"),
+            app_packages.Result(True, "+ a==1"),
+        )
+        for answers, expected in (
+            ([ok], (True, ["+ a==2"], [False])),
+            ([failed, old], (True, ["Failed to build b", "maybe older", "+ a==1"], [False, True])),
+            ([failed, app_packages.Result(False, "no wheels")], (False, ["Failed to build b"], [False, True])),
+        ):
+            succeeds, texts, only_wheels = expected
+            with self.subTest(texts=texts), mock.patch.object(app_packages, "_run", side_effect=answers) as run:
+                result = app_packages._install_newest(["uv", "pip", "install"], ["a"], {})
+                self.assertEqual(result.ok, succeeds)
+                for text in texts:
+                    self.assertIn(text, result.output)
+                commands = [call[0][0] for call in run.call_args_list]
+                self.assertEqual(["--only-binary" in command for command in commands], only_wheels)
+                self.assertEqual([command[-2:] for command in commands], [["--", "a"]] * len(commands))
+
     def test_without_a_build_nothing_can_be_installed(self):
         self.assertFalse(app_api.can_add_packages())
         self.assertEqual((app_api.added_packages_size(), app_api.delete_added_packages()), (0, ""))

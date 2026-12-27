@@ -36,6 +36,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 - `open_folder_path` can start in the user's Documents folder: `"{documents}/{program_name}"`.
 - **`pyapp_api.reset_settings()`**, for a "Restore defaults" button: it backs up the user's `settings.py` in the app's data
   folder and restores `default_settings.py`. It works in compiled apps too.
+- **Fixed: `add_packages()` in a compiled app could install a very old version** of a package without a message, if one
+  of its dependencies had no ready-made wheel. It now installs the newest version and builds such dependencies. If that
+  fails, it still takes versions with wheels, and the log says so.
 - `pyapp_api.on_battery()` tells whether the computer runs on its battery.
 - **`uvx pyapp-template new` accepts an empty folder** with the app's name instead of stopping. `add` with a missing
   folder now points to `new`.
