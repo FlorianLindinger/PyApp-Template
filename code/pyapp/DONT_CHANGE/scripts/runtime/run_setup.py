@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Generator, List, Mapping, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import installed_data, settings_defaults, settings_file
 from pyapp.DONT_CHANGE.scripts.config import app_version_text, main_script_path
+from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 from pyapp.DONT_CHANGE.scripts.launcher_ui import get_log_folder_path
 from pyapp.DONT_CHANGE.scripts.runtime_state import clean_python_environment
-from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file
+from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file, sanitize_filename
 
 
 def app_working_folder(settings: Union[ModuleType, SimpleNamespace], script: str) -> str:
@@ -57,6 +61,45 @@ def venv_interpreter(exe: str) -> Tuple[str, Dict[str, str]]:
     if os.path.normcase(os.path.realpath(base)) != os.path.normcase(os.path.realpath(sys.executable)):
         return unchanged
     return base, {"__PYVENV_LAUNCHER__": str(path)}
+
+
+def start_app_python(
+    exe: str, arguments: Sequence[str], program_name: str, *, cwd: str, env: Mapping[str, str], capture: bool
+) -> subprocess.Popen[bytes]:
+    """Start the app's Python, as "<program_name>.exe" in Task Manager where that is possible.
+
+    Parameters
+    ----------
+    exe
+        The app's python.exe, usually that of its venv.
+    arguments
+        Its command line without the program.
+    program_name
+        The name for the process.
+    cwd, env
+        The working folder and the environment.
+    capture
+        Pipe the output (both streams in one) instead of showing it in this window.
+    """
+    interpreter, variables = venv_interpreter(exe)
+    stdout, stderr = (subprocess.PIPE, subprocess.STDOUT) if capture else (None, None)
+    # Only a base Python that finds its venv through a variable can run from a copy elsewhere.
+    named = _named_python(interpreter, program_name) if variables else ""
+    if named:
+        home = str(Path(interpreter).parent)
+        try:
+            with _dll_folder(home):
+                # The app's own Python, with the launcher's argument list.
+                return subprocess.Popen(  # noqa: S603
+                    [named, *arguments],
+                    cwd=cwd,
+                    env={**env, **variables, "PYAPP_PYTHON_HOME": home},
+                    stdout=stdout,
+                    stderr=stderr,
+                )
+        except OSError:  # e.g. a company policy or a virus scanner refuses the copy
+            note_ignored("start the app under its own process name")
+    return subprocess.Popen([interpreter, *arguments], cwd=cwd, env={**env, **variables}, stdout=stdout, stderr=stderr)  # noqa: S603
 
 
 def app_environment(
@@ -190,3 +233,57 @@ def wrapper_config(
         "result": str(run_dir / "result.json"),
         "ready": str(run_dir / "ready"),
     }
+
+
+# --- Private helpers ---
+
+
+def _named_python(interpreter: str, program_name: str) -> str:
+    """A copy of this python.exe named after the app; "" if it cannot be made.
+
+    Only the small .exe is copied: _dll_folder() lets it find the DLLs next to the original.
+    """
+    if (
+        os.name != "nt"
+        or not Path(interpreter).with_name(f"python{sys.version_info[0]}{sys.version_info[1]}.dll").is_file()
+    ):
+        return ""
+    copy = Path(paths.APP_PYTHON_DIR) / (sanitize_filename(program_name, max_length=100) + ".exe")
+    try:
+        original = Path(interpreter).stat()
+        if not copy.is_file() or (copy.stat().st_size, int(copy.stat().st_mtime)) != (
+            original.st_size,
+            int(original.st_mtime),
+        ):
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            temporary = copy.with_name(f"{os.urandom(8).hex()}.tmp")
+            try:
+                shutil.copy2(interpreter, str(temporary))
+                temporary.replace(copy)
+            finally:
+                temporary.unlink(missing_ok=True)
+            for old in copy.parent.glob("*.exe"):  # the app had another name
+                if old != copy:
+                    with contextlib.suppress(OSError):  # still running
+                        old.unlink()
+    except OSError:  # e.g. the old copy still runs after a Python update
+        note_ignored("copy python.exe under the app's name")
+        return ""
+    return str(copy)
+
+
+@contextlib.contextmanager
+def _dll_folder(folder: str) -> Generator[None, None, None]:
+    """Let a process started within the block find DLLs in ``folder``.
+
+    It takes over this process's setting, which counts before the working folder and PATH.
+    script_wrapper.py ends it there, so programs that the app starts do not get it.
+    """
+    import ctypes
+
+    set_folder = ctypes.WinDLL("kernel32").SetDllDirectoryW
+    set_folder(ctypes.c_wchar_p(folder))
+    try:
+        yield
+    finally:
+        set_folder(None)

@@ -1,5 +1,6 @@
 """Public app environment: resolved paths and titles, disabled values, and no filesystem side effects."""
 
+import contextlib
 import json
 import os
 import subprocess
@@ -8,10 +9,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from unittest import mock
 
 import project_location
+from project_location import DONT_CHANGE
+from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts import app_data
 from pyapp.DONT_CHANGE.scripts.runtime import bg_watchdog as watchdog
 from pyapp.DONT_CHANGE.scripts.runtime import run_control, run_outcome, run_setup
@@ -327,6 +330,65 @@ class VenvInterpreterTests(unittest.TestCase):
             direct = run([interpreter, *flags], {**os.environ, **variables})
             self.assertEqual(json.loads(direct), json.loads(through_venv))
             self.assertFalse(json.loads(direct)[3])
+
+    @unittest.skipUnless(os.name == "nt" and Path(sys.executable).name.lower() == "python.exe", "Windows venv launcher")
+    def test_the_process_has_the_apps_name_and_behaves_like_python_exe(self):
+        probe = """
+import ctypes, json, multiprocessing, os, subprocess, sys
+from pathlib import Path
+def program(_=None):
+    name = ctypes.create_unicode_buffer(1000)
+    ctypes.WinDLL("kernel32").GetModuleFileNameW(None, name, 1000)
+    return Path(name.value).name
+if __name__ == "__main__":
+    sys.path[:0] = [sys.argv[1], sys.argv[1] + "/pyapp/DONT_CHANGE/scripts/runtime"]
+    from pyapp.DONT_CHANGE.scripts.runtime.script_wrapper import use_python_home
+    copy = str(Path(sys._base_executable))
+    use_python_home(os.environ["PYAPP_PYTHON_HOME"])
+    ctypes.WinDLL("kernel32").SetErrorMode(0x8003)  # no message box for the copy that finds no DLL
+    outside = subprocess.run([copy, "-c", ""], env={**os.environ, "PATH": ""}).returncode
+    with multiprocessing.Pool(1) as pool:
+        print(json.dumps([program(), pool.map(program, [0])[0], sys.prefix, outside & 0xFFFFFFFF]))
+"""
+        base = getattr(sys, "_base_executable", sys.executable)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            subprocess.run([base, "-I", "-m", "venv", "--without-pip", str(root / "env")], check=True)  # noqa: S603
+            (root / "probe.py").write_text(probe, encoding="utf-8")
+
+            def start(name: str) -> List[Any]:
+                child = run_setup.start_app_python(
+                    str(root / "env/Scripts/python.exe"),
+                    ["-B", "-X", "utf8", str(root / "probe.py"), str(DONT_CHANGE.parents[1])],
+                    name,
+                    cwd=str(root),
+                    env={**os.environ, "PATH": "", "PYAPP_PYTHON_HOME": "unset"},
+                    capture=True,
+                )
+                output = child.communicate(timeout=60)[0].decode("utf-8")
+                self.assertEqual(child.returncode, 0, output)
+                return json.loads(output.splitlines()[-1])
+
+            with mock.patch.object(sys, "executable", base), mock.patch.object(
+                paths, "APP_PYTHON_DIR", str(root / "copies")
+            ):
+                missing_dll = 0xC0000135  # programs started by the app do not get its DLL folder
+                self.assertEqual(start("Lab: Ü"), ["Lab_ Ü.exe", "python.exe", str(root / "env"), missing_dll])
+                self.assertEqual(start("New name")[0], "New name.exe")
+                self.assertEqual([file.name for file in (root / "copies").iterdir()], ["New name.exe"])
+
+    def test_the_app_starts_as_python_exe_if_the_copy_is_refused(self):
+        with mock.patch.object(
+            run_setup, "venv_interpreter", return_value=("C:\\py\\python.exe", {"__PYVENV_LAUNCHER__": "x"})
+        ), mock.patch.object(run_setup, "_named_python", return_value="App.exe"), mock.patch.object(
+            run_setup, "_dll_folder", return_value=contextlib.nullcontext()
+        ), mock.patch.object(run_setup, "note_ignored") as noted, mock.patch.object(
+            run_setup.subprocess, "Popen", side_effect=[OSError("blocked by policy"), mock.DEFAULT]
+        ) as popen:
+            run_setup.start_app_python("python.exe", ["main.py"], "App", cwd=".", env={}, capture=False)
+        self.assertEqual([call.args[0][0] for call in popen.call_args_list], ["App.exe", "C:\\py\\python.exe"])
+        self.assertEqual(popen.call_args.kwargs["env"], {"__PYVENV_LAUNCHER__": "x"})
+        noted.assert_called_once()
 
 
 if __name__ == "__main__":

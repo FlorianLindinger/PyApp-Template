@@ -12,6 +12,13 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   stays in your project when you replace the README. Existing apps get the file with `Create missing project files.cmd`.
 - **`release-app` shows newer package versions** for the app's Python before it asks to continue, also those your
   version limits exclude. It changes no packages.
+- **Task Manager shows your app's name** on its **Details** tab instead of `python.exe`: apps now run from a small copy
+  of it named after `program_name`. If that is not possible, for example because of a company policy, they start as
+  before. Worker processes are still called `python.exe`. What the new name can change:
+  - PySide6 and PyQt apps that never call `setApplicationName()` have the `.exe` name as their application name. If yours
+    also saves files in `QStandardPaths` app folders or uses Qt WebEngine, call `setApplicationName("python")` to keep
+    using the old folders.
+  - Windows can ask once more whether the app may accept network connections.
 - **The default icon has no blue background anymore:** the puzzle box now has a dark outline instead. Apps without
   their own `icon.png` get it with `code/pyapp/icons/regenerate icons.cmd`, then Setup.
 - **Ready-made tests for toolkit windows** find icons that disappear in the dark theme, texts that are cut off, settings

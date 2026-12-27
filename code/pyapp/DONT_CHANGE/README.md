@@ -143,7 +143,8 @@ Three Pythons can be involved, but usually they are the same installation:
    `script_wrapper.py --config tmp\runs\<id>\wrapper.json`. When the `.venv` is a CPython venv of
    the launcher's own Python, it starts that base `python.exe` directly with `__PYVENV_LAUNCHER__`
    set, as the venv's `python.exe` would (one process start less; `sys.executable`, `sys.prefix` and
-   `sys.path` are the same). It shows the app's output in the
+   `sys.path` are the same), from a copy named `<program_name>.exe` in `tmp\app-python`, so that Task
+   Manager's Details tab shows the app's name. It shows the app's output in the
    console; the wrapper writes the log. Output that bypasses Python's streams (native code, child
    processes) goes to `output.log` in the run folder (`tmp\runs\<id>`) first, which the wrapper merges into
    the log as it arrives; after a failure with output the watchdog moves it next to the log as

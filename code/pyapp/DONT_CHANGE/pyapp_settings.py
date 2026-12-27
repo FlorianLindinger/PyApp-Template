@@ -441,6 +441,8 @@ DIAGNOSTICS_LOG_PATH = os.environ.get("PYAPP_DIAGNOSTICS_LOG") or TEMPORARY_DIR 
 # One identity record (JSON) per running watchdog; see runtime_state.ProcessRegistry.
 PROCESS_REGISTRY_DIR = TEMPORARY_DIR + "\\running"
 RUNS_DIR = TEMPORARY_DIR + "\\runs"
+# The copy of python.exe with the app's name that Task Manager shows (scripts/runtime/run_setup.py).
+APP_PYTHON_DIR = TEMPORARY_DIR + "\\app-python"
 # Written into a run's folder by Stop/"replace"; the watchdog then ends without completion actions.
 STOP_REQUEST_FILE_NAME = "stop-requested"
 SHUTDOWN_CLEANUP_SECONDS = 30

@@ -60,7 +60,7 @@ from pyapp.DONT_CHANGE.scripts.runtime.run_outcome import (
 from pyapp.DONT_CHANGE.scripts.runtime.run_setup import (
     app_environment,
     app_working_folder,
-    venv_interpreter,
+    start_app_python,
     wrapper_config,
 )
 from pyapp.DONT_CHANGE.scripts.runtime_state import ProcessRegistry, unique_log_path
@@ -401,12 +401,11 @@ def main() -> None:
         # Run the launcher helper or configured app interpreter with a controlled argument list.
         # --- 5. Start the app: the app's Python runs script_wrapper.py, which runs main.py. With a
         # log, the app's output comes back here through a pipe and is copied to the window and the log.
-        interpreter, venv_variables = venv_interpreter(app_python["exe"])
         if profiling:
             profile_stage("spawn")
-        child = subprocess.Popen(  # noqa: S603
+        child = start_app_python(
+            app_python["exe"],
             [
-                interpreter,
                 *app_python["flags"],
                 "-X",
                 "faulthandler",
@@ -414,10 +413,10 @@ def main() -> None:
                 "--config",
                 str(run_dir / "wrapper.json"),
             ],
+            settings.program_name,
             cwd=cwd,
-            env={**env, **venv_variables},
-            stdout=subprocess.PIPE if log_path else None,
-            stderr=subprocess.STDOUT if log_path else None,
+            env=env,
+            capture=bool(log_path),
         )
         registry.register(child.pid)
         window_watcher = _watch_app_windows(
