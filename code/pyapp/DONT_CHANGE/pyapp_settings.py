@@ -217,6 +217,7 @@ PROTECTED_APP_API_NAMES = [
     "restart",
     "on_new_start",
     "reset_window_placement",
+    "reset_settings",
     "add_packages",
     "remove_packages",
     "added_packages_size",

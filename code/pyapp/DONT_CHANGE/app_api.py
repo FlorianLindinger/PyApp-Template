@@ -13,6 +13,7 @@ Function overview (see each function's docstring for details)
         on_new_start(callback)              Handle the arguments and folder of later starts.
         on_stop(callback)                   Run cleanup on external stop, sign-out or shutdown.
         on_settings_changed(callback)       React when the user saves code/settings.py.
+        reset_settings()                    Back up the user's settings file and restore the defaults.
         restart()                           End this run and relaunch the app.
         keep_awake(display=False)           Prevent sleep within a with block.
         on_battery()                        Check whether the computer runs on its battery.
@@ -146,6 +147,7 @@ __all__ = [
     "remove_packages",
     "report_error",
     "report_issue",
+    "reset_settings",
     "reset_window_placement",
     "restart",
     "runtime_info",
@@ -913,6 +915,33 @@ def on_settings_changed(callback: Callable[[], None]) -> bool:
 
     support.watch_file(Path(path), changed)
     return True
+
+
+def reset_settings() -> bool:
+    """Replace the user's settings file with the shipped defaults, after a backup of it.
+
+    For a "Restore defaults" button. Ask the user first, e.g. with ask_yes_no().
+    Returns True when the file has the defaults. False without the launcher, without a settings file
+    or default_settings.py, and when a file cannot be written; the settings then stay as they are.
+
+    Notes
+    -----
+    The old file goes to "settings backups" in data_folder(), with the date and time in its name.
+    Imported settings change at the next start, or at once in an app that uses on_settings_changed().
+    Preferences saved with open_user_state() stay.
+    """
+    path = _active_settings_path()
+    compiled = _compiled_program()
+    defaults = str(_launch.get("settings_defaults") or "") if compiled is None else compiled.SETTINGS_CONTENTS
+    if not path or not defaults:
+        return False
+    try:
+        return jobs.restore_default_settings(
+            Path(path), Path(defaults) if isinstance(defaults, str) else defaults, data_folder
+        )
+    except OSError:
+        support.note_failure("reset_settings")
+        return False
 
 
 def report_error(error: Optional[BaseException] = None, note: str = "") -> Optional[str]:

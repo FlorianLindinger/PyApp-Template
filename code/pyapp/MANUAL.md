@@ -443,6 +443,7 @@ Its [demo](DONT_CHANGE/toolkit/README.md#what-it-offers) shows every part with t
 | `pyapp_api.notify("Done")` | Send a notification under the app’s name. The demo calls this on a worker thread to keep the window responsive. |
 | `pyapp_api.minimize_to_tray()` | Hide the window until the user clicks its tray icon. |
 | `pyapp_api.set_progress(0.5)` | Show 50% progress on the taskbar. Pass `None` to clear it. |
+| `pyapp_api.reset_settings()` | Back up the user’s `settings.py` and restore the defaults. Ask first, for example with `ask_yes_no()`. |
 | `pyapp_api.on_stop(save_work)` | Register a short cleanup function for **STOP**. The default timeout is three seconds. |
 
 See the [API reference](DONT_CHANGE/app_api.py) and the

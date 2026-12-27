@@ -11,9 +11,10 @@ import contextlib
 import json
 import os
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple, Union
 
 from pyapp.DONT_CHANGE.scripts import app_api_support as support
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import StatePaths
@@ -140,6 +141,41 @@ def user_state_settings(
         prompt_selected=mode is None and s.user_state_mode in PROMPT_MODES and storage not in PROMPT_MODES,
         optional_alternate=mode is None and s.user_state_mode in PREFERRED_MODES,
     ), app_version_text(s)
+
+
+def restore_default_settings(path: Path, defaults: Union[Path, bytes], backup_folder: Callable[[str], Path]) -> bool:
+    """Back up the settings file and give it the content of ``defaults``; False if the app has no separate defaults.
+
+    ``backup_folder`` creates and returns the named folder for the backup. Raises OSError; the
+    settings file is then unchanged.
+    """
+    if isinstance(defaults, Path):
+        # Without default_settings.py the project's settings file is its own default.
+        if not defaults.is_file() or defaults.resolve() == path.resolve():
+            return False
+        defaults = defaults.read_bytes()
+    try:
+        current = path.read_bytes()
+    except FileNotFoundError:
+        current = None
+    if current == defaults:
+        return True
+    if current is not None:
+        name = f"{path.stem} {time.strftime('%Y-%m-%d %H-%M-%S')}"
+        folder, number = backup_folder("settings backups"), 1
+        backup = folder / f"{name}{path.suffix}"
+        while backup.exists():
+            number += 1
+            backup = folder / f"{name} ({number}){path.suffix}"
+        backup.write_bytes(current)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{os.urandom(8).hex()}.tmp")
+    try:
+        temporary.write_bytes(defaults)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return True
 
 
 # --- Private helpers ---

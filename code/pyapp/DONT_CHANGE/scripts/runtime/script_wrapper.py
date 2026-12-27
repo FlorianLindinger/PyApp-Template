@@ -361,6 +361,7 @@ def register_app_api(config: Dict[str, Any], script_path: str, app_root: str, co
         project_dir=os.environ.get("PROJECT_DIR"),
         start_directory=os.environ.get("START_DIR"),
         log_path=os.environ.get("LOG_PATH"),
+        settings_defaults=config.get("settings_defaults"),
         crash_log_dir=os.environ.get("CRASH_LOG_DIR"),
         instance_id=config.get("instance_id"),
         started_at=datetime.now(timezone.utc).isoformat(),

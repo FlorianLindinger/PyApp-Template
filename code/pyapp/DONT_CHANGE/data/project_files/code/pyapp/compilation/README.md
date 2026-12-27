@@ -309,7 +309,8 @@ and GUI windows show the program's.
 Settings that the user's file does not name come from the `default_settings.py` of the build.
 Windows builds also support `pyapp_api.open_settings()` for an in-app button, including builds
 without a taskbar menu. `on_settings_changed()` watches the active file and reloads an imported
-`settings` module before running the callback. With build logging enabled, `open_log()` and
+`settings` module before running the callback. `reset_settings()` backs up the user's file and
+restores the defaults of the build. With build logging enabled, `open_log()` and
 `open_crash_logs()` open folders in the selected data location. `open_log()` selects this run's
 file when it exists.
 

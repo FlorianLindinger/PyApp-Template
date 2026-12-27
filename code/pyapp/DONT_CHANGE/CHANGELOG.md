@@ -27,6 +27,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   sign or publish. A second job does that. If you use it, commit the changed workflow after Setup. If you added code
   signing to your own copy, see the [new steps](../DEVELOPER_CHECKLIST.md#optional--sign-the-windows-executable).
 - `open_folder_path` can start in the user's Documents folder: `"{documents}/{program_name}"`.
+- **`pyapp_api.reset_settings()`**, for a "Restore defaults" button: it backs up the user's `settings.py` in the app's data
+  folder and restores `default_settings.py`. It works in compiled apps too.
 - `pyapp_api.on_battery()` tells whether the computer runs on its battery.
 - **`uvx pyapp-template new` accepts an empty folder** with the app's name instead of stopping. `add` with a missing
   folder now points to `new`.
