@@ -4,8 +4,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
-- **Toolkit:** copies of the last used and the important settings on top of the sidebar, safe saving of files, and a
-  record of what the app did while its window hung. [Details](toolkit/CHANGELOG.md).
+**What to do:** run `update-launcher`, then Setup.
+
+- **Toolkit:** windows open faster. New are copies of the last used and the important settings on top of the sidebar,
+  safe saving of files, and a record of what the app did while its window hung. [Details](toolkit/CHANGELOG.md).
 - **`release-app` shows newer package versions** for the app's Python before it asks to continue, also those your
   version limits exclude. It changes no packages.
 - `open_folder_path` can start in the user's Documents folder: `"{documents}/{program_name}"`.
@@ -14,7 +16,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   folder now points to `new`.
 - **`uvx pyapp-template add` works without a `code` folder:** it lists the files it would move into one and asks first.
 - `uvx pyapp-template` alone explains both commands instead of showing an error. `new` and `add` say what to do next,
-  and `--version` shows the version. From the next release on, that is the version of the PyApp-Template release.
+  and `--version` shows the version, which is now the same as that of the PyApp-Template release.
 
 ## 2.3.0 - 2026-12-26
 
