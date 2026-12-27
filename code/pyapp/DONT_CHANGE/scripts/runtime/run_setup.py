@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any, Dict, Generator, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Generator, List, Mapping, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.app_data import installed_data, settings_defaults, settings_file
@@ -18,6 +18,12 @@ from pyapp.DONT_CHANGE.scripts.diagnostics import note_ignored
 from pyapp.DONT_CHANGE.scripts.launcher_ui import get_log_folder_path
 from pyapp.DONT_CHANGE.scripts.runtime_state import clean_python_environment
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import make_abs_path_relative_to_file, sanitize_filename
+
+# Popen became subscriptable in 3.9; runtime inspection (typing.get_type_hints) on 3.8 uses the class.
+if TYPE_CHECKING:
+    BinaryProcess = subprocess.Popen[bytes]
+else:
+    BinaryProcess = subprocess.Popen
 
 
 def app_working_folder(settings: Union[ModuleType, SimpleNamespace], script: str) -> str:
@@ -65,7 +71,7 @@ def venv_interpreter(exe: str) -> Tuple[str, Dict[str, str]]:
 
 def start_app_python(
     exe: str, arguments: Sequence[str], program_name: str, *, cwd: str, env: Mapping[str, str], capture: bool
-) -> subprocess.Popen[bytes]:
+) -> BinaryProcess:
     """Start the app's Python, as "<program_name>.exe" in Task Manager where that is possible.
 
     Parameters
