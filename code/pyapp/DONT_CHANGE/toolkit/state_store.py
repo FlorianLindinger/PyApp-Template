@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
@@ -280,6 +281,7 @@ class GuiStateStore(QObject):
 
     def restore_state(self) -> None:
         self._restored = True
+        self._warn_about_equal_names()
         if (geometry := self.value("window/geometry")) is not None:
             self._window.restoreGeometry(geometry)
         if (state := self.value("window/state")) is not None:
@@ -316,6 +318,35 @@ class GuiStateStore(QObject):
     def _replace_profile_values(self, profile: SavedProfile) -> None:
         profile.values.clear()
         profile.values.update(self._values)
+
+    def _warn_about_equal_names(self) -> None:
+        # One key per name: the last widget overwrites the values of the others.
+        kinds: tuple[tuple[str, list[str]], ...] = (
+            ("splitters", [w.objectName() for w in self._named(QSplitter)]),
+            (
+                "settings",
+                [
+                    w.objectName()
+                    for w in self._named(ValueWidget)
+                    if w.restore_closed_state
+                ],
+            ),
+            (
+                "widgets with their own saved state",
+                [
+                    w.objectName()
+                    for w in self._named(QWidget)
+                    if isinstance(w, _SavesState)
+                ],
+            ),
+        )
+        for kind, names in kinds:
+            for name, count in Counter(names).items():
+                if count > 1:
+                    log.warning(
+                        f'{count} {kind} have the object name "{name}": only the value of one '
+                        "is saved. Give each its own name with setObjectName()."
+                    )
 
     def _named(self, cls: type[Q]) -> list[Q]:
         return [w for w in self._window.findChildren(cls) if w.objectName()]

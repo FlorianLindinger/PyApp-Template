@@ -19,7 +19,7 @@ from project_location import DONT_CHANGE
 
 # isort: split
 
-from pyapp.DONT_CHANGE.scripts import config
+from pyapp.DONT_CHANGE.scripts import config, settings_validation
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 from pyapp.DONT_CHANGE.scripts.github.app_workflows import sync_app_workflows, wanted_workflows
 
@@ -59,7 +59,7 @@ class SyncTests(unittest.TestCase):
         for rule in ({"push": "manual"}, {"unknown": "all"}):
             fixture = support.temporary_settings(lambda text, rule=rule: text + f"test_runs = {rule!r}\n")
             with fixture as (_, load), self.assertRaisesRegex(SettingsError, "test_runs"):
-                config.validate(load())
+                settings_validation.validate(load())
 
     def test_the_template_itself_gets_no_app_workflows(self):
         actions = ["leaks-main", "checks-main"]
@@ -217,7 +217,7 @@ class SettingTests(unittest.TestCase):
 
         with support.temporary_settings(enable_both) as (_, load), tempfile.TemporaryDirectory() as folder:
             settings = load()
-            config.validate(settings)
+            settings_validation.validate(settings)
             source = DONT_CHANGE / "data/workflows"
             target = Path(folder) / ".github/workflows"
             self.assertEqual(
@@ -301,7 +301,7 @@ class SettingTests(unittest.TestCase):
         source = DONT_CHANGE / "data/workflows"
         with support.temporary_settings() as (_, load), tempfile.TemporaryDirectory() as folder:
             settings = load()
-            config.validate(settings)
+            settings_validation.validate(settings)
             target = Path(folder)
             self.assertEqual(
                 sync_app_workflows(settings.github_actions, str(source), str(target)),
@@ -324,17 +324,17 @@ class SettingTests(unittest.TestCase):
             return text + 'github_actions = ["nope"]\r\n'
 
         with support.temporary_settings(bad) as (_, load), self.assertRaises(SettingsError) as raised:
-            config.validate(load())
+            settings_validation.validate(load())
         self.assertIn("github_actions", str(raised.exception))
 
     def test_each_workflow_accepts_one_scope(self):
         with support.temporary_settings() as (_, load):
             settings = SimpleNamespace(**vars(load()))
             settings.github_actions = ["leaks-all", "checks-main", "compile-main"]
-            config.validate(settings)
+            settings_validation.validate(settings)
             settings.github_actions.append("leaks-main")
             with self.assertRaisesRegex(SettingsError, "choose one variant per workflow"):
-                config.validate(settings)
+                settings_validation.validate(settings)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QSplitter
 
 from ..base import ValueWidget
 from ..number_fields import FloatSelector
@@ -221,6 +221,35 @@ def test_one_failing_setting_does_not_cost_the_others(
     assert "Could not save path" in caplog.text
     assert disk.values["value/device"] == 3 and disk.values["value/limit"] == 7
     assert disk.values["custom/note"] == {"text": "hello"}
+
+
+def test_equal_object_names_are_reported_at_the_start(
+    qapp: QApplication, caplog: pytest.LogCaptureFixture
+):
+    class TwiceWindow(Window):
+        def show(self) -> None:  # before the settings are restored
+            for saved in (True, False):  # an unsaved one, such as a copy, is no problem
+                field = FloatSelector(
+                    None, 1, 0, 100, label="Again", restore_closed_state=saved
+                )
+                field.setObjectName("limit")
+                self.sidebar.add(field)
+            note = SavesItself("second")
+            note.setObjectName("note")
+            splitter = QSplitter()
+            splitter.setObjectName("sidebar_main_splitter")
+            self.sidebar.add(note, splitter)
+            super().show()
+
+    Window(Disk().open)
+    assert "object name" not in caplog.text
+    TwiceWindow(Disk().open)
+    assert '2 settings have the object name "limit"' in caplog.text
+    assert (
+        '2 widgets with their own saved state have the object name "note"'
+        in caplog.text
+    )
+    assert '2 splitters have the object name "sidebar_main_splitter"' in caplog.text
 
 
 def test_after_a_reset_the_next_start_uses_the_defaults(qapp: QApplication):

@@ -15,7 +15,7 @@ import _ui
 from _paths import CODE_DIR, PROJECT_ROOT
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts import config
+from pyapp.DONT_CHANGE.scripts import settings_validation
 from pyapp.DONT_CHANGE.scripts.dev_tools.main import COMMANDS
 
 SETTINGS = CODE_DIR / "pyapp" / "developer_settings.py"
@@ -46,7 +46,9 @@ def main() -> int:
     if not examples:
         raise RuntimeError("The README shows no settings. Adapt this check when its examples move.")
     values = with_examples(SETTINGS.read_text(encoding="utf-8"), examples)
-    config.validate(SimpleNamespace(**{name: value for name, value in values.items() if not name.startswith("__")}))
+    settings_validation.validate(
+        SimpleNamespace(**{name: value for name, value in values.items() if not name.startswith("__")})
+    )
     guide = (CODE_DIR / "pyapp/README.md").read_text(encoding="utf-8")
     commands = documented_commands(guide)
     if not commands or set(commands) - COMMANDS.keys():

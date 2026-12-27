@@ -83,7 +83,7 @@ Example:
 
 The names in ``__all__`` are a stable contract (PROTECTED_APP_API_NAMES in pyapp_settings.py):
 they are never removed or renamed within a major version. The machinery behind them is in
-scripts/app_api_support.py.
+scripts/app_api_support.py and scripts/app_api_jobs.py.
 
 How it gets there: scripts/runtime/script_wrapper.py registers this module as ``pyapp_api`` before it
 runs main.py, and code/pyapp_api.py forwards to it when main.py runs without the launcher.
@@ -97,10 +97,11 @@ import os
 import sys
 import threading
 import traceback
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Mapping, Optional, Sequence, Tuple, Union
 
+from pyapp.DONT_CHANGE.scripts import app_api_jobs as jobs
 from pyapp.DONT_CHANGE.scripts import app_api_support as support
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import Choose, Migration, StatePaths, UserState, UserStateCancelled
 
@@ -270,38 +271,7 @@ def notify(title: str, message: str = "", *, open_path: Optional[str] = None, vi
     compiled = _compiled_program()
     if os.name != "nt" or (not _launched and compiled is None):
         return False
-    try:
-        name = support.program_name() if compiled is None else compiled.NAME
-        if via == "tray":
-            from pyapp.DONT_CHANGE import pyapp_settings as paths
-            from pyapp.DONT_CHANGE.scripts.standalone.system_tray import show_balloon
-
-            def open_it() -> None:
-                if open_path:
-                    os.startfile(open_path)  # noqa: S606 - the app's own file, opened as the user clicked it
-
-            icon = paths.ICON_PATH if compiled is None else str(compiled.program_file())
-            return show_balloon(name, title, message, icon, open_it if open_path else None)
-        from pyapp.DONT_CHANGE.scripts.desktop import win_notifications
-
-        if compiled is None:
-            app_id = os.environ.get("APP_ID", "")
-            problem = win_notifications.show(title, message, app_id, open_path=open_path, display_name=name)
-        else:
-            problem = win_notifications.show(
-                title,
-                message,
-                _compiled_notification_id(compiled),
-                open_path=open_path,
-                display_name=name,
-                compiled=True,
-            )
-        if problem is not None:
-            support.note_failure(f"notify: {problem}")
-        return problem is None
-    except Exception:
-        support.note_failure("notify")
-        return False
+    return jobs.notify(compiled, title, message, open_path, via)
 
 
 def on_stop(callback: Callable[[], None]) -> None:
@@ -708,7 +678,6 @@ def reset_window_placement() -> bool:
     compiled = _compiled_program()
     if not _launched and compiled is None:
         return False
-    import json
     from pathlib import Path
 
     from pyapp.DONT_CHANGE.pyapp_settings import APP_WINDOW_PLACEMENT_PATH
@@ -758,7 +727,7 @@ def open_user_state(
     """
     from pyapp.DONT_CHANGE.scripts.standalone.user_state import open_state
 
-    paths, version = _user_state_settings(mode)
+    paths, version = _state_paths(mode)
     return open_state(paths, schema_version, version, defaults, migrations, choose) if paths else None
 
 
@@ -784,7 +753,7 @@ def data_folder(subfolder: Union[str, Path] = "") -> Path:
     """
     from pyapp.DONT_CHANGE.scripts.standalone.user_state import active_storage
 
-    paths, _ = _user_state_settings(None, need_id=False)
+    paths, _ = _state_paths(None, need_id=False)
     assert paths is not None  # noqa: S101 - only a missing ID gives None
     root = active_storage(paths).active
     folder = root / subfolder
@@ -796,7 +765,7 @@ def data_folder(subfolder: Union[str, Path] = "") -> Path:
 
 def user_state_paths(*, mode: Optional[str] = None) -> Optional[StatePaths]:
     """Get the per-user and portable profile directories without creating them."""
-    paths, _ = _user_state_settings(mode)
+    paths, _ = _state_paths(mode)
     return paths
 
 
@@ -967,32 +936,7 @@ def report_error(error: Optional[BaseException] = None, note: str = "") -> Optio
         # By name: only a compiled program has this package.
         saved = importlib.import_module("pyapp_build.app_logs").save_error(error, note)
         return str(saved) if saved is not None else None
-    try:
-        from pyapp.DONT_CHANGE.scripts.runtime import _pyapp as protocol
-        from pyapp.DONT_CHANGE.scripts.runtime import process_exit
-
-        report_file = support.FORWARD_DIR.parent / f"handled-{os.urandom(6).hex()}.json"
-        report_file.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            protocol.save_report(
-                error,
-                str(_launch.get("script") or sys.argv[0]),
-                str(report_file),
-                _launch.get("app_root"),
-                _context_lines(),
-            )
-            report = json.loads(report_file.read_text(encoding="utf-8"))
-        finally:
-            with contextlib.suppress(OSError):
-                report_file.unlink()
-        message = "Handled error (the app kept running)" + (f": {note}" if note else "")
-        path = process_exit.write_crash_log(report, message, os.environ.get("LOG_PATH") or None)
-        if path:
-            print(f"Crash log written: {path}", file=sys.stderr)
-        return path
-    except Exception:
-        support.note_failure("report_error")
-        return None
+    return jobs.save_handled_error(error, note, _launch)
 
 
 def restart() -> None:
@@ -1124,7 +1068,7 @@ def uninstall(also: Sequence[Union[str, Path]] = ()) -> bool:
     from pyapp.DONT_CHANGE.scripts.desktop.win_notifications import unregister_app_ids
 
     with contextlib.suppress(OSError):
-        unregister_app_ids([_compiled_notification_id(compiled)])
+        unregister_app_ids([jobs.compiled_notification_id(compiled)])
     return True
 
 
@@ -1188,12 +1132,6 @@ class _AwakeRequests(threading.local):
 _awake = _AwakeRequests()
 
 
-def _context_lines() -> Tuple[int, int]:
-    """Source lines shown before and after the failing line in a crash report (from the launcher)."""
-    before, after = [*list(_launch.get("context_lines") or []), 3, 3][:2]
-    return int(before), int(after)
-
-
 def _package_scope(permanent: bool, scope: Optional[str]) -> str:
     if scope is None:
         return "project" if permanent else "temporary"
@@ -1229,52 +1167,8 @@ def _change_packages(names: Tuple[str, ...], *, add: bool, scope: str) -> bool:
     return done
 
 
-def _user_state_settings(mode: Optional[str], *, need_id: bool = True) -> Tuple[Optional[StatePaths], str]:
-    """The profile locations and app version; no locations without user_state_id, unless ``need_id`` is off."""
-    from pyapp.DONT_CHANGE.scripts.standalone.user_state import (
-        PREFERRED_MODES,
-        PROMPT_MODES,
-        installed_directory,
-        locations,
-    )
-
-    compiled = _compiled_program()
-    if compiled is not None:
-        info = compiled.INFO
-        app_id = info.get("user_state_id", "") or ("" if need_id else info.get("name", ""))
-        if not app_id:
-            return None, ""
-        storage = (getattr(compiled, "DATA_MODE", "") or info["user_state_mode"]) if mode is None else mode
-        folder = installed_directory(info.get("name", app_id), info.get("user_data_folder", ""))
-        paths = locations(
-            app_id, storage, Path(compiled.user_state_root()) / "generated", folder, app_name=info.get("name", app_id)
-        )
-        return replace(
-            paths,
-            prompt_selected=mode is None and info["user_state_mode"] in PROMPT_MODES and storage not in PROMPT_MODES,
-            optional_alternate=mode is None and info["user_state_mode"] in PREFERRED_MODES,
-        ), info["version"]
-
-    from pyapp.DONT_CHANGE.pyapp_settings import GENERATED_DIR
-    from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
-
-    s = settings()
-    storage = ((_launch.get("data_mode") if _launched else "") or s.user_state_mode) if mode is None else mode
-    pinned = _launch.get("data_folder") if _launched else ""
-    app_id = s.user_state_id or ("" if need_id else s.program_name)
-    if not app_id:
-        return None, app_version_text(s)
-    folder = (
-        Path(pinned)
-        if pinned
-        else installed_directory(getattr(s, "program_name", app_id), getattr(s, "user_data_folder", ""))
-    )
-    paths = locations(app_id, storage, Path(GENERATED_DIR), folder, app_name=getattr(s, "program_name", ""))
-    return replace(
-        paths,
-        prompt_selected=mode is None and s.user_state_mode in PROMPT_MODES and storage not in PROMPT_MODES,
-        optional_alternate=mode is None and s.user_state_mode in PREFERRED_MODES,
-    ), app_version_text(s)
+def _state_paths(mode: Optional[str], *, need_id: bool = True) -> Tuple[Optional[StatePaths], str]:
+    return jobs.user_state_settings(_compiled_program(), _launch if _launched else {}, mode, need_id=need_id)
 
 
 def _active_settings_path() -> str:
@@ -1282,13 +1176,6 @@ def _active_settings_path() -> str:
     if compiled is not None:
         return str(compiled.SETTINGS_PATH)
     return os.environ.get("USER_SETTINGS_PATH", "") if _launched else ""
-
-
-def _compiled_notification_id(compiled: Any) -> str:
-    from uuid import NAMESPACE_URL, uuid5
-
-    identity = compiled.INFO.get("user_state_id") or compiled.NAME.casefold()
-    return f"PyApp.Compiled.{uuid5(NAMESPACE_URL, identity).hex}"
 
 
 def _compiled_packages() -> Any:  # the module app_packages of this program's build

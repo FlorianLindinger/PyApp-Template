@@ -81,8 +81,9 @@ Everything else in the files is a helper of these.
 
 ## Good to know
 
-- **Saving:** only widgets with an `objectName` are saved; the others are skipped without a message. Restored values
-  call your `on_change` functions at the start, so that the app matches the window.
+- **Saving:** only widgets with an `objectName` are saved; the others are skipped without a message. Each name needs to be
+  unique: if two settings share one, only one value is saved, and the log warns at the start. Restored values call your
+  `on_change` functions at the start, so that the app matches the window.
 - **"Recently used" and "Important"** list only widgets with an `objectName` in the sidebar. Your own `ValueWidget` needs
   a `make_copy`, see `ColorField` in `demo.py`. After adding settings later, call `window.watch_settings()`.
 - **`set()` never calls `on_change`**, unlike the setters of Qt. Use `set_and_trigger()` for that. Fields that you type

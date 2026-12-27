@@ -16,6 +16,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   Python 3.10 as well, and `run-tests --python 3.10` does so on your PC.
 - **Fixed: toolkit windows could lose saved settings** if the function of one setting failed at the start, for example
   because a device was off.
+- **Toolkit windows warn in the log** if two settings have the same object name, because only one of them is saved.
 - **Fixed: the leak check on GitHub** now scans all commits of a pull request with Gitleaks. After a second push it
   scanned only the new ones. Run Setup and commit the changed workflow.
 - **The GitHub workflow that compiles your app is safer:** your app's packages now run in a job without the right to
