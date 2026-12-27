@@ -4,6 +4,7 @@ import contextlib
 import datetime
 import io
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -108,7 +109,7 @@ class ReleaseTest(unittest.TestCase):
         output = io.StringIO()
         with mock.patch.object(release_app, "confirm", side_effect=answers), contextlib.redirect_stdout(output):
             release_app.cmd_release_app([version])
-        return output.getvalue()
+        return re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())  # colored with FORCE_COLOR, as on GitHub
 
     def add_entry(self) -> None:
         self.changelog.write_bytes(EXAMPLE.encode() + "\r\n## unreleased\r\n\r\n- Größer\r\n".encode())
