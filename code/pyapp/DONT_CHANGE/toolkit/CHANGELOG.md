@@ -9,6 +9,7 @@ updates both. Renamed and removed parts come first, with what to write instead.
   Your own `ValueWidget` needs a `make_copy` for it. `on_copy` can mark the copies, and `ImportantSettings.leave_out` hides
   those that your app shows elsewhere.
 - New: `SafeFiles` and `unique_path` in `files.py`, `FreezeRecorder` in `freeze_recorder.py`.
+- `FreezeRecorder` sets the window titles again after a freeze, because Windows can leave "(Not Responding)" in them.
 - New: [ready-made tests for your window](README.md#test-your-window) in `testing.py`. `check_window` finds tabs that fail
   to open, icons that disappear in the dark theme, texts that are cut off, settings that are not saved and more.
 - **Windows open faster**, by about 0.4 s in Camaconda: the sidebar no longer opens as a window of its own for a moment,
