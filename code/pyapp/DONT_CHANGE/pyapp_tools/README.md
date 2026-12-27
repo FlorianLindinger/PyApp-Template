@@ -405,8 +405,9 @@ Guest Additions, automatic sign-in and the Startup copy.
 4. **More situations** opens the Settings, Edit-Code and Logs shortcuts, crashes the app in seven ways without
    a terminal (syntax error, exception, hard crash and silent exit, with and without a window) and once
    minimized, Ctrl+clicks the links of a crash report in Windows Terminal, clicks the announcement of a
-   newer app release, switches the Python version, and pins the app to the taskbar: a crash must stay
-   on the pinned icon, also after a move. Windows 10 has no Windows Terminal; its links are skipped there.
+   newer app release, changes the screen scaling to 150 % while the app runs and starts it again, turns off
+   the app's notifications (the tray must still work, and the launcher must say what blocks them), switches the
+   Python version, and pins the app to the taskbar: a crash must stay on the pinned icon, also after a move. Windows 10 has no Windows Terminal; its links are skipped there.
 5. **Offline** boots a second fresh clone. Before boot the host disables every virtual
    network adapter and checks the result. The guest runs Setup from the self-contained
    copy with uv offline, verifies local executables and launches via the recreated shortcuts. The

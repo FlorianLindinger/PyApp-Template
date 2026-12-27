@@ -18,6 +18,7 @@ updates both. Renamed and removed parts come first, with what to write instead.
 - **A failing setting no longer costs the others their values.** If an `on_change` failed at the start, for example because
   a device was off, all later settings were reset. Now the error is logged with its traceback, and the rest is restored.
   A value that cannot be saved is skipped in the same way, and closing always stops the threads.
+- A window that is closed immediately after it was made no longer replaces the saved settings with the defaults.
 - `ImageWindow` accepts `recent_settings` and `important_settings` too.
 - Lists and tables no longer stop the change between light and dark with PySide6 6.6 (Python 3.8).
 - `Sidebar.set_unsearched` accepts several sections.

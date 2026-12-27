@@ -67,6 +67,7 @@ class GuiStateStore(QObject):
         self._save_timer = QTimer(self, singleShot=True, interval=self._SAVE_DELAY_MS)
         self._save_timer.timeout.connect(self.sync)
         self.do_not_save_on_next_close = False
+        self._restored = False
         pending = self.value(self._PENDING_PROFILE, "", type=str)
         if isinstance(pending, str) and pending:
             try:
@@ -184,8 +185,9 @@ class GuiStateStore(QObject):
                 self.setValue(self._PENDING_PROFILE, pending)
             self.sync()
             return
-        for key, value in self._widget_state().items():
-            self.setValue(key, value)
+        if self._restored:  # else the window was closed at once, and has only defaults
+            for key, value in self._widget_state().items():
+                self.setValue(key, value)
         self.sync()
 
     def export_profile(self, path: Path) -> None:
@@ -277,6 +279,7 @@ class GuiStateStore(QObject):
         return values
 
     def restore_state(self) -> None:
+        self._restored = True
         if (geometry := self.value("window/geometry")) is not None:
             self._window.restoreGeometry(geometry)
         if (state := self.value("window/state")) is not None:

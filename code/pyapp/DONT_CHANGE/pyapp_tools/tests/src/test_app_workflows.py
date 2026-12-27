@@ -246,6 +246,15 @@ class SettingTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CI": ""}):
             self.assertNotIn("--assume-yes-for-downloads", command())
 
+    def test_only_the_job_without_the_apps_packages_may_sign_and_publish(self):
+        workflow = (DONT_CHANGE / "data/workflows/compile.yml").read_text(encoding="utf-8")
+        build, publish = workflow.split("\n  publish:\n")
+        self.assertIn("run.bat dev sync", build)
+        self.assertIn("contents: read", build)
+        self.assertNotIn(": write", build)
+        self.assertIn("id-token: write", publish)
+        self.assertNotIn("run.bat", publish)
+
     @unittest.skipUnless(shutil.which("powershell"), "needs Windows PowerShell")
     def test_a_release_is_published_only_after_its_files_are_uploaded(self):
         # Immutable releases accept no files once published.

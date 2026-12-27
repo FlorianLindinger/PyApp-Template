@@ -236,6 +236,17 @@ def test_after_a_reset_the_next_start_uses_the_defaults(qapp: QApplication):
     assert Window(disk.open).limit.get() == 1
 
 
+def test_a_window_closed_at_once_keeps_the_saved_values(qapp: QApplication):
+    disk = Disk()
+    disk.values = {"value/limit": 42}
+    window = SidebarWindow(title="Test", open_profile=disk.open)
+    limit = FloatSelector(None, 1, 0, 100, label="Limit")
+    limit.setObjectName("limit")
+    window.sidebar.add(limit)
+    window.close()  # before the first turn of the event loop, which restores
+    assert disk.values["value/limit"] == 42
+
+
 def test_values_are_converted_to_the_type_asked_for(qapp: QApplication):
     store = Window(Disk().open).gui_state
     store.setValue("flag", "true")

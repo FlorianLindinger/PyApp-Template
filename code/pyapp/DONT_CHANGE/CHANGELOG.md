@@ -18,6 +18,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   because a device was off.
 - **Fixed: the leak check on GitHub** now scans all commits of a pull request with Gitleaks. After a second push it
   scanned only the new ones. Run Setup and commit the changed workflow.
+- **The GitHub workflow that compiles your app is safer:** your app's packages now run in a job without the right to
+  sign or publish. A second job does that. If you use it, commit the changed workflow after Setup. If you added code
+  signing to your own copy, see the [new steps](../DEVELOPER_CHECKLIST.md#optional--sign-the-windows-executable).
 - `open_folder_path` can start in the user's Documents folder: `"{documents}/{program_name}"`.
 - `pyapp_api.on_battery()` tells whether the computer runs on its battery.
 - **`uvx pyapp-template new` accepts an empty folder** with the app's name instead of stopping. `add` with a missing

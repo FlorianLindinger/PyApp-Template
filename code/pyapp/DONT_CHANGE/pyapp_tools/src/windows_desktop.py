@@ -71,11 +71,8 @@ def exercise(project: Path, output: Path) -> None:
     code = project / "code"
     settings = code / "pyapp/developer_settings.py"
     original = settings.read_text(encoding="utf-8")
-    demo = (code / "pyapp/DONT_CHANGE/data/project_files/code/main.py").read_text(encoding="utf-8")
-    if demo.count("    root.mainloop()") != 1:
-        raise RuntimeError("Update the guest probe for the example's new event loop.")
     script = code / "main.py"
-    script.write_text(demo.replace("    root.mainloop()", CONTROLS), encoding="utf-8")
+    script.write_text(controlled_example(project), encoding="utf-8")
     samples: List[float] = []
 
     def policy(name: str) -> None:
@@ -203,6 +200,14 @@ def exercise(project: Path, output: Path) -> None:
             raise RuntimeError(f"The notification button did not open {log.name!a}; windows: {_window_titles()}")
         _close_reports()
     print("PASS Notification buttons open the crash log and the log")
+
+
+def controlled_example(project: Path) -> str:
+    """The template's example app, which also does what _request asks for."""
+    demo = (project / "code/pyapp/DONT_CHANGE/data/project_files/code/main.py").read_text(encoding="utf-8")
+    if demo.count("    root.mainloop()") != 1:
+        raise RuntimeError("Update the guest probe for the example's new event loop.")
+    return demo.replace("    root.mainloop()", CONTROLS)
 
 
 def exercise_browser(project: Path, output: Path, *, stop: bool = False) -> None:
