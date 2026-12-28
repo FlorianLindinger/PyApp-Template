@@ -43,10 +43,9 @@ def update_issue(report: str, gh: Callable[[List[str], str], str]) -> str:
     report = _plain(report)
     if report and not report.startswith(MARKER):
         raise ValueError("The report does not start with its marker.")
-    listed = gh(
-        ["issue", "list", "--app", "github-actions", "--state", "all", "--limit", "500", "--json", "number,state,body"],
-        "",
-    )
+    # Not "--app github-actions": gh then finds no issues at all, so every run would open another one.
+    author = ["--author", "github-actions[bot]"]
+    listed = gh(["issue", "list", *author, "--state", "all", "--limit", "500", "--json", "number,state,body"], "")
     issues: List[Dict[str, Any]] = [issue for issue in json.loads(listed) if _plain(issue["body"]).startswith(MARKER)]
     issues.sort(key=lambda issue: issue["number"], reverse=True)
     opened = next((issue for issue in issues if issue["state"] == "OPEN"), None)

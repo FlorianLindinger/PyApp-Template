@@ -350,7 +350,11 @@ class UpdatesIssueTests(unittest.TestCase):
 
         def gh(arguments: List[str], text: str) -> str:
             calls.append((arguments, text))
-            return json.dumps(issues) if arguments[1] == "list" else "https://github.com/me/app/issues/9\n"
+            if arguments[1] != "list":
+                return "https://github.com/me/app/issues/9\n"
+            # GitHub returns no issues for other spellings, such as --app github-actions.
+            found = arguments[2:4] == ["--author", "github-actions[bot]"]
+            return json.dumps(issues if found else [])
 
         answer = package_updates_issue.update_issue(report, gh)
         return answer, [(arguments[1:3], text) for arguments, text in calls[1:]]
