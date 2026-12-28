@@ -5,6 +5,8 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+## 2.4.0 - 2026-12-28
+
 - New: `SidebarWindow(recent_settings=5, important_settings=["gain"])` shows copies of settings on top of the sidebar.
   Your own `ValueWidget` needs a `make_copy` for it. `on_copy` can mark the copies, and `ImportantSettings.leave_out` hides
   those that your app shows elsewhere.

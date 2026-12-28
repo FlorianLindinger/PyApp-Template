@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+## 2.4.0 - 2026-12-28
+
 **What to do:** run `update-launcher`, then Setup.
 
 - **Toolkit:** windows open faster. New are copies of the last used and the important settings on top of the sidebar,
