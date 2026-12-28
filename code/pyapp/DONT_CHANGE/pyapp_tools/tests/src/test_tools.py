@@ -735,6 +735,15 @@ class AllPythonsTests(unittest.TestCase):
             self.assertEqual(python_tool.main(), 0)
         resolve.assert_called_once_with("uv", ["3.8", "3.13", "newest"])
 
+    def test_the_configured_python_can_be_named_for_a_job_of_its_own(self):
+        with mock.patch.object(sys, "argv", ["test_all_pythons.py", "configured"]), mock.patch.object(
+            python_tool, "configured_python_request", return_value="3.13"
+        ), mock.patch.object(python_tool, "find_uv", return_value="uv"), mock.patch.object(
+            python_tool, "resolve_requests", return_value=[]
+        ) as resolve, mock.patch("builtins.print"):
+            self.assertEqual(python_tool.main(), 0)
+        resolve.assert_called_once_with("uv", ["3.13"])
+
     def test_configured_python_uses_the_setting_and_can_fall_back_to_the_default(self):
         with tempfile.TemporaryDirectory() as folder:
             code = Path(folder)

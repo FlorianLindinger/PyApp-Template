@@ -561,7 +561,8 @@ run locally. Merges on GitHub use the repository's own checks.
 
 The template's own workflows (`.github/workflows/pyapp-template-launcher-tests.yml` and
 `pyapp-template-fresh-clone.yml`) run only for pushes and pull requests to `main`, on purpose: work on
-`dev` is checked by the pre-push hook and reaches CI through a pull request into `main`. Their actions
+`dev` is checked by the pre-push hook and reaches CI through a pull request into `main`. The launcher tests run in one
+job per Python. The job `tests` collects their results, because the ruleset of `main` requires a check of that name. Their actions
 are pinned by commit SHA, with the release in a comment; change both together. Changing a workflow
 also needs its new digest in
 `KNOWN_TEMPLATE_WORKFLOWS` (`scripts/github/template_workflows.py`), and changing

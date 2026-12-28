@@ -18,6 +18,8 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
 
 ## Evidence and reruns
 
+- Run the full checks once, on the final version. Until then run `check_quick` and the checks of the parts that a
+  change affects, for example `test_compilation_presets` for the compiler or `test_clean_windows` for Setup.
 - Run focused checks while fixing issues. Keep full logs in the report directory or CI.
   Group the report, job links, VM evidence and artifact hashes by candidate.
 - Read the summary first, then the relevant part of a failed check's log. Expand as needed.
