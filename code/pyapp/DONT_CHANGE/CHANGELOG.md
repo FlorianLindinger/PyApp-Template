@@ -9,6 +9,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   every month and closes it when there is nothing left to do. Versions that another package does not allow yet are
   marked as waiting and open no issue. It is off by default and changes no packages.
   [Details](../README.md#monthly-issue-with-newer-package-versions).
+- **New overview of all main features:** [What you get](../MANUAL.md#what-you-get) in the manual.
 - `release-app` says why a newer package version is excluded: by your own limit, or by which other package.
 - **`developer_settings.py` is easier to read:** Quick start has only the most important settings, the rest is sorted by
   topic, and the comments are shorter. The details are now in the [manual](../MANUAL.md#setting-details). Your own file

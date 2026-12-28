@@ -35,6 +35,7 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
 
 - [ ] Review the diff, intentional default changes in both developer-settings files, and
   `CHANGELOG.md`. Check compatibility registrations and the protected baseline.
+- [ ] Add new main features to "What you get" in `code/pyapp/MANUAL.md` and remove what is gone.
 - [ ] Commit the intended files. Record `git rev-parse HEAD` and `git status --short`.
   Run the release checks from a clean checkout of that commit, so local preferences cannot
   affect the evidence. Keep experimental settings changes in a disposable copy.

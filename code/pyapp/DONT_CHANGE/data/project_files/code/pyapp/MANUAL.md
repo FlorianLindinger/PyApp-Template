@@ -3,6 +3,7 @@
 How to turn your Python code into a Windows app, share it and keep it up to date. New here? First
 [try the demo](https://github.com/FlorianLindinger/PyApp-Template#try-the-demo).
 
+- [What you get](#what-you-get): every main feature on one page
 - [Bring your own code](#bring-your-own-code): start a project, choose its name, packages, icon and shortcuts
 - [Keep settings across releases](#keep-settings-across-releases): where user settings and saved files live
 - [Share your app](#share-your-app): GitHub releases, ZIP files, offline PCs and executables
@@ -10,6 +11,61 @@ How to turn your Python code into a Windows app, share it and keep it up to date
 - [Developer tools](#developer-tools): packages, checks, tests and the functions of `pyapp_api`
 - [Settings reference](#settings-reference): every topic with its defaults
 - [Troubleshooting](#troubleshooting): common problems and crash reports
+
+## What you get
+
+Everything works without extra code, unless the entry names `pyapp_api` or the toolkit. *Off* means that you turn it on
+in [`developer_settings.py`](developer_settings.py).
+
+**Start and install**
+
+- [Setup](#share-your-app) installs Python and your packages. Users need no Python and no command line.
+- [Locked package versions](#start-your-own-github-repository) give every PC the same packages.
+- [Three ways to start](#choose-how-it-opens): with a console, without one, or in a searchable terminal in the browser.
+- [Start menu and desktop shortcuts](#choose-how-it-opens), also for settings, logs, stopping the app and your help page.
+- [Rules for a second start](#settings-reference): allow it, show the running window, replace it or ask.
+- [Start with Windows](#settings-reference) and keeping the PC awake. *Off*
+- [Offline folder](#prepare-a-folder-for-an-offline-pc) that brings Python and all packages along.
+- [Company networks](README.md#settings-for-different-pcs): proxies, own package indexes and an existing Python.
+
+**Windows integration**
+
+- [Your icon and name](#add-your-icon-and-choose-the-main-shortcut) on windows, shortcuts, the taskbar and in Task Manager.
+- [Taskbar menu](#settings-reference) with actions such as Restart, Logs and Check for updates.
+- [Notifications, tray icon, taskbar progress and dialogs](#use-the-launcher-from-python) through `pyapp_api`.
+- [Window size and position](#settings-reference) are remembered.
+
+**When something fails**
+
+- [Crash reports](#read-a-crash-report) with the failing line and the values of the variables, also without a console.
+- [Logs](#where-files-live) of everything the app prints.
+- [Problem reports and feature requests](#settings-reference) as prefilled GitHub forms.
+- [Restart after a crash and a time limit](#settings-reference) for apps that run unattended. *Off*
+- [Clean stop](#use-the-launcher-from-python): `pyapp_api.on_stop` saves work before the app ends.
+
+**User data and updates**
+
+- [User settings](#keep-settings-across-releases) in an editable file that updates keep.
+- [Installed or portable](#where-files-live): user data in Documents or in the project folder.
+- [Update notices](#what-users-see) once the app has a version and a public GitHub repository.
+- [Updates from the app, and back again](#preview-install-from-a-zip-or-go-back), with a backup of replaced files.
+
+**Share your app**
+
+- [GitHub releases](#release-your-app): `release-app` sets the version, dates the changelog and creates the tag.
+- [ZIP files](#send-a-zip-without-git) without Git or a GitHub account.
+- [Windows executables](compilation/README.md) with Nuitka or PyInstaller, built on your PC or on GitHub.
+
+**Development**
+
+- [Developer tools](#developer-tools) for packages, Python versions, lint, types and tests.
+- [Leak check](#tests-and-git) for passwords and personal data, before each commit and on GitHub.
+- [GitHub checks](#tests-and-git) for code issues and failing tests.
+- [Tests on older Python versions](#settings-reference) and a
+  [monthly issue with newer packages](README.md#monthly-issue-with-newer-package-versions). *Off*
+- [PySide6 toolkit](DONT_CHANGE/toolkit/README.md#what-it-offers): a window with a settings sidebar, fields that remember
+  their values, movable tabs, background tasks and ready-made tests.
+- [Linux start](fallback_start/README.md) without the launcher's Windows features.
 
 ## Bring your own code
 
