@@ -265,9 +265,9 @@ threads absent from the traceback cannot provide their variables.
 ## The other shortcuts
 
 Setup leaves each generated shortcut's **Start in** property empty, so it does not retain an
-old folder after the link is moved. With `use_shortcut_start_folder = True`, the app keeps
+old folder after the link is moved. With `working_directory = "<shortcut>"`, the app keeps
 the starting folder Windows supplies. This uses the shortcut's position when Windows starts
-it there; the launcher does not determine the `.lnk` file's physical location. With `False`,
+it there; the launcher does not determine the `.lnk` file's physical location. With `""`,
 the app switches to the main script's folder. Direct batch starts keep the caller's starting
 folder when enabled. Import paths are independent of this setting.
 Run Setup to clear **Start in** on existing generated shortcuts. Explicit `wdir` overrides
@@ -545,7 +545,7 @@ These modules are part of every Windows EXE; `dev_tools/build_parts.py` writes t
 | --- | --- |
 | `terminal_window.py` | Native terminal alpha, caption buttons, always-on-top and supported close policies; identifies a dedicated WT window by a temporary random title. |
 | `taskbar_status.py` | When the native terminal shows taskbar activity, green/red completion and attention flashing (from the settings), and the validated window-handle handoff. |
-| `app_window_settings.py` | The app's own windows, whatever GUI framework made them: the project icon and name instead of a default icon and title, the last window placement (applied when Windows creates the window), the title bar color; without a terminal also `start_minimized`/`start_maximized` on the first window and the taskbar animation. |
+| `app_window_settings.py` | The app's own windows, whatever GUI framework made them: the project icon and name instead of a default icon and title, the last window placement (applied when Windows creates the window), the title bar color; without a terminal also `start_window` on the first window and the taskbar animation. |
 | `windows_focus.py` | Finds and activates the windows of a running instance, also one that is hidden in the system tray. |
 | `win_notifications.py` | Silent Windows toasts through a fixed PowerShell WinRT script, escaped plain-text XML, per-outcome switches/templates and blocked-notification diagnostics. Clicking opens the crash log or log; one tag, so a new toast replaces the last. |
 | `download_mark.py` | Setup: removes the download mark (Zone.Identifier stream) from the project's scripts and programs, so Windows does not warn before them. |

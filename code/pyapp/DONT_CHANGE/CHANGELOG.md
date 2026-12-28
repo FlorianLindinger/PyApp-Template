@@ -8,6 +8,19 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   and commit the new workflow file. GitHub then lists newer versions of your main packages in one issue, updates it
   every month and closes it when nothing is newer. It is off by default and changes no packages.
   [Details](../README.md#monthly-issue-with-newer-package-versions).
+- **`developer_settings.py` is easier to read:** Quick start has only the most important settings, the rest is sorted by
+  topic, and the comments are shorter. The details are now in the [manual](../MANUAL.md#setting-details). Your own file
+  stays as it is.
+- **Fewer settings for the same things.** The old names still work in your file, so you don't need to change anything:
+
+  | Old | New |
+  | --- | --- |
+  | `start_minimized`, `start_maximized` | `start_window = "normal"`, `"minimized"` or `"maximized"` |
+  | `use_shortcut_start_folder = True` | `working_directory = "<shortcut>"` |
+  | `hide_minimize_button`, `hide_maximize_button` | `allow_minimize = False`, `allow_maximize = False` |
+
+  If you hide a button of the classic console, the command in the window's menu is now blocked too. If you add
+  `start_window`, delete `start_minimized` and `start_maximized`.
 
 ## 2.4.0 - 2026-12-28
 

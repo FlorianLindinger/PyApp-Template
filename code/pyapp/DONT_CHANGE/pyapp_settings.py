@@ -323,6 +323,7 @@ PROTECTED_SETTING_NAMES = [
     "use_shortcut_start_folder",
     "start_menu_shortcuts",
     "start_minimized",
+    "start_window",
     "show_splash_screen_for_no_terminal_start",
     "show_program_name_banner",
     "set_app_window_icon",

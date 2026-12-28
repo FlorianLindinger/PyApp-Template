@@ -30,6 +30,7 @@ from pyapp.DONT_CHANGE.scripts.config import (
     TEST_EVENTS,
     app_check_excludes,
     apply_event_actions,
+    apply_merged_settings,
     assigned_names,
     fill_older_settings,
     is_jump_list_separator,
@@ -54,6 +55,8 @@ UV_VERSION_CLAUSE = r"\s*(>=|<=|==|!=|~=|>|<)?\s*[0-9]+(\.[0-9]+)*\s*"
 def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> None:
     """Raise SettingsError listing every unusable setting."""
     s = module or settings()
+    if "START_WINDOW_TWICE" not in vars(s):
+        apply_merged_settings(s, [])
     fill_older_settings(s)
     if "EVENT_SETTINGS_TWICE" not in vars(s):
         apply_event_actions(s, [])
@@ -303,6 +306,9 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "use 0 (never) or how many restarts in a row, e.g. 2",
     )
 
+    twice = get("START_WINDOW_TWICE", [])
+    if twice:
+        problems.append(f"start_window replaces {', '.join(twice)}: delete these lines, or delete start_window.")
     for event, actions in EVENT_ACTIONS.items():
         need(
             event,
