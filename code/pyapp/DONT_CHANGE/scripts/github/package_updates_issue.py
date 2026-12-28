@@ -1,7 +1,6 @@
 """Keep one GitHub issue with the newer package versions; runs only in the workflow updates.yml.
 
-The report comes from "list-packages --updates-report" and is empty when no main package has a
-newer version. Its first line is a hidden marker that finds the issue again and names the main
+The report comes from "list-packages --updates-report" and is empty when there is nothing to do. Its first line is a hidden marker that finds the issue again and names the main
 packages and versions:
 
 - an open issue is updated, or closed when the report is empty;
@@ -22,7 +21,7 @@ from typing import Any, Callable, Dict, List
 
 MARKER = "<!-- pyapp-package-updates"
 TITLE = "Newer package versions"
-SOLVED = "The main packages have no newer versions anymore."
+SOLVED = "There is nothing left to do."
 
 
 def update_issue(report: str, gh: Callable[[List[str], str], str]) -> str:
@@ -31,7 +30,7 @@ def update_issue(report: str, gh: Callable[[List[str], str], str]) -> str:
     Parameters
     ----------
     report
-        The issue text, starting with the marker line; empty when nothing is newer.
+        The issue text, starting with the marker line; empty when there is nothing to do.
     gh
         Runs the GitHub CLI with (arguments, text for its input) and returns its output.
 
@@ -53,13 +52,13 @@ def update_issue(report: str, gh: Callable[[List[str], str], str]) -> str:
         number = str(opened["number"])
         if not report:
             gh(["issue", "close", number, "--comment", SOLVED], "")
-            return f"Closed issue #{number}: nothing is newer."
+            return f"Closed issue #{number}: nothing left to do."
         if _plain(opened["body"]) == report:
             return f"Issue #{number} is up to date."
         gh(["issue", "edit", number, "--body-file", "-"], report)
         return f"Updated issue #{number}."
     if not report:
-        return "Nothing is newer."
+        return "Nothing to do."
     if issues and _marker(issues[0]["body"]) == _marker(report):
         return f"Issue #{issues[0]['number']} with the same versions was closed, so no new one is opened."
     return "Opened " + gh(["issue", "create", "--title", TITLE, "--body-file", "-"], report).strip()

@@ -6,8 +6,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 - **New: a monthly GitHub issue with newer package versions.** Add `"updates-monthly"` to `github_actions`, run Setup
   and commit the new workflow file. GitHub then lists newer versions of your main packages in one issue, updates it
-  every month and closes it when nothing is newer. It is off by default and changes no packages.
+  every month and closes it when there is nothing left to do. Versions that another package does not allow yet are
+  marked as waiting and open no issue. It is off by default and changes no packages.
   [Details](../README.md#monthly-issue-with-newer-package-versions).
+- `release-app` says why a newer package version is excluded: by your own limit, or by which other package.
 - **`developer_settings.py` is easier to read:** Quick start has only the most important settings, the rest is sorted by
   topic, and the comments are shorter. The details are now in the [manual](../MANUAL.md#setting-details). Your own file
   stays as it is.

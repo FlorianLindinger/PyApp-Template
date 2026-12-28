@@ -282,8 +282,10 @@ Add `"updates-monthly"` to `github_actions` in `developer_settings.py`, run Setu
 workflow file. GitHub then checks on the first day of each month (UTC) which main packages have newer versions, and
 lists them in one issue. It changes no packages.
 
-- The issue is updated every month and closes itself when nothing is newer. If you close it, a new one
+- The issue is updated every month and closes itself when there is nothing left to do. If you close it, a new one
   opens only for other versions.
+- It names your own limit if that excludes a version, such as `<4`. A version that another package does not allow
+  yet is listed as "waiting for" that package, but is no reason to open an issue.
 - To try it at once, open **Actions → Package updates → Run workflow** on GitHub.
 - The check runs on Windows for a few minutes. In a private repository, that uses your GitHub Actions minutes.
 - GitHub switches off scheduled workflows in public repositories without activity for 60 days. The

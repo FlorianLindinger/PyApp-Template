@@ -289,14 +289,38 @@ class Newer(NamedTuple):
     current: str
     new: str
     is_main: bool
-    excluded: bool  # by the version limits, so "upgrade" does not install it
+    limit: str = ""  # the app's own limit that excludes it, such as "<4"
+    waiting_for: str = ""  # the packages that do not allow it yet, such as "numba (<2.6)"
+
+    @property
+    def excluded(self) -> bool:
+        """ "upgrade" does not install it."""
+        return bool(self.limit or self.waiting_for)
 
 
-def newer_versions(main: Set[str]) -> List[Newer]:
-    """Every package "upgrade" would raise, and main packages whose newest version the limits exclude.
+def own_limits(requirements: Sequence[str]) -> Dict[str, str]:
+    """{normalized name: version limit, "" for none} of the main packages."""
+    limits: Dict[str, List[str]] = {}
+    for requirement in requirements:
+        limits.setdefault(requirement_key(requirement), []).append(_limit(requirement))
+    return {name: ",".join(filter(None, found)) for name, found in limits.items()}
 
-    Main packages (normalized names) come first. Changes no files; raises SetupError when the
-    versions cannot be checked.
+
+def newer_versions(main: Dict[str, str]) -> List[Newer]:
+    """Every package "upgrade" would raise, and main packages whose newest version is excluded.
+
+    Changes no files; raises SetupError when the versions cannot be checked.
+
+    Parameters
+    ----------
+    main
+        The main packages with the app's own limits, from own_limits().
+
+    Returns
+    -------
+    list of Newer
+        Main packages first. An excluded version names the app's own limit, or the packages that
+        do not allow it yet: these come first, because then changing the own limit does not help.
     """
     outputs = []
     for run in (_outdated, _upgrade_preview, lambda: run_uv_captured(_EXPORT, check=False)):
@@ -306,32 +330,71 @@ def newer_versions(main: Set[str]) -> List[Newer]:
         outputs.append((out, err))
     (listed, _), upgrades, (exported, _) = outputs
     locked, newest, allowed = parse_export(exported), parse_outdated(listed), parse_upgrades("\n".join(upgrades))
+    excluded = {
+        name: latest
+        for name, latest in newest.items()
+        if name in main and name in locked and latest not in (allowed.get(name), locked[name].version)
+    }
+    blockers = _blockers(excluded)
     found: List[Newer] = []
     for name in sorted(locked, key=lambda name: (name not in main, name)):
         current = locked[name].version
         if name in allowed:
-            found.append(Newer(name, current, allowed[name], name in main, False))
-        latest = newest.get(name)
-        if name in main and latest and latest not in (allowed.get(name), current):
-            found.append(Newer(name, current, latest, True, True))
+            found.append(Newer(name, current, allowed[name], name in main))
+        if name in excluded:
+            latest = excluded[name]
+            limit = "" if blockers.get(name) else excluding(main[name], latest)
+            waiting_for = "" if limit else blockers.get(name) or "other packages"
+            found.append(Newer(name, current, latest, True, limit, waiting_for))
     return found
 
 
-def updates_report(found: Sequence[Newer]) -> str:
-    """The Markdown text of the monthly GitHub issue; "" when no main package has a newer version.
+def excluding(limits: str, version: str) -> str:
+    """The parts of ">=1.22,<2.6" that exclude `version`: "<2.6" for 2.6.0, "" when it is allowed.
 
+    Compares the release numbers only, which is enough for the newest stable version on PyPI.
+    """
+    if limits.startswith("("):  # a direct link
+        return limits
+    return ",".join(part.strip() for part in limits.split(",") if not _allows(part, version))
+
+
+def parse_requirers(text: str) -> Dict[str, List[Tuple[str, str]]]:
+    """{package: [(requirer, its limits)]} from "uv pip tree --invert --show-version-specifiers".
+
+    uv leaves out requirements for other systems and Python versions:
+
+        numpy v2.5.5
+        +-- numba v0.68.1 [requires: numpy >=1.22, <2.6]
+    """
+    requirers: Dict[str, List[Tuple[str, str]]] = {}
+    for line in text.splitlines():
+        match = re.match(r"^\W+(\S+) v\S+.*\[requires: ([A-Za-z0-9._-]+)(?:\[[^\]]*\])? ([^\]]+)\]", line)
+        if match:
+            requirers.setdefault(normalized(match.group(2)), []).append((normalized(match.group(1)), match.group(3)))
+    return requirers
+
+
+def updates_report(found: Sequence[Newer]) -> str:
+    """The Markdown text of the monthly GitHub issue; "" when there is nothing to do.
+
+    Versions that other packages do not allow yet are listed, but are no reason for an issue.
     The hidden first line must start with MARKER of scripts/github/package_updates_issue.py.
     """
-    main = [item for item in found if item.is_main]
+    main = [item for item in found if item.is_main and not item.waiting_for]
     if not main:
         return ""
     versions = ", ".join(f"{item.name} {_shown_version(item.current)} to {item.new}" for item in main)
     lines = [f"<!-- pyapp-package-updates: {versions} -->", "Your app's packages have newer versions:", ""]
     lines += ["| Package | Now | New | |", "| --- | --- | --- | --- |"]
     for item in main:
-        note = "excluded by your version limits" if item.excluded else ""
+        note = f"excluded by your limit `{item.limit}`" if item.limit else ""
         link = f"[{item.name}](https://pypi.org/project/{item.name}/)"
         lines.append(f"| {link} | {_shown_version(item.current)} | {item.new} | {note} |")
+    waiting = [item for item in found if item.waiting_for]
+    if waiting:
+        lines += ["", "Nothing to do yet, because other packages do not allow these versions:", ""]
+        lines += [f"- {item.name} {item.new}: waiting for {item.waiting_for}" for item in waiting]
     dependencies = [item for item in found if not item.is_main]
     if dependencies:
         lines += ["", f"<details><summary>Packages they need ({len(dependencies)})</summary>", ""]
@@ -339,18 +402,18 @@ def updates_report(found: Sequence[Newer]) -> str:
         lines += [f"| {item.name} | {_shown_version(item.current)} | {item.new} |" for item in dependencies]
         lines += ["", "</details>"]
     lines += ["", "**To update:** run `upgrade` in Developer Tools, test the app and commit `uv.lock`."]
-    if any(item.excluded for item in main):
+    if any(item.limit for item in main):
         lines.append("For an excluded version, first change the limit where you list the package.")
-    lines += ["", "This issue is updated every month and closes itself when nothing is newer."]
+    lines += ["", "This issue is updated every month and closes itself when there is nothing left to do."]
     lines.append("If you close it, a new one opens only for other versions.")
     return "\n".join(lines) + "\n"
 
 
-def show_newer_versions(main: Set[str]) -> None:
+def show_newer_versions(main: Dict[str, str]) -> None:
     """For release-app: which packages have newer versions for the app's Python. Changes no files.
 
-    Lists every package that "upgrade" would raise, and the main packages (normalized names)
-    whose newest version the limits exclude.
+    Lists every package that "upgrade" would raise, and the main packages (from own_limits())
+    whose newest version is excluded, with the reason.
     """
     print_heading("Newer package versions")
     try:
@@ -367,7 +430,7 @@ def show_newer_versions(main: Set[str]) -> None:
                 item.name,
                 item.current,
                 "-> " + item.new,
-                "excluded by version limits" if item.excluded else "" if item.is_main else "dependency",
+                _reason(item) or ("" if item.is_main else "dependency"),
             ]
             for item in found
         ],
@@ -390,7 +453,7 @@ def cmd_list_packages(arguments: List[str]) -> None:
     label = display_path(str(source)) if source else "requirements_path"
     declared += [(requirement, label) for requirement in requirements_file_entries(s)]
     if "--updates-report" in arguments:
-        _write_updates_report(arguments, {requirement_key(requirement) for requirement, _ in declared})
+        _write_updates_report(arguments, own_limits([requirement for requirement, _ in declared]))
         return
     _, exported, _ = run_uv_captured(_EXPORT)
     locked = parse_export(exported)
@@ -443,13 +506,67 @@ def cmd_list_packages(arguments: List[str]) -> None:
 # --- Private helpers ---
 
 
-def _write_updates_report(arguments: List[str], main: Set[str]) -> None:
+def _reason(item: Newer) -> str:
+    if item.waiting_for:
+        return f"waiting for {item.waiting_for}"
+    return f"excluded by your limit {item.limit}" if item.limit else ""
+
+
+def _release(version: str) -> Tuple[int, ...]:
+    """The release numbers of a version, without trailing zeros: "2.6.0" -> (2, 6)."""
+    match = re.match(r"\s*v?(\d+(?:\.\d+)*)", version)
+    numbers = [int(part) for part in match.group(1).split(".")] if match else []
+    while numbers and numbers[-1] == 0:
+        numbers.pop()
+    return tuple(numbers)
+
+
+def _allows(clause: str, version: str) -> bool:
+    """Whether one limit such as "<2.6", "==2.*" or "~=1.4" allows the version; True if it is not understood."""
+    match = re.fullmatch(r"\s*(~=|===?|!=|<=|>=|<|>)\s*(\d+(?:\.\d+)*)(\.\*)?\S*\s*", clause)
+    if not match:
+        return True
+    operator, text, wildcard = match.groups()
+    actual, wanted = _release(version), _release(text)
+    numbers = [int(part) for part in text.split(".")]
+    if operator == "~=":  # "~=1.4.2" means ">=1.4.2,==1.4.*"
+        return actual >= wanted and _starts_with(actual, numbers[:-1])
+    same = _starts_with(actual, numbers) if wildcard else actual == wanted
+    if operator in ("==", "===", "!="):
+        return same == (operator != "!=")
+    return {"<": actual < wanted, "<=": actual <= wanted, ">": actual > wanted, ">=": actual >= wanted}[operator]
+
+
+def _starts_with(actual: Tuple[int, ...], numbers: List[int]) -> bool:
+    padded = [*actual, *([0] * len(numbers))]
+    return padded[: len(numbers)] == numbers
+
+
+def _blockers(excluded: Dict[str, str]) -> Dict[str, str]:
+    """{name: "numba (<2.6)"} for the {name: newest version} that other installed packages do not allow."""
+    if not excluded:
+        return {}
+    command = ["pip", "tree", "--invert", "--show-version-specifiers", "--no-dedupe", "--depth", "1"]
+    for name in excluded:
+        command += ["--package", name]
+    code, tree, err = run_uv_captured([*command, "--python", paths.VENV_PYTHON_EXE], check=False)
+    if code:
+        raise SetupError(f"{NOT_CHECKED}\n{err.strip()}".strip())
+    requirers = parse_requirers(tree)
+    blockers: Dict[str, str] = {}
+    for name, latest in excluded.items():
+        reasons = [(other, excluding(limits, latest)) for other, limits in requirers.get(name, [])]
+        blockers[name] = ", ".join(f"{other} ({limit})" for other, limit in reasons if limit)
+    return blockers
+
+
+def _write_updates_report(arguments: List[str], main: Dict[str, str]) -> None:
     following = arguments[arguments.index("--updates-report") + 1 :]
     if not following:
         raise SetupError("Name the file: list-packages --updates-report FILE")
     report = updates_report(newer_versions(main))
     Path(following[0]).write_text(report, encoding="utf-8")
-    print(report or "No main package has a newer version.")
+    print(report or "No main package has a newer version that you can install.")
 
 
 def _outdated() -> Tuple[int, str, str]:
