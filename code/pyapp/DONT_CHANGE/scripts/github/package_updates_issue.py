@@ -1,7 +1,8 @@
 """Keep one GitHub issue with the newer package versions; runs only in the workflow updates.yml.
 
-The report comes from "list-packages --updates-report" and is empty when there is nothing to do. Its first line is a hidden marker that finds the issue again and names the main
-packages and versions:
+The report comes from "list-packages --updates-report" and is empty when there is nothing
+to do. Its first line is a hidden marker that finds the issue again and names the main packages
+and versions:
 
 - an open issue is updated, or closed when the report is empty;
 - otherwise a new one is opened, unless the last closed one has the same marker: then somebody
