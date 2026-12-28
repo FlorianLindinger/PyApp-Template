@@ -23,6 +23,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
   If you hide a button of the classic console, the command in the window's menu is now blocked too. If you add
   `start_window`, delete `start_minimized` and `start_maximized`.
+- **The leak check on GitHub is faster for apps with many commits:** it checks the current files and only the new
+  commits. It still checks the whole history on its first run, after its rules change and when you start it by hand. A
+  leak that is only in old commits is therefore reported once, not on every push. Run Setup and commit the changed
+  workflow.
 
 ## 2.4.0 - 2026-12-28
 

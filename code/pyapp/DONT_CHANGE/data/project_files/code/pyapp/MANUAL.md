@@ -734,6 +734,8 @@ What the short comments in `developer_settings.py` leave out. Settings that need
     by hand. The code checks are skipped if they already passed with the same files; `.md` and `.rst` files do not count.
   - The compile workflow also attests the build. With `-main`, tagged commits must be in the history of `main`, and it
     can be started by hand only on `main`.
+  - The leak check reads the current files and the new commits. It reads the whole history on its first run, after its
+    rules change and when you start it by hand. So a leak in an old commit is not reported again on every push.
   - Choose one option per workflow. The older names `"leaks"`, `"checks"` and `"compile"` mean `"leaks-main"`,
     `"checks-main"` and `"compile-all"`.
 - **`git_hooks`**: `"pyrefly"` ignores warnings and uses the app's environment. Your own hooks, such as
