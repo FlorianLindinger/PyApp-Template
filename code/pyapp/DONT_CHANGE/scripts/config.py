@@ -72,6 +72,7 @@ APP_WORKFLOWS = (
     "checks-all",
     "compile-main",
     "compile-all",
+    "updates-monthly",
     "leaks",
     "checks",
     "compile",

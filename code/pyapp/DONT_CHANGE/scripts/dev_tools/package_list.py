@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
@@ -281,6 +282,70 @@ def read_extras(main: Set[str], outdated: bool) -> Tuple[Extras, str]:
     return Extras(unused, parse_outdated(listed), parse_upgrades(out + "\n" + err)), ""
 
 
+class Newer(NamedTuple):
+    """A package with a newer version, for the app's Python."""
+
+    name: str
+    current: str
+    new: str
+    is_main: bool
+    excluded: bool  # by the version limits, so "upgrade" does not install it
+
+
+def newer_versions(main: Set[str]) -> List[Newer]:
+    """Every package "upgrade" would raise, and main packages whose newest version the limits exclude.
+
+    Main packages (normalized names) come first. Changes no files; raises SetupError when the
+    versions cannot be checked.
+    """
+    outputs = []
+    for run in (_outdated, _upgrade_preview, lambda: run_uv_captured(_EXPORT, check=False)):
+        code, out, err = run()
+        if code:
+            raise SetupError(f"{NOT_CHECKED}\n{err.strip()}".strip())
+        outputs.append((out, err))
+    (listed, _), upgrades, (exported, _) = outputs
+    locked, newest, allowed = parse_export(exported), parse_outdated(listed), parse_upgrades("\n".join(upgrades))
+    found: List[Newer] = []
+    for name in sorted(locked, key=lambda name: (name not in main, name)):
+        current = locked[name].version
+        if name in allowed:
+            found.append(Newer(name, current, allowed[name], name in main, False))
+        latest = newest.get(name)
+        if name in main and latest and latest not in (allowed.get(name), current):
+            found.append(Newer(name, current, latest, True, True))
+    return found
+
+
+def updates_report(found: Sequence[Newer]) -> str:
+    """The Markdown text of the monthly GitHub issue; "" when no main package has a newer version.
+
+    The hidden first line must start with MARKER of scripts/github/package_updates_issue.py.
+    """
+    main = [item for item in found if item.is_main]
+    if not main:
+        return ""
+    versions = ", ".join(f"{item.name} {_shown_version(item.current)} to {item.new}" for item in main)
+    lines = [f"<!-- pyapp-package-updates: {versions} -->", "Your app's packages have newer versions:", ""]
+    lines += ["| Package | Now | New | |", "| --- | --- | --- | --- |"]
+    for item in main:
+        note = "excluded by your version limits" if item.excluded else ""
+        link = f"[{item.name}](https://pypi.org/project/{item.name}/)"
+        lines.append(f"| {link} | {_shown_version(item.current)} | {item.new} | {note} |")
+    dependencies = [item for item in found if not item.is_main]
+    if dependencies:
+        lines += ["", f"<details><summary>Packages they need ({len(dependencies)})</summary>", ""]
+        lines += ["| Package | Now | New |", "| --- | --- | --- |"]
+        lines += [f"| {item.name} | {_shown_version(item.current)} | {item.new} |" for item in dependencies]
+        lines += ["", "</details>"]
+    lines += ["", "**To update:** run `upgrade` in Developer Tools, test the app and commit `uv.lock`."]
+    if any(item.excluded for item in main):
+        lines.append("For an excluded version, first change the limit where you list the package.")
+    lines += ["", "This issue is updated every month and closes itself when nothing is newer."]
+    lines.append("If you close it, a new one opens only for other versions.")
+    return "\n".join(lines) + "\n"
+
+
 def show_newer_versions(main: Set[str]) -> None:
     """For release-app: which packages have newer versions for the app's Python. Changes no files.
 
@@ -289,28 +354,26 @@ def show_newer_versions(main: Set[str]) -> None:
     """
     print_heading("Newer package versions")
     try:
-        code, listed, _ = _outdated()
-        upgrade_code, out, err = (code, "", "") if code else _upgrade_preview()
-        export_code, exported, _ = run_uv_captured(_EXPORT, check=False)
+        found = newer_versions(main)
     except SetupError:  # e.g. uv cannot be downloaded: no reason to stop a release
-        code = upgrade_code = export_code = 1
-        listed = out = err = exported = ""
-    if code or upgrade_code or export_code:
         print_warn(NOT_CHECKED)
         return
-    locked, newest, allowed = parse_export(exported), parse_outdated(listed), parse_upgrades(out + "\n" + err)
-    rows: List[List[str]] = []
-    for name in sorted(locked, key=lambda name: (name not in main, name)):
-        if name in allowed:
-            rows.append([name, locked[name].version, "-> " + allowed[name], "" if name in main else "dependency"])
-        latest = newest.get(name)
-        if name in main and latest and latest not in (allowed.get(name), locked[name].version):
-            rows.append([name, locked[name].version, "-> " + latest, "excluded by version limits"])
-    if not rows:
+    if not found:
         print_success("Every package is at its newest version for the app's Python.")
         return
-    _table(rows, ["", ANSI_DIM, ANSI_GOOD, ANSI_DIM])
-    if allowed:
+    _table(
+        [
+            [
+                item.name,
+                item.current,
+                "-> " + item.new,
+                "excluded by version limits" if item.excluded else "" if item.is_main else "dependency",
+            ]
+            for item in found
+        ],
+        ["", ANSI_DIM, ANSI_GOOD, ANSI_DIM],
+    )
+    if not all(item.excluded for item in found):
         print_info('To update first: cancel, run "upgrade", test the app, commit uv.lock and start release-app again.')
 
 
@@ -318,6 +381,7 @@ def cmd_list_packages(arguments: List[str]) -> None:
     """Show the main packages, their dependencies, and anything not as uv.lock says.
 
     --outdated also asks PyPI for newer versions (needs internet).
+    --updates-report FILE only writes the text of the monthly GitHub issue ("updates-monthly").
     """
     s = settings()
     app_python = prepare(s)  # also brings pyproject.toml, uv.lock and .venv up to date
@@ -325,6 +389,9 @@ def cmd_list_packages(arguments: List[str]) -> None:
     source = project_source(s)
     label = display_path(str(source)) if source else "requirements_path"
     declared += [(requirement, label) for requirement in requirements_file_entries(s)]
+    if "--updates-report" in arguments:
+        _write_updates_report(arguments, {requirement_key(requirement) for requirement, _ in declared})
+        return
     _, exported, _ = run_uv_captured(_EXPORT)
     locked = parse_export(exported)
     code, listed, _ = run_uv_captured(
@@ -374,6 +441,15 @@ def cmd_list_packages(arguments: List[str]) -> None:
 
 
 # --- Private helpers ---
+
+
+def _write_updates_report(arguments: List[str], main: Set[str]) -> None:
+    following = arguments[arguments.index("--updates-report") + 1 :]
+    if not following:
+        raise SetupError("Name the file: list-packages --updates-report FILE")
+    report = updates_report(newer_versions(main))
+    Path(following[0]).write_text(report, encoding="utf-8")
+    print(report or "No main package has a newer version.")
 
 
 def _outdated() -> Tuple[int, str, str]:

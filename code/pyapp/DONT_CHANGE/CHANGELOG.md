@@ -4,6 +4,11 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **New: a monthly GitHub issue with newer package versions.** Add `"updates-monthly"` to `github_actions`, run Setup
+  and commit the new workflow file. GitHub then lists newer versions of your main packages in one issue, updates it
+  every month and closes it when nothing is newer. It is off by default and changes no packages.
+  [Details](../README.md#monthly-issue-with-newer-package-versions).
+
 ## 2.4.0 - 2026-12-28
 
 **What to do:** run `update-launcher`, then Setup.

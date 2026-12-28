@@ -801,6 +801,51 @@ class PackageListTests(unittest.TestCase):
         self.assertEqual(self.tool._update_note("mdurl", extras), "")  # current
         self.assertEqual(self.tool._update_note("idna", self.tool.Extras(frozenset(), None, {})), "")  # not checked
 
+    def newer_versions(self, failing: str = ""):
+        """newer_versions with uv's answers; the uv command that starts with `failing` fails."""
+        answers = {
+            "pip": '[{"name": "rich", "latest_version": "99.0"}, {"name": "idna", "latest_version": "98.0"}]',
+            "lock": "",
+            "export": UV_EXPORT,
+        }
+
+        def uv(arguments: List[str], check: bool = True):
+            name = arguments[0]
+            if name == failing:
+                return 2, "", "error: no connection"
+            # uv writes the preview of an upgrade to stderr.
+            return 0, answers[name], "Update idna v3.4 -> v98.0\nUpdate requests v2 -> v97.0\n" * (name == "lock")
+
+        with mock.patch.object(self.tool, "run_uv_captured", side_effect=uv):
+            return self.tool.newer_versions({"requests", "rich"})
+
+    def test_newer_versions_put_main_packages_first(self):
+        found = self.newer_versions()
+        self.assertEqual(
+            [(item.name, item.new, item.is_main, item.excluded) for item in found],
+            [("requests", "97.0", True, False), ("rich", "99.0", True, True), ("idna", "98.0", False, False)],
+        )
+
+    def test_a_failed_version_check_is_never_reported_as_up_to_date(self):
+        for failing in ("pip", "lock", "export"):
+            with self.subTest(failing=failing), self.assertRaisesRegex(SetupError, "no connection"):
+                self.newer_versions(failing)
+
+    def test_the_issue_text_lists_main_packages_and_folds_dependencies(self):
+        from pyapp.DONT_CHANGE.scripts.github import package_updates_issue
+
+        found = self.newer_versions()
+        report = self.tool.updates_report(found)
+        marker, main = report.split("\n", 1)
+        self.assertTrue(marker.startswith(package_updates_issue.MARKER))
+        self.assertIn("rich", marker)
+        self.assertNotIn("idna", marker)  # a new dependency version alone must not reopen a closed issue
+        main, dependencies = main.split("<details>")
+        self.assertRegex(main, r"\[rich\]\(\S+\) \| \S+ \| 99\.0 \| excluded by your version limits \|")
+        self.assertNotIn("idna", main)
+        self.assertRegex(dependencies, r"\| idna \| \S+ \| 98\.0 \|")
+        self.assertEqual(self.tool.updates_report([item for item in found if not item.is_main]), "")
+
     def test_main_packages_no_code_imports_are_marked(self):
         providers = {"requests": ["requests"], "rich": ["rich"], "yaml": ["PyYAML"], "_yaml": ["PyYAML"]}
         unused = self.tool.unused_packages(

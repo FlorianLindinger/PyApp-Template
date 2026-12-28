@@ -169,6 +169,8 @@ keep_on_update: List[str] = []
 #   "compile-main" / "compile-all" are opt-in: build and attest the Windows app on pushed v* tags,
 #     publish it on the tag's release, or run the build by hand. With -main, tagged commits
 #     must be in main's history, and manual branch runs are allowed only on main.
+#   "updates-monthly" is opt-in: once a month, list newer versions of the app's packages in one
+#     GitHub issue. It changes no packages.
 # Choose one option per workflow. "leaks", "checks" and "compile" keep their original behavior
 # (equivalent to "leaks-main", "checks-main" and "compile-all").
 github_actions: List[str] = ["leaks-main", "checks-main"]

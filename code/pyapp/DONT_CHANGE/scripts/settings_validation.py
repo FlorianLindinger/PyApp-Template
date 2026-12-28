@@ -169,7 +169,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         and all(name in APP_WORKFLOWS for name in workflows)
         and len(set(workflows)) != len({name.partition("-")[0] for name in workflows})
     ):
-        problems.append("github_actions: choose one variant per workflow (leaks, checks, compile).")
+        problems.append("github_actions: choose one variant per workflow (leaks, checks, compile, updates).")
     need(
         "git_hooks",
         lambda v: isinstance(v, (list, tuple)) and all(name in GIT_HOOKS for name in v),

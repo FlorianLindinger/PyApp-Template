@@ -528,7 +528,7 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | Setting and default | What it controls |
 | --- | --- |
 | `git_hooks`<br>`["leaks"]` | Select local checks. Add `"ruff"` or `"pyrefly"` for commits and `"tests"` for pushes. |
-| `github_actions`<br>`["leaks-main", "checks-main"]` | Generate workflows for leaks and code checks. Use `-main` for the main branch or `-all` for all branches. Compilation is optional. |
+| `github_actions`<br>`["leaks-main", "checks-main"]` | Generate workflows for leaks and code checks. Use `-main` for the main branch or `-all` for all branches. Optional: compilation, and `"updates-monthly"` for an issue with newer package versions. |
 | `github_compilation_preset`<br>`[]` | List build presets in order when using `"compile-main"` or `"compile-all"`. |
 | `test_runs`<br>`{}` | Map triggers to test suites. See [examples for pytest and unittest](README.md#test-selection). |
 | `app_test_workers`<br>`1` | Set how many pytest workers can run concurrently. Try parallel runs before making them automatic. |
