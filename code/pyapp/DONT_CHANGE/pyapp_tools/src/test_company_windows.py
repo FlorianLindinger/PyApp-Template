@@ -25,6 +25,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+import _background
 import _ui
 import test_clean_windows as windows
 from _company_proxy import CompanyProxy
@@ -278,4 +279,5 @@ def _wait(finished: Callable[[], bool], seconds: int, problem: str) -> None:
 
 
 if __name__ == "__main__":
+    _background.keep_running()
     raise SystemExit(_ui.run(main))

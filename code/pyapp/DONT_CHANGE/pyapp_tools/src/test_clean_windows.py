@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
+import _background
 import _ui
 from _paths import PROJECT_ROOT, check_temp_dir
 
@@ -415,4 +416,5 @@ def _wait_for_guest(
 
 
 if __name__ == "__main__":
+    _background.keep_running()
     raise SystemExit(_ui.run(main))

@@ -122,6 +122,10 @@ the processors (`src/_background.py`), and so does everything they start. The vi
 Your other programs therefore go first. The checks take longer that way; set `PYAPP_CHECKS_FULL_SPEED=1` to use the
 whole PC when nobody needs it. This does not limit the virus scanner, which reads every file that the checks create.
 
+The PC stays awake during these checks and the tests in virtual machines; the display may turn off. Closing the lid
+can still put a notebook to sleep. A click into their console window does not pause them. To select text there, use
+**Edit > Mark** in the menu of its title bar.
+
 ### Windows during the tests
 
 The regression tests, `test_compiled_app`, `test_compilation_presets` and `test_fresh_clone` open their

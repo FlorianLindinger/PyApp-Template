@@ -700,6 +700,28 @@ class ParallelTests(unittest.TestCase):
         shown = subprocess.run(command[:-1], env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603
         self.assertEqual(shown.split()[1], str(bin(own).count("1")))
 
+    @unittest.skipUnless(os.name == "nt", "sleep and consoles of Windows")
+    def test_checks_keep_the_pc_awake_and_a_click_does_not_pause_them(self):
+        code = (
+            "import atexit, ctypes, sys; sys.path.insert(0, sys.argv[1]); import _background as b\n"
+            "k, _ = b._kernel(); c = k.CreateFileW('CONIN$', 0xC0000000, 3, None, 3, 0, None)\n"
+            "def mode():\n    m = ctypes.c_ulong(); k.GetConsoleMode(c, ctypes.byref(m)); return bool(m.value & 0x40)\n"
+            "k.SetConsoleMode(c, 0x1C7); seen = [mode()]\n"  # Windows' usual mode, with quick edit
+            "atexit.register(lambda: print(*seen, mode()))\n"  # runs last: after the setting is back
+            "b.keep_running(); seen.append(mode())\n"
+            "seen.append(k.SetThreadExecutionState(b._STAY_AWAKE) & 0xFFFFFFFF == b._STAY_AWAKE)\n"  # the previous state
+        )
+        env = {key: value for key, value in os.environ.items() if key != "CI"}
+        shown = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", code, str(Path(_background.__file__).parent)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # a console of its own
+        ).stdout
+        self.assertEqual(shown.split(), ["True", "False", "True", "True"])
+
     def test_a_smaller_job_fills_the_gap(self):
         self.assert_most_at_once(2, [(4, 1), (4, 1), (1, 1)], free=_parallel.RESERVED_GB + 5)
 
