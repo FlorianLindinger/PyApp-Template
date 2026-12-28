@@ -60,6 +60,17 @@ class TextField(ValueWidget[str, QLineEdit]):
     def get(self) -> str:
         return self.widget.text()
 
+    def is_being_edited(self) -> bool:
+        return self.get() != self._committed
+
+    def make_copy(self, label: str) -> TextField:
+        return TextField(
+            self.set_and_trigger,
+            self.get(),
+            label,
+            placeholder_text=self.widget.placeholderText(),
+        )
+
     def _commit(self) -> None:
         # Qt also reports the end of editing if nothing was changed
         if self.get() != self._committed:

@@ -80,6 +80,9 @@ class Checkbox(ValueWidget[bool, QCheckBox]):
     def get(self) -> bool:
         return self.widget.isChecked()
 
+    def make_copy(self, label: str) -> Checkbox:
+        return Checkbox(self.set_and_trigger, label)
+
 
 class Dropdown(ValueWidget[str, "_PopupComboBox"]):
     """One of several texts, chosen from a list that opens.
@@ -145,6 +148,25 @@ class Dropdown(ValueWidget[str, "_PopupComboBox"]):
         self.widget.clear()
         self.widget.addItems(list(values))
         self.widget.setCurrentText(current)
+
+    def make_copy(self, label: str) -> Dropdown:
+        copy = Dropdown(self._values(), self.set_and_trigger, label)
+
+        def list_again() -> None:
+            if self.widget.before_popup is not None:
+                self.widget.before_popup()
+            self.refresh_copy(copy)
+
+        copy.widget.before_popup = list_again
+        return copy
+
+    def refresh_copy(self, copy: QWidget) -> None:
+        if isinstance(copy, Dropdown) and copy._values() != self._values():
+            copy.set_values(self._values())
+        super().refresh_copy(copy)
+
+    def _values(self) -> list[str]:
+        return [self.widget.itemText(index) for index in range(self.widget.count())]
 
 
 class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
@@ -226,6 +248,17 @@ class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
         if self.widget.view().isVisible():
             self.widget.hidePopup()
             self.widget.showPopup()
+
+    def make_copy(self, label: str) -> SourceDropdown:
+        copy = SourceDropdown(
+            self.list_function,
+            self.set_and_trigger,
+            self.empty_text,
+            label,
+            self.describe,
+        )
+        copy.on_open = self.on_open
+        return copy
 
     def _before_opening(self) -> None:
         self._list_entries()
@@ -368,6 +401,16 @@ class RadioButtons(ValueWidget[Optional[int], QWidget]):
         button = self.group.checkedButton()
         return button.text() if button is not None else ""
 
+    def make_copy(self, label: str) -> RadioButtons:
+        return RadioButtons(
+            self.set_and_trigger,
+            self.button_labels,
+            self.rows,
+            self.columns,
+            self.get(),
+            label,
+        )
+
     def set(self, value: int | str | None) -> None:
         if value is None:
             return
@@ -448,6 +491,15 @@ class ChoiceRow(ValueWidget[int, QWidget]):
 
     def get(self) -> int:
         return max(0, self.group.checkedId())
+
+    def make_copy(self, label: str) -> RadioButtons:
+        """Radio buttons with their names, as a copy has no `ChoiceHeader` above it."""
+        return RadioButtons(
+            lambda index: self.set_and_trigger(index or 0),
+            self.choices,
+            start_value=self.get(),
+            label=label,
+        )
 
     def set(self, value: int | str) -> None:
         try:

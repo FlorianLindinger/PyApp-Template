@@ -21,7 +21,7 @@ def refresh_widget_style(widget: QWidget) -> None:
     if style is not None:
         style.unpolish(widget)
         style.polish(widget)
-    widget.update()
+    QWidget.update(widget)  # lists and tables have their own update(index)
 
 
 def place_label(
@@ -152,6 +152,40 @@ class ValueWidget(QWidget, Generic[V, W]):
         """Pass the current value to ``trigger_function`` (signal arguments ignored)."""
         if self.trigger_function is not None:
             self.trigger_function(self.get())
+
+    def is_being_edited(self) -> bool:
+        """The field holds typed text that `trigger` has not passed on yet."""
+        return False
+
+    def make_copy(self, label: str) -> ValueWidget[Any, Any] | None:
+        """A second control for this setting, for "Recently used" and "Important".
+
+        Override it for your own input: return one that calls ``set_and_trigger`` of this one.
+        ``label`` is the text to show. None: it cannot be copied.
+        """
+        return None
+
+    def refresh_copy(self, copy: QWidget) -> None:
+        """Bring a control from `make_copy` up to date with this one."""
+        if not isinstance(copy, ValueWidget):
+            return
+        copy_appearance(self, self.widget, copy, copy.widget)
+        if self.label is not None and copy.label is not None:
+            copy.label.setText(self.label.text())
+        if not self.is_being_edited() and not copy.is_being_edited():
+            value = self.get()
+            if copy.get() != value:
+                copy.set(value)
+
+
+def copy_appearance(
+    owner: QWidget, widget: QWidget, copied_owner: QWidget, copied_widget: QWidget
+) -> None:
+    """Give the copy of a control its hover texts, and enable it only if the control is."""
+    copied_owner.setEnabled(widget.isEnabled())
+    for source, target in ((owner, copied_owner), (widget, copied_widget)):
+        if target.toolTip() != source.toolTip():
+            target.setToolTip(source.toolTip())
 
 
 def literal_ampersands(text: str) -> str:

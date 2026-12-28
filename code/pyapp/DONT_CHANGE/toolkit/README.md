@@ -34,6 +34,8 @@ one explains its parameters, and `demo.py` has an example.
 | A main window with a settings sidebar, a title bar, a bottom bar, a banner and messages | `SidebarWindow` | `windows.py` |
 | The same with a live image | `ImageWindow` | `image_window.py` |
 | Foldable groups of settings; the search above them is built in | `CollapsibleSection`, `Sidebar` | `sidebar.py` |
+| Copies of the last used settings on top of the sidebar | `RecentSettings` with `SidebarWindow(recent_settings=5)` | `recent_settings.py` |
+| Copies of the settings that the user needs often | `ImportantSettings` with `SidebarWindow(important_settings=["gain"])` | `recent_settings.py` |
 | Tabs to move, hide and show again | `DockWorkspace` with `add_tab` | `docks.py` |
 | Panels beside each other without tabs | `DockArea` | `layouts.py` |
 | A divider that the user can drag | `horizontal_splitter`, `vertical_splitter` | `splitters.py` |
@@ -60,9 +62,18 @@ one explains its parameters, and `demo.py` has an example.
 | A step that repeats, e.g. reading a device | `LoopThread` | `threads.py` |
 | A value shared between threads | `LockedValue`, `WatchedValue` | `utils.py` |
 | Heavy work in another process | `prepare_worker_process`, `call_by_name`, `clean_sys_path` | `utils.py` |
+| **Files** | | |
+| Saving files that are complete or not there at all, without replacing others | `SafeFiles` | `files.py` |
+| The next free name for a file written bit by bit | `unique_path` | `files.py` |
 | **Messages** | | |
+| What the app was doing when its window did not respond | `FreezeRecorder` | `freeze_recorder.py` |
 | `logging` messages in the console and below the sidebar | `setup_logging`, `OutputTerminal` | `log.py`, `terminal.py` |
 | Less noise from Qt or a chatty library | `hide_harmless_qt_messages`, `suppress_print` | `log.py`, `utils.py` |
+| **Tests of your app** | | |
+| Ready-made tests of the whole window: tabs, themes, small screens, saved settings | `check_window` | `testing.py` |
+| A test that the start does not load slow packages | `check_lazy_imports` | `testing.py` |
+| Settings for a test, without a file | `MemoryProfile` | `testing.py` |
+| Letting Qt work in a test, for a time or until something happens | `run_events_for`, `run_events_until` | `testing.py` |
 | **Saved settings** | | |
 | Saving other values, export, import and reset (`window.gui_state`) | `GuiStateStore` | `state_store.py` |
 
@@ -70,8 +81,11 @@ Everything else in the files is a helper of these.
 
 ## Good to know
 
-- **Saving:** only widgets with an `objectName` are saved; the others are skipped without a message. Restored values
-  call your `on_change` functions at the start, so that the app matches the window.
+- **Saving:** only widgets with an `objectName` are saved; the others are skipped without a message. Each name needs to be
+  unique: if two settings share one, only one value is saved, and the log warns at the start. Restored values call your
+  `on_change` functions at the start, so that the app matches the window.
+- **"Recently used" and "Important"** list only widgets with an `objectName` in the sidebar. Your own `ValueWidget` needs
+  a `make_copy`, see `ColorField` in `demo.py`. After adding settings later, call `window.watch_settings()`.
 - **`set()` never calls `on_change`**, unlike the setters of Qt. Use `set_and_trigger()` for that. Fields that you type
   in call it on Enter or when they lose the focus, not on every key.
 - **The mouse wheel** scrolls the sidebar and never changes a field in it.
@@ -170,6 +184,51 @@ def analyze(self) -> None:
 
 `run_once` is in `threads.py`. For work that repeats, use `LoopThread` as in the app above.
 
+## Keep the PC awake
+
+These two are in `pyapp_api`, so that apps without a window have them too. For a measurement that starts and ends with
+buttons, enter and close `keep_awake` yourself, both in the GUI thread:
+
+```py
+def start(self) -> None:
+    self.awake = contextlib.ExitStack()
+    self.awake.enter_context(pyapp_api.keep_awake(display=True))  # no sleep, screen on
+
+
+def stop(self) -> None:
+    self.awake.close()  # Windows may sleep again
+```
+
+`pyapp_api.on_battery()` tells whether the computer runs on its battery, e.g. to redraw a plot less often. Ask again
+every few seconds with a `QTimer`.
+
+## Save files safely
+
+```py
+with SafeFiles(folder / "scan.csv", folder / "scan.png") as files:  # from files.py
+    data, picture = files.drafts  # write to these
+    data.write_text(text)
+    pixmap.save(str(picture))
+self.status.setText(f"Saved {files.paths[0].name}")
+```
+
+After an error in the block there are no new files. If a name is taken, both files get the same number, e.g.
+`scan_0.csv` and `scan_0.png`. `overwrite=True` replaces them instead.
+
+## Find out why the window hangs
+
+```py
+window.show()
+recorder = FreezeRecorder()  # from freeze_recorder.py
+recorder.start()
+exit_code = app.exec()
+recorder.stop()
+return exit_code
+```
+
+If the window does not respond for 2 s, the console and the log of the launcher list what each thread was doing. The
+usual fix is to move the slow step into `run_once`.
+
 ## Add tabs
 
 ```py
@@ -181,6 +240,43 @@ right = Qt.DockWidgetArea.RightDockWidgetArea
 self.workspace.add_tab("fit", "Fit", self.fit_plot, area=right)  # beside the others
 self.main_widget = self.workspace
 ```
+
+## Test your window
+
+This file, `code/tests/test_window.py`, tries the whole window without showing it. It takes a few seconds and needs
+`pytest`, which `run-tests` adds if `code/pyproject.toml` has a `[tool.pytest.ini_options]` section:
+
+```py
+import pytest
+from main import MainWindow
+from pyapp.DONT_CHANGE.toolkit.testing import WINDOW_CHECKS, check_window
+
+
+@pytest.mark.parametrize("check", WINDOW_CHECKS)
+def test_window(check: str) -> None:
+    check_window(
+        lambda open_profile: MainWindow(open_profile=open_profile), checks=[check]
+    )
+```
+
+`MainWindow` must pass `open_profile` on to `SidebarWindow`, so that the test does not touch your saved settings:
+
+```py
+def __init__(self, open_profile=pyapp_api.open_user_state) -> None:
+    super().__init__(title="My App", open_profile=open_profile)
+```
+
+| Check | What it finds |
+| --- | --- |
+| `start` | Parts that open as a window of their own for a moment |
+| `contents` | Errors when a tab or section opens |
+| `themes` | Texts and icons that disappear after a change between light and dark |
+| `small_screen` | A window too large for 1920 x 1080 at 200 % scaling, and texts that are cut off there |
+| `saved` | Settings without a name, two with the same name, and values that change at the next start |
+| `memory` | Widgets and threads that stay after the window is closed |
+
+`ignore=["name"]` leaves out what you do on purpose. It does not replace a look at the real window: Windows draws some
+things differently.
 
 ## Change a widget
 

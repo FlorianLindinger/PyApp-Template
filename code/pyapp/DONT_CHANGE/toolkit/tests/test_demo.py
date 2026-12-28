@@ -6,6 +6,8 @@ import ast
 import re
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QApplication, QDockWidget, QPlainTextEdit, QPushButton
@@ -13,15 +15,22 @@ from PySide6.QtWidgets import QApplication, QDockWidget, QPlainTextEdit, QPushBu
 from .. import demo
 from ..buttons import Button
 from ..choices import Dropdown
-from .helpers import run_events_until
+from ..testing import WINDOW_CHECKS, check_window, run_events_until
 from .test_readme import FOLDER, table_of_parts
 
 # Nothing to see: for saving, other processes and values shared between threads.
 NOT_IN_THE_DEMO = {
     "GuiStateStore",
+    "ImportantSettings",  # made by SidebarWindow
+    "RecentSettings",  # made by SidebarWindow
     "Sidebar",  # made by SidebarWindow
     "OutputTerminal",  # made by SidebarWindow
     "WatchedValue",
+    "MemoryProfile",  # for tests, like the next four
+    "check_lazy_imports",
+    "check_window",
+    "run_events_for",
+    "run_events_until",
     "call_by_name",
     "clean_sys_path",
     "prepare_worker_process",
@@ -35,7 +44,12 @@ def test_the_demo_uses_every_part_in_the_readme():
     assert table_of_parts().keys() - used - NOT_IN_THE_DEMO == set()
 
 
-def test_the_demo_runs(qapp: QApplication, caplog: pytest.LogCaptureFixture):
+def test_the_demo_runs(
+    qapp: QApplication,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
     window = demo.DemoWindow()
     window.show()
     try:
@@ -48,6 +62,16 @@ def test_the_demo_runs(qapp: QApplication, caplog: pytest.LogCaptureFixture):
         for name in ("Information", "Problem", "Warning", "Hide what a library prints"):
             buttons[name].widget.click()
         assert "The signal is too high" in caplog.text
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+        window_part = demo.files_and_freezes(window)
+        saving = {b.widget.text(): b for b in window_part.findChildren(Button)}
+        saving["Save two files that belong together"].widget.click()
+        saving["Save two files that belong together"].widget.click()
+        assert "Saved scan_0.csv and scan_0.txt" in caplog.text
+        saving["Fail while saving"].widget.click()
+        assert "Not saved: The disk is full" in caplog.text
+        assert len(list((tmp_path / "Toolkit demo").iterdir())) == 4
+
         slow = buttons["Start a slow task"]
         slow.widget.click()
         assert not slow.widget.isEnabled()
@@ -59,6 +83,11 @@ def test_the_demo_runs(qapp: QApplication, caplog: pytest.LogCaptureFixture):
     finally:
         window.close()
     assert not [record for record in caplog.records if record.exc_info]
+
+
+@pytest.mark.parametrize("check", WINDOW_CHECKS)
+def test_the_window_of_the_demo(check: str):
+    check_window(lambda _open_profile: demo.DemoWindow(), checks=[check])
 
 
 def test_the_demo_runs_as_a_file():

@@ -15,6 +15,7 @@ HELPERS = {
     "SavedProfile",
     "blend_colors",
     "block_widget_signals",
+    "copy_appearance",
     "decode_object",
     "decode_value",
     "disguise_as_print",

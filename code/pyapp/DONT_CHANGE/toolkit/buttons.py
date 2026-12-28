@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFileDialog, QLineEdit, QPushButton, QWidget
 from .base import (
     ValueWidget,
     blend_colors,
+    copy_appearance,
     place_label,
     refresh_widget_style,
 )
@@ -86,6 +87,21 @@ class Button(QWidget):
     def start_running_appearance(self, text: str | None = None) -> None:
         self.set_running_appearance(text=text)
 
+    def make_copy(self, _label: str) -> Button:
+        """A second button for the same action, for "Important"."""
+        label = self.label.text() if self.label is not None else ""
+        return Button(self.widget.click, self.widget.text(), label)
+
+    def refresh_copy(self, copy: QWidget) -> None:
+        """Bring a button from `make_copy` up to date with this one."""
+        if not isinstance(copy, Button):
+            return
+        copy_appearance(self, self.widget, copy, copy.widget)
+        if copy.widget.text() != self.widget.text():
+            copy.widget.setText(self.widget.text())
+        if copy.widget.styleSheet() != self.widget.styleSheet():
+            copy.widget.setStyleSheet(self.widget.styleSheet())
+
 
 class FilePathSelector(ValueWidget[str, QPushButton]):
     """A path field with a button that opens a file dialog.
@@ -133,9 +149,10 @@ class FilePathSelector(ValueWidget[str, QPushButton]):
             trigger_on_restored_state=trigger_on_restored_state,
         )
 
-        self._mode = mode
+        self._mode: Literal["open", "save", "folder"] = mode
         self._file_filter = file_filter
         self._dialog_title = label
+        self._box_pos = box_pos
         self.trigger_function = on_change
         self._committed = ""
 
@@ -177,6 +194,21 @@ class FilePathSelector(ValueWidget[str, QPushButton]):
 
     def get(self) -> str:
         return self.path_box.text()
+
+    def is_being_edited(self) -> bool:
+        return self.get() != self._committed
+
+    def make_copy(self, label: str) -> FilePathSelector:
+        return FilePathSelector(
+            self.set_and_trigger,
+            self.get(),
+            label,
+            self._box_pos,
+            self.path_box.isReadOnly(),
+            self.path_box.placeholderText(),
+            mode=self._mode,
+            file_filter=self._file_filter,
+        )
 
 
 # --- Private helpers ---

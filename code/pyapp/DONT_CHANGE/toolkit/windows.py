@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import ClassVar
 
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from .base import refresh_widget_style
+from .recent_settings import ImportantSettings, RecentSettings
 from .saved_profile import SavedProfile
 from .sidebar import Sidebar
 from .splitters import horizontal_splitter, vertical_splitter
@@ -59,6 +60,11 @@ class SidebarWindow(QMainWindow):
         nothing is saved.
     add_output_terminal
         Show printed messages below the sidebar.
+    recent_settings
+        Show copies of this many last changed settings on top of the sidebar; 0: none.
+    important_settings
+        Show copies of the settings with these object names on top of the sidebar, until the user
+        chooses others; ``[]`` starts with none, None leaves out the section.
     """
 
     state_store_type: ClassVar[type[GuiStateStore]] = GuiStateStore
@@ -74,6 +80,8 @@ class SidebarWindow(QMainWindow):
         default_sidebar_expanded_state: bool = True,
         open_profile: Callable[[], SavedProfile | None] | None = None,
         add_output_terminal: bool = True,
+        recent_settings: int = 0,
+        important_settings: Iterable[str] | None = None,
     ) -> None:
         # Qt sends theme and layout events from inside __init__ already
         self._theme_event_types = {
@@ -85,11 +93,13 @@ class SidebarWindow(QMainWindow):
         self._title_widget: QWidget | None = None
         self._bottom_widget: QWidget | None = None
         super().__init__()
+        self._styled_palette = self.palette()  # the colors the widgets are made with
         self.resize(int(default_width), int(default_height))
 
         self.gui_state = self.state_store_type(open_profile or _no_profile, self)
         # restore after the subclass __init__, once its widgets exist
         QTimer.singleShot(0, self.gui_state.restore_state)
+        QTimer.singleShot(0, self, self.watch_settings)
 
         self.setWindowTitle(title)
         if icon_path is not None:
@@ -121,6 +131,21 @@ class SidebarWindow(QMainWindow):
             start_width=default_sidebar_width,
             max_width=sidebar_max_width,
         )
+        self.recent_settings: RecentSettings | None = None
+        self.important_settings: ImportantSettings | None = None
+        copies: list[QWidget] = []
+        if important_settings is not None:
+            self.important_settings = ImportantSettings(
+                self.gui_state, important_settings
+            )
+            copies.append(self.important_settings.section)
+        if recent_settings:
+            self.recent_settings = RecentSettings(self.gui_state, recent_settings)
+            copies.append(self.recent_settings.section)
+        if copies:
+            self.sidebar.add(*copies)
+            self.sidebar.set_unsearched(*copies)
+
         # title bar: sidebar toggle button (no stretch) + title widget (stretch 1)
         self.title_bar_layout = QHBoxLayout()
         self.title_bar_layout.setSpacing(0)
@@ -203,6 +228,16 @@ class SidebarWindow(QMainWindow):
         if widget is not None:
             self.frame_layout.addWidget(widget)
 
+    def watch_settings(self) -> None:
+        """Let "Recently used" and "Important" find the settings in the sidebar.
+
+        It runs once at the start. Call it again after adding settings later.
+        """
+        content = self.sidebar.widget()
+        for copies in (self.important_settings, self.recent_settings):
+            if copies is not None and content is not None:
+                copies.watch(content)
+
     def set_banner_colors(self, background: str, foreground: str) -> None:
         style = (
             "QLabel { "
@@ -235,13 +270,15 @@ class SidebarWindow(QMainWindow):
         return result
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        self.sidebar.search.clear()  # save the sections as they are without search
-        self.gui_state.save_state()
-        for thread in self.threads:
-            thread.quit()
-        if self.output_terminal is not None:
-            self.output_terminal.close()
-        event.accept()
+        try:
+            self.sidebar.search.clear()  # save the sections as they are without search
+            self.gui_state.save_state()
+        finally:
+            for thread in self.threads:
+                thread.quit()
+            if self.output_terminal is not None:
+                self.output_terminal.close()
+            event.accept()
 
     def _queue_theme_refresh(self) -> None:
         if self._theme_refresh_pending:
@@ -252,6 +289,9 @@ class SidebarWindow(QMainWindow):
     def _apply_theme_refresh(self) -> None:
         self._theme_refresh_pending = False
         _repair_check_mark_colors(self)
+        if self.palette() == self._styled_palette:
+            return  # e.g. at the start: restyling every widget would only take time
+        self._styled_palette = self.palette()
         for widget in (self, *self.findChildren(QWidget)):
             refresh_widget_style(widget)
 

@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 from PySide6.QtCore import QEvent
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QLabel
 
 from ..image_window import ImageWindow
+from ..testing import run_events_for, run_events_until
 from ..windows import SidebarWindow
-from .helpers import run_events_for, run_events_until
 
 
 class Window(ImageWindow):
@@ -40,6 +42,23 @@ def test_each_new_image_is_shown_once(qapp: QApplication):
         run_events_until(lambda count=count: len(window.shown) == count)
         run_events_for(0.05)
     assert [id(image) for image in window.shown] == [id(image) for image in images]
+    window.close()
+
+
+def test_it_takes_every_parameter_of_a_sidebar_window(qapp: QApplication):
+    def parameters(window: type[SidebarWindow]) -> dict[str, object]:
+        found = inspect.signature(window.__init__).parameters
+        return {name: parameter.default for name, parameter in found.items()}
+
+    own, expected = parameters(ImageWindow), parameters(SidebarWindow)
+    assert {name: own.get(name) for name in expected} == expected
+
+    class NoImage(ImageWindow):
+        def get_image(self) -> None:
+            return None
+
+    window = NoImage(QLabel(), recent_settings=5, important_settings=["gain"])
+    assert window.recent_settings is not None and window.important_settings is not None
     window.close()
 
 
@@ -81,10 +100,13 @@ def test_a_theme_change_refreshes_the_widgets_once(
 ):
     window = Window()
     run_events_for(0.05)
+    dark = QPalette(window.palette())
+    dark.setColor(QPalette.ColorRole.Window, QColor("#102030"))
     refreshed: list[object] = []
     monkeypatch.setattr(
         f"{SidebarWindow.__module__}.refresh_widget_style", refreshed.append
     )
+    window.setPalette(dark)
     for _ in range(3):
         QApplication.sendEvent(window, QEvent(QEvent.Type.ThemeChange))
     run_events_for(0.05)
