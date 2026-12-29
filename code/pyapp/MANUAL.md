@@ -653,11 +653,11 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | `terminal_text_color`<br>`"F"` | Set the console text color. `"F"` is bright white. |
 | `windows_terminal_tab_color`<br>`"#3B78FF"` | Set the Windows Terminal tab color. |
 | `terminal_opacity`<br>`None` | Set native terminal opacity, for example `0.8` for 80%. |
-| `always_on_top`<br>`False` | Keep the native terminal above other windows. |
+| `terminal_always_on_top`<br>`False` | Keep the native terminal above other windows. |
 | `bring_to_front_on_first_print`<br>`False` | Restore the classic console or browser on the first output. |
 | `have_running_animation_in_taskbar`<br>`False` | Show a moving progress indicator while the app runs. |
-| `allow_minimize`<br>`True` | Allow minimizing the classic console. `False` removes the button and blocks the menu command. |
-| `allow_maximize`<br>`True` | Allow maximizing the classic console, in the same way. |
+| `terminal_allow_minimize`<br>`True` | Allow minimizing the classic console. `False` removes the button and blocks the menu command. |
+| `terminal_allow_maximize`<br>`True` | Allow maximizing the classic console, in the same way. |
 | `confirm_on_close`<br>`"close"` | Use `"block"` for the classic console or `"prompt"` or `"hide"` for a browser tab. `"hide"` keeps the app running. |
 | `browser_terminal_address`<br>`""` | Choose a local address and port or leave automatic. Keep the generated link and its key private. |
 
@@ -832,8 +832,8 @@ What the short comments in `developer_settings.py` leave out. Settings that need
 - **Long lines** wrap at the edge of the window. The browser terminal's **Wrap lines** switch turns that off for wide
   tables: it then scrolls up to 1,000 columns. The browser remembers the user's choice.
 - **`bring_to_front_on_first_print`** does not work in Windows Terminal, and Windows may refuse to change the focus.
-- **`always_on_top`** does not take the keyboard focus repeatedly. Windows Terminal draws its own window buttons, so
-  `allow_minimize` and `allow_maximize` do not apply there.
+- **`terminal_always_on_top`** does not take the keyboard focus repeatedly. Windows Terminal draws its own window buttons, so
+  `terminal_allow_minimize` and `terminal_allow_maximize` do not apply there.
 - **`confirm_on_close`**: the browser asks only after somebody used the page, also on reload, and can suppress the
   question. Closing a native console cannot be cancelled. The setting does not change `"close"` in `on_success` and
   `on_failure`, Ctrl+C, Stop or Task Manager.

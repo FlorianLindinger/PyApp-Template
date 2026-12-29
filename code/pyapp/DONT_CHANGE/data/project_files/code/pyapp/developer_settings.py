@@ -214,7 +214,7 @@ on_ctrl_c = []
 # The X of the app's first window (and Alt+F4) hides it in the system tray instead of closing the app.
 # Its tray icon restores it; Stop still ends the app.
 close_app_window_to_tray = False
-# Keep the app's windows above other windows; always_on_top does the same for the terminal. The jump list's
+# Keep the app's windows above other windows; terminal_always_on_top does the same for the terminal. The jump list's
 # "always_on_top" switches it too, and its last choice on this PC wins over these settings.
 app_window_always_on_top = False
 # Title bar of the app's windows: "dark", "light", "windows" (follows Windows' app mode), or "" to leave it.
@@ -485,11 +485,11 @@ windows_terminal_tab_color = "#3B78FF"
 # None keeps the terminal's default.
 terminal_opacity = None
 # Keep the native terminal above other windows; app_window_always_on_top does the same for the app's own windows.
-always_on_top = False
+terminal_always_on_top = False
 # Classic console only. False removes the button and blocks the command in the window's menu.
 # Windows may gray out a single button instead of removing it.
-allow_minimize = True
-allow_maximize = True
+terminal_allow_minimize = True
+terminal_allow_maximize = True
 
 # --- Closing a running terminal or tab ---
 #   "close"   end the program (all terminals)

@@ -16,7 +16,7 @@ wrapping fits the viewport, while off uses a horizontally scrollable 1,000-colum
 resized together). Longer lines still wrap at 1,000 columns.
 Redirected files/pipes and the full text saved in logs are not reformatted.
 
-`allow_minimize=False` disables the normal conhost minimize route and removes its button. Tray replacement observes an actual minimized window; it does not
+`terminal_allow_minimize=False` disables the normal conhost minimize route and removes its button. Tray replacement observes an actual minimized window; it does not
 override those restrictions or turn browser hide into native minimize-to-tray.
 
 ## Native transitions

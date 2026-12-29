@@ -135,7 +135,7 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `close_app_window_to_tray` | `False` | The X of the app's first window (and Alt+F4) hides it in the system tray instead of closing the app. Its tray icon restores it; Stop still ends the app. |
-| `app_window_always_on_top` | `False` | Keep the app's windows above other windows; always_on_top does the same for the terminal. The jump list's "always_on_top" switches it too, and its last choice on this PC wins over these settings. |
+| `app_window_always_on_top` | `False` | Keep the app's windows above other windows; terminal_always_on_top does the same for the terminal. The jump list's "always_on_top" switches it too, and its last choice on this PC wins over these settings. |
 | `app_window_title_bar` | `"dark"` | Title bar of the app's windows: "dark", "light", "windows" (follows Windows' app mode), or "" to leave it. |
 
 ## Terminal host
@@ -299,9 +299,9 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 | `have_running_animation_in_taskbar` | `False` | Show a moving bar on the taskbar button while the program runs (activity, not a percentage). Without a terminal it goes on the app's own windows. |
 | `windows_terminal_tab_color` | `"#3B78FF"` | Windows Terminal only: tab bar color, e.g. "#3B78FF". "" for Windows default. |
 | `terminal_opacity` | `None` | Opacity of the native terminal window, text included: 1 = opaque, 0.8 = 80%; more than 0 and at most 1. None keeps the terminal's default. |
-| `always_on_top` | `False` | Keep the native terminal above other windows; app_window_always_on_top does the same for the app's own windows. |
-| `allow_minimize` | `True` | Classic console only. False removes the button and blocks the command in the window's menu. Windows may gray out a single button instead of removing it. |
-| `allow_maximize` | `True` | See `allow_minimize`. |
+| `terminal_always_on_top` | `False` | Keep the native terminal above other windows; app_window_always_on_top does the same for the app's own windows. |
+| `terminal_allow_minimize` | `True` | Classic console only. False removes the button and blocks the command in the window's menu. Windows may gray out a single button instead of removing it. |
+| `terminal_allow_maximize` | `True` | See `terminal_allow_minimize`. |
 
 ## Closing a running terminal or tab
 

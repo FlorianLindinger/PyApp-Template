@@ -98,6 +98,9 @@ BOOLEANS = (
     "keep_display_awake",
     "icon_symbol_tile",
     "generate_batch_shortcuts_for_args_launch",
+    "terminal_always_on_top",
+    "terminal_allow_minimize",
+    "terminal_allow_maximize",
     "allow_minimize",
     "allow_maximize",
     "highlight_on_success",
@@ -140,17 +143,28 @@ OLDER_SETTINGS: Dict[str, object] = {
     "crash_log_path": "..\\..\\crash logs\\crash_log_%Y-%m-%d_%H-%M-%S.txt",
     "log_path_is_relative_to_start_folder_if_relative": False,
     "crash_log_path_is_relative_to_start_folder_if_relative": False,
-    # Replaced by start_window, working_directory, allow_minimize / allow_maximize and start_with_windows
+    # Replaced by start_window, working_directory, RENAMED_SWITCHES and start_with_windows
     # (apply_merged_settings).
     "start_minimized": False,
     "start_maximized": False,
     "use_shortcut_start_folder": False,
     "hide_minimize_button": False,
     "hide_maximize_button": False,
+    "allow_minimize": True,
+    "allow_maximize": True,
+    "always_on_top": False,
     "windows_startup_launch_mode": "terminal",
     # No effect: the crash window always offers to copy the report, and terminals always wrap long lines.
     "crash_report_copy_button": True,
     "wrap_terminal_output": True,
+}
+# {older switch: (its value that was not the default, the setting that replaced it, its value then)}
+RENAMED_SWITCHES = {
+    "hide_minimize_button": (True, "terminal_allow_minimize", False),
+    "hide_maximize_button": (True, "terminal_allow_maximize", False),
+    "allow_minimize": (False, "terminal_allow_minimize", False),
+    "allow_maximize": (False, "terminal_allow_maximize", False),
+    "always_on_top": (True, "terminal_always_on_top", True),
 }
 # working_directory: the folder Windows starts the shortcut in. Windows forbids < and > in folder names.
 SHORTCUT_START_FOLDER = "<shortcut>"
@@ -462,9 +476,11 @@ def apply_merged_settings(module: Union[ModuleType, SimpleNamespace], filled: Li
             setattr(module, "start_" + state, getattr(module, "start_window", "") == state)
     if getattr(module, "use_shortcut_start_folder", False) is True and not getattr(module, "working_directory", ""):
         vars(module)["working_directory"] = SHORTCUT_START_FOLDER
-    for button in ("minimize", "maximize"):
-        if getattr(module, f"hide_{button}_button", False) is True:
-            setattr(module, "allow_" + button, False)
+    for older, (changed, name, value) in RENAMED_SWITCHES.items():
+        if hasattr(module, older) and name in filled:
+            filled.remove(name)  # no note about the new name either
+        if getattr(module, older, None) is changed:
+            setattr(module, name, value)
     # start_with_windows was True or False, and windows_startup_launch_mode said how.
     at_sign_in = getattr(module, "start_with_windows", None)
     if isinstance(at_sign_in, bool):

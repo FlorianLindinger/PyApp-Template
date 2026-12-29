@@ -414,9 +414,9 @@ def _console_options(s: Union[ModuleType, SimpleNamespace], variant: str) -> Dic
     defaults: Dict[str, Any] = {
         "terminal_title": s.program_name,
         "terminal_opacity": None,
-        "always_on_top": False,
-        "allow_minimize": True,
-        "allow_maximize": True,
+        "terminal_always_on_top": False,
+        "terminal_allow_minimize": True,
+        "terminal_allow_maximize": True,
         "start_maximized": False,
         "have_running_animation_in_taskbar": False,
         "confirm_on_close": "close",

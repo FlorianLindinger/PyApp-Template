@@ -14,13 +14,15 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 - **`developer_settings.py` is easier to read:** Quick start has only the most important settings, the rest is sorted by
   topic, and the comments are shorter. The details are now in the [manual](../MANUAL.md#setting-details). Your own file
   stays as it is.
-- **Fewer settings for the same things.** The old names still work in your file, so you don't need to change anything:
+- **Fewer settings and clearer names.** The old names still work in your file, so you don't need to change anything:
 
   | Old | New |
   | --- | --- |
   | `start_minimized`, `start_maximized` | `start_window = "normal"`, `"minimized"` or `"maximized"` |
   | `use_shortcut_start_folder = True` | `working_directory = "<shortcut>"` |
-  | `hide_minimize_button`, `hide_maximize_button` | `allow_minimize = False`, `allow_maximize = False` |
+  | `hide_minimize_button`, `hide_maximize_button` | `terminal_allow_minimize = False`, `terminal_allow_maximize = False` |
+  | `allow_minimize`, `allow_maximize` | `terminal_allow_minimize`, `terminal_allow_maximize` |
+  | `always_on_top` | `terminal_always_on_top` (`app_window_always_on_top` is for the app's own windows) |
   | `start_with_windows = True`, `windows_startup_launch_mode` | `start_with_windows = "no_terminal"`, `"terminal"` or `"browser"` (`""`: off) |
 
   If you hide a button of the classic console, the command in the window's menu is now blocked too. If you add

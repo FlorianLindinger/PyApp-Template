@@ -941,7 +941,7 @@ class CompletionSettingsTests(unittest.TestCase):
         for name, value in (
             ("highlight_on_failure", "yes"),
             ("taskbar_flash_on_success", 1),
-            ("allow_minimize", None),
+            ("terminal_allow_minimize", None),
             ("have_running_animation_in_taskbar", "yes"),
             ("windows_notification_on_failure", 1),
             ("sound_after_success", None),
@@ -955,7 +955,7 @@ class CompletionSettingsTests(unittest.TestCase):
         self.assertIs(old.have_running_animation_in_taskbar, False)
         self.assertEqual(old.sound_after_success, r"%WINDIR%\Media\notify.wav")
         self.assertEqual(old.title_after_failure, "[Failure] Example {app}")
-        self.assertIs(old.allow_minimize, True)
+        self.assertIs(old.terminal_allow_minimize, True)
 
 
 if __name__ == "__main__":

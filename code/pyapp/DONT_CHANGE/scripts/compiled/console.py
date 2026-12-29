@@ -47,7 +47,7 @@ class ConsoleWindow:
         self.browser = in_browser_terminal()
 
     def prepare(self, on_top: bool) -> None:
-        """Title, colors, window options and banner. ``on_top`` replaces always_on_top."""
+        """Title, colors, window options and banner. ``on_top`` replaces terminal_always_on_top."""
         from .. import console_tools
         from ..banner import print_rows
         from ..desktop import taskbar_status
