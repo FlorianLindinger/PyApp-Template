@@ -359,6 +359,12 @@ def test_fractional_minutes() -> None:
 - [ ] In a disposable copy with sample data, trigger a known error. Can you find the cause
       in the crash report? If you use GitHub for support, open **Report a problem** in
       the taskbar menu and review what it would send. You can cancel before submitting.
+- [ ] **If you share an `.exe`:** it also contains software by others, so say in the README and in the release notes
+      that your license covers only your own code. Read the license messages of `compile-app` too. For example:
+
+      > My App's own code is under the MIT License. The `.exe` also contains Python and other packages, for example
+      > PySide6 (LGPL), under their own licenses. To read them, right-click the app's taskbar button and choose the
+      > last entry.
 - [ ] Choose how to deliver the app. A working Python app can be shared without compiling it.
 
 | Your users | What to do |

@@ -1,7 +1,9 @@
 """Write the license texts of this Python and of every installed package into one file.
 
 Run by compile-app with the app's Python, so it uses only the standard library:
-    python license_texts.py <target file> <folder with texts that packages only name>
+    python license_texts.py <target file> <folder with texts that packages only name> [<address of the app's source>]
+
+It prints a line with LGPL_LINE or GPL_LINE for every package that asks for more than its text.
 """
 
 from __future__ import annotations
@@ -10,19 +12,36 @@ import re
 import sys
 from importlib import metadata
 from pathlib import Path
-from typing import Iterator, List, Set
+from typing import Iterator, List, Set, Tuple
 
 INTRODUCTION = """Licenses of the software in this program
 
 Each package keeps its own license. Some packages are used only while developing the app.
 """
 NAMES = ("LICEN", "COPYING", "NOTICE", "COPYRIGHT")
+LGPL_LINE, GPL_LINE = "LGPL: ", "GPL: "  # what main prints before a package's name, for build_parts.py
+LGPL_TITLE = "Libraries under the GNU Lesser General Public License (LGPL)"
+LGPL_NOTICE = """This program uses these libraries under the LGPL, whose text is in this file:
+
+{libraries}
+
+You may change these libraries and use the program with your own version of them.
+{how}"""
+WITH_SOURCE = "Install your version in the program's source code and build it again: {source}"
+WITHOUT_SOURCE = "Ask the author of the program for what you need."
 
 
-def collect(shared: Path) -> str:
-    """The whole text: Python first, then the packages by name, then texts they only refer to."""
+def collect(shared: Path, source: str = "") -> Tuple[str, List[str], List[str]]:
+    """The license texts, the packages with LGPL code and those that are only under the GPL.
+
+    The text starts with the LGPL notice, then come Python, the packages by name and the texts they
+    only refer to. ``source`` is the address of the app's source code.
+    """
     packages = {item.metadata["Name"]: item for item in metadata.distributions() if item.metadata["Name"]}
-    parts = [INTRODUCTION]
+    parts: List[str] = []
+    libraries: List[str] = []
+    lgpl: List[str] = []
+    gpl: List[str] = []
     python = Path(sys.base_prefix)
     for name in ("LICENSE.txt", "LICENSE"):
         if (python / name).is_file():
@@ -40,8 +59,16 @@ def collect(shared: Path) -> str:
         texts = list(_texts(package))
         short = declared.splitlines()[0][:200] if declared else "see the project's website"
         address = field("Home-page").strip()
+        title = f"{name} {package.version}"
+        asks = copyleft(short if _GPL_FAMILY.search(short) else classifiers)
+        inside = not asks and any(_LGPL_HEADING.search(text) for text in texts)  # e.g. FFmpeg in opencv-python
+        if asks == "LGPL" or inside:
+            lgpl.append(title)
+            libraries.append(f"- {title}{' (parts of it)' if inside else ''}: {_source(package, address)}")
+        elif asks == "GPL":
+            gpl.append(title)
         head = f"License: {short}" + (f"\nWebsite: {address}" if address.startswith("http") else "")
-        parts.append(section(f"{name} {package.version}", "\n\n".join([head, *texts])))
+        parts.append(section(title, "\n\n".join([head, *texts])))
         if not any("GNU GENERAL PUBLIC LICENSE" in text.upper() for text in texts):
             # e.g. PySide6 names the LGPL without including it; the LGPL refers to the GPL.
             match = re.search(r"\b(L?)GPL|(Lesser )?General Public License", declared, re.IGNORECASE)
@@ -50,7 +77,27 @@ def collect(shared: Path) -> str:
                 if match.group(1) or match.group(2):
                     named.add("LGPL-3.0")
     parts += [section(name, _read(shared / f"{name}.txt")) for name in sorted(named)]
-    return "\n".join(parts)
+    if libraries:
+        how = WITH_SOURCE.format(source=source) if source else WITHOUT_SOURCE
+        parts.insert(0, section(LGPL_TITLE, LGPL_NOTICE.format(libraries="\n".join(libraries), how=how)))
+    return "\n".join([INTRODUCTION, *parts]), lgpl, gpl
+
+
+def copyleft(declared: str) -> str:
+    """Which of the two licenses a package leaves you: "GPL", "LGPL" or "" for neither.
+
+    Of several licenses to choose from, the least strict one counts. A paid one does not, and an
+    exception (as for PyInstaller) lifts the GPL.
+    """
+    found: Set[str] = set()
+    for choice in _CHOICES.split(declared):
+        if re.search("commercial|proprietary", choice, re.IGNORECASE):
+            continue
+        if "exception" in choice.lower() or not _GPL_FAMILY.search(choice):
+            found.add("")
+        else:
+            found.add("GPL" if _GPL.search(choice) else "LGPL")
+    return next((kind for kind in ("", "LGPL", "GPL") if kind in found), "")
 
 
 def section(title: str, text: str) -> str:
@@ -59,6 +106,26 @@ def section(title: str, text: str) -> str:
 
 
 # --- Private helpers ---
+
+_GPL = re.compile(r"\bA?GPL|(?<!Lesser )General Public License", re.IGNORECASE)
+_GPL_FAMILY = re.compile(r"\b[AL]?GPL|General Public License", re.IGNORECASE)
+_LGPL_HEADING = re.compile(r"^\s*GNU LESSER GENERAL PUBLIC LICENSE\s*$", re.MULTILINE)
+# Not the "or" of "GPLv2 or later" and "GNU Library or Lesser General Public License".
+_CHOICES = re.compile(
+    r"\s+or\s+(?!\(?(?:any\s+)?(?:later|newer|greater|above|lesser)\b)|;|(?<![:/])/(?!/)", re.IGNORECASE
+)
+
+
+def _source(package: metadata.Distribution, address: str) -> str:
+    """Where to get the package's source code, as far as the package says."""
+    links = {}
+    for link in package.metadata.get_all("Project-URL") or []:
+        label, _, url = str(link).partition(",")
+        links[label.strip().lower()] = url.strip()
+    for label in ("source", "source code", "repository", "code", "github", "homepage"):
+        if links.get(label):
+            return links[label]
+    return address if address.startswith("http") else f"https://pypi.org/project/{package.metadata['Name']}"
 
 
 def _texts(package: metadata.Distribution) -> Iterator[str]:
@@ -81,9 +148,13 @@ def _read(path: Path) -> str:
 
 def main(arguments: List[str]) -> None:
     target, shared = Path(arguments[0]), Path(arguments[1])
-    text = collect(shared)
+    text, lgpl, gpl = collect(shared, arguments[2] if len(arguments) > 2 else "")
     target.write_text(text, encoding="utf-8")
     print(f"License texts of Python and the packages: {len(text) // 1000} kB.")
+    for name in lgpl:
+        print(LGPL_LINE + name)
+    for name in gpl:
+        print(GPL_LINE + name)
 
 
 if __name__ == "__main__":

@@ -701,11 +701,18 @@ def _build(
             )
         if result.returncode:
             raise SetupError(f"{compiler} compilation failed; see the compiler output above.")
+        licenses = build_parts.licenses_to_share(parts, Path(folder), target)
     program = target / (name + ".exe")
     if not program.is_file():
         print()
         raise SetupError(f"The compiler finished without the expected executable: {program}")
     print_build_result(build.preset, compiler, "Windows executable to share", program)
+    if licenses is not None:
+        print()
+        print_warn(
+            f"This program has no taskbar menu that opens its license texts, so {licenses.name} is beside the .exe.\n"
+            "Share both files if a license in it asks for that (most do), unless your app shows the texts."
+        )
     print_build_size(target, build.backend)
     print()
     print_info("Test the build on a Windows PC without Python before sharing it.")

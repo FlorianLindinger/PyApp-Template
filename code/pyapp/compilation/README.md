@@ -443,8 +443,21 @@ the taskbar menu opens them. The file starts with the address of `github_reposit
 license: the `LICENSE` file in the project folder, once you have replaced its placeholder.
 `THIRD_PARTY_NOTICES.md` follows, where you list code and files from others. Then comes the MIT license of
 PyApp-Template, because the program contains its code. Check the result: a
-package without a text is listed with the name of its license only, and some licenses ask for more. For
-example, the LGPL of PySide6 asks you to say that you use it and to let people replace it.
+package without a text is listed with the name of its license only, and some licenses ask for more:
+
+- **LGPL**, for example PySide6 and FFmpeg in `opencv-python`: people must be able to use the program with their own
+  version of the library. `licenses.txt` names these libraries and where to get their source code. With
+  `github_repository` set, it tells people to change the library in your source code and build again, so your source
+  code must be there. If you don't share it, you need another way, such as a build in a folder whose library files
+  can be replaced.
+- **GPL only**, for example PyQt6: you may share a program that contains such a package only under the GPL, with its
+  source code. *compile-app* warns about it and builds anyway.
+
+These are hints from what the packages say about themselves, not legal advice.
+
+If you turn off the taskbar menu (`"jump_list": false`, or all its entries), nothing in the program opens `licenses.txt`. *compile-app* then also
+saves it beside the `.exe` and says so. Share both files if a license asks for its text, as most do, unless your app
+shows the texts itself. GitHub builds add the file to the release as `<name of the .exe>-licenses.txt`.
 
 ## Where your app saves its files
 

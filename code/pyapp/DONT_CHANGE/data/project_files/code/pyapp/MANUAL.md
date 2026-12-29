@@ -54,7 +54,7 @@ in [`developer_settings.py`](developer_settings.py).
 
 - [GitHub releases](#release-your-app): `release-app` sets the version, dates the changelog and creates the tag.
 - [ZIP files](#send-a-zip-without-git) without Git or a GitHub account.
-- [Windows executables](compilation/README.md) with Nuitka or PyInstaller, built on your PC or on GitHub.
+- [Windows executables](compilation/README.md) with Nuitka or PyInstaller, built on your PC or on GitHub, with the license texts of all packages.
 
 **Development**
 

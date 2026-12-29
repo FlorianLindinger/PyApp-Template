@@ -46,7 +46,9 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
     TRAY,
     menu_entries,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.license_texts import INTRODUCTION, section
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized
+from pyapp.DONT_CHANGE.scripts.dev_tools.license_texts import GPL_LINE, INTRODUCTION, LGPL_LINE, section
+from pyapp.DONT_CHANGE.scripts.dev_tools.pyproject_import import is_developer_tool
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOG_NAME, LOG_NAME
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import sanitize_filename
@@ -544,6 +546,16 @@ def _splash_options(parts: Parts, folder: Path, backend: str) -> List[str]:
     return options
 
 
+def licenses_to_share(parts: Parts, folder: Path, target: Path) -> Optional[Path]:
+    """Copy licenses.txt beside the program if its taskbar menu does not open it; None if it does.
+
+    ``folder`` is the one that add_to_build filled, ``target`` the one with the finished program.
+    """
+    if any(address == LICENSES_TARGET for _title, _kind, address, _icon in parts.entries):
+        return None
+    return Path(shutil.copyfile(folder / LICENSES, target / LICENSES))
+
+
 def _licenses(parts: Parts, folder: Path, python: str) -> str:
     """licenses.txt: the app and its license, PyApp-Template's (its code is in the build), Python and the packages."""
     # The file that people open from the taskbar menu also tells them what they have.
@@ -569,20 +581,45 @@ def _licenses(parts: Parts, folder: Path, python: str) -> str:
         xterm = launcher / "browser_terminal" / "web" / "LICENSE-xterm.js.txt"
         sections.append(section("xterm.js", xterm.read_text(encoding="utf-8")))
     collected = folder / "package_licenses.txt"
-    if _write_licenses(collected, python):
+    if _write_licenses(collected, python, parts.github_page):
         sections.append(collected.read_text(encoding="utf-8")[len(INTRODUCTION) :].lstrip("\n"))
     return "\n".join(sections)
 
 
-def _write_licenses(target: Path, python: str) -> bool:
+def _write_licenses(target: Path, python: str, source: str = "") -> bool:
     """Collect the license texts of Python and of every package in the app's environment."""
     worker = Path(__file__).with_name("license_texts.py")
-    command = [python, "-X", "utf8", str(worker), str(target), str(Path(paths.DATA_DIR) / "licenses")]
+    command = [python, "-X", "utf8", str(worker), str(target), str(Path(paths.DATA_DIR) / "licenses"), source]
     # The app's Python runs the launcher's own script.
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)  # noqa: S603
     if result.returncode:
         reason = ((result.stderr or "").strip().splitlines() or ["unknown error"])[-1]
         print_warn(f"The license texts of the packages could not be collected ({reason}).")
         return False
-    print_info(result.stdout.strip())
+    lines = result.stdout.strip().splitlines()
+    for line in lines:
+        if not line.startswith((LGPL_LINE, GPL_LINE)):
+            print_info(line)
+    _explain_copyleft(_named(lines, LGPL_LINE), _named(lines, GPL_LINE), source)
     return True
+
+
+def _named(lines: Sequence[str], start: str) -> List[str]:
+    """The packages in lines that begin with ``start``, without tools that are not part of the program."""
+    found = [line[len(start) :] for line in lines if line.startswith(start)]
+    return [name for name in found if not is_developer_tool(normalized(name.split()[0]))]
+
+
+def _explain_copyleft(lgpl: Sequence[str], gpl: Sequence[str], source: str) -> None:
+    """Tell the developer what the LGPL and GPL packages ask of somebody who shares the program."""
+    if lgpl:
+        print_info(f"With LGPL code: {', '.join(lgpl)}. People must be able to replace these libraries.")
+        if source:
+            print_info(f"licenses.txt sends them to {source}: the app's source code must be there.")
+        else:
+            print_info("Offer them the app's source code (set github_repository) or another way to do that.")
+    if gpl:
+        print_warn(
+            f"Only under the GPL: {', '.join(gpl)}. If the program contains such a package, you may share it only "
+            "under the GPL, with its source code."
+        )

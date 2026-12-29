@@ -42,6 +42,12 @@ from pyapp.DONT_CHANGE.scripts.runtime._pyapp import ExitMode
 from pyapp.DONT_CHANGE.scripts.standalone import app_jump_list, jump_list, power, processes
 
 
+def _add_only_licenses(_parts: build_parts.Parts, folder: Path, *_: object) -> List[str]:
+    """What add_to_build does, without the parts that no test here needs."""
+    (folder / build_parts.LICENSES).write_text("texts", encoding="utf-8")
+    return []
+
+
 class LinuxCompilation(unittest.TestCase):
     def test_menu_preset_choice_by_number_enter_or_cancel(self):
         presets: Dict[str, Dict[str, object]] = {
@@ -852,7 +858,7 @@ class CompilationTools(unittest.TestCase):
                 ), mock.patch.object(
                     compilation, "temporary_compiler", return_value=contextlib.nullcontext({})
                 ), mock.patch.object(compilation, "installed_packages", return_value={}), mock.patch.object(
-                    build_parts, "add_to_build", return_value=[]
+                    build_parts, "add_to_build", side_effect=_add_only_licenses
                 ), mock.patch.object(compilation, "reserve_output"), mock.patch.object(
                     compilation, "_nuitka_uses_zig", return_value=False
                 ), mock.patch.object(compilation.subprocess, "run", side_effect=run), mock.patch(
@@ -865,6 +871,8 @@ class CompilationTools(unittest.TestCase):
                         result = compilation._build(build, s, sys.executable, target, False, replace=False)
                         self.assertEqual(result, program)
                         self.assertIn("--lto=no", commands[-1])
+                        # No taskbar menu opens the texts.
+                        self.assertEqual((target / "licenses.txt").read_text(encoding="utf-8"), "texts")
                         self.assertNotIn("--lto=yes", commands[-1])
                 self.assertEqual(len(commands), builds)
 
@@ -968,7 +976,7 @@ class CompilationTools(unittest.TestCase):
                 ), mock.patch.object(
                     compilation, "temporary_compiler", return_value=contextlib.nullcontext({})
                 ), mock.patch.object(compilation, "installed_packages", return_value={}), mock.patch.object(
-                    build_parts, "add_to_build", return_value=[]
+                    build_parts, "add_to_build", side_effect=_add_only_licenses
                 ), mock.patch.object(compilation, "reserve_output"), mock.patch.object(
                     compilation.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
                 ), contextlib.redirect_stdout(io.StringIO()) as shown:

@@ -4,6 +4,17 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **New: `licenses.txt` in a compiled app names its LGPL libraries**, such as PySide6 or FFmpeg in `opencv-python`, where
+  to get their source code and how to use the program with your own version of them. With `github_repository` set, it
+  sends people to your app's source code. `compile-app` tells you what these libraries ask for.
+- **New: `compile-app` warns about packages that are only under the GPL**, such as PyQt6: a program that contains one may
+  be shared only under the GPL, with its source code. The build continues.
+- **New: without a taskbar menu, `compile-app` saves `licenses.txt` beside the `.exe`** and reminds you to share it,
+  because nothing in the program opens it then. GitHub builds add it to the release. If you compile on GitHub, run
+  Setup and commit the updated workflow file.
+- The [developer checklist](../DEVELOPER_CHECKLIST.md#7-before-you-share-it) has a sentence for your README about the
+  licenses in the `.exe`.
+
 ## 2.5.0 - 2026-12-29
 
 - **New: a monthly GitHub issue with newer package versions.** Add `"updates-monthly"` to `github_actions`, run Setup
