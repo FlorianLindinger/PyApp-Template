@@ -4,6 +4,11 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **`release-app` updates `CITATION.cff`:** if the project has one, the tool sets `version` and `date-released` in the
+  release commit. Before, you had to do it by hand.
+- The [developer checklist](../DEVELOPER_CHECKLIST.md#8-for-each-release) says in which order to build, test, tag and
+  publish an `.exe`, has a place for your app's own steps and explains what to do if a release goes wrong.
+
 - **New: `licenses.txt` in a compiled app names its LGPL libraries**, such as PySide6 or FFmpeg in `opencv-python`, where
   to get their source code and how to use the program with your own version of them. With `github_repository` set, it
   sends people to your app's source code. `compile-app` tells you what these libraries ask for.

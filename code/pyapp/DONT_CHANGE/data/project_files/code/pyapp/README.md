@@ -406,7 +406,7 @@ function that uses it. Modules that open a device or a window while they are imp
 | `report-problem` | Opens the app's configured problem report form with version details. |
 | `request-feature` | Opens the app's configured feature request form. |
 | `check-for-updates` | Checks GitHub for a newer release of the app and prints the result. |
-| `release-app [version]` | Prepares a release: refuses uncommitted changes, sets `app_version` and an empty `github_repository`, dates the `## unreleased` entry in `CHANGELOG.md`, commits both, adds the tag and shows the release text. Before it asks to continue, it lists packages with newer versions for the app's Python. `version` is `patch`, `minor`, `major` or e.g. `1.2.0`. Never pushes. See [Release your app](MANUAL.md#release-your-app). |
+| `release-app [version]` | Prepares a release: refuses uncommitted changes, sets `app_version` and an empty `github_repository`, dates the `## unreleased` entry in `CHANGELOG.md`, updates `version` and `date-released` in an existing `CITATION.cff`, commits these files, adds the tag and shows the release text. Before it asks to continue, it lists packages with newer versions for the app's Python. `version` is `patch`, `minor`, `major` or e.g. `1.2.0`. Never pushes. See [Release your app](MANUAL.md#release-your-app). |
 
 **App checks.** The menu asks for the levels on each run; Enter uses `project`. On the command
 line `project` is the default too:

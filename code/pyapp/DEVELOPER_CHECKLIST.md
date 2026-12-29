@@ -18,6 +18,9 @@ Then [check the code](#5-check-the-code-with-ruff-and-pyrefly),
   - [A DOI with Zenodo](#optional--make-your-app-citable-with-a-doi)
   - [Publishing to PyPI](#optional--publish-a-python-package-on-pypi)
 - [8. For each release](#8-for-each-release)
+  - [With an `.exe`](#if-you-share-an-exe)
+  - [Your app's own steps](#your-apps-own-steps)
+  - [If something goes wrong](#if-something-goes-wrong)
 - [9. Now and then](#9-now-and-then)
 
 ## Find your way around
@@ -522,8 +525,7 @@ repository-code: "https://github.com/your-account/your-repository"
       the DOI after a few minutes. Check the title and authors there.
 - [ ] **5. Show the DOI.** Zenodo gives one DOI for each version and one for all versions. Put the one
       for all versions into your README and into `CITATION.cff` as `doi: 10.5281/zenodo.1234567`.
-- [ ] **For each later release**, change `version` and `date-released` in `CITATION.cff` before you run
-      `release-app`. The tool does not change this file.
+- [ ] **For each later release**, `release-app` sets `version` and `date-released` in `CITATION.cff`.
 
 ### Optional — publish a Python package on PyPI
 
@@ -577,12 +579,43 @@ download page for that tag, with your notes and any extra files you attach.
 - [ ] The tool lists packages with newer versions. To update them first, cancel, run `upgrade`,
       test the app and commit `uv.lock`. Otherwise continue with the recorded versions.
 - [ ] The tool sets `app_version`, fills in an empty `github_repository`, dates the changelog
-      entry, commits the changes and creates a local tag. Check the version and repository,
+      entry, updates the version and date in `CITATION.cff` if you have one, commits the changes and creates a local tag. Check the version and repository,
       then use the push command it shows so the tag reaches GitHub too.
 - [ ] Review the [release notes](DONT_CHANGE/docs/RELEASE_NOTES.md#release-of-an-app) in the
       GitHub release form. Attach any builds you want to share, publish and try the actual
       download on another PC. GitHub's **Source code (zip)** contains the tagged files.
       A locally built `.exe` needs a separate upload.
+
+### If you share an `.exe`
+
+**Test the `.exe` first, tag afterwards.** The tag then marks a commit that you know works:
+
+- [ ] **Merge** your finished work into `main`, if you use branches.
+- [ ] **Build** the `.exe` from that commit with `compile-app`, or on GitHub with
+      **Actions → Compile app → Run workflow**.
+- [ ] **Test** this file with a real task, best on another PC.
+- [ ] **Tag** with `release-app` on the same branch, without other changes in between. It adds one commit with the
+      version. To have the new version inside the tested `.exe` too, set the version and dates by hand before you build.
+      `release-app` then only adds the tag.
+- [ ] **Publish** the tested file. If your GitHub workflow builds every tag, it adds its own `.exe` to the release:
+      start that one once too.
+
+### Your app's own steps
+
+Write down here what only your app needs, so that nothing depends on your memory.
+`update-launcher` does not change this file. For example:
+
+- [ ] Test with the real device.
+- [ ] Renew the pictures in the README after a visible change.
+- [ ] Update other places that name the version.
+
+### If something goes wrong
+
+- **A check is red on GitHub:** open it, read the first error, fix it and push again. Do not release before it is green.
+- **The version or text is wrong, and the tag is not pushed yet:** delete the tag with `git tag -d v1.2.0`, commit the
+  correction and run `release-app` again.
+- **The release is already public:** leave its tag and files as they are, because people may have downloaded them.
+  Fix the problem and publish the next patch version, such as `1.2.1`.
 
 ## 9. Now and then
 

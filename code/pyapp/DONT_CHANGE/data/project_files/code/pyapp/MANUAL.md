@@ -306,8 +306,8 @@ To show a demo without adding it to every download, follow the optional guide to
 2. Double-click [`code/pyapp/Open Developer Tools Menu.cmd`](Open%20Developer%20Tools%20Menu.cmd).
    Type `release-app` and choose a version such as `1.0.0`.
 3. Review the proposed changes. On confirmation, the tool sets `app_version`, fills in a blank
-   `github_repository` when it can detect your GitHub project, dates the changelog entry and
-   commits both files. It creates a **tag**, such as `v1.0.0`, that identifies that exact commit.
+   `github_repository` when it can detect your GitHub project, dates the changelog entry,
+   updates `CITATION.cff` if you have one and commits these files. It creates a **tag**, such as `v1.0.0`, that identifies that exact commit.
    Everything is still local.
 4. Run the push command the tool shows. Then let it open the GitHub release form, check the
    tag and release text, and publish. If you enabled [GitHub builds](compilation/README.md#building-on-github-with-proof-of-origin),
