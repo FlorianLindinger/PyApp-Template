@@ -5,6 +5,8 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+- **Sidebar sections slide open and closed** when you click them, and `animations_enabled` in `base.py` tells whether
+  Windows allows animations. Without them, sections open at once.
 - **Lists fade in** on Windows. With Qt's own animation, an empty list showed for a moment, so that lists seemed to open
   twice. Without animations in Windows, they open at once.
 - New: `PopupComboBox` in `choices.py`. Use it instead of `QComboBox` in your own widgets for the same fade. It also

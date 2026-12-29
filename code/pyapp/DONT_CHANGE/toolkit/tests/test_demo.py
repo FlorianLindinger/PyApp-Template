@@ -27,6 +27,7 @@ NOT_IN_THE_DEMO = {
     "OutputTerminal",  # made by SidebarWindow
     "PopupComboBox",  # inside Dropdown and SourceDropdown
     "WatchedValue",
+    "animations_enabled",
     "MemoryProfile",  # for tests, like the next four
     "check_lazy_imports",
     "check_window",

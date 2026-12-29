@@ -50,6 +50,7 @@ one explains its parameters, and `demo.py` has an example.
 | Your own list box; use it instead of `QComboBox` | `PopupComboBox` | `choices.py` |
 | A table with one choice per row | `ChoiceRow` below a `ChoiceHeader` | `choices.py` |
 | Your own input that is saved like these | `ValueWidget` | `base.py` |
+| Whether Windows allows animations, for your own | `animations_enabled` | `base.py` |
 | **Other controls and dialogs** | | |
 | A button that shows that its action still runs | `Button` | `buttons.py` |
 | A compact row of controls that moves what does not fit into a menu | `ScrollingRow`, `ButtonsOrMenu` | `toolbar.py` |
