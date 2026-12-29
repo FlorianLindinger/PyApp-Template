@@ -268,7 +268,7 @@ After `os._exit()` or a crash of the interpreter no actions run.
 ### Console window
 
 A console build that opens its own window (a double-click, a shortcut or the taskbar menu) looks and ends like a normal
-start in the terminal: colors, title, banner, `wrap_terminal_output`, `confirm_on_close`, the caption buttons,
+start in the terminal: colors, title, banner, `confirm_on_close`, the caption buttons,
 `always_on_top`, `terminal_opacity` and the taskbar animation. At the end it shows the result and stays open until
 Enter, unless `on_success`, `on_failure` or `on_ctrl_c` contains `close`.
 

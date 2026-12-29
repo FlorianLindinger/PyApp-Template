@@ -297,7 +297,6 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 | --- | --- | --- |
 | `bring_to_front_on_first_print` | `False` | Bring the classic console/browser terminal forward on the app's first output (once). Hidden starts stay hidden. |
 | `have_running_animation_in_taskbar` | `False` | Show a moving bar on the taskbar button while the program runs (activity, not a percentage). Without a terminal it goes on the app's own windows. |
-| `wrap_terminal_output` | `True` | Wrap long output lines. False: characters at the right edge may be overwritten; the browser terminal scrolls instead and has its own switch. Log files keep the full output. |
 | `windows_terminal_tab_color` | `"#3B78FF"` | Windows Terminal only: tab bar color, e.g. "#3B78FF". "" for Windows default. |
 | `terminal_opacity` | `None` | Opacity of the native terminal window, text included: 1 = opaque, 0.8 = 80%; more than 0 and at most 1. None keeps the terminal's default. |
 | `always_on_top` | `False` | Keep the native terminal above other windows; app_window_always_on_top does the same for the app's own windows. |

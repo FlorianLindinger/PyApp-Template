@@ -98,7 +98,6 @@ BOOLEANS = (
     "keep_display_awake",
     "icon_symbol_tile",
     "generate_batch_shortcuts_for_args_launch",
-    "wrap_terminal_output",
     "allow_minimize",
     "allow_maximize",
     "highlight_on_success",
@@ -149,7 +148,9 @@ OLDER_SETTINGS: Dict[str, object] = {
     "hide_minimize_button": False,
     "hide_maximize_button": False,
     "windows_startup_launch_mode": "terminal",
-    "crash_report_copy_button": True,  # no effect: the crash window always offers to copy the report
+    # No effect: the crash window always offers to copy the report, and terminals always wrap long lines.
+    "crash_report_copy_button": True,
+    "wrap_terminal_output": True,
 }
 # working_directory: the folder Windows starts the shortcut in. Windows forbids < and > in folder names.
 SHORTCUT_START_FOLDER = "<shortcut>"

@@ -85,16 +85,6 @@ class NativeWindow(unittest.TestCase):
                 "user = ctypes.WinDLL('user32'); "
                 "user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]; "
                 "assert user.GetWindowLongW(hwnd, -20) & 8, 'conhost is not topmost'; "
-                "from pyapp.DONT_CHANGE.scripts.console_tools import set_terminal_wrap; "
-                "kernel = ctypes.WinDLL('kernel32'); kernel.GetStdHandle.restype = wintypes.HANDLE; "
-                "handle = kernel.GetStdHandle(-11); before = wintypes.DWORD(); "
-                "kernel.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]; "
-                "assert kernel.GetConsoleMode(handle, ctypes.byref(before)); "
-                "set_terminal_wrap(False); after = wintypes.DWORD(); "
-                "assert kernel.GetConsoleMode(handle, ctypes.byref(after)); "
-                "assert not after.value & 2 and after.value & ~2 == before.value & ~2; "
-                "set_terminal_wrap(True); assert kernel.GetConsoleMode(handle, ctypes.byref(after)); "
-                "assert after.value & 2 and after.value & ~2 == before.value & ~2; "
                 f"Path({str(result)!r}).write_text('configured', encoding='utf-8')"
             )
             startup = subprocess.STARTUPINFO()

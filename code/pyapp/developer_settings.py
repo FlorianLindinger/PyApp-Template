@@ -479,9 +479,6 @@ bring_to_front_on_first_print = False
 # Show a moving bar on the taskbar button while the program runs (activity, not a percentage).
 # Without a terminal it goes on the app's own windows.
 have_running_animation_in_taskbar = False
-# Wrap long output lines. False: characters at the right edge may be overwritten; the browser terminal scrolls
-# instead and has its own switch. Log files keep the full output.
-wrap_terminal_output = True
 # Windows Terminal only: tab bar color, e.g. "#3B78FF". "" for Windows default.
 windows_terminal_tab_color = "#3B78FF"
 # Opacity of the native terminal window, text included: 1 = opaque, 0.8 = 80%; more than 0 and at most 1.

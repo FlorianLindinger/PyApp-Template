@@ -656,7 +656,6 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | `always_on_top`<br>`False` | Keep the native terminal above other windows. |
 | `bring_to_front_on_first_print`<br>`False` | Restore the classic console or browser on the first output. |
 | `have_running_animation_in_taskbar`<br>`False` | Show a moving progress indicator while the app runs. |
-| `wrap_terminal_output`<br>`True` | Wrap long lines. The browser terminal also has a live wrap switch. |
 | `allow_minimize`<br>`True` | Allow minimizing the classic console. `False` removes the button and blocks the menu command. |
 | `allow_maximize`<br>`True` | Allow maximizing the classic console, in the same way. |
 | `confirm_on_close`<br>`"close"` | Use `"block"` for the classic console or `"prompt"` or `"hide"` for a browser tab. `"hide"` keeps the app running. |
@@ -830,8 +829,8 @@ What the short comments in `developer_settings.py` leave out. Settings that need
 
 #### Terminals
 
-- **`wrap_terminal_output`** is the default of the browser terminal's **Wrap lines** switch. Without wrapping it scrolls
-  up to 1,000 columns. The browser remembers the user's choice.
+- **Long lines** wrap at the edge of the window. The browser terminal's **Wrap lines** switch turns that off for wide
+  tables: it then scrolls up to 1,000 columns. The browser remembers the user's choice.
 - **`bring_to_front_on_first_print`** does not work in Windows Terminal, and Windows may refuse to change the focus.
 - **`always_on_top`** does not take the keyboard focus repeatedly. Windows Terminal draws its own window buttons, so
   `allow_minimize` and `allow_maximize` do not apply there.

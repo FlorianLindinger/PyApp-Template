@@ -56,7 +56,6 @@ class ConsoleWindow:
         steps: Sequence[Callable[[], object]] = (
             lambda: self._window_options(on_top),
             lambda: console_tools.set_terminal_colors(s.colors),
-            lambda: None if self.browser else console_tools.set_terminal_wrap(s.wrap_terminal_output),
             lambda: console_tools.set_terminal_title(s.terminal_title),
             lambda: print_rows(s.banner, s.program_name, s.below_banner) if s.banner else None,
             lambda: None if self.browser else taskbar_status.start(s),

@@ -413,7 +413,6 @@ def _console_options(s: Union[ModuleType, SimpleNamespace], variant: str) -> Dic
 
     defaults: Dict[str, Any] = {
         "terminal_title": s.program_name,
-        "wrap_terminal_output": True,
         "terminal_opacity": None,
         "always_on_top": False,
         "allow_minimize": True,

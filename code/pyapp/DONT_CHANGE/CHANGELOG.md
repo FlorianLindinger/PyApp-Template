@@ -28,6 +28,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 - **The crash window always offers to copy the report.** `crash_report_copy_button` has no effect and can be deleted.
   The copied report has no variable values. Home folders, e-mail addresses, the names of the PC and the user, and
   recognized passwords and keys are replaced.
+- **Terminals always wrap long lines.** `wrap_terminal_output` has no effect and can be deleted. With `False`, the end of
+  a long line was not readable in Windows Terminal and the classic console. For wide tables, use the browser terminal and
+  turn off its **Wrap lines** switch.
 - **The leak check on GitHub is faster for apps with many commits:** it checks the current files and only the new
   commits. It still checks the whole history on its first run, after its rules change and when you start it by hand. A
   leak that is only in old commits is therefore reported once, not on every push. Run Setup and commit the changed

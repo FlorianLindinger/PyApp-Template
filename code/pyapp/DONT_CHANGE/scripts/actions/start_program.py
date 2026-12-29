@@ -228,7 +228,6 @@ def browser_command(
     config = {
         "start_maximized": getattr(s, "start_maximized", False),
         "confirm_on_close": s.confirm_on_close,
-        "wrap_output": s.wrap_terminal_output,
         "prefix_controls": True,
         "title": s.terminal_title,
         "info": info,
