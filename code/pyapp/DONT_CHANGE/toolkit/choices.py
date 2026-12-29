@@ -9,6 +9,7 @@ from typing import Optional
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -244,10 +245,24 @@ class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
             self.widget.setItemText(self.widget.currentIndex(), self.describe(value))
 
     def refresh_if_open(self) -> None:
-        """Show new entries in the open list."""
-        if self.widget.view().isVisible():
+        """Show new entries in the open list; without any, the list stays as it is."""
+        if not self.widget.view().isVisible():
+            return
+        shown = [
+            (self.widget.itemData(index), self.widget.itemText(index))
+            for index in range(1, self.widget.count())
+        ]
+        if self._current_entries() == shown:
+            return
+        # opened again for its new size, but it must not drop down a second time
+        effect = Qt.UIEffect.UI_AnimateCombo
+        animated = QApplication.isEffectEnabled(effect)
+        QApplication.setEffectEnabled(effect, False)
+        try:
             self.widget.hidePopup()
             self.widget.showPopup()
+        finally:
+            QApplication.setEffectEnabled(effect, animated)
 
     def make_copy(self, label: str) -> SourceDropdown:
         copy = SourceDropdown(
@@ -275,14 +290,20 @@ class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
             log.exception("Could not list the entries")
             return []
 
-    def _list_entries(self) -> None:
-        """Fill the list with the current entries (when it opens)."""
+    def _current_entries(self) -> list[tuple[str, str]]:
+        """The entries now, with the selected one even if it is gone."""
         current = self.get()
-        entries = self._entries()  # slow: the old entries stay meanwhile
+        entries = self._entries()
         if current and current not in dict(entries):
             # dropping the selection would make the copies of this setting reset the
             # open list
             entries.append((current, self._describe(current)))
+        return entries
+
+    def _list_entries(self) -> None:
+        """Fill the list with the current entries (when it opens)."""
+        current = self.get()
+        entries = self._current_entries()  # slow: the old entries stay meanwhile
         self.widget.blockSignals(True)
         self.widget.clear()
         self.widget.addItem(self.empty_text, "")

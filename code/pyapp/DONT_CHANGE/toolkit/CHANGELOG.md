@@ -5,6 +5,9 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+- `SourceDropdown.refresh_if_open` leaves an open list alone when its entries are the same, and shows new ones without
+  dropping down a second time.
+
 ## 2.5.0 - 2026-12-29
 
 - `check_window` no longer reports a text as cut off by chance if it changed right before the check, for example a live

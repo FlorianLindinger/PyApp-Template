@@ -99,6 +99,35 @@ def test_source_dropdown_keeps_a_choice_that_is_not_listed_any_more(
     assert dropdown.get() == "a" and "Could not list the entries" in caplog.text
 
 
+def test_an_open_source_list_opens_again_only_for_new_entries_and_without_animation(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+):
+    entries = [("a", "Camera A")]
+    dropdown = SourceDropdown(lambda: entries, empty_text="None")
+    effect = Qt.UIEffect.UI_AnimateCombo
+    before = QApplication.isEffectEnabled(effect)
+    dropdown.show()
+    dropdown.widget.showPopup()
+    animated: list[bool] = []
+    show_popup = dropdown.widget.showPopup
+
+    def note_popup() -> None:
+        animated.append(QApplication.isEffectEnabled(effect))
+        show_popup()
+
+    monkeypatch.setattr(dropdown.widget, "showPopup", note_popup)
+    dropdown.refresh_if_open()
+    assert animated == []
+    entries.append(("b", "Camera B"))
+    dropdown.refresh_if_open()
+    assert animated == [False]
+    assert dropdown.widget.count() == 3
+    assert QApplication.isEffectEnabled(effect) == before
+    dropdown.widget.hidePopup()
+    dropdown.refresh_if_open()
+    assert animated == [False]
+
+
 def test_source_dropdown_describes_an_entry_without_listing(qapp: QApplication):
     state = {"a": "Camera A"}
 
