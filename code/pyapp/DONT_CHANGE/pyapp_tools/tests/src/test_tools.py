@@ -23,6 +23,7 @@ from typing import List, Set, Tuple
 from unittest import mock
 
 from project_location import DONT_CHANGE
+from pyapp.DONT_CHANGE.scripts import config
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
     import _git
@@ -257,6 +258,13 @@ class CleanWindowsTests(unittest.TestCase):
             names += re.findall(r'^ +(?:steps\.)?run\(\s*"([\w-]+)", (?!.*needed=True)', text, re.MULTILINE)
             names += re.findall(r'^ +run\(\n +"([\w-]+)",$', text, re.MULTILINE)
         self.assertCountEqual(set(names), windows_tool.STEPS)
+
+    def test_the_guest_checks_append_no_settings_by_an_older_name(self):
+        # The project's file already sets the new name, which wins: the appended older one would do nothing.
+        older = "|".join([*config.RENAMED_SETTINGS, *config.RENAMED_SWITCHES])
+        for script in Path(windows_tool.__file__).parent.glob("windows_*"):
+            found = re.findall(rf"(?:\\n|'|\"|echo )({older}) *=", script.read_text(encoding="utf-8"))
+            self.assertEqual(found, [], script.name)
 
     def test_a_failed_guest_names_the_checks_their_evidence_and_the_command_to_repeat_them(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:

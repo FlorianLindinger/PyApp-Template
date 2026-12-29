@@ -189,7 +189,8 @@ def package_recovery(project: Path, marker: Path, output: Path) -> None:
     marker.unlink(missing_ok=True)
     script.write_bytes(b"import colorama\n" + original_script)
     settings.write_bytes(
-        original_settings + b'\nuse_classic_terminal = True\ntitle_after_failure = "PyApp missing package probe"\n'
+        original_settings
+        + b'\nuse_classic_terminal = True\nterminal_title_after_failure = "PyApp missing package probe"\n'
     )
     try:
         # The first run fails on import and cannot write the existing probe's marker.
