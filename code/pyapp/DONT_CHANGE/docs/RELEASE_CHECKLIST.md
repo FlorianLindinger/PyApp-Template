@@ -40,8 +40,7 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
 - [ ] Commit the intended files. Record `git rev-parse HEAD` and `git status --short`.
   Run the release checks from a clean checkout of that commit, so local preferences cannot
   affect the evidence. Keep experimental settings changes in a disposable copy.
-- [ ] Set `$env:PYAPP_STARTUP_BASELINE` to the last release's `windows\online\startup.json`
-  on the same VM if available. For the first release save the measured baseline.
+- [ ] Run `git fetch --tags`: the Windows test compares the startup time with the newest version tag.
 - [ ] Run `& $releasePython "$releaseTools\check_all.py"` and save the complete HTML report
   directory. Require no failed or omitted stages.
   This includes Ruff lint/format, strict Pyrefly, repository/leak/changelog checks, regressions,

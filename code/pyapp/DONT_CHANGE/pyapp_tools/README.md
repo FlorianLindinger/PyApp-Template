@@ -109,8 +109,7 @@ still fails the check, but independent versions and builds continue.
 `check_all` and `check_slow` first run the quick checks one after the other. Then the long ones run side
 by side: as many as fit into the free memory (3 GB stay free) and the processors. Their output is
 in the logs; the window shows what starts and ends. Use `--one-at-a-time` to run them one after the
-other. With `PYAPP_STARTUP_BASELINE` set, the Windows guest runs without other checks beside it, so
-its startup time stays comparable.
+other.
 
 On GitHub, the run's summary page shows the result on each Python, the failed tests with their
 reasons and which other check failed (`src/_github_summary.py`).
@@ -125,8 +124,14 @@ new report and works for `check_slow.bat`, too.
 | Nothing changed: same commit, same uncommitted changes | The checks that failed or did not run. Passed results and their logs are taken over and marked "earlier run". Of the Windows VMs only the failed ones run. | A complete run |
 | The code changed | The same checks. The others are listed as "not repeated". | Exit code 2, incomplete. `--failed` again then runs the others. |
 
-Results are not taken over if the code changed while the checks ran, if Pyrefly warnings were allowed then and are not
-now, or, for Windows, if `PYAPP_STARTUP_BASELINE` is another one.
+Results are not taken over if the code changed while the checks ran, or if Pyrefly warnings were allowed then and are not
+now.
+
+### Windows Defender blocks a test program
+
+Windows Defender sometimes takes the unsigned programs of the compilation checks for a virus. Such a check is listed as
+"blocked by Windows Defender" with the name of the alarm, not as "failed". It is not passed either, because the rest of it
+did not run: repeat it with `--failed`.
 
 ### Using the PC during the checks
 
@@ -268,7 +273,8 @@ the `Automated-Testing` snapshot. Steps 2 to 6 below are then done.
 When Hyper-V is on (Memory integrity, WSL 2 or Docker), VirtualBox runs on top of it ("NEM" in the
 VM's `VBox.log`). Guests are slower then and have frozen during tests: the test reports "The guest
 froze" after three minutes without a change on the guest's screen, keeps its evidence in
-`<mode>-froze` and starts a new guest once. Windows 10 then even stops while it starts if it has two
+`<mode>-froze` (`-froze-2`, ...) and starts a new guest: up to three times if the tests had not begun, because the
+launcher cannot be the reason then, and once after a freeze during the tests. Windows 10 then even stops while it starts if it has two
 processors, so its VM has one (`-Processors` changes that).
 
 **1. Prepare the host**
@@ -487,11 +493,12 @@ The guest's files (`results.txt`, one text per step, a screenshot) are in the pr
 report under `windows\company`. Not covered: Windows Defender Application Control, a proxy that asks for a
 password, and companies that also block batch files, where the launcher cannot start.
 
-The median of three warm GUI starts must be at most 30 seconds. Save
-`windows\online\startup.json` with each release. For comparison set
-`$env:PYAPP_STARTUP_BASELINE` to the absolute path of the previous release's file on the
-same VM. The allowed increase is the larger of 25% and 0.5 seconds. Without a baseline
-the log says that only the absolute limit ran.
+The check `startup-time` starts a small app 10 times with this launcher and 10 times with the last release (the newest
+version tag), in turn in the same guest, so whatever slows the PC down hits both. All times are in
+`online\startup.json`. It fails if the median is more than 30 seconds, or if the new version is clearly slower: its median
+by more than 0.2 seconds and 10%, and its start the slower one in at least 81% of all pairs. By chance that happens about
+once in 100 tests. Without version tags only the 30 seconds count, and the log says so. To measure only this:
+`test_clean_windows.bat --vm PyApp-Windows11 --steps startup-time`.
 
 A full versioned release defers the VM test until the new ZIP is ready. Failure restores
 the version, changelog and compatibility baseline and keeps any previous ZIP. A standalone

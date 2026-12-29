@@ -36,6 +36,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from unittest import mock
 
 import _background
+import _defender
 import _ui
 from _hidden_desktop import hidden, is_hidden
 from _paths import CODE_DIR, DONT_CHANGE_DIR, VENV_PYTHON
@@ -432,7 +433,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if not arguments.parity_only:
                     results += [(backend, check, result) for check, result in _check_console_program(app)]
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-                results.append((backend, "build", f"failed: {error}"))
+                results.append((backend, "build", _problem(app, error)))
             finally:
                 app.clean_up()
     _ui.heading("Result")
@@ -441,8 +442,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         [(backend, title, _ui.check_result(result)) for backend, title, result in results],
     )
     _ui.blank_line()
-    if any(result != "passed" for _, _, result in results):
-        _ui.error("Compiled apps do not work as documented.")
+    problems = [result for _, _, result in results if result != "passed"]
+    if any(result.startswith(_defender.BLOCKED) for result in problems):
+        _ui.warn(_defender.EXPLANATION)
+    if problems:
+        blocked = all(result.startswith(_defender.BLOCKED) for result in problems)
+        _ui.error("Not tested completely." if blocked else "Compiled apps do not work as documented.")
         return 1
     if arguments.parity_only:
         _ui.success("Settings, GUI profile and compiled lifecycle checks passed.")
@@ -452,6 +457,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 # --- Private helpers ---
+
+
+def _problem(app: _App, error: BaseException) -> str:
+    """The result of a check that ended with this error."""
+    return _defender.describe(f"failed: {error}", app.work, error)
 
 
 class _App:
@@ -656,7 +666,7 @@ def _check(app: _App, parity_only: bool) -> List[Tuple[str, str]]:
             check(app)
             results.append((title, "passed"))
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-            results.append((title, f"failed: {error}"))
+            results.append((title, _problem(app, error)))
     return results
 
 
@@ -958,10 +968,10 @@ def _check_console_program(windowed: _App) -> List[Tuple[str, str]]:
                 check(app)
                 results.append((title, "passed"))
             except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-                results.append((title, f"failed: {error}"))
+                results.append((title, _problem(app, error)))
         return results
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        return [("console build", f"failed: {error}")]
+        return [("console build", _problem(app, error))]
     finally:
         app.clean_up()
 

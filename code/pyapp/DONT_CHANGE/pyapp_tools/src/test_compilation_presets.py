@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 import _background
+import _defender
 import _parallel
 import _ui
 from _hidden_desktop import hidden
@@ -159,7 +160,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                                 else tempfile.TemporaryDirectory(dir=work)
                             )
                             with target as directory:
-                                return _test_preset(name, builds[name], script, Path(directory) / name, env)
+                                output = Path(directory) / name
+                                try:
+                                    row = _test_preset(name, builds[name], script, output, env)
+                                except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                                    return [name, "", _defender.describe(f"failed: {error}", output, error)]
+                                if row[-1] != "passed":
+                                    row[-1] = _defender.describe(row[-1], output)
+                                return row
                         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                             return [name, "", f"failed: {error}"]
 
@@ -172,18 +180,24 @@ def main(argv: Optional[List[str]] = None) -> int:
                     )
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 results.extend([name, "", f"compiler unavailable: {error}"] for name in names)
+
+    def blocked(result: str) -> bool:
+        return result.startswith(_defender.BLOCKED)
+
     _ui.heading("Result")
     _ui.table(
         ("preset", "build", "result"),
         [
-            (name, seconds, _ui.check_result(result if result == "passed" else f"FAILED: {result}"))
+            (name, seconds, _ui.check_result(result if result == "passed" or blocked(result) else f"FAILED: {result}"))
             for name, seconds, result in results
         ],
     )
     _ui.blank_line()
     failed = [name for name, _, result in results if result != "passed"]
+    if any(blocked(result) for _, _, result in results):
+        _ui.warn(_defender.EXPLANATION)
     if failed:
-        _ui.error("Failed: " + ", ".join(failed))
+        _ui.error("Failed or blocked: " + ", ".join(failed))
         return 1
     _ui.success("Every preset builds and its program starts.")
     return 0
