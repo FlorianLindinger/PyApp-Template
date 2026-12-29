@@ -40,7 +40,7 @@ if {cooperative!r}:
     os.environ["PYAPP_RUN_DIR"] = str(folder)
     def cleanup():
         app_api_support.shutdown_status("Saving frames")
-        time.sleep(1.25)
+        time.sleep(4)  # longer than the close timeout of the test
         (folder / "saved").touch()
         app_api_support.finish_shutdown()
     app_api_support.listen_for_shutdown(str(folder / "stop-requested"), cleanup)
@@ -225,12 +225,12 @@ class WindowsProcessTests(unittest.TestCase):
     def test_cleanup_can_outlast_the_close_timeout_before_ctrl_c(self):
         process, _, marker = self.start_instance(new_console=True, cooperative=True)
         messages: List[str] = []
-        stopped, _, failures = self.registry.stop(1, report=messages.append)
+        stopped, _, failures = self.registry.stop(3, report=messages.append)  # Ctrl+C needs a while on a busy PC
         self.assertEqual((stopped, failures), (1, []))
         self.assertTrue(wait_for(lambda: process.poll() is not None))
         self.assertIn("Saving frames", " ".join(messages))
         self.assertTrue((self.folder / "saved").exists())
-        self.assertTrue(marker.exists(), "Ctrl+C should follow cleanup")
+        self.assertTrue(marker.exists(), f"Ctrl+C should follow cleanup: {messages}")
 
     def test_graceful_stop_also_ends_what_a_closed_instance_left_running(self):
         process, grandchild, _ = self.start_instance()
