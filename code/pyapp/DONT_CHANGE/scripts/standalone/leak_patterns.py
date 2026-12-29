@@ -11,7 +11,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
-from typing import Iterable, List, Set, Tuple
+from typing import Iterable, List, Match, Set, Tuple
 
 SECRET_PATTERNS = (
     ("Private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
@@ -141,7 +141,7 @@ def _without_personal_data(text: str) -> str:
     return _IPV6.sub(_ip_replacement, _IPV4.sub(_ip_replacement, text))
 
 
-def _ip_replacement(match: re.Match[str]) -> str:
+def _ip_replacement(match: Match[str]) -> str:
     """<ip>, or the text itself if it is no address or one that every PC has, such as 127.0.0.1."""
     try:
         address = ipaddress.ip_address(match[0].partition("%")[0])
