@@ -32,6 +32,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   commits. It still checks the whole history on its first run, after its rules change and when you start it by hand. A
   leak that is only in old commits is therefore reported once, not on every push. Run Setup and commit the changed
   workflow.
+- **Fixed: app updates no longer treat other line endings as your users' changes.** This happened if you shared your app
+  as a ZIP of your own folder: its text files can have other line endings than the ZIP from GitHub. The update then
+  listed files nobody had changed and kept files that the new version had removed.
 
 ## 2.4.0 - 2026-12-28
 
