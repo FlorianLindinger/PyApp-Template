@@ -324,14 +324,16 @@ def save_and_open_variables(report: Dict[str, Any], crash_log: Optional[str] = N
 def shareable_report(report: Dict[str, Any]) -> str:
     """The report as plain text for sending to the developer: no variable values, no colors.
 
-    With the versions, and cleaned of secrets and personal data like pyapp_api.report_issue's text.
+    With the versions, and cleaned of secrets, personal data and what the app hides, like pyapp_api.report_issue's text.
     """
     from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import clean_text
 
     s = settings()
     lines = render({**report, "variables": []}, colors=False, date_format=paths.CRASH_REPORT_DATE_FORMAT)
     system = "\n".join(f"{label}: {value}" for label, value in _crash_system_lines(s, report).items())
-    return clean_text(f"{s.program_name} crashed.\n\n" + "\n".join(lines).strip() + "\n\n" + system + "\n")
+    return clean_text(
+        f"{s.program_name} crashed.\n\n" + "\n".join(lines).strip() + "\n\n" + system + "\n", report.get("hidden") or ()
+    )
 
 
 def issue_form_url(s: Any, report: Dict[str, Any], template: bool = False) -> str:
@@ -347,12 +349,13 @@ def issue_form_url(s: Any, report: Dict[str, Any], template: bool = False) -> st
         Report to PyApp-Template itself instead, for an error in the launcher's own code.
     """
     from pyapp.DONT_CHANGE.scripts.github import issues
+    from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import clean_text
 
     fields = {
         issues.VERSION_FIELD: issues.version_line(_crash_system_lines(s, report)),
         "log": shareable_report(report),  # last: shortened first when the address gets too long
     }
-    title = error_summary(report, limit=1000)  # new_issue_url cleans it before it is shortened
+    title = clean_text(error_summary(report, limit=1000), report.get("hidden") or ())  # before it is shortened
     return (
         issues.template_issue_url("bug", title, fields) if template else issues.new_issue_url(s, "bug", title, fields)
     )

@@ -207,6 +207,7 @@ PROTECTED_APP_API_NAMES = [
     "open_log",
     "open_settings",
     "report_issue",
+    "hide_in_reports",
     "set_title",
     "message_box",
     "ask_yes_no",

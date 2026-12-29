@@ -866,8 +866,20 @@ in your editor.
 
 A separate [`_variables.txt` file](DONT_CHANGE/README.md#exporting-traceback-variables)
 can contain private values. The launcher saves snapshots up to 1 MB automatically and offers
-to save larger ones. Keep that file private. If **Report a problem** is available, review
-the proposed text before submitting it.
+to save larger ones. Keep that file private.
+
+**Sharing a report:** the crash window can copy the report or fill it into the issue form. This text has no variable
+values. Home folders, the names of the PC and the user, e-mail and IP addresses, and recognized passwords and keys are
+replaced. An app can hide more, for example a customer's name:
+
+```python
+import pyapp_api
+
+pyapp_api.hide_in_reports("Example GmbH")
+```
+
+Other private text can remain, for example in file names or error messages. Read the text before you send it. The logs
+and crash logs on the PC are not changed.
 
 ### More help
 

@@ -30,6 +30,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 - **The crash window always offers to copy the report.** `crash_report_copy_button` has no effect and can be deleted.
   The copied report has no variable values. Home folders, e-mail addresses, the names of the PC and the user, and
   recognized passwords and keys are replaced.
+- **Shared reports hide more:** also IP addresses and passwords without quotes, such as `password=...`. For what only your
+  app knows, such as customer names, call `pyapp_api.hide_in_reports("Example GmbH")`. This applies to the copied crash
+  report, the issue form and `report_issue()`. Logs and crash logs on the PC stay complete.
 - **Terminals always wrap long lines.** `wrap_terminal_output` has no effect and can be deleted. With `False`, the end of
   a long line was not readable in Windows Terminal and the classic console. For wide tables, use the browser terminal and
   turn off its **Wrap lines** switch.

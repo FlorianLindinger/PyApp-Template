@@ -715,6 +715,27 @@ class CrashSharingTests(unittest.TestCase):
         self.assertNotIn("bob", text)
         self.assertIn(f"&{issues.VERSION_FIELD}=App: Example {{app}} 1.2.0, Launcher: PyApp-Template", url)
 
+    def test_what_the_app_hides_reaches_the_crash_window_in_the_report(self):
+        from pyapp.DONT_CHANGE.scripts.runtime import _pyapp
+        from pyapp.DONT_CHANGE.scripts.standalone import leak_patterns
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "report.json")
+            with mock.patch.object(leak_patterns, "HIDDEN", {"Example GmbH"}):  # in the app's process
+                try:
+                    raise ValueError("no file for Example GmbH")
+                except ValueError as error:
+                    _pyapp.save_report(error, __file__, path)
+            report = json.loads(Path(path).read_text(encoding="utf-8"))
+        s = settings(github_repository="you/app")
+        with mock.patch.object(leak_patterns, "HIDDEN", set()), mock.patch.object(
+            process_exit, "settings", return_value=s
+        ):  # in the launcher's process
+            shared = [process_exit.shareable_report(report), unquote(process_exit.issue_form_url(s, report))]
+        for text in shared:
+            self.assertIn("no file for <hidden>", text)
+            self.assertNotIn("Example GmbH", text)
+
     def test_the_title_of_an_issue_is_cleaned_before_it_is_shortened(self):
         report = crash_report()
         path = "C:\\Users\\" + "First Last" + "\\app\\"
