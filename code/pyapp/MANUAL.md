@@ -552,8 +552,7 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | `instance_policy`<br>`"allow"` | Choose `"allow"`, `"focus"`, `"prevent"`, `"replace"` or `"ask"` when the app is already running. |
 | `show_splash_screen_for_no_terminal_start`<br>`True` | Show the app name and icon while preparing a launch without a terminal. |
 | `splash_screen_messages`<br>`["Built with PyApp-Template launcher"]` | Rotate through these messages, one per splash screen. |
-| `start_with_windows`<br>`False` | Start the app when the user signs in. Run Setup to apply. |
-| `windows_startup_launch_mode`<br>`"terminal"` | Choose `"terminal"`, `"no_terminal"` or `"browser"` for sign-in. |
+| `start_with_windows`<br>`""` | Start the app when the user signs in: `"no_terminal"`, `"terminal"` or `"browser"`. `""` does not start it. Run Setup to apply. |
 | `start_window`<br>`"normal"` | Choose `"normal"`, `"minimized"` (also skips the splash) or `"maximized"`. |
 | `prevent_sleep`<br>`False` | Ask Windows to prevent idle sleep while the app runs. |
 | `keep_display_awake`<br>`False` | Ask Windows to keep the display on while the app runs. |
@@ -568,7 +567,6 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | `github_repository`<br>`""` | Set `"owner/repository"` so ZIP copies can find releases. An empty value can use a Git checkout’s `origin`. |
 | `problem_reports`<br>`True` | Offer a prefilled problem report when a destination is available. |
 | `feature_requests`<br>`True` | Offer a feature request form for the configured project. |
-| `crash_report_copy_button`<br>`True` | Let users copy a crash report from the failure window. |
 | `issue_log_lines`<br>`300` | Limit recent output available to `report_issue()`. Use `0` to omit it. |
 | `check_for_app_updates`<br>`True` | Enable background notices and taskbar update actions for a versioned app. |
 | `keep_on_update`<br>`[]` | List paths or patterns from the project root to protect during app updates. |

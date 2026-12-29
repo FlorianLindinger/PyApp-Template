@@ -802,14 +802,13 @@ class CrashSharingTests(unittest.TestCase):
         from pyapp.DONT_CHANGE.scripts.github import issues
 
         variables = ["open_variables", "copy_variables"]
-        for copy, issue, expected in (
-            (True, "", [*variables, "copy_report"]),  # no git remote found
-            (False, "", variables),
-            (True, "https://example.org/new", [*variables, "copy_report", "issue"]),
-            (True, "you/app", [*variables, "copy_report", "issue"]),
+        for issue, expected in (
+            ("", [*variables, "copy_report"]),  # no git remote found
+            ("https://example.org/new", [*variables, "copy_report", "issue"]),
+            ("you/app", [*variables, "copy_report", "issue"]),
         ):
-            s = settings(crash_report_copy_button=copy, github_repository=issue)
-            with self.subTest(copy=copy, issue=issue), mock.patch.object(
+            s = settings(github_repository=issue)
+            with self.subTest(issue=issue), mock.patch.object(
                 process_exit, "settings", return_value=s
             ), mock.patch.object(issues, "detected_repository", return_value=""), mock.patch.object(
                 process_exit, "_launch", ("conhost", "")

@@ -85,10 +85,9 @@ show_splash_screen_for_no_terminal_start = True
 splash_screen_messages = [
     "Built with PyApp-Template launcher",
 ]
-# Start automatically when this Windows user signs in. Run Setup to apply.
-start_with_windows = False
-# How to start at sign-in: "no_terminal", "terminal" or "browser".
-windows_startup_launch_mode = "terminal"
+# Start automatically when this Windows user signs in: "no_terminal", "terminal" or "browser". "" to not start.
+# Run Setup to apply.
+start_with_windows = ""
 # How the window starts: "normal", "minimized" or "maximized". Without a terminal, this is for the app's first window.
 start_window = "normal"
 
@@ -336,8 +335,6 @@ test_python_versions: List[str] = []
 app_check_exclude_folders: List[str] = []
 
 # --- Problem reports and launcher updates ---
-# The crash window offers to copy the report. It has paths and the error message, but no variable values.
-crash_report_copy_button = True
 # How many of the app's last printed lines pyapp_api.report_issue() can include, cleaned of secrets and
 # personal data. Kept in memory only, also when logs are off. 0: none.
 issue_log_lines = 300

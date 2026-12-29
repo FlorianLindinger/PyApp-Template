@@ -253,7 +253,7 @@ These settings also apply to compiled Windows apps:
 | --- | --- |
 | `restart_after_crash` | A second process watches the program and starts it again after 3 seconds. The crash message appears only after the last attempt. |
 | `prevent_sleep`, `keep_display_awake` | As in folder launches |
-| `start_with_windows` | Registered at each start of the program, so it follows a moved `.exe`; removed by a build without the setting and by `pyapp_api.uninstall()`. `windows_startup_launch_mode` does not apply. |
+| `start_with_windows` | Registered at each start of the program, so it follows a moved `.exe`; removed by a build without the setting and by `pyapp_api.uninstall()`. Every value except `""` starts the program the same way. |
 | `execution_timeout_seconds` | The program is asked to close, ended after `stop_timeout_seconds` if necessary, and counts as failed. It is not started again. |
 | `working_directory` | Relative to the folder of the `.exe`. With `""` or `"<shortcut>"`, the program starts in the folder Windows chooses. An absolute folder must exist on every PC, otherwise the program shows a message and ends. |
 | `on_success`, `on_failure`, `on_ctrl_c` | `sound`, `notify`, `open_log` and `open_crash_log`; in console and browser builds also `close`, `flash`, `highlight` and `to_front` for the [program's own window](#console-window) |

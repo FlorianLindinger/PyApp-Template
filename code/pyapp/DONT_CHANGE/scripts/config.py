@@ -32,6 +32,7 @@ BOOTSTRAP_SETTINGS = (
 
 CHOICES = {
     "keyboard_interrupt_action": ("interrupt", "ignore", "confirm"),
+    "start_with_windows": ("", "no_terminal", "terminal", "browser"),
     "windows_startup_launch_mode": ("no_terminal", "terminal", "browser"),
     "confirm_on_close": ("prompt", "block", "close", "hide"),
     "traceback_link_editor": ("vscode", "cursor", "pycharm", ""),
@@ -97,7 +98,6 @@ BOOLEANS = (
     "keep_display_awake",
     "icon_symbol_tile",
     "generate_batch_shortcuts_for_args_launch",
-    "start_with_windows",
     "wrap_terminal_output",
     "allow_minimize",
     "allow_maximize",
@@ -123,7 +123,6 @@ BOOLEANS = (
     "enable_log_for_no_terminal_start",
     "enable_crash_log",
     "open_crash_log_after_failure",
-    "crash_report_copy_button",
     "check_for_launcher_updates",
     "check_for_app_updates",
     "problem_reports",
@@ -142,12 +141,15 @@ OLDER_SETTINGS: Dict[str, object] = {
     "crash_log_path": "..\\..\\crash logs\\crash_log_%Y-%m-%d_%H-%M-%S.txt",
     "log_path_is_relative_to_start_folder_if_relative": False,
     "crash_log_path_is_relative_to_start_folder_if_relative": False,
-    # Replaced by start_window, working_directory and allow_minimize / allow_maximize (apply_merged_settings).
+    # Replaced by start_window, working_directory, allow_minimize / allow_maximize and start_with_windows
+    # (apply_merged_settings).
     "start_minimized": False,
     "start_maximized": False,
     "use_shortcut_start_folder": False,
     "hide_minimize_button": False,
     "hide_maximize_button": False,
+    "windows_startup_launch_mode": "terminal",
+    "crash_report_copy_button": True,  # no effect: the crash window always offers to copy the report
 }
 # working_directory: the folder Windows starts the shortcut in. Windows forbids < and > in folder names.
 SHORTCUT_START_FOLDER = "<shortcut>"
@@ -462,6 +464,13 @@ def apply_merged_settings(module: Union[ModuleType, SimpleNamespace], filled: Li
     for button in ("minimize", "maximize"):
         if getattr(module, f"hide_{button}_button", False) is True:
             setattr(module, "allow_" + button, False)
+    # start_with_windows was True or False, and windows_startup_launch_mode said how.
+    at_sign_in = getattr(module, "start_with_windows", None)
+    if isinstance(at_sign_in, bool):
+        mode = getattr(module, "windows_startup_launch_mode", "terminal")
+        if mode not in CHOICES["windows_startup_launch_mode"]:
+            mode = "terminal"  # validate() reports the unknown mode
+        vars(module)["start_with_windows"] = mode if at_sign_in else ""
 
 
 def apply_event_actions(module: Union[ModuleType, SimpleNamespace], filled: List[str]) -> None:

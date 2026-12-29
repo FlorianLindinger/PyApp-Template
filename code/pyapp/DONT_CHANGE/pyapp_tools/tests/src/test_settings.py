@@ -51,6 +51,7 @@ class ValidationTests(unittest.TestCase):
             ("after_interpreter_crash_script", None),
             ("keyboard_interrupt_action", "block"),
             ("start_with_windows", 1),
+            ("start_with_windows", "gui"),
             ("show_splash_screen_for_no_terminal_start", "yes"),
             ("show_program_name_banner", "yes"),
             ("splash_screen_messages", "Loading"),
@@ -682,6 +683,11 @@ class DefaultsTests(unittest.TestCase):
             ("hide_minimize_button = True", "allow_minimize", False),
             ("hide_maximize_button = True", "allow_maximize", False),
             ("hide_minimize_button = False", "allow_minimize", True),
+            ("start_with_windows = False", "start_with_windows", ""),
+            ('start_with_windows = False\nwindows_startup_launch_mode = "browser"', "start_with_windows", ""),
+            ("start_with_windows = True", "start_with_windows", "terminal"),
+            ('start_with_windows = True\nwindows_startup_launch_mode = "browser"', "start_with_windows", "browser"),
+            ('start_with_windows = "no_terminal"', "start_with_windows", "no_terminal"),
         )
         for lines, name, expected in cases:
             with self.subTest(lines=lines), support.temporary_settings(lambda text, own=lines: older(text) + own) as (

@@ -206,7 +206,6 @@ def setting_action(name: str) -> str:
         "start_menu_shortcuts",
         "desktop_shortcuts",
         "generate_batch_shortcuts_for_args_launch",
-        "windows_startup_launch_mode",
         "start_with_windows",
         "user_settings_path",
         "open_folder_path",

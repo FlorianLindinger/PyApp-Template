@@ -389,7 +389,7 @@ def _options(s: Union[ModuleType, SimpleNamespace], logs: bool, variant: str = "
         "restart_after_crash": getattr(s, "restart_after_crash", 0),
         "prevent_sleep": getattr(s, "prevent_sleep", False),
         "keep_display_awake": getattr(s, "keep_display_awake", False),
-        "start_with_windows": getattr(s, "start_with_windows", False),
+        "start_with_windows": bool(getattr(s, "start_with_windows", "")),
         "tray_notification": getattr(s, "notify_when_hidden_in_tray", True),
         "execution_timeout_seconds": getattr(s, "execution_timeout_seconds", None),
         # A compiled app always starts in the folder Windows chose.

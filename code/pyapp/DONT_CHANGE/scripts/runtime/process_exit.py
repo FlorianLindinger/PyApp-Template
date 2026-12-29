@@ -381,7 +381,7 @@ def crash_options(report: Optional[Dict[str, Any]], crash_log: Optional[str] = N
         options.append(("open_variables", variables_label(report)))
         options.append(("copy_variables", "Copy the variable values to the clipboard"))
     has_error = bool(report and report.get("chain"))  # something worth sending
-    if has_error and getattr(s, "crash_report_copy_button", True):
+    if has_error:
         options.append(("copy_report", "Copy the report for the developer (without variable values)"))
     if has_error and report and issue_form_url(s, report):
         options.append(("issue", "Report the problem on the issue page (you see the text before sending)"))

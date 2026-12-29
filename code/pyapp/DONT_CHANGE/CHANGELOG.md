@@ -21,9 +21,13 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   | `start_minimized`, `start_maximized` | `start_window = "normal"`, `"minimized"` or `"maximized"` |
   | `use_shortcut_start_folder = True` | `working_directory = "<shortcut>"` |
   | `hide_minimize_button`, `hide_maximize_button` | `allow_minimize = False`, `allow_maximize = False` |
+  | `start_with_windows = True`, `windows_startup_launch_mode` | `start_with_windows = "no_terminal"`, `"terminal"` or `"browser"` (`""`: off) |
 
   If you hide a button of the classic console, the command in the window's menu is now blocked too. If you add
   `start_window`, delete `start_minimized` and `start_maximized`.
+- **The crash window always offers to copy the report.** `crash_report_copy_button` has no effect and can be deleted.
+  The copied report has no variable values. Home folders, e-mail addresses, the names of the PC and the user, and
+  recognized passwords and keys are replaced.
 - **The leak check on GitHub is faster for apps with many commits:** it checks the current files and only the new
   commits. It still checks the whole history on its first run, after its rules change and when you start it by hand. A
   leak that is only in old commits is therefore reported once, not on every push. Run Setup and commit the changed

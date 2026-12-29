@@ -44,8 +44,7 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 | --- | --- | --- |
 | `show_splash_screen_for_no_terminal_start` | `True` | Show an animated splash until the app's first window appears. Only for starts without a terminal that are not minimized; it does not delay the app. More: MANUAL.md. |
 | `splash_screen_messages` | `[ "Built with PyApp-Template launcher", ]` | A line under the app name on the splash; each start shows the next one, wrapped to at most three lines (roughly 110 characters). \[\] for none. |
-| `start_with_windows` | `False` | Start automatically when this Windows user signs in. Run Setup to apply. |
-| `windows_startup_launch_mode` | `"terminal"` | How to start at sign-in: "no_terminal", "terminal" or "browser". |
+| `start_with_windows` | `""` | Start automatically when this Windows user signs in: "no_terminal", "terminal" or "browser". "" to not start. Run Setup to apply. |
 | `start_window` | `"normal"` | How the window starts: "normal", "minimized" or "maximized". Without a terminal, this is for the app's first window. |
 
 ## Sleep
@@ -219,7 +218,6 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `crash_report_copy_button` | `True` | The crash window offers to copy the report. It has paths and the error message, but no variable values. |
 | `issue_log_lines` | `300` | How many of the app's last printed lines pyapp_api.report_issue() can include, cleaned of secrets and personal data. Kept in memory only, also when logs are off. 0: none. |
 | `check_for_launcher_updates` | `False` | Tell you in Setup and the developer menu when a newer PyApp-Template release exists. Asks GitHub at most once a day and never updates anything by itself. |
 
