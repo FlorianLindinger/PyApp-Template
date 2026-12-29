@@ -172,6 +172,7 @@ PROTECTED_DEV_TOOL_COMMANDS = [
     "remove-shortcuts",
     "settings-diff",
     "startup-profile",
+    "import-times",
     "status",
 ]
 # What main.py can use from "import pyapp_api" (DONT_CHANGE/app_api.py): apps call these by name.

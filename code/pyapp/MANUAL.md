@@ -450,6 +450,8 @@ Close the app before changing Python or packages.
 | Check package versions | `list-packages` shows differences from the lock. `sync` restores locked versions and removes temporary packages. |
 | Switch Python | `change-python` offers to keep or upgrade package versions. Test the app after switching. |
 | Check the code | `check-ruff-pyrefly` checks lint, formatting and types. By default, type warnings are shown and errors block the check. |
+| Find out why the app starts slowly | `import-times` lists the slowest imports. `startup-profile` measures the whole start. |
+| Report a problem | `status --copy` copies the state of the installation without names and folders. |
 | Run your tests | `test-preview` shows which tests would run. `run-tests` runs them. |
 
 You can also run tools from PowerShell in the project folder. For example,

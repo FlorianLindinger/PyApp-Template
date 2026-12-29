@@ -9,6 +9,14 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   every month and closes it when there is nothing left to do. Versions that another package does not allow yet are
   marked as waiting and open no issue. It is off by default and changes no packages.
   [Details](../README.md#monthly-issue-with-newer-package-versions).
+- **New: `compile-app` shows what makes your `.exe` large:** the largest packages, and a warning if a tool that only
+  developers need, such as pytest, got into it, with the option that leaves it out.
+- **New: help if a compiled app misses a module or file.** If the `.exe` fails in the start test (`compile-app --release`
+  and GitHub builds), the message names the line to add to the build settings, e.g. `"include_packages": ["my_plugins"]`.
+- **New developer tool `import-times`** lists the slowest imports at the start of your app and which of your modules
+  imports them first. The app itself does not start. [Details](../README.md#startup-timing).
+- **New: copy `status` for a bug report**, without your name, the app's name and folders: enter `c` after it in the menu,
+  or run `status --copy`.
 - **New overview of all main features:** [What you get](../MANUAL.md#what-you-get) in the manual.
 - `release-app` says why a newer package version is excluded: by your own limit, or by which other package.
 - **`developer_settings.py` is easier to read:** Quick start has only the most important settings, the rest is sorted by
@@ -47,6 +55,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 - **Fixed: app updates no longer treat other line endings as your users' changes.** This happened if you shared your app
   as a ZIP of your own folder: its text files can have other line endings than the ZIP from GitHub. The update then
   listed files nobody had changed and kept files that the new version had removed.
+- **Fixed: the start test of a build missed crashes** if the app has its own `user_data_folder` or keeps its data beside
+  the `.exe`. A broken `.exe` could then be released by the GitHub build. If a crash was found, the message showed the
+  file with the variables instead of the error.
 
 ## 2.4.0 - 2026-12-28
 

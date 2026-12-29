@@ -619,6 +619,9 @@ wiring lives in the module that uses them.
 | `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
 | `compile_presets.py` | Reads, validates and lists the compilation presets and build settings. |
 | `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts, taskbar menu, console window, end actions and updates. |
+| `build_size.py` | The largest packages in a finished build, from the compilers' own reports. |
+| `build_hints.py` | The line for the build settings if a compiled app misses a module or file. |
+| `import_times.py` | import-times: the slowest imports at the app's start. |
 | `build_code.py` | The code that `build_parts.py` fills in and adds to the build: the package started before the main script, and compiler hooks. |
 | `named_modules.py` | Finds the app's own modules that its code loads by name, which compilers miss. |
 | `build_jump_list.py` | The entries of a compiled app's taskbar menu (`jump_list` in `compilation/modifiable_presets.json`). |

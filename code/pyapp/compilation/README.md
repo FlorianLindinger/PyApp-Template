@@ -153,7 +153,7 @@ These go into `all-windows-builds` or `all-linux-builds`:
 | `include_data_dirs` | Whole data directories, e.g. `["assets=assets"]` |
 | `jump_list` | `true` (default) gives the program a right-click menu in the taskbar, see [below](#taskbar-menu); `false` leaves it out |
 | `logs` | `true` (default) lets the program write logs and crash reports, see [below](#logs-and-crash-reports); `false` leaves them out |
-| `start_test` | For GitHub builds and local `--release` builds: `true` (default) starts the finished program once for up to 30 seconds. The build fails when it crashes or ends with an error. Use `false` if your app cannot start there, e.g. without its hardware. |
+| `start_test` | For GitHub builds and local `--release` builds: `true` (default) starts the finished program once for up to 30 seconds. The build fails when it crashes or ends with an error. If a module or file is missing in the `.exe`, the message names the line to add here. Use `false` if your app cannot start there, e.g. without its hardware. |
 | `extra_args` | Additional arguments for the preset's compiler; leave empty until a specific need appears |
 
 Resource source paths start at `code`; destinations are inside the distribution. With
@@ -224,6 +224,9 @@ additive: preset, structured options, then the settings' extra arguments.
    or console is added to the folder name, e.g. `nuitka-exe-optimized-terminal`).
    Remove temporary compiler packages on completion or failure. The app is **not launched**
    automatically; test it on a clean target machine.
+6. List the largest packages in the `.exe`. The sizes are those of the unpacked files, because the `.exe` is compressed.
+   Nuitka compiles all modules into one file; it is divided among the packages by the size of their compiled parts. If a tool
+   such as pytest got in, the message names the entry for `extra_args` that leaves it out.
 
 This builds the **app entry script**, not the complete PyApp launcher. From the launcher, a Windows build gets
 [logs and crash reports](#logs-and-crash-reports), the [splash screen](#splash-screen), the
