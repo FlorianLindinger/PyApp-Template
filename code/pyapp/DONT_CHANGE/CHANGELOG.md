@@ -19,7 +19,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 - **The crash window reminds people to check the text for passwords** before they share a report, also in compiled apps.
 - Fixed: a download that ended early during Setup showed a traceback instead of what to do.
 - `licenses.txt` recognizes the old name of the LGPL ("GNU Library General Public License") and license expressions with
-  brackets, such as `(MIT OR GPL-3.0-only) AND LGPL-2.1-only`.
+  brackets, such as `(MIT OR GPL-3.0-only) AND LGPL-2.1-only`. It also names LGPL packages with exceptions, such as `psycopg2`.
 - **New: `licenses.txt` in a compiled app names its LGPL libraries**, such as PySide6 or FFmpeg in `opencv-python`, where
   to get their source code and how to use the program with your own version of them. With `github_repository` set, it
   sends people to your app's source code. `compile-app` tells you what these libraries ask for.

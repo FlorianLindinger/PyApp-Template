@@ -1256,6 +1256,8 @@ class BuildParts(unittest.TestCase):
             ("MIT AND GPL-3.0-only", "GPL"),
             ("Dual license (MIT or GPL)", ""),
             ("GPL and a linking exception", ""),
+            ("LGPL with exceptions", "LGPL"),  # psycopg2
+            ("LGPL-2.0-or-later WITH WxWindows-exception-3.1", ""),
             ("LicenseRef-Commercial", ""),
             ("MIT", ""),
             ("", ""),

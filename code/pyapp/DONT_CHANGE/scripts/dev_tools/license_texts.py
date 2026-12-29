@@ -86,8 +86,9 @@ def collect(shared: Path, source: str = "") -> Tuple[str, List[str], List[str]]:
 def copyleft(declared: str) -> str:
     """Which of the two licenses a package leaves you: "GPL", "LGPL" or "" for neither.
 
-    Of several licenses to choose from, the least strict one counts. A paid one does not, and an
-    exception (as for PyInstaller) lifts the GPL. Of licenses joined by "AND", the strictest one counts.
+    Of several licenses to choose from, the least strict one counts. A paid one does not. Of licenses joined
+    by "AND", the strictest one counts. An exception (as for PyInstaller) lifts the GPL, but only that of
+    wxWidgets lifts the LGPL.
     """
     return _kind(declared) or ""
 
@@ -101,6 +102,7 @@ def section(title: str, text: str) -> str:
 
 _GPL = re.compile(r"\bA?GPL|(?<!Lesser )(?<!Library )General Public License", re.IGNORECASE)
 _GPL_FAMILY = re.compile(r"\b[AL]?GPL|General Public License", re.IGNORECASE)
+_WXWIDGETS_EXCEPTION = re.compile(r"wx(?:windows|widgets).*exception", re.IGNORECASE)
 _LGPL_HEADING = re.compile(r"^\s*GNU (?:LESSER|LIBRARY) GENERAL PUBLIC LICENSE\s*$", re.MULTILINE)
 
 
@@ -154,10 +156,12 @@ def _kind_of_words(declared: str) -> Optional[str]:
     for choice in _CHOICES.split(declared):
         if re.search("commercial|proprietary", choice, re.IGNORECASE):
             continue
-        if "exception" in choice.lower() or not _GPL_FAMILY.search(choice):
+        if not _GPL_FAMILY.search(choice):
             found.add("")
-        else:
-            found.add("GPL" if _GPL.search(choice) else "LGPL")
+        elif _GPL.search(choice):
+            found.add("" if "exception" in choice.lower() else "GPL")
+        else:  # most exceptions to the LGPL, such as psycopg2's, leave its rules for programs in place
+            found.add("" if _WXWIDGETS_EXCEPTION.search(choice) else "LGPL")
     return next((kind for kind in _STRICTNESS if kind in found), None)
 
 
