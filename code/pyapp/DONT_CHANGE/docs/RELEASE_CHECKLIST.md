@@ -181,6 +181,15 @@ Afterwards delete the folder and the "Release Test" entries in the Start Menu.
   release. Attach the launcher ZIP and the full template ZIP.
 - [ ] Record remaining limitations and every **not run** item before publishing the exact
   tested commit and artifact. Any subsequent code change creates a new candidate.
+- [ ] After the pull request is merged into `main`, and before the next commit on `dev`, move `dev` forward. Otherwise
+  GitHub shows it as behind by the merge commit of every release:
+
+  ```bash
+  git switch dev
+  git fetch origin
+  git merge --ff-only origin/main
+  git push origin dev
+  ```
 
 ### Smart App Control step by step
 
