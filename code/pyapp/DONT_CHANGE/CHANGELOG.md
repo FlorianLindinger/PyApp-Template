@@ -13,7 +13,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   because nothing in the program opens it then. GitHub builds add it to the release. If you compile on GitHub, run
   Setup and commit the updated workflow file.
 - The [developer checklist](../DEVELOPER_CHECKLIST.md#7-before-you-share-it) has a sentence for your README about the
-  licenses in the `.exe`.
+  licenses in the `.exe`. [For each release](../DEVELOPER_CHECKLIST.md#8-for-each-release), it reminds you to check your
+  license texts after a package change.
+- **Toolkit: lists fade in** and no longer seem to open twice. [Details](toolkit/CHANGELOG.md).
 
 ## 2.5.0 - 2026-12-29
 

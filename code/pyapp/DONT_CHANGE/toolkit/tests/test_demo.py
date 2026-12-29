@@ -25,6 +25,7 @@ NOT_IN_THE_DEMO = {
     "RecentSettings",  # made by SidebarWindow
     "Sidebar",  # made by SidebarWindow
     "OutputTerminal",  # made by SidebarWindow
+    "PopupComboBox",  # inside Dropdown and SourceDropdown
     "WatchedValue",
     "MemoryProfile",  # for tests, like the next four
     "check_lazy_imports",

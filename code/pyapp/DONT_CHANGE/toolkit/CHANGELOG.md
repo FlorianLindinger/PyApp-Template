@@ -5,6 +5,10 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+- **Lists fade in** on Windows. With Qt's own animation, an empty list showed for a moment, so that lists seemed to open
+  twice. Without animations in Windows, they open at once.
+- New: `PopupComboBox` in `choices.py`. Use it instead of `QComboBox` in your own widgets for the same fade. It also
+  ignores the mouse wheel, so scrolling past it never changes the choice.
 - `SourceDropdown.refresh_if_open` leaves an open list alone when its entries are the same, and shows new ones without
   dropping down a second time.
 

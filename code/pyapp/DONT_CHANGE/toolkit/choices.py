@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Callable, Iterable, Sequence
 from typing import Optional
 
-from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSignalBlocker, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -85,7 +86,51 @@ class Checkbox(ValueWidget[bool, QCheckBox]):
         return Checkbox(self.set_and_trigger, label)
 
 
-class Dropdown(ValueWidget[str, "_PopupComboBox"]):
+class PopupComboBox(QComboBox):
+    """QComboBox whose open list fades in, and that ignores the mouse wheel.
+
+    ``Dropdown`` and ``SourceDropdown`` use it. Use it instead of QComboBox in your own widgets.
+    ``before_popup`` is called before the list opens, e.g. to refresh its entries.
+    """
+
+    FADE_MS = 120
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.before_popup: Callable[[], object] | None = None
+        self._fade: QPropertyAnimation | None = None
+
+    def showPopup(self) -> None:
+        if self.before_popup is not None:
+            self.before_popup()
+        # Qt's own animation rolls down a picture of the list, then shows an empty frame
+        # before the real list: it seems to open twice. Other systems may not support a
+        # window's opacity.
+        effect = Qt.UIEffect.UI_AnimateCombo
+        if sys.platform != "win32" or not QApplication.isEffectEnabled(effect):
+            super().showPopup()
+            return
+        popup = self.view().window()
+        if self._fade is None:
+            self._fade = QPropertyAnimation(popup, b"windowOpacity", self)
+            self._fade.setDuration(self.FADE_MS)
+            self._fade.setStartValue(0.0)
+            self._fade.setEndValue(1.0)
+            self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.stop()
+        popup.setWindowOpacity(0.0)
+        QApplication.setEffectEnabled(effect, False)
+        try:
+            super().showPopup()
+        finally:
+            QApplication.setEffectEnabled(effect, True)
+            self._fade.start()
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()  # scrolling past it must never change the choice
+
+
+class Dropdown(ValueWidget[str, PopupComboBox]):
     """One of several texts, chosen from a list that opens.
 
     Parameters
@@ -118,7 +163,7 @@ class Dropdown(ValueWidget[str, "_PopupComboBox"]):
 
         self.trigger_function = on_change
 
-        self.widget = _PopupComboBox()
+        self.widget = PopupComboBox()
         self.widget.setEditable(False)
         # as wide as the space allows, down to a few characters (long entries elide)
         self.widget.setSizeAdjustPolicy(
@@ -170,7 +215,7 @@ class Dropdown(ValueWidget[str, "_PopupComboBox"]):
         return [self.widget.itemText(index) for index in range(self.widget.count())]
 
 
-class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
+class SourceDropdown(ValueWidget[str, PopupComboBox]):
     """Dropdown whose entries are listed again each time it opens (e.g. connected devices).
 
     Each entry has a key, which is the value, and a description, which is shown.
@@ -206,7 +251,7 @@ class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
         self._last_triggered: str | None = None
         #: called when the list opens, e.g. to start a slow search in the background
         self.on_open: Callable[[], object] | None = None
-        self.widget = _PopupComboBox()
+        self.widget = PopupComboBox()
         self.widget.setMaxVisibleItems(20)
         self.widget.activated.connect(self.trigger)
         self.widget.before_popup = self._before_opening
@@ -254,7 +299,7 @@ class SourceDropdown(ValueWidget[str, "_PopupComboBox"]):
         ]
         if self._current_entries() == shown:
             return
-        # opened again for its new size, but it must not drop down a second time
+        # opened again for its new size, but it must not fade in a second time
         effect = Qt.UIEffect.UI_AnimateCombo
         animated = QApplication.isEffectEnabled(effect)
         QApplication.setEffectEnabled(effect, False)
@@ -548,22 +593,3 @@ class ChoiceHeader(QWidget):
             title.setAlignment(Qt.AlignmentFlag.AlignCenter)
             title.setFixedWidth(ChoiceRow.CELL_WIDTH)
             row.addWidget(title)
-
-
-# --- Private helpers ---
-
-
-class _PopupComboBox(QComboBox):
-    """QComboBox that calls ``before_popup`` (e.g. to refresh its entries) when opened."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.before_popup: Callable[[], object] | None = None
-
-    def showPopup(self) -> None:
-        if self.before_popup is not None:
-            self.before_popup()
-        super().showPopup()
-
-    def wheelEvent(self, event: QWheelEvent) -> None:
-        event.ignore()  # scrolling past it must never change the choice

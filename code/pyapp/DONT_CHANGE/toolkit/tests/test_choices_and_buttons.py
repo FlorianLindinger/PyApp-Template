@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from functools import partial
 from typing import Literal
@@ -12,6 +13,7 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -26,10 +28,12 @@ from ..choices import (
     ChoiceHeader,
     ChoiceRow,
     Dropdown,
+    PopupComboBox,
     RadioButtons,
     SourceDropdown,
 )
 from ..item_order import complete_order, edit_item_order
+from ..testing import run_events_for
 from ..text_field import TextField
 from .helpers import returns
 
@@ -126,6 +130,38 @@ def test_an_open_source_list_opens_again_only_for_new_entries_and_without_animat
     dropdown.widget.hidePopup()
     dropdown.refresh_if_open()
     assert animated == [False]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="lists fade in only on Windows")
+def test_a_list_fades_in_without_qts_animation(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+):
+    effect, general = Qt.UIEffect.UI_AnimateCombo, Qt.UIEffect.UI_General
+    before = {each: QApplication.isEffectEnabled(each) for each in (effect, general)}
+    qt_animates: list[bool] = []
+
+    def note_popup(_box: QComboBox) -> None:
+        qt_animates.append(QApplication.isEffectEnabled(effect))
+
+    monkeypatch.setattr(QComboBox, "showPopup", note_popup)
+    box = PopupComboBox()
+    popup = box.view().window()
+    try:
+        for each in before:
+            QApplication.setEffectEnabled(each, True)
+        for _ in range(2):  # the second time while the first fade may still run
+            box.showPopup()
+            assert popup.windowOpacity() < 0.5
+            assert QApplication.isEffectEnabled(effect)
+        run_events_for(0.3)
+        assert popup.windowOpacity() == 1
+        QApplication.setEffectEnabled(effect, False)  # switched off in Windows
+        box.showPopup()
+        assert popup.windowOpacity() == 1
+        assert qt_animates == [False] * 3
+    finally:
+        for each, enabled in before.items():
+            QApplication.setEffectEnabled(each, enabled)
 
 
 def test_source_dropdown_describes_an_entry_without_listing(qapp: QApplication):

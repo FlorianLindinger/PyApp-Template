@@ -568,6 +568,8 @@ download page for that tag, with your notes and any extra files you attach.
       For example, “The timer now accepts half minutes.” Include any steps users need to take.
 - [ ] Run `check-ruff-pyrefly`, choose **all** in `run-tests` and try the app once by hand.
       Commit the intended changes. Check `git status` for a clean working tree.
+- [ ] After adding, removing or updating packages, check that your license texts are still right: the license part of
+      `README.md`, `THIRD_PARTY_NOTICES.md` if you have one, and what `compile-app` says about licenses.
 - [ ] In Developer Tools, open **GitHub → release-app**. For a first release, enter a version
       such as `1.0.0`. Later, choose what changed. For example, starting from `1.2.0`,
       a **patch** (`1.2.1`) fixes a bug, a **minor** release (`1.3.0`) adds a compatible feature

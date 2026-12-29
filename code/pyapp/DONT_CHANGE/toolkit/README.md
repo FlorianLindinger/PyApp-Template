@@ -47,6 +47,7 @@ one explains its parameters, and `demo.py` has an example.
 | Yes or no | `Checkbox` | `choices.py` |
 | One of several choices | `Dropdown`, `RadioButtons` | `choices.py` |
 | A choice from a list that changes, e.g. connected devices | `SourceDropdown` | `choices.py` |
+| Your own list box; use it instead of `QComboBox` | `PopupComboBox` | `choices.py` |
 | A table with one choice per row | `ChoiceRow` below a `ChoiceHeader` | `choices.py` |
 | Your own input that is saved like these | `ValueWidget` | `base.py` |
 | **Other controls and dialogs** | | |
