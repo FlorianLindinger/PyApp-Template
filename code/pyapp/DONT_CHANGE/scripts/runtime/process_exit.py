@@ -592,11 +592,15 @@ def complete(
     message: Optional[str] = None,
     keep_open: bool = False,
     restartable: bool = False,
+    exit_code: Optional[int] = None,
 ) -> Optional[str]:
     """Run the configured actions for success/failure/crash/keyboard_interrupt.
 
     restartable: a failure of the app itself (not of the launcher), which restart_after_crash may restart.
+    exit_code: fills {exit_code} in titles and notifications; None if unknown.
     """
+    from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status, win_notifications
+
     # outcome is "success", "failure" or "keyboard_interrupt" (Ctrl+C). Each setting exists once per
     # outcome, e.g. close_after_success; getattr(s, "close_after_" + outcome) reads the matching one.
     s = settings()
@@ -610,7 +614,8 @@ def complete(
     stays_open = close is False or keep_open
     if stays_open or in_browser_terminal():
         # First: changing the window colors repaints everything already printed.
-        set_terminal_title(getattr(s, "title_after_" + outcome))
+        title = getattr(s, "terminal_title_after_" + outcome)
+        set_terminal_title(win_notifications.render_title(title, outcome, message, exit_code, log_path or ""))
         if stays_open and outcome in ("failure", "keyboard_interrupt"):  # both show a traceback
             set_terminal_colors(FAILURE_COLORS)
         set_terminal_icon(OUTCOMES[outcome]["icon"])
@@ -662,9 +667,7 @@ def complete(
             play_sound(
                 make_abs_path_relative_to_file(os.path.expandvars(wav), paths.DEV_SETTINGS_PATH), wait=not keep_open
             )
-    from pyapp.DONT_CHANGE.scripts.desktop import taskbar_status, win_notifications
-
-    win_notifications.complete(s, outcome, message, log_path, crash_log)
+    win_notifications.complete(s, outcome, message, log_path, crash_log, exit_code)
     if stays_open and outcome in ("success", "failure") and getattr(s, "bring_to_front_after_" + outcome, False):
         try:
             if in_browser_terminal():
@@ -762,11 +765,12 @@ def main() -> None:
             None,
             f'"{script_name}" {"crashed" if crashed else "ended unexpectedly"} without a completion report (exit status {native}, 0x{native & 0xFFFFFFFF:08X}).{hint}',
             restartable=True,
+            exit_code=native,
         )
         return
 
     if exit_mode == ExitMode.SUCCESS:
-        complete("success", log_path, None, f'"{script_name}" finished successfully.')
+        complete("success", log_path, None, f'"{script_name}" finished successfully.', exit_code=0)
         return
 
     report, problem = load_report()
@@ -795,6 +799,7 @@ def main() -> None:
             None,
             f'"{script_name}" failed, but its traceback could not be loaded. {problem}',
             restartable=True,
+            exit_code=1,
         )
         return
 
@@ -802,7 +807,7 @@ def main() -> None:
     if kind == "SystemExit":
         code = report.get("system_exit_code")
         if exit_code_is_success(code):
-            complete("success", log_path, None, f'"{script_name}" finished successfully.')
+            complete("success", log_path, None, f'"{script_name}" finished successfully.', exit_code=0)
         elif exit_code_looks_like_interpreter_crash(code):
             complete(
                 "failure",
@@ -810,6 +815,7 @@ def main() -> None:
                 report,
                 f'The Python interpreter crashed while running "{script_name}" (exit code {code}).',
                 restartable=True,
+                exit_code=code,
             )
         else:
             complete(
@@ -818,6 +824,7 @@ def main() -> None:
                 report,
                 f'"{script_name}" exited with error code {code}.',
                 restartable=True,
+                exit_code=code if isinstance(code, int) else 1,  # sys.exit("text") ends with 1
             )
     elif kind == "ModuleNotFoundError" and report.get("missing_module"):
         missing = report["missing_module"]
@@ -827,6 +834,7 @@ def main() -> None:
             report,
             f'"{script_name}" failed: {error_summary(report)}',
             keep_open=True,
+            exit_code=1,
         )
         handle_missing_module(missing, app_id, new_terminal_was_created, report, crash_log)
     elif kind == "KeyboardInterrupt":
@@ -838,7 +846,8 @@ def main() -> None:
         )
     else:
         # SyntaxError and every other exception: the error itself on the first line.
-        complete("failure", log_path, report, f'"{script_name}" failed: {error_summary(report)}', restartable=True)
+        message = f'"{script_name}" failed: {error_summary(report)}'
+        complete("failure", log_path, report, message, restartable=True, exit_code=1)
 
 
 # --- Private helpers ---

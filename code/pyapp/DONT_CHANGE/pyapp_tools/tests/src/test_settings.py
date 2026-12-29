@@ -135,13 +135,13 @@ class ValidationTests(unittest.TestCase):
         with support.temporary_settings(renamed) as (_, load):
             s = load()
             settings_validation.validate(s)
-            self.assertEqual(s.title_after_success, "[Finished] Example {app}")
+            self.assertEqual(s.terminal_title_after_success, "[Finished] Example {app}")
             self.assertEqual(s.windows_notification_title, "Example {app}")
             self.assertEqual(s.windows_notification_message_on_success, "Example {app} finished successfully.")
         old = types.SimpleNamespace(program_name="Older {app}")
         config.fill_missing_settings(old)
         self.assertIsNone(old.terminal_opacity)
-        self.assertEqual(old.title_after_failure, "[Failure] Older {app}")
+        self.assertEqual(old.terminal_title_after_failure, "[Failure] Older {app}")
 
     def test_terminal_alpha_range_and_types(self):
         for value in (None, 0.001, 0.8, 1):
@@ -688,6 +688,7 @@ class DefaultsTests(unittest.TestCase):
             ("allow_maximize = True", "terminal_allow_maximize", True),
             ("always_on_top = True", "terminal_always_on_top", True),
             ("always_on_top = False", "terminal_always_on_top", False),
+            ('title_after_failure = "Oh no"', "terminal_title_after_failure", "[Failure] PyApp-Template"),
             ("start_with_windows = False", "start_with_windows", ""),
             ('start_with_windows = False\nwindows_startup_launch_mode = "browser"', "start_with_windows", ""),
             ("start_with_windows = True", "start_with_windows", "terminal"),
@@ -707,7 +708,8 @@ class DefaultsTests(unittest.TestCase):
 
     def test_a_file_with_only_the_older_names_gets_no_note_about_the_new_ones(self):
         def older(text: str) -> str:
-            text = re.sub(r"(?m)^terminal_a(llow|lways)_\w+ = .*\n", "", text)
+            text = re.sub(r"(?m)^terminal_(allow|always|title_after)_\w+ = .*\n", "", text)
+            text += '\ntitle_after_success = "A"\ntitle_after_failure = "B"\ntitle_after_keyboard_interrupt = "C"'
             return text + "\nallow_minimize = False\nallow_maximize = True\nalways_on_top = True\n"
 
         with support.temporary_settings(older) as (_, load):
@@ -716,6 +718,8 @@ class DefaultsTests(unittest.TestCase):
             settings_validation.validate(module)
         names = ("terminal_allow_minimize", "terminal_allow_maximize", "terminal_always_on_top")
         self.assertEqual([getattr(module, name) for name in names], [False, True, True])
+        titles = [getattr(module, "terminal_title_after_" + outcome) for outcome in config.OUTCOMES]
+        self.assertEqual(titles, ["A", "B", "C"])
 
     def test_start_window_sets_the_state_the_launcher_reads(self):
         for value, minimized, maximized in (

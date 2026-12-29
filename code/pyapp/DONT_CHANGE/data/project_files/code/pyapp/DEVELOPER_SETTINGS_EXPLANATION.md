@@ -269,7 +269,7 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `windows_notification_title` | `f"{program_name}"` | Plain text. Use f-strings for program_name. These are filled in when the app ends: {outcome}, {message}, {log_path}, {crash_log_path}. Other braces stay as they are. |
+| `windows_notification_title` | `f"{program_name}"` | Plain text. Use f-strings for program_name. These are filled in when the app ends: {outcome}, {message}, {exit_code}, {log_path}, {crash_log_path}. Other braces stay as they are. |
 | `windows_notification_message_on_success` | `f"{program_name} finished successfully."` | See `windows_notification_title`. |
 | `windows_notification_message_on_failure` | `"{message}"` | See `windows_notification_title`. |
 
@@ -278,9 +278,9 @@ Do not edit this page: Setup replaces it with the one of the installed launcher.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `terminal_title` | `f"{program_name}"` | Title of the app's terminal, e.g. f"{program_name} (Terminal)" to tell it apart from the app's own windows |
-| `title_after_success` | `f"[Finished] {program_name}"` | Its titles after the app ended |
-| `title_after_failure` | `f"[Failure] {program_name}"` | See `title_after_success`. |
-| `title_after_keyboard_interrupt` | `f"[KeyboardInterrupt] {program_name}"` | See `title_after_success`. |
+| `terminal_title_after_success` | `f"[Finished] {program_name}"` | Its titles after the app ended. {outcome}, {message}, {exit_code} and {log_path} are filled in then; in an f-string with double braces, e.g. f"\[Failure\] {program_name}: {{message}}". |
+| `terminal_title_after_failure` | `f"[Failure] {program_name}"` | See `terminal_title_after_success`. |
+| `terminal_title_after_keyboard_interrupt` | `f"[KeyboardInterrupt] {program_name}"` | See `terminal_title_after_success`. |
 
 ## App window details
 

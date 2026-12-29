@@ -707,9 +707,9 @@ Run `settings-diff` to see your changes and which ones need Setup.
 | `on_success`<br>`["close"]` | Choose actions after success. Remove `"close"` to keep a terminal open until Enter. |
 | `on_failure`<br>`["sound", "to_front"]` | Choose actions after failure, for example `"sound"`, `"notify"` or `"open_crash_log"`. |
 | `on_ctrl_c`<br>`[]` | Choose `"close"` or `"open_log"` after Ctrl+C, or leave empty. |
-| `title_after_success`<br>`f"[Finished] {program_name}"` | Set the title after a normal exit. |
-| `title_after_failure`<br>`f"[Failure] {program_name}"` | Set the title after an error. |
-| `title_after_keyboard_interrupt`<br>`f"[KeyboardInterrupt] {program_name}"` | Set the title after an interruption. |
+| `terminal_title_after_success`<br>`f"[Finished] {program_name}"` | Set the title after a normal exit. |
+| `terminal_title_after_failure`<br>`f"[Failure] {program_name}"` | Set the title after an error. |
+| `terminal_title_after_keyboard_interrupt`<br>`f"[KeyboardInterrupt] {program_name}"` | Set the title after an interruption. |
 | `sound_after_success`<br>`r"%WINDIR%\Media\notify.wav"` | Choose the WAV file for a success sound. Enable `"sound"` in `on_success`. |
 | `sound_after_failure`<br>`r"%WINDIR%\Media\Windows Critical Stop.wav"` | Choose the WAV file for a failure sound. |
 | `windows_notification_title`<br>`f"{program_name}"` | Set the notification heading when using the `"notify"` action. |
@@ -803,6 +803,9 @@ What the short comments in `developer_settings.py` leave out. Settings that need
 - **What counts as what:** success is the end of the script, `sys.exit()`, `sys.exit(0)` or `os._exit(0)`. Failure is
   everything that went wrong: an unhandled exception, a syntax error, a missing package, `sys.exit()` with another
   value, a crash of the interpreter, an end without a report such as `os._exit(1)`, or a launcher error.
+- **Terminal titles and notification texts** can contain `{outcome}`, `{message}` (e.g. the error), `{exit_code}` and
+  `{log_path}`. Notifications also have `{crash_log_path}`. In an f-string, write double braces:
+  `f"[Failure] {program_name}: {{message}}"`. `{exit_code}` is empty after Ctrl+C, a time limit or a launcher error.
 - **`"notify"`** needs Windows PowerShell and an enabled Start Menu shortcut that starts the app. Do not disturb and
   Windows' notification settings can suppress it. It has no sound of its own.
 - **`restart_after_crash`** counts from each start by hand. The report shows for 3 seconds before the restart, and the

@@ -64,14 +64,25 @@ class ConsoleWindow:
             with contextlib.suppress(Exception):  # looks only; each on its own
                 step()
 
-    def show_end(self, outcome: str, message: str, stays_open: bool, attention: Sequence[str]) -> None:
+    def show_end(
+        self,
+        outcome: str,
+        message: str,
+        stays_open: bool,
+        attention: Sequence[str],
+        exit_code: Optional[int] = None,
+        log_path: str = "",
+    ) -> None:
         """Title, icon and message of the outcome, as process_exit.complete does for folder starts."""
         from .. import console_tools
+        from ..desktop.win_notifications import render_title
 
         # What follows is not the app's output: no prefixes.
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
         if stays_open or self.browser:
-            console_tools.set_terminal_title(getattr(self.settings, "title_after_" + outcome))
+            title = getattr(self.settings, "terminal_title_after_" + outcome)
+            if title is not None:
+                console_tools.set_terminal_title(render_title(title, outcome, message, exit_code, log_path))
             # Setting the colors repaints what is printed already, so only when they change.
             if stays_open and outcome != "success" and self.settings.colors.upper() not in ("", _FAILURE_COLORS):
                 console_tools.set_terminal_colors(_FAILURE_COLORS)

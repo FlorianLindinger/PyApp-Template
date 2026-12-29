@@ -420,7 +420,7 @@ def _console_options(s: Union[ModuleType, SimpleNamespace], variant: str) -> Dic
         "start_maximized": False,
         "have_running_animation_in_taskbar": False,
         "confirm_on_close": "close",
-        **{f"title_after_{outcome}": None for outcome in OUTCOMES},
+        **{f"terminal_title_after_{outcome}": None for outcome in OUTCOMES},
     }
     options = {name: getattr(s, name, default) for name, default in defaults.items()}
     try:

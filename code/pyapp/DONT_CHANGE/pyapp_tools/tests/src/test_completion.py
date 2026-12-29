@@ -924,7 +924,7 @@ class CompletionSettingsTests(unittest.TestCase):
     def test_custom_titles_and_sound_paths_are_used(self):
         s = settings(
             close_after_success=False,
-            title_after_success="Done: Example {app}",
+            terminal_title_after_success="Done: Example {app}",
             play_sound_after_success=True,
             sound_after_success="sounds/custom.wav",
         )
@@ -936,6 +936,44 @@ class CompletionSettingsTests(unittest.TestCase):
             process_exit.complete("success", None)
         title.assert_called_once_with("Done: Example {app}")
         sound.assert_called_once_with(str(CODE / "pyapp" / "sounds" / "custom.wav"), wait=True)
+
+    def test_the_end_title_says_what_happened_in_one_line(self):
+        s = settings(
+            close_after_failure=False,
+            terminal_title_after_failure="[{exit_code}] {message} {outcome} {crash_log_path} {app}",
+            play_sound_after_failure=False,
+        )
+        for code, message, expected in (
+            (3, "It\n  broke", "[3] It broke failure {crash_log_path} {app}"),
+            (True, "Stopped", "[1] Stopped failure {crash_log_path} {app}"),
+            (None, "Stopped", "[] Stopped failure {crash_log_path} {app}"),
+        ):
+            with self.subTest(code=code), mock.patch.multiple(
+                process_exit,
+                settings=mock.Mock(return_value=s),
+                set_terminal_title=mock.DEFAULT,
+                set_terminal_icon=mock.DEFAULT,
+                set_terminal_colors=mock.DEFAULT,
+                write_crash_log=mock.Mock(return_value=None),
+                wait_for_report=mock.DEFAULT,
+                unminimize_terminal=mock.DEFAULT,
+                foreground_terminal=mock.DEFAULT,
+            ) as patched, mock.patch("builtins.print"):
+                process_exit.complete("failure", None, None, message, exit_code=code)
+            patched["set_terminal_title"].assert_called_once_with(expected)
+        self.assertEqual(len(notifications.render_title("{message}", "failure", "x" * 900, 1, "")), 200)
+
+    def test_the_exit_code_reaches_the_end_of_the_run(self):
+        for code, expected in ((3, 3), (0, 0), (None, 0), ("text", 1), (True, 1)):
+            report = {**crash_report(), "kind": "SystemExit", "system_exit_code": code}
+            arguments = ["process_exit.py", str(process_exit.ExitMode.APP_EXIT), "", "false", "", "main.py"]
+            with self.subTest(code=code), mock.patch.object(sys, "argv", arguments), mock.patch.object(
+                process_exit, "settings"
+            ), mock.patch.object(process_exit, "load_report", return_value=(report, "")), mock.patch.object(
+                process_exit, "complete"
+            ) as complete:
+                process_exit.main()
+            self.assertEqual(complete.call_args.kwargs["exit_code"], expected)
 
     def test_empty_sound_disables_playback_even_when_switch_is_on(self):
         with mock.patch.object(
@@ -966,7 +1004,7 @@ class CompletionSettingsTests(unittest.TestCase):
             ("have_running_animation_in_taskbar", "yes"),
             ("windows_notification_on_failure", 1),
             ("sound_after_success", None),
-            ("title_after_success", None),
+            ("terminal_title_after_success", None),
             ("windows_notification_title", 5),
             ("windows_notification_message_on_failure", None),
         ):
@@ -975,7 +1013,7 @@ class CompletionSettingsTests(unittest.TestCase):
         old = settings()
         self.assertIs(old.have_running_animation_in_taskbar, False)
         self.assertEqual(old.sound_after_success, r"%WINDIR%\Media\notify.wav")
-        self.assertEqual(old.title_after_failure, "[Failure] Example {app}")
+        self.assertEqual(old.terminal_title_after_failure, "[Failure] Example {app}")
         self.assertIs(old.terminal_allow_minimize, True)
 
 

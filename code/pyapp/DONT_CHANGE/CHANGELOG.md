@@ -23,10 +23,14 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   | `hide_minimize_button`, `hide_maximize_button` | `terminal_allow_minimize = False`, `terminal_allow_maximize = False` |
   | `allow_minimize`, `allow_maximize` | `terminal_allow_minimize`, `terminal_allow_maximize` |
   | `always_on_top` | `terminal_always_on_top` (`app_window_always_on_top` is for the app's own windows) |
+  | `title_after_success`, `title_after_failure`, `title_after_keyboard_interrupt` | `terminal_title_after_...` |
   | `start_with_windows = True`, `windows_startup_launch_mode` | `start_with_windows = "no_terminal"`, `"terminal"` or `"browser"` (`""`: off) |
 
   If you hide a button of the classic console, the command in the window's menu is now blocked too. If you add
   `start_window`, delete `start_minimized` and `start_maximized`.
+- **The terminal's title can say what happened:** `{message}`, `{exit_code}`, `{outcome}` and `{log_path}` are filled in
+  when the app ends, e.g. `terminal_title_after_failure = f"[Failure] {program_name}: {{message}}"`. Notification texts
+  have `{exit_code}` too.
 - **The crash window always offers to copy the report.** `crash_report_copy_button` has no effect and can be deleted.
   The copied report has no variable values. Home folders, e-mail addresses, the names of the PC and the user, and
   recognized passwords and keys are replaced.

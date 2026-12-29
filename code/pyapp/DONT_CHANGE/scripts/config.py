@@ -136,6 +136,7 @@ BOOLEANS = (
 )
 
 
+OUTCOMES = ("success", "failure", "keyboard_interrupt")
 # Older settings that the settings file no longer lists, with their values. An app made with an older launcher can
 # still set them, e.g. to keep its own log folder in portable mode.
 OLDER_SETTINGS: Dict[str, object] = {
@@ -166,11 +167,12 @@ RENAMED_SWITCHES = {
     "allow_maximize": (False, "terminal_allow_maximize", False),
     "always_on_top": (True, "terminal_always_on_top", True),
 }
+# {older name: the setting that replaced it with the same values}
+RENAMED_SETTINGS = {f"title_after_{outcome}": f"terminal_title_after_{outcome}" for outcome in OUTCOMES}
 # working_directory: the folder Windows starts the shortcut in. Windows forbids < and > in folder names.
 SHORTCUT_START_FOLDER = "<shortcut>"
 # The file name in the default of an older path comes from the setting that replaced it.
 LOG_FILE_NAMES = {"log_path": "log_file_name", "crash_log_path": "crash_log_file_name"}
-OUTCOMES = ("success", "failure", "keyboard_interrupt")
 # What can happen when the app ends: {list setting: {action in it: the setting name the launcher reads}}. An app made
 # with an older launcher can still set those names directly, instead of the list.
 EVENT_ACTIONS: Dict[str, Dict[str, str]] = {
@@ -481,6 +483,11 @@ def apply_merged_settings(module: Union[ModuleType, SimpleNamespace], filled: Li
             filled.remove(name)  # no note about the new name either
         if getattr(module, older, None) is changed:
             setattr(module, name, value)
+    for older, name in RENAMED_SETTINGS.items():
+        if hasattr(module, older) and (name in filled or not hasattr(module, name)):
+            setattr(module, name, getattr(module, older))
+            if name in filled:
+                filled.remove(name)
     # start_with_windows was True or False, and windows_startup_launch_mode said how.
     at_sign_in = getattr(module, "start_with_windows", None)
     if isinstance(at_sign_in, bool):

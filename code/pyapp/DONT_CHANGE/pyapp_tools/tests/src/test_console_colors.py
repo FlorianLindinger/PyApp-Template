@@ -91,7 +91,7 @@ class OutcomeColorTests(unittest.TestCase):
                 wait_for_report=mock.DEFAULT,
             ) as patched:
                 process_exit.complete(outcome, None)
-                patched["set_terminal_title"].assert_called_once_with(getattr(s, "title_after_" + outcome))
+                patched["set_terminal_title"].assert_called_once_with(getattr(s, "terminal_title_after_" + outcome))
                 patched["set_terminal_icon"].assert_called_once_with(process_exit.OUTCOMES[outcome]["icon"])
                 patched["set_terminal_colors"].assert_not_called()
                 patched["wait_for_report"].assert_not_called()

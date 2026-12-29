@@ -445,7 +445,7 @@ sound_after_failure = r"%WINDIR%\Media\Windows Critical Stop.wav"
 
 # --- Windows notification texts ---
 # Plain text. Use f-strings for program_name. These are filled in when the app ends:
-# {outcome}, {message}, {log_path}, {crash_log_path}. Other braces stay as they are.
+# {outcome}, {message}, {exit_code}, {log_path}, {crash_log_path}. Other braces stay as they are.
 windows_notification_title = f"{program_name}"
 windows_notification_message_on_success = f"{program_name} finished successfully."
 windows_notification_message_on_failure = "{message}"
@@ -453,10 +453,11 @@ windows_notification_message_on_failure = "{message}"
 # --- Terminal titles ---
 # Title of the app's terminal, e.g. f"{program_name} (Terminal)" to tell it apart from the app's own windows:
 terminal_title = f"{program_name}"
-# Its titles after the app ended:
-title_after_success = f"[Finished] {program_name}"
-title_after_failure = f"[Failure] {program_name}"
-title_after_keyboard_interrupt = f"[KeyboardInterrupt] {program_name}"
+# Its titles after the app ended. {outcome}, {message}, {exit_code} and {log_path} are filled in then; in an f-string
+# with double braces, e.g. f"[Failure] {program_name}: {{message}}".
+terminal_title_after_success = f"[Finished] {program_name}"
+terminal_title_after_failure = f"[Failure] {program_name}"
+terminal_title_after_keyboard_interrupt = f"[KeyboardInterrupt] {program_name}"
 
 # endregion
 
