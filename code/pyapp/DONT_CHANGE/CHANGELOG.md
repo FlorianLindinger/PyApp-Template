@@ -4,6 +4,8 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+## 2.5.0 - 2026-12-29
+
 - **New: a monthly GitHub issue with newer package versions.** Add `"updates-monthly"` to `github_actions`, run Setup
   and commit the new workflow file. GitHub then lists newer versions of your main packages in one issue, updates it
   every month and closes it when there is nothing left to do. Versions that another package does not allow yet are

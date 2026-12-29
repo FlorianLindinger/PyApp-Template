@@ -5,6 +5,8 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+## 2.5.0 - 2026-12-29
+
 - `check_window` no longer reports a text as cut off by chance if it changed right before the check, for example a live
   value.
 
