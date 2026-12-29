@@ -416,7 +416,19 @@ class WithoutLauncherTests(unittest.TestCase):
         from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import clean_text
 
         value = "hunter" + "2"
+        long_value = "abcdef0123" * 3
+        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl"  # {"alg":"HS256"}, {"sub":"1"}, "signature"
         for text, expected in (
+            (f"token={long_value} next", "token=**** next"),
+            (f"TOKEN: {long_value}", "TOKEN: ****"),
+            (f"{{'accessToken': '{long_value}', 'x': 1}}", "{'accessToken': '****', 'x': 1}"),
+            (f"tool --token {long_value} --fast", "tool --token **** --fast"),
+            ("https://x.y/?token=abc123&a=1", "https://x.y/?token=****&a=1"),
+            (f"DB_PASS={value}", "DB_PASS=****"),
+            ("Cookie: session=abc; theme=dark\nHost: x", "Cookie: ****\nHost: x"),
+            ("{'Cookie': 'session=abc; b=2', 'X': 1}", "{'Cookie': ****, 'X': 1}"),
+            (f"got {jwt} here", "got eyJh**** here"),
+            ("hf_" + "aB3" * 11 + " used", "hf_a**** used"),
             (f"DB_PASSWORD={value} next", "DB_PASSWORD=**** next"),
             (f"{{'password': '{value}', 'x': 1}}", "{'password': ****, 'x': 1}"),
             (f"tool --password {value} --fast", "tool --password **** --fast"),
@@ -433,6 +445,9 @@ class WithoutLauncherTests(unittest.TestCase):
             "def login(password: str, token=None)",
             "hide_password=True, password_length: 12",
             "unexpected token: foo",
+            "Unexpected token: ILLEGAL_CHARACTER_IN_NAME",
+            "max_tokens=4096, tokens: 1234567890123456",
+            "cookie: not found",
             "http://127.0.0.1:8765 and ::1",
             "numpy==1.2.3.4, version 1.2.3.4, Windows-11-10.0.26300-SP0",
             "data[1::2] at 12:30:45",

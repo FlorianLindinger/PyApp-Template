@@ -7,13 +7,12 @@ import contextlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Callable, Dict, Generator, List, Optional, Sequence, Set, Tuple, Union
+from typing import Callable, Dict, List, Optional, Set, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.compiled import extras
@@ -26,8 +25,6 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     ask,
     finish_tool,
     open_in_editor,
-    print_choices,
-    print_error,
     print_fields,
     print_heading,
     print_info,
@@ -38,111 +35,34 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     wait_for_enter,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools import build_hints, build_parts, build_size, compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools.build_output import (
+    OUTPUT,
+    REBUILD_ACTIONS,
+    cmd_compilation_rebuild,
+    reserve_output,
+    select_build_output,
+)
+from pyapp.DONT_CHANGE.scripts.dev_tools.build_tools import (
+    installed_packages,
+    lto_options,
+    temporary_compiler,
+    wants_lto,
+    without_lto,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import (
     confirm,
-    normalized,
     prepare,
     run_choice_menu,
     run_menu_action,
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
-from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.settings_validation import validate
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, VARIABLES
-from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock, atomic_json
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import installed_directory
 
-# The builds: compilation/output/<platform>/<preset> (ignored by Git).
-OUTPUT = compile_presets.FOLDER / "output"
-MARKER = ".pyapp-compilation"
-REBUILD_POLICY = Path(paths.GENERATED_DIR) / "compilation-rebuild.json"
-REBUILD_ACTIONS = ("prompt", "replace", "number", "cancel")
-REBUILD_LABELS = {"prompt": "Ask each time", "replace": "Replace", "number": "Add a number"}
 START_TEST_SECONDS = 30.0
-
-
-def installed_packages(python: str) -> Dict[str, str]:
-    """Inspect the managed interpreter without importing third-party packages."""
-    program = (
-        "import json; from importlib.metadata import distributions; "
-        "print(json.dumps({d.metadata['Name']:d.version for d in distributions() if d.metadata['Name']}))"
-    )
-    result = subprocess.run(  # noqa: S603 - fixed metadata query in the managed interpreter
-        [python, "-X", "utf8", "-c", program], capture_output=True, text=True, encoding="utf-8", check=False
-    )
-    if result.returncode:
-        raise SetupError("Cannot inspect installed packages before compilation.\n" + result.stderr.strip())
-    try:
-        values = json.loads(result.stdout)
-    except ValueError as error:
-        raise SetupError("The managed interpreter did not return valid package metadata.") from error
-    if not isinstance(values, dict):
-        raise SetupError("The managed interpreter did not return a package-version mapping.")
-    installed: Dict[str, str] = {}
-    for name, version in values.items():
-        if not isinstance(name, str) or not isinstance(version, str):
-            raise SetupError("Invalid package name/version in managed interpreter metadata.")
-        installed[normalized(name)] = version
-    return installed
-
-
-@contextlib.contextmanager
-def temporary_compiler(
-    python: str, backend: str = "nuitka", *, fallback_dir: Optional[Path] = None
-) -> Generator[Dict[str, str], None, None]:
-    """Expose build tools for one invocation without installing/uninstalling in the app venv.
-
-    Existing distributions constrain the temporary resolution, keeping overlapping app
-    dependencies at their installed versions. They go to the PC's temp folder (OUTPUT if that
-    fails unless the caller supplies another fallback). The caller creates the fallback folder.
-    """
-    packages, name = compile_presets.BACKENDS[backend]
-    installed = installed_packages(python)
-    env = os.environ.copy()
-    if all(package in installed for package in packages):
-        print_info(f"Using the existing {name} build packages; no temporary installation needed.")
-        yield env
-        return
-    print_info(f"Installing temporary {name} build packages; the app environment stays unchanged.")
-    temporary = _install_build_packages(backend, python, packages, installed, fallback_dir or OUTPUT)
-    target = temporary / "packages"
-    try:
-        env["PYTHONPATH"] = str(target) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        yield env
-    finally:
-        print_info(f"Removing temporary {name} build packages.")
-        shutil.rmtree(temporary, ignore_errors=True)
-
-
-def lto_options(python: str, extra: List[str], env: Dict[str, str]) -> Tuple[List[str], Dict[str, str]]:
-    """Make ``--lto=yes`` work with zig, the C compiler Nuitka downloads for Python 3.13 and newer.
-
-    Parameters
-    ----------
-    python
-        The interpreter that runs Nuitka.
-    extra
-        The build's Nuitka options. Without ``--lto=yes`` nothing changes.
-    env
-        The environment Nuitka runs in, with Nuitka on its PYTHONPATH.
-
-    Returns
-    -------
-    The options and the environment to build with; the arguments are not modified.
-
-    Notes
-    -----
-    With ``-flto`` zig also links its own C runtime that way, which fails with undefined symbols
-    (zig 0.17). ``-emit-llvm`` gives the linker the same input for the app's code only.
-    """
-    if not _wants_lto(extra) or "-flto" in env.get("CCFLAGS", "") + env.get("CFLAGS", ""):
-        return extra, env
-    if not _nuitka_uses_zig(python, extra, env):
-        return extra, env
-    print_info("LTO with the zig compiler: the app's code is optimized as a whole, zig's C runtime is not.")
-    return _without_lto(extra), {**env, "CCFLAGS": f"{env.get('CCFLAGS', '')} -emit-llvm".strip()}
 
 
 def _preset_lines(presets: Dict[str, Dict[str, object]], current: str) -> Dict[str, str]:
@@ -288,89 +208,6 @@ def cmd_validate_syntax(_arguments: List[str]) -> None:
     validate_sources(app.exe, app_sources(Path(paths.PYTHON_SCRIPTS_DIR)))
 
 
-def output_folder(
-    build: compile_presets.BuildOptions,
-    platform: str = "windows",
-    keep: bool = False,
-    *,
-    github_group: Optional[str] = None,
-) -> Path:
-    """Choose the output path for the preset, build mode and console variant."""
-    if github_group is not None:
-        directory = OUTPUT / "github-windows" / github_group
-        name = build.mode
-    else:
-        directory = OUTPUT / platform
-        definition = compile_presets.all_presets().get(build.preset, {})
-        name = build.preset
-        if definition.get("mode", build.mode) != build.mode:
-            name += "-" + build.mode
-        if platform == "windows" and definition.get("variant", build.variant) != build.variant:
-            name += "-" + build.variant
-    if keep:
-        name += "-" + time.strftime("%Y-%m-%d_%H-%M-%S")
-    return directory / name
-
-
-def select_build_output(
-    build: compile_presets.BuildOptions,
-    action: str,
-    *,
-    platform: str = "windows",
-    keep: bool = False,
-    dry_run: bool = False,
-    github_group: Optional[str] = None,
-) -> Optional[Tuple[Path, bool]]:
-    """Choose a destination and whether an existing folder may be replaced."""
-    target = output_folder(build, platform, keep, github_group=github_group)
-    if dry_run:
-        # A preview never prompts, and shows the configured destination if the choice is still pending.
-        if action == "prompt" and target.exists() and not keep:
-            action = _rebuild_rule(build.preset)
-        return (
-            _numbered_output(target) if target.exists() and (keep or action == "number") else target,
-            action == "replace" and not keep and target.exists(),
-        )
-    _check_output(target)
-    if not target.exists():
-        return target, False
-    if keep:
-        return _numbered_output(target), False
-    if action == "prompt":
-        action = _rebuild_rule(build.preset)
-        if action == "prompt":
-            action = _ask_rebuild_action(build.preset, target)
-    if action == "cancel":
-        finish_tool("CANCELLED")
-        print_info(f"Build cancelled. Existing output kept at {target}")
-        return None
-    if action == "number":
-        return _numbered_output(target), False
-    return target, True
-
-
-def cmd_compilation_rebuild(_arguments: List[str]) -> None:
-    """Choose whether to ask, replace, or keep both when rebuilding a preset."""
-    rules = _read_rebuild_rules()
-    presets = list(compile_presets.all_presets())
-    print_heading("When a build already exists")
-    print_info("These local defaults apply only when the selected preset's output folder already exists.")
-    print_choices(
-        f"{preset:<22} {REBUILD_LABELS.get(str(rules.get(preset)), REBUILD_LABELS['prompt'])}" for preset in presets
-    )
-    choice = _numbered_choice("Choose a preset (Enter = back):", len(presets))
-    if choice is None:
-        return
-    preset = presets[choice - 1]
-    print_heading(f"When a {preset} build already exists")
-    print_choices(REBUILD_LABELS.values())
-    choice = _numbered_choice("Choose a default (Enter = cancel):", len(REBUILD_LABELS))
-    if choice is not None:
-        action = tuple(REBUILD_LABELS)[choice - 1]
-        _save_rebuild_rule(preset, action)
-        print_success(f"{preset}: {REBUILD_LABELS[action]}.")
-
-
 def cmd_compilation_edit(_arguments: List[str]) -> None:
     """Edit custom presets, platform defaults, and files to bundle."""
     path = compile_presets.CUSTOM_PRESETS
@@ -403,19 +240,6 @@ def cmd_compilation_edit(_arguments: List[str]) -> None:
                 f"{old} still has the settings for all builds and is used instead of {compile_presets.settings_key(old)}."
             )
     wait_for_enter("Save your changes, then press Enter to reload the list.")
-
-
-def reserve_output(target: Path, *, replace: bool = True) -> None:
-    """Prepare a fresh build directory, replacing it only when requested."""
-    _check_output(target)
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    (OUTPUT / MARKER).write_text("PyApp compilation output\n", encoding="utf-8")
-    if replace and target.exists():
-        shutil.rmtree(target)
-    try:
-        target.mkdir(parents=True)
-    except FileExistsError as error:
-        raise SetupError(f"Build output already exists: {target}. Choose a new number and retry.") from error
 
 
 def build_command(
@@ -686,7 +510,7 @@ def _build(
         versions = [f"{package}=={version}" for package, version in sorted(installed_packages(python).items())]
         parts = parts._replace(built_with=versions)
         extra = build_parts.add_to_build(parts, Path(folder), python, build.backend, env, build.extra_args)
-        lto = build.backend == "nuitka" and _wants_lto(build.extra_args)
+        lto = build.backend == "nuitka" and wants_lto(build.extra_args)
         arguments, build_env = lto_options(python, build.extra_args, env) if lto else (build.extra_args, env)
         after = build_parts.end_scripts(Path(folder), build.backend)
         result = subprocess.run(  # noqa: S603 - configured compiler, no shell
@@ -694,7 +518,7 @@ def _build(
         )
         if result.returncode and lto and _ask_build_without_lto(build.preset):
             result = subprocess.run(  # noqa: S603 - configured compiler, no shell
-                [*command_with(_without_lto(build.extra_args), extra), *after],
+                [*command_with(without_lto(build.extra_args), extra), *after],
                 cwd=paths.PYTHON_SCRIPTS_DIR,
                 env=env,
                 check=False,
@@ -717,39 +541,6 @@ def _build(
     print()
     print_info("Test the build on a Windows PC without Python before sharing it.")
     return program
-
-
-def built_programs(target: Path) -> List[Path]:
-    """The .exe files at the root of a Windows build, outside the compiler work folders."""
-    return sorted(path for path in target.glob("*.exe") if path.is_file())
-
-
-def cmd_clean_compilation(_arguments: List[str]) -> None:
-    """Review the output folder and confirm deletion of builds. Keeps compiler caches."""
-    target = _resolved_output()
-    if not target.exists():
-        print_info("No compilation output to remove.")
-        finish_tool("CANCELLED")
-        return
-    if not (target / MARKER).is_file():
-        raise SetupError(f"Refusing to delete unowned output: {target}")
-    print_heading("Delete all compilation output?", style=ANSI_CAUTION)
-    print_fields([("Folder", target)])
-    print_info("This permanently removes all builds in this folder. Compiler caches are kept.")
-    try:
-        confirmed = confirm("Delete this folder?")
-    except EOFError:
-        confirmed = False
-    if not confirmed:
-        print_info("No compilation output was removed.")
-        finish_tool("CANCELLED")
-        return
-    if _resolved_output() != target or not (target / MARKER).is_file():
-        raise SetupError(f"Compilation output changed before deletion: {target}")
-    size = sum(path.stat().st_size for path in target.rglob("*") if path.is_file())
-    shutil.rmtree(target)
-    print_success(f"Removed the compilation output ({size / 1_000_000:.0f} MB): {target}")
-    finish_tool("DONE")
 
 
 # --- Private helpers ---
@@ -831,166 +622,6 @@ def _compile_build(
     return True
 
 
-def _read_rebuild_rules() -> Dict[str, object]:
-    return compile_presets.read_object(REBUILD_POLICY) if REBUILD_POLICY.is_file() else {}
-
-
-def _rebuild_rule(preset: str) -> str:
-    action = _read_rebuild_rules().get(preset)
-    return action if isinstance(action, str) and action in REBUILD_LABELS else "prompt"
-
-
-def _save_rebuild_rule(preset: str, action: str) -> None:
-    with FileLock(REBUILD_POLICY.with_suffix(".lock")):
-        rules = _read_rebuild_rules()
-        if action == "prompt":
-            rules.pop(preset, None)
-        else:
-            rules[preset] = action
-        atomic_json(REBUILD_POLICY, rules)
-
-
-def _numbered_choice(question: str, count: int) -> Optional[int]:
-    while True:
-        try:
-            answer = ask(question).strip().lower()
-        except EOFError:
-            return None
-        if answer in ("", "b", "q"):
-            return None
-        if answer.isascii() and answer.isdecimal() and len(answer) <= len(str(count)):
-            choice = int(answer)
-            if 1 <= choice <= count:
-                return choice
-        print_error(f"Choose a number from 1 to {count}, or press Enter to go back.")
-
-
-def _ask_rebuild_action(preset: str, target: Path) -> str:
-    print_heading("A build already exists", style=ANSI_CAUTION)
-    print_fields([("Preset", preset), ("Folder", target)])
-    print_choices(
-        (
-            "Replace this build",
-            "Keep it and add a number",
-            "Cancel",
-            "Always replace for this preset",
-            "Always add a number for this preset",
-        ),
-        style=ANSI_CAUTION,
-    )
-    choice = _numbered_choice("Choose an action (Enter = cancel):", 5)
-    if choice in (None, 3):
-        return "cancel"
-    action = "replace" if choice in (1, 4) else "number"
-    if choice in (4, 5):
-        _save_rebuild_rule(preset, action)
-    return action
-
-
-def _numbered_output(target: Path) -> Path:
-    number = 2
-    while True:
-        candidate = target.with_name(f"{target.name}-{number}")
-        if not candidate.exists() and not candidate.is_symlink():
-            return candidate
-        number += 1
-
-
-def _check_output(target: Path) -> None:
-    root = _resolved_output()
-    if root not in target.resolve().parents:
-        raise SetupError(f"Compilation build folder resolves outside {root}: {target}")
-    if OUTPUT.exists() and not (OUTPUT / MARKER).is_file():
-        raise SetupError(
-            f"PyApp stopped before building because this output folder is missing the {MARKER} marker:\n"
-            f"  {root}\n"
-            "To keep the existing files, rename the folder. "
-            "Then retry the build. PyApp will create a fresh output folder.\n"
-            "This is a one-time step unless the marker goes missing again."
-        )
-
-
-def _resolved_output() -> Path:
-    """Resolve the output folder before creating or removing build files."""
-    target = OUTPUT.resolve()
-    expected = Path(paths.BACKEND_DIR).resolve() / "compilation" / "output"
-    if target != expected or OUTPUT.is_symlink():
-        raise SetupError(f"Compilation output resolves outside {expected}.")
-    return target
-
-
-def _install_build_packages(
-    backend: str, python: str, packages: Sequence[str], installed: Dict[str, str], fallback_dir: Path
-) -> Path:
-    """Install the build packages into a new temporary folder; return that folder (packages in "packages").
-
-    The PC's temp folder first: an interrupted build leaves nothing in the project, and it is usually
-    on the drive of uv's cache. Use the caller's fallback if that fails. A failed attempt is removed.
-    """
-    for base in (None, fallback_dir):
-        temporary: Optional[Path] = None
-        try:
-            temporary = Path(tempfile.mkdtemp(prefix=f".{backend}-build-", dir=base))
-            constraints = temporary / "installed.txt"
-            # Existing distributions keep overlapping app dependencies at their installed versions.
-            constraints.write_text(
-                "".join(f"{name}=={version}\n" for name, version in sorted(installed.items())), encoding="utf-8"
-            )
-            run_uv(
-                [
-                    "pip",
-                    "install",
-                    "--python",
-                    python,
-                    "--target",
-                    str(temporary / "packages"),
-                    "--constraint",
-                    str(constraints),
-                    *packages,
-                ]
-            )
-            return temporary
-        except BaseException as error:  # also Ctrl+C: never leave a half-filled folder behind
-            if temporary is not None:
-                shutil.rmtree(temporary, ignore_errors=True)
-            if base is not None or not isinstance(error, (OSError, SetupError)):
-                raise
-            print_info(f"Could not install them in the temp folder ({error}); trying {fallback_dir} instead.")
-    raise AssertionError("unreachable: the last attempt returns or raises")
-
-
-def _wants_lto(extra: Sequence[str]) -> bool:
-    """Whether the options force LTO; Nuitka uses the last --lto."""
-    return [argument for argument in extra if argument.startswith("--lto=")][-1:] == ["--lto=yes"]
-
-
-def _without_lto(extra: Sequence[str]) -> List[str]:
-    return [*(argument for argument in extra if not argument.startswith("--lto=")), "--lto=no"]
-
-
-def _nuitka_uses_zig(python: str, extra: Sequence[str], env: Dict[str, str]) -> bool:
-    """Ask Nuitka which C compiler it would use. Unknown counts as no: a failed build is handled later."""
-    choice = [argument for argument in extra if argument.startswith(("--zig", "--clang", "--mingw64", "--msvc"))]
-    try:
-        result = subprocess.run(  # noqa: S603 - fixed query in the managed interpreter
-            [python, "-m", "nuitka", *choice, "--version"],
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            timeout=120,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    text = result.stdout.decode("utf-8", "replace")
-    if re.search(r"^Version C compiler: .*\(zig", text, re.MULTILINE):
-        return True
-    # Nothing installed yet: for these Python versions the build downloads zig, for older ones gcc.
-    version = re.search(r"^Python: 3\.(\d+)", text, re.MULTILINE)
-    return "Version C compiler: not found" in text and version is not None and int(version.group(1)) >= 13
-
-
 def _ask_build_without_lto(preset: str) -> bool:
     """After a failed build with --lto=yes; True without asking when nobody can answer (GitHub)."""
     print()
@@ -1006,9 +637,6 @@ def _ask_build_without_lto(preset: str) -> bool:
     except EOFError:
         print_info("Nobody can answer here: building again without LTO.")
         return True
-
-
-# --- Private helpers ---
 
 
 def _missing_part(report: str, backend: str) -> str:

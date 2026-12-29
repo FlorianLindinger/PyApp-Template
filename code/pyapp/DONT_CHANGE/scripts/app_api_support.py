@@ -303,7 +303,7 @@ _tray_controller: Any = None
 def tray_controller(hwnd: int, name: str, icon_path: str, notify: bool = True) -> Any:
     """The tray controller for this window (one per app), started on first use.
 
-    It is the launcher's own minimize-to-tray code (scripts/system_tray.py): while it runs, minimizing
+    It is the launcher's own minimize-to-tray code (scripts/standalone/system_tray.py): while it runs, minimizing
     the window moves it into the tray; clicking the icon restores it; right-click offers Restore and
     Stop, and Stop asks the window to close as its X would.
     """

@@ -78,7 +78,7 @@ class CompilationPresetChecks(unittest.TestCase):
             return [name, "", "passed"]
 
         with mock.patch.object(preset_tool, "VENV_PYTHON", Path(sys.executable)), mock.patch.object(
-            preset_tool.compilation,
+            preset_tool.build_tools,
             "temporary_compiler",
             side_effect=[RuntimeError("Nuitka missing"), contextlib.nullcontext({})],
         ), mock.patch.object(preset_tool, "_test_preset", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
@@ -104,10 +104,10 @@ class CompilationPresetChecks(unittest.TestCase):
                 self.assertTrue(output.parent.is_dir())
                 return [name, "", "passed"]
 
-            with mock.patch.object(preset_tool.compilation, "OUTPUT", compiled), mock.patch.object(
+            with mock.patch.object(preset_tool.build_output, "OUTPUT", compiled), mock.patch.object(
                 preset_tool.compilation.paths, "BACKEND_DIR", folder
             ), mock.patch.object(preset_tool, "VENV_PYTHON", Path(sys.executable)), mock.patch.object(
-                preset_tool.compilation, "temporary_compiler", return_value=contextlib.nullcontext({})
+                preset_tool.build_tools, "temporary_compiler", return_value=contextlib.nullcontext({})
             ), mock.patch.object(
                 preset_tool, "_test_preset", side_effect=build
             ) as test_preset, contextlib.redirect_stdout(io.StringIO()):

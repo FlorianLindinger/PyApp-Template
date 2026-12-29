@@ -472,7 +472,9 @@ The shortcut targets (short names keep the shortcut command line short) and `run
 | `run.bat` | Runs `%PYAPP_ENTRY_SCRIPT%` through `entrypoint.py` with the launcher Python; pauses on bootstrap failures. |
 | `ensure_runtime.bat` | Creates `tmp\`, loads the cached uv/Python paths or calls `resolve_runtime.py`; sets `PYAPP_UV` and `PYAPP_PYTHON`. |
 | `resolve_runtime.bat` | Gets any working uv and Python with tools built into Windows (`curl`, `tar`), then runs `resolve_runtime.py`. No PowerShell script, so policies that block those don't matter. |
-| `resolve_runtime.py` | Reads the `[bootstrap]` settings, finds/installs uv and the project's Python, writes `tmp\runtime.cmd`. |
+| `resolve_runtime.py` | Reads the `[bootstrap]` settings, finds/installs uv (`runtime_uv.py`) and the project's Python, writes `tmp\runtime.cmd`. |
+| `runtime_uv.py` | Finds, chooses, downloads and checks uv. |
+| `runtime_base.py` | What the two share: folders, messages, reading the settings, version rules, running programs, downloads, the lock. |
 
 ### `scripts/actions/`: entry tools
 
@@ -563,6 +565,7 @@ These modules are part of every Windows EXE; `dev_tools/build_parts.py` writes t
 | `issues.py` | `github_repository`: the app's GitHub repository (found in the git remote `origin` when empty) or issue form; the address of a prefilled problem report or feature request (none when `problem_reports` / `feature_requests` is off); the repository for update checks. |
 | `template_workflows.py` | Removes the template's own `.github/workflows/pyapp-template-*.yml`, `.github/CONTRIBUTING.md` and `.github/SECURITY.md` from an app, each only when unchanged; the workflows also only while the app has added none. |
 | `app_update.py` | `check_for_app_updates`: in the app's process, on a background thread, asks GitHub at most once a day for a release newer than `app_version` and shows one Windows notification per version (a click opens the release page); state in `tmp/app_update_check.json`. |
+| `downloads.py` | Opens a file or an answer from GitHub for `update-app` and `update-launcher`, with one clear error message. |
 | `update_check.py` | `check_for_launcher_updates`: asks GitHub at most once a day for a newer launcher release and tells the developer in Setup and the developer menu; choices are stored in `tmp/update_check.json`, never in the settings. |
 
 ### `scripts/standalone/`: copyable modules
@@ -616,7 +619,9 @@ wiring lives in the module that uses them.
 | `suite_runner.py` | Selects pytest markers or unittest methods in the app interpreter and writes the failed tests to GitHub's summary page. |
 | `pytest_plugin/pyapp_test_suite.py` | The same selection in the worker processes of parallel tests. |
 | `migration.py` | check-migration, also once from Setup. |
-| `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, owned-output cleanup. |
+| `compilation.py` | Managed-Python app syntax validation, explicit Nuitka and PyInstaller build variants, the start test. |
+| `build_output.py` | The folders of the builds: names, what happens when a build already exists, cleanup of the launcher's own output only. |
+| `build_tools.py` | Installs Nuitka or PyInstaller for one build outside the app's environment; makes LTO work with zig. |
 | `compile_presets.py` | Reads, validates and lists the compilation presets and build settings. |
 | `build_parts.py` | What a compiled app gets from the launcher: logs, splash screen, license texts, taskbar menu, console window, end actions and updates. |
 | `build_size.py` | The largest packages in a finished build, from the compilers' own reports. |

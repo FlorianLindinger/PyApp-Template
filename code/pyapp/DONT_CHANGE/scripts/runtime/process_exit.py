@@ -324,7 +324,7 @@ def save_and_open_variables(report: Dict[str, Any], crash_log: Optional[str] = N
 def shareable_report(report: Dict[str, Any]) -> str:
     """The report as plain text for sending to the developer: no variable values, no colors.
 
-    With the versions, and cleaned of secrets, personal data and what the app hides, like pyapp_api.report_issue's text.
+    With the versions, and cleaned of recognized secrets, personal data and what the app hides, like pyapp_api.report_issue's text.
     """
     from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import clean_text
 
@@ -385,15 +385,20 @@ def crash_options(report: Optional[Dict[str, Any]], crash_log: Optional[str] = N
         options.append(("copy_variables", "Copy the variable values to the clipboard"))
     has_error = bool(report and report.get("chain"))  # something worth sending
     if has_error:
-        options.append(("copy_report", "Copy the report for the developer (without variable values)"))
+        options.append(
+            ("copy_report", "Copy the report for the developer (without variable values; check the text for passwords)")
+        )
     if has_error and report and issue_form_url(s, report):
-        options.append(("issue", "Report the problem on the issue page (you see the text before sending)"))
+        options.append(("issue", "Report the problem on the issue page (check the text for passwords before sending)"))
     if has_error and report:
         from pyapp.DONT_CHANGE.scripts.github.issues import is_launcher_error
 
         if is_launcher_error(report):
             options.append(
-                ("template_issue", "Report it to PyApp-Template (the error is in the launcher, not the app)")
+                (
+                    "template_issue",
+                    "Report it to PyApp-Template (the error is in the launcher, not the app; check the text for passwords)",
+                )
             )
     if _launch[1]:  # started from a shortcut: it can be started the same way again
         options.append(("restart", f"Restart {s.program_name}"))
@@ -446,14 +451,16 @@ def run_crash_option(action: str, report: Dict[str, Any], crash_log: Optional[st
             print_error("Could not copy the variable values.")
     elif action == "copy_report":
         if copy_to_clipboard(shareable_report(report)):
-            print_success("The report is on the clipboard: paste it into an email or message.")
+            print_success(
+                "The report is on the clipboard: check it for passwords, then paste it into an email or message."
+            )
         else:
             print_error("Could not copy the report; the crash log has the same text.")
     elif action in ("issue", "template_issue"):
         import webbrowser
 
         webbrowser.open(issue_form_url(s, report, template=action == "template_issue"))
-        print_info("The issue form opened in the browser. Check the text, then submit it there.")
+        print_info("The issue form opened in the browser. Check the text for passwords, then submit it there.")
     elif action == "restart":
         from pyapp.DONT_CHANGE.scripts.app_api_support import start_after_exit
 

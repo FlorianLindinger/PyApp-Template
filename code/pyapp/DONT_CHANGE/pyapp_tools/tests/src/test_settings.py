@@ -780,7 +780,8 @@ class DefaultsTests(unittest.TestCase):
             self.assertIn("\r\n", path.read_bytes().decode("utf-8")[-20:])
 
     def test_bootstrap_defaults_match_the_defaults_file(self):
-        script = (DONT_CHANGE / "scripts" / "bootstrap" / "resolve_runtime.py").read_text(encoding="utf-8")
+        scripts = (DONT_CHANGE / "scripts" / "bootstrap").glob("*.py")
+        script = "\n".join(path.read_text(encoding="utf-8") for path in scripts)
         found = re.findall(r'setting\(settings, "(\w+)", ("[^"]*"|True|False)\)', script)
         self.assertGreaterEqual(len(found), 8)
         expressions = config.default_setting_expressions(str(self.DEFAULTS))
@@ -789,7 +790,7 @@ class DefaultsTests(unittest.TestCase):
             expression = expressions[name]
             if not isinstance(expression, ast.Constant):
                 self.fail(f"The bootstrap default of {name} must be a literal.")
-            self.assertEqual(expression.value, expected, f"default of {name} in resolve_runtime.py")
+            self.assertEqual(expression.value, expected, f"default of {name} in scripts/bootstrap")
 
 
 class MainScriptTests(unittest.TestCase):

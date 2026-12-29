@@ -31,7 +31,9 @@ from pyapp.DONT_CHANGE.scripts.compiled import extras
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
 from pyapp.DONT_CHANGE.scripts.dev_tools import (
     build_jump_list,
+    build_output,
     build_parts,
+    build_tools,
     compilation,
     compile_presets,
     linux_build,
@@ -320,11 +322,11 @@ class LinuxCompilation(unittest.TestCase):
             return path.parent.name
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
-            compilation, "OUTPUT", Path(folder)
+            build_output, "OUTPUT", Path(folder)
         ), mock.patch.object(linux_build, "_wsl_succeeds", return_value=True), mock.patch.object(
             linux_build, "linux_path", side_effect=build_name
         ), mock.patch.object(linux_build, "wsl") as wsl, mock.patch.object(
-            compilation, "ask"
+            build_output, "ask"
         ) as ask, contextlib.redirect_stdout(io.StringIO()) as shown:
             linux_build.cmd_run_linux_build([])
             self.assertIn("There is no Linux build yet.", shown.getvalue())
@@ -395,7 +397,7 @@ class LinuxCompilation(unittest.TestCase):
                     (destination / "compilation-report.xml").touch()
                     return ""
 
-                with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+                with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                     compilation.paths, "BACKEND_DIR", str(root)
                 ), mock.patch.object(linux_build, "linux_path", side_effect=fake_linux_path), mock.patch.object(
                     linux_build, "wsl", side_effect=fake_wsl
@@ -788,13 +790,13 @@ class CompilationTools(unittest.TestCase):
                     self.assertIn("example==1.2", constraints)
                     self.assertIn("zstandard==0.22.0", constraints)
 
-                with mock.patch.object(compilation, "OUTPUT", root), mock.patch.object(
-                    compilation, "installed_packages", return_value=installed
-                ), mock.patch.object(compilation, "run_uv", side_effect=install), mock.patch.dict(
+                with mock.patch.object(build_output, "OUTPUT", root), mock.patch.object(
+                    build_tools, "installed_packages", return_value=installed
+                ), mock.patch.object(build_tools, "run_uv", side_effect=install), mock.patch.dict(
                     os.environ, {"PYTHONPATH": "existing-imports"}
                 ):
                     try:
-                        with compilation.temporary_compiler(sys.executable) as env:
+                        with build_tools.temporary_compiler(sys.executable) as env:
                             self.assertEqual(env["PYTHONPATH"].split(os.pathsep)[0], str(targets[0]))
                             # In the PC's temp folder: an interrupted build leaves nothing in the project.
                             self.assertEqual(targets[0].parents[1], Path(tempfile.gettempdir()))
@@ -827,7 +829,7 @@ class CompilationTools(unittest.TestCase):
                 compilation.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, output.encode())
             ), mock.patch.object(compilation, "print_info"):
                 env = {"CCFLAGS": "-O2"}
-                result = compilation.lto_options("python", extra, env)
+                result = build_tools.lto_options("python", extra, env)
                 self.assertEqual(result, fixed if changed else (extra, env))
                 self.assertEqual(env, {"CCFLAGS": "-O2"})
 
@@ -860,7 +862,7 @@ class CompilationTools(unittest.TestCase):
                 ), mock.patch.object(compilation, "installed_packages", return_value={}), mock.patch.object(
                     build_parts, "add_to_build", side_effect=_add_only_licenses
                 ), mock.patch.object(compilation, "reserve_output"), mock.patch.object(
-                    compilation, "_nuitka_uses_zig", return_value=False
+                    build_tools, "_nuitka_uses_zig", return_value=False
                 ), mock.patch.object(compilation.subprocess, "run", side_effect=run), mock.patch(
                     "pyapp.DONT_CHANGE.scripts.dev_tools.common.ask", side_effect=[answer]
                 ), contextlib.redirect_stdout(io.StringIO()):
@@ -878,11 +880,11 @@ class CompilationTools(unittest.TestCase):
 
     def test_failed_temporary_install_is_cleaned_and_existing_tools_are_reused(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
-            compilation, "OUTPUT", Path(folder)
-        ), mock.patch.object(compilation, "installed_packages", return_value={}), mock.patch.object(
-            compilation, "run_uv", side_effect=compilation.SetupError("installation failed")
-        ) as install, mock.patch.object(compilation, "print_info"):
-            with self.assertRaisesRegex(compilation.SetupError, "installation failed"), compilation.temporary_compiler(
+            build_tools, "OUTPUT", Path(folder)
+        ), mock.patch.object(build_tools, "installed_packages", return_value={}), mock.patch.object(
+            build_tools, "run_uv", side_effect=compilation.SetupError("installation failed")
+        ) as install, mock.patch.object(build_tools, "print_info"):
+            with self.assertRaisesRegex(compilation.SetupError, "installation failed"), build_tools.temporary_compiler(
                 sys.executable
             ):
                 self.fail("A failed installation must not start compilation")
@@ -892,10 +894,10 @@ class CompilationTools(unittest.TestCase):
             self.assertFalse(any(target.parent.exists() for target in targets))
             self.assertEqual(list(Path(folder).iterdir()), [])
         existing = {"nuitka": "2.8", "ordered-set": "4.1", "zstandard": "0.24"}
-        with mock.patch.object(compilation, "installed_packages", return_value=existing), mock.patch.object(
-            compilation, "run_uv"
+        with mock.patch.object(build_tools, "installed_packages", return_value=existing), mock.patch.object(
+            build_tools, "run_uv"
         ) as install:
-            with compilation.temporary_compiler(sys.executable) as env:
+            with build_tools.temporary_compiler(sys.executable) as env:
                 self.assertEqual(env, dict(os.environ))
             install.assert_not_called()
 
@@ -907,15 +909,15 @@ class CompilationTools(unittest.TestCase):
                 main_script_path=str(root / "main.py"), program_name="App", taskbar_jump_list={}, github_repository=""
             )
             build = compile_presets.BuildOptions("nuitka-exe", "onefile", "terminal", [])
-            with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+            with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", str(root)
             ), mock.patch.object(compilation, "settings", return_value=s), mock.patch.object(
                 compilation, "prepare", return_value=SimpleNamespace(exe=sys.executable)
             ), mock.patch.object(compile_presets, "load_options", return_value=build), mock.patch.object(
                 compilation, "validate_sources"
             ), mock.patch.object(compilation, "installed_packages", return_value={}), mock.patch.object(
-                compilation, "run_uv"
-            ), mock.patch.object(
+                build_tools, "installed_packages", return_value={}
+            ), mock.patch.object(build_tools, "run_uv"), mock.patch.object(
                 compilation.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)
             ) as compiler:
                 with self.assertRaisesRegex(compilation.SetupError, "Nuitka compilation failed"):
@@ -924,7 +926,7 @@ class CompilationTools(unittest.TestCase):
                 self.assertIn(".nuitka-build-", imports)
                 self.assertFalse(Path(imports).parent.exists())
                 self.assertFalse(Path(parts).exists())
-                self.assertTrue((output / compilation.MARKER).is_file())
+                self.assertTrue((output / build_output.MARKER).is_file())
 
     def test_build_preview_warns_in_orange_only_when_replacing_output(self):
         build = compile_presets.BuildOptions("nuitka-exe", "onefile", "no_terminal", [])
@@ -969,7 +971,7 @@ class CompilationTools(unittest.TestCase):
                 unpacked_program.parent.mkdir()
                 unpacked_program.touch()
 
-                with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+                with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                     compilation.paths, "BACKEND_DIR", str(root)
                 ), mock.patch.object(compilation.paths, "PYTHON_SCRIPTS_DIR", str(root)), mock.patch.object(
                     compilation, "validate_sources"
@@ -1005,8 +1007,8 @@ class CompilationTools(unittest.TestCase):
                 ):
                     selected = compile_presets.load_options(preset, None, None)
                     self.assertEqual((selected.mode, selected.variant), (mode, variant))
-                    target = compilation.output_folder(selected)
-                    self.assertEqual(target, compilation.OUTPUT / "windows" / preset)
+                    target = build_output.output_folder(selected)
+                    self.assertEqual(target, build_output.OUTPUT / "windows" / preset)
                     command = compilation.build_command(
                         "python", Path("main.py"), variant != "no_terminal", selected.extra_args, target
                     )
@@ -1108,7 +1110,7 @@ class CompilationTools(unittest.TestCase):
             with mock.patch.object(compile_presets, "CONFIG", Path(folder) / "settings.json"), mock.patch.object(
                 compile_presets, "CUSTOM_PRESETS", custom
             ), mock.patch.object(compilation, "settings", return_value=settings), mock.patch.object(
-                compilation, "OUTPUT", root
+                build_output, "OUTPUT", root
             ), mock.patch.object(compilation.paths, "BACKEND_DIR", folder), mock.patch.object(
                 compilation, "validate"
             ), mock.patch.object(compilation, "prepare"), mock.patch.object(
@@ -1210,7 +1212,7 @@ class CompilationTools(unittest.TestCase):
             for program in (output / "build" / "main" / "main.exe", output / "main.exe"):
                 program.parent.mkdir(parents=True, exist_ok=True)
                 program.write_bytes(b"")
-            self.assertEqual(compilation.built_programs(output), [output / "main.exe"])
+            self.assertEqual(build_output.built_programs(output), [output / "main.exe"])
 
     def test_dry_run_does_not_prepare_or_install_an_environment(self):
         with mock.patch.object(compilation, "prepare") as prepare, mock.patch.object(
@@ -1249,63 +1251,63 @@ class CompilationTools(unittest.TestCase):
             output = root / "compilation" / "output"
             policy = root / "generated" / "compilation-rebuild.json"
             build = compile_presets.BuildOptions("nuitka-exe", "onefile", "no_terminal", [])
-            with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+            with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", str(root)
-            ), mock.patch.object(compilation, "REBUILD_POLICY", policy), contextlib.redirect_stdout(io.StringIO()):
-                target = compilation.output_folder(build)
-                self.assertEqual(compilation.select_build_output(build, "prompt"), (target, False))
-                compilation.reserve_output(target, replace=False)
+            ), mock.patch.object(build_output, "REBUILD_POLICY", policy), contextlib.redirect_stdout(io.StringIO()):
+                target = build_output.output_folder(build)
+                self.assertEqual(build_output.select_build_output(build, "prompt"), (target, False))
+                build_output.reserve_output(target, replace=False)
                 (target / "App.exe").write_bytes(b"old build")
-                with mock.patch.object(compilation, "ask", return_value=""):
-                    self.assertIsNone(compilation.select_build_output(build, "prompt"))
-                with mock.patch.object(compilation, "ask", return_value="1"):
-                    self.assertEqual(compilation.select_build_output(build, "prompt"), (target, True))
+                with mock.patch.object(build_output, "ask", return_value=""):
+                    self.assertIsNone(build_output.select_build_output(build, "prompt"))
+                with mock.patch.object(build_output, "ask", return_value="1"):
+                    self.assertEqual(build_output.select_build_output(build, "prompt"), (target, True))
                 self.assertFalse(policy.exists())
                 numbered = target.with_name("nuitka-exe-2")
-                with mock.patch.object(compilation, "ask", return_value="2"):
-                    self.assertEqual(compilation.select_build_output(build, "prompt"), (numbered, False))
-                compilation.reserve_output(numbered, replace=False)
+                with mock.patch.object(build_output, "ask", return_value="2"):
+                    self.assertEqual(build_output.select_build_output(build, "prompt"), (numbered, False))
+                build_output.reserve_output(numbered, replace=False)
                 (numbered / "App.exe").write_bytes(b"numbered build")
                 with self.assertRaisesRegex(compilation.SetupError, "already exists"):
-                    compilation.reserve_output(numbered, replace=False)
+                    build_output.reserve_output(numbered, replace=False)
                 self.assertEqual((numbered / "App.exe").read_bytes(), b"numbered build")
                 self.assertEqual((target / "App.exe").read_bytes(), b"old build")
-                with mock.patch.object(compilation, "ask", return_value="5"):
+                with mock.patch.object(build_output, "ask", return_value="5"):
                     next_number = target.with_name("nuitka-exe-3")
-                    self.assertEqual(compilation.select_build_output(build, "prompt"), (next_number, False))
-                with mock.patch.object(compilation, "ask") as ask:
-                    self.assertEqual(compilation.select_build_output(build, "prompt"), (next_number, False))
+                    self.assertEqual(build_output.select_build_output(build, "prompt"), (next_number, False))
+                with mock.patch.object(build_output, "ask") as ask:
+                    self.assertEqual(build_output.select_build_output(build, "prompt"), (next_number, False))
                     ask.assert_not_called()
                 with mock.patch.object(
                     compile_presets, "all_presets", return_value={"nuitka-exe": {}}
-                ), mock.patch.object(compilation, "ask", side_effect=["1", "2"]):
-                    compilation.cmd_compilation_rebuild([])
-                self.assertEqual(compilation.select_build_output(build, "prompt"), (target, True))
+                ), mock.patch.object(build_output, "ask", side_effect=["1", "2"]):
+                    build_output.cmd_compilation_rebuild([])
+                self.assertEqual(build_output.select_build_output(build, "prompt"), (target, True))
                 with mock.patch.object(
                     compile_presets, "all_presets", return_value={"nuitka-exe": {}}
-                ), mock.patch.object(compilation, "ask", side_effect=["1", "1"]):
-                    compilation.cmd_compilation_rebuild([])
-                with mock.patch.object(compilation, "ask", return_value="3") as ask:
-                    self.assertIsNone(compilation.select_build_output(build, "prompt"))
+                ), mock.patch.object(build_output, "ask", side_effect=["1", "1"]):
+                    build_output.cmd_compilation_rebuild([])
+                with mock.patch.object(build_output, "ask", return_value="3") as ask:
+                    self.assertIsNone(build_output.select_build_output(build, "prompt"))
                     ask.assert_called_once()
 
     def test_each_preset_replaces_its_own_build_and_keep_makes_a_dated_copy(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "compilation" / "output"
-            with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+            with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", folder
             ):
                 build = compile_presets.BuildOptions("nuitka-exe", "onefile", "no_terminal", [])
-                target = compilation.output_folder(build)
+                target = build_output.output_folder(build)
                 self.assertEqual(target, output / "windows" / "nuitka-exe")
-                compilation.reserve_output(target)
+                build_output.reserve_output(target)
                 (target / "old.exe").write_text("previous build", encoding="utf-8")
-                compilation.reserve_output(target)
+                build_output.reserve_output(target)
                 self.assertEqual(list(target.iterdir()), [], "no file of the previous build may remain")
                 changed = compile_presets.BuildOptions("nuitka-exe", "onefile", "terminal", [])
-                self.assertEqual(compilation.output_folder(changed).name, "nuitka-exe-terminal")
-                self.assertEqual(compilation.output_folder(build, platform="linux"), output / "linux" / "nuitka-exe")
-                kept = compilation.output_folder(build, keep=True)
+                self.assertEqual(build_output.output_folder(changed).name, "nuitka-exe-terminal")
+                self.assertEqual(build_output.output_folder(build, platform="linux"), output / "linux" / "nuitka-exe")
+                kept = build_output.output_folder(build, keep=True)
                 self.assertRegex(kept.name, r"^nuitka-exe-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$")
 
     def test_renaming_unowned_output_allows_a_build_and_preserves_old_files(self):
@@ -1315,14 +1317,14 @@ class CompilationTools(unittest.TestCase):
             target.mkdir(parents=True)
             existing = target / "App.exe"
             existing.write_bytes(b"previous build")
-            with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+            with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", folder
             ):
                 backup = output.with_name("output-backup")
                 with self.assertRaises(compilation.SetupError) as error:
-                    compilation.reserve_output(target)
+                    build_output.reserve_output(target)
                 message = str(error.exception)
-                self.assertIn(f"missing the {compilation.MARKER} marker", message)
+                self.assertIn(f"missing the {build_output.MARKER} marker", message)
                 self.assertIn(f"  {output.resolve()}\n", message)
                 self.assertTrue(
                     message.endswith(
@@ -1332,7 +1334,7 @@ class CompilationTools(unittest.TestCase):
                     )
                 )
                 output.rename(backup)
-                compilation.reserve_output(target)
+                build_output.reserve_output(target)
                 self.assertEqual(list(target.iterdir()), [])
                 self.assertEqual((backup / existing.relative_to(output)).read_bytes(), b"previous build")
 
@@ -1345,24 +1347,24 @@ class CompilationTools(unittest.TestCase):
             root = Path(folder)
             output = root / "compilation" / "output"
             output.mkdir(parents=True)
-            with mock.patch.object(compilation, "OUTPUT", output), mock.patch.object(
+            with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
                 compilation.paths, "BACKEND_DIR", str(root)
             ):
                 with self.assertRaises(compilation.SetupError):
-                    compilation.cmd_clean_compilation([])
-                (output / compilation.MARKER).write_text("owned", encoding="utf-8")
+                    build_output.cmd_clean_compilation([])
+                (output / build_output.MARKER).write_text("owned", encoding="utf-8")
                 existing = output / "previous.exe"
                 existing.write_bytes(b"compiled")
                 for answer in ("", EOFError()):
                     with mock.patch("builtins.input", side_effect=[answer]), mock.patch.object(
                         console_tools, "use_color", return_value=True
                     ), contextlib.redirect_stdout(io.StringIO()) as shown:
-                        compilation.cmd_clean_compilation([])
+                        build_output.cmd_clean_compilation([])
                     self.assertIn(f"{console_tools.ANSI_CAUTION}", shown.getvalue())
                     self.assertIn(str(output.resolve()), shown.getvalue())
                     self.assertEqual(existing.read_bytes(), b"compiled")
                 with mock.patch("builtins.input", return_value="yes"):
-                    compilation.cmd_clean_compilation([])
+                    build_output.cmd_clean_compilation([])
                 self.assertFalse(output.exists())
                 self.assertTrue(output.parent.is_dir())
 

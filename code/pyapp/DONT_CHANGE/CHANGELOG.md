@@ -4,6 +4,22 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **Shared reports hide more secrets:** tokens such as `token=...`, tokens in addresses, `DB_PASS=...`, cookies, JSON Web
+  Tokens and Hugging Face tokens. Still look at a report before you send it.
+- **`update-app` compares the downloaded release with the checksums of its files on GitHub** and changes nothing if they
+  differ or cannot be read. This finds damaged or mixed-up downloads. It does not protect against somebody who controls
+  the repository. A ZIP given with `--zip` is not compared.
+- **Fixed: `update-launcher` could replace files that an open window still used**, if that window stayed open for more
+  than 10 minutes. The update now stops, also if the app was started meanwhile.
+- **Fixed: Setup named a backup folder that does not exist** when it explains how to repair an interrupted launcher update.
+- **Fixed: a browser terminal page that stopped reading**, for example paused in the browser's developer tools, stopped
+  the app and the other pages. The page now catches up when it reads again.
+- **Fixed: "access denied" when two Windows users start the app from the same folder**, or one user starts it both with
+  and without administrator rights.
+- **The crash window reminds people to check the text for passwords** before they share a report, also in compiled apps.
+- Fixed: a download that ended early during Setup showed a traceback instead of what to do.
+- `licenses.txt` recognizes the old name of the LGPL ("GNU Library General Public License") and license expressions with
+  brackets, such as `(MIT OR GPL-3.0-only) AND LGPL-2.1-only`.
 - **New: `licenses.txt` in a compiled app names its LGPL libraries**, such as PySide6 or FFmpeg in `opencv-python`, where
   to get their source code and how to use the program with your own version of them. With `github_repository` set, it
   sends people to your app's source code. `compile-app` tells you what these libraries ask for.

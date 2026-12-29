@@ -378,6 +378,8 @@ It compares the files of the installed release with those of the new one, so no 
 - A shipped file that was changed on this PC is listed, saved in the backup and replaced. List files that users are
   meant to edit in `keep_on_update`, for example `["code/presets"]`. If a new version no longer has a changed file, it stays.
 - If the files of the installed release cannot be found on GitHub, nothing is removed.
+- The download is compared with the checksums of the release's files on GitHub. If they differ, nothing is changed. A
+  ZIP given with `--zip` is not compared.
 
 If the app is running, it is closed once you confirm. A new window changes the files after this one closes, then runs
 Setup. From the taskbar menu, this window closes by itself. If a file cannot be written, all files are put

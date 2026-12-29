@@ -46,7 +46,7 @@ one explains its parameters, and `demo.py` has an example.
 | A file to open or save, or a folder | `FilePathSelector` | `buttons.py` |
 | Yes or no | `Checkbox` | `choices.py` |
 | One of several choices | `Dropdown`, `RadioButtons` | `choices.py` |
-| A choice from a list that changes, e.g. connected devices | `SourceDropdown` | `choices.py` |
+| A choice from a list that changes, e.g. connected devices; `in_background=True` if finding them is slow | `SourceDropdown` | `choices.py` |
 | Your own list box; use it instead of `QComboBox` | `PopupComboBox` | `choices.py` |
 | A table with one choice per row | `ChoiceRow` below a `ChoiceHeader` | `choices.py` |
 | Your own input that is saved like these | `ValueWidget` | `base.py` |

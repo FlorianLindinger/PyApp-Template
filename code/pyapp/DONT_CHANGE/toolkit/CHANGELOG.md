@@ -12,7 +12,9 @@ updates both. Renamed and removed parts come first, with what to write instead.
 - New: `PopupComboBox` in `choices.py`. Use it instead of `QComboBox` in your own widgets for the same fade. It also
   ignores the mouse wheel, so scrolling past it never changes the choice.
 - `SourceDropdown.refresh_if_open` leaves an open list alone when its entries are the same, and shows new ones without
-  dropping down a second time.
+  dropping down a second time. It calls `list_function` only once.
+- New: `SourceDropdown(..., in_background=True)` calls a slow `list_function` in its own thread, so the window keeps
+  responding. The function must not use widgets then.
 
 ## 2.5.0 - 2026-12-29
 

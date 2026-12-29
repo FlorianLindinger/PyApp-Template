@@ -21,10 +21,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Callable, Dict, List, NamedTuple, Optional
+from typing import Callable, Dict, List, NamedTuple, Optional, TypeVar
 
+T = TypeVar("T")
 SYNCHRONIZE = 0x00100000
-WAIT_SECONDS = 600  # how long the developer may keep the old window open
+WAIT_SECONDS = 24 * 60 * 60  # how long the old window may stay open
 RENAME_ATTEMPTS = 60  # one per second: a running app or an editor may hold the folder briefly
 
 
@@ -89,19 +90,41 @@ class UpdateTransaction(NamedTuple):
                 raise OSError(f"{folder} changed since the update preview. Run update-launcher again.")
 
 
-def wait_for_process(pid: int, seconds: float = WAIT_SECONDS) -> None:
-    """Return when process `pid` has ended (or at once if it is gone or this is not Windows)."""
+def wait_for_process(pid: int, seconds: float = WAIT_SECONDS) -> bool:
+    """Whether process `pid` ended within `seconds`; True at once if it is gone or this is not Windows."""
     if os.name != "nt" or pid <= 0:
-        return
+        return True
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = ctypes.c_void_p
     handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
     if not handle:
-        return
+        return True
     try:
-        kernel32.WaitForSingleObject(ctypes.c_void_p(handle), int(seconds * 1000))
+        return kernel32.WaitForSingleObject(ctypes.c_void_p(handle), int(seconds * 1000)) == 0  # 258: timeout
     finally:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
+def change_when_closed(
+    wait_pid: int, change: Callable[[], T], refuse_if_running: Optional[Callable[[], None]] = None
+) -> T:
+    """Replace files that the old window and the app use: wait, check, then return what ``change`` returns.
+
+    Parameters
+    ----------
+    wait_pid
+        The process of the old window. OSError if it is still open after WAIT_SECONDS.
+    change
+        Replaces the files.
+    refuse_if_running
+        Raises if the app is running: it may have been started during the wait.
+    """
+    # cmd.exe would go on reading the old window's batch file in the middle of the new version.
+    if not wait_for_process(wait_pid):
+        raise OSError("The old window is still open. Close it, then update again.")
+    if refuse_if_running is not None:
+        refuse_if_running()
+    return change()
 
 
 def swap(
@@ -156,7 +179,13 @@ def swap(
     return None
 
 
-def main(argv: Optional[List[str]] = None, *, status: Optional[Callable[[str, str], None]] = None) -> int:
+def main(
+    argv: Optional[List[str]] = None,
+    *,
+    status: Optional[Callable[[str, str], None]] = None,
+    refuse_if_running: Optional[Callable[[], None]] = None,
+) -> int:
+    """Wait, swap and offer AFTER_COMMAND; nothing changes while the old window or the app is still open."""
     arguments = sys.argv[1:] if argv is None else argv
     current, new, backup = (Path(value) for value in arguments[:3])
     wait_pid, after = int(arguments[3]), arguments[4:]
@@ -165,15 +194,18 @@ def main(argv: Optional[List[str]] = None, *, status: Optional[Callable[[str, st
         status = _standalone_status
     status(title, "INPUT REQUIRED")
     print("Waiting for the developer tool's window to close ...")
-    wait_for_process(wait_pid)
-    status(title, "RUNNING")
     transaction = None
     if after[:1] == ["--versions"]:
         transaction = UpdateTransaction(current, new, backup, after[1], after[2], after[3], after[4])
         after = after[5:]
+
+    def change() -> Optional[OSError]:
+        status(title, "RUNNING")
+        return transaction.activate() if transaction else swap(current, new, backup)
+
     try:
-        cache_problem = transaction.activate() if transaction else swap(current, new, backup)
-    except OSError as error:
+        cache_problem = change_when_closed(wait_pid, change, refuse_if_running)
+    except (OSError, RuntimeError) as error:  # RuntimeError: the launcher's SetupError
         print(f"\nThe update did not finish: {error}")
         print(f"Launcher folder {current}: {'present' if current.is_dir() else 'missing'}.")
         if backup.is_dir() and not current.exists():

@@ -12,7 +12,7 @@ import re
 import sys
 from importlib import metadata
 from pathlib import Path
-from typing import Iterator, List, Set, Tuple
+from typing import Iterator, List, Optional, Pattern, Set, Tuple
 
 INTRODUCTION = """Licenses of the software in this program
 
@@ -71,7 +71,7 @@ def collect(shared: Path, source: str = "") -> Tuple[str, List[str], List[str]]:
         parts.append(section(title, "\n\n".join([head, *texts])))
         if not any("GNU GENERAL PUBLIC LICENSE" in text.upper() for text in texts):
             # e.g. PySide6 names the LGPL without including it; the LGPL refers to the GPL.
-            match = re.search(r"\b(L?)GPL|(Lesser )?General Public License", declared, re.IGNORECASE)
+            match = re.search(r"\b(L?)GPL|((?:Lesser|Library) )?General Public License", declared, re.IGNORECASE)
             if match:
                 named.add("GPL-3.0")
                 if match.group(1) or match.group(2):
@@ -87,17 +87,9 @@ def copyleft(declared: str) -> str:
     """Which of the two licenses a package leaves you: "GPL", "LGPL" or "" for neither.
 
     Of several licenses to choose from, the least strict one counts. A paid one does not, and an
-    exception (as for PyInstaller) lifts the GPL.
+    exception (as for PyInstaller) lifts the GPL. Of licenses joined by "AND", the strictest one counts.
     """
-    found: Set[str] = set()
-    for choice in _CHOICES.split(declared):
-        if re.search("commercial|proprietary", choice, re.IGNORECASE):
-            continue
-        if "exception" in choice.lower() or not _GPL_FAMILY.search(choice):
-            found.add("")
-        else:
-            found.add("GPL" if _GPL.search(choice) else "LGPL")
-    return next((kind for kind in ("", "LGPL", "GPL") if kind in found), "")
+    return _kind(declared) or ""
 
 
 def section(title: str, text: str) -> str:
@@ -107,13 +99,66 @@ def section(title: str, text: str) -> str:
 
 # --- Private helpers ---
 
-_GPL = re.compile(r"\bA?GPL|(?<!Lesser )General Public License", re.IGNORECASE)
+_GPL = re.compile(r"\bA?GPL|(?<!Lesser )(?<!Library )General Public License", re.IGNORECASE)
 _GPL_FAMILY = re.compile(r"\b[AL]?GPL|General Public License", re.IGNORECASE)
-_LGPL_HEADING = re.compile(r"^\s*GNU LESSER GENERAL PUBLIC LICENSE\s*$", re.MULTILINE)
+_LGPL_HEADING = re.compile(r"^\s*GNU (?:LESSER|LIBRARY) GENERAL PUBLIC LICENSE\s*$", re.MULTILINE)
+
+
 # Not the "or" of "GPLv2 or later" and "GNU Library or Lesser General Public License".
-_CHOICES = re.compile(
-    r"\s+or\s+(?!\(?(?:any\s+)?(?:later|newer|greater|above|lesser)\b)|;|(?<![:/])/(?!/)", re.IGNORECASE
-)
+_NOT_LATER = r"(?!\(?(?:any\s+)?(?:later|newer|greater|above|lesser)\b)"
+_CHOICES = re.compile(r"\s+or\s+" + _NOT_LATER + r"|;|(?<![:/])/(?!/)", re.IGNORECASE)
+# The operators of a license expression, such as "(MIT OR GPL-3.0-only) AND LGPL-2.1-only".
+_AND, _OR = re.compile(r"\s+AND\s+"), re.compile(r"\s+or\s+" + _NOT_LATER, re.IGNORECASE)
+_STRICTNESS = ("", "LGPL", "GPL")
+
+
+def _kind(declared: str) -> Optional[str]:
+    """What copyleft returns, or None if only a paid license is offered. AND binds tighter than OR."""
+    text = declared.strip()
+    for operator, choose in ((_OR, min), (_AND, max)):
+        parts = _split_outside_brackets(operator, text)
+        if len(parts) > 1:
+            kinds = [_kind(part) for part in parts]
+            known = [kind for kind in kinds if kind is not None]
+            if not known or (operator is _AND and len(known) < len(kinds)):
+                return None
+            return choose(known, key=_STRICTNESS.index)
+    if text.startswith("(") and text.endswith(")") and _balanced(text[1:-1]):
+        return _kind(text[1:-1])
+    return _kind_of_words(text)
+
+
+def _split_outside_brackets(operator: Pattern[str], text: str) -> List[str]:
+    parts: List[str] = []
+    start = 0
+    for match in operator.finditer(text):
+        before = text[: match.start()]
+        if before.count("(") == before.count(")"):
+            parts.append(text[start : match.start()])
+            start = match.end()
+    return [*parts, text[start:]]
+
+
+def _balanced(text: str) -> bool:
+    depth = 0
+    for character in text:
+        depth += (character == "(") - (character == ")")
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def _kind_of_words(declared: str) -> Optional[str]:
+    """The kind of a license in free text, such as "GPLv2 or later" or a list of classifiers."""
+    found: Set[str] = set()
+    for choice in _CHOICES.split(declared):
+        if re.search("commercial|proprietary", choice, re.IGNORECASE):
+            continue
+        if "exception" in choice.lower() or not _GPL_FAMILY.search(choice):
+            found.add("")
+        else:
+            found.add("GPL" if _GPL.search(choice) else "LGPL")
+    return next((kind for kind in _STRICTNESS if kind in found), None)
 
 
 def _source(package: metadata.Distribution, address: str) -> str:

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from .base import ValueWidget, block_widget_signals, place_label
 from .layouts import FlowLayout
+from .threads import run_once
 
 log = logging.getLogger(__name__)
 
@@ -233,6 +234,9 @@ class SourceDropdown(ValueWidget[str, PopupComboBox]):
     describe
         Gives the description of a key that ``set`` shows. None: ``set`` looks it up with
         ``list_function``, which can be slow.
+    in_background
+        True: ``list_function`` runs in its own thread, so it must not use widgets. The list
+        opens at once with the entries read last and shows new ones when they are there.
     """
 
     def __init__(
@@ -242,13 +246,19 @@ class SourceDropdown(ValueWidget[str, PopupComboBox]):
         empty_text: str = "Nothing selected",
         label: str = "",
         describe: Callable[[str], str] | None = None,
+        in_background: bool = False,
     ) -> None:
         super().__init__()
         self.list_function = list_function
+        self.in_background = in_background
+        self._read_last: list[tuple[str, str]] | None = None  # in the background
+        self._reading = False
+        self._read_again = False
         self.describe = describe
         self.trigger_function = on_change
         self.empty_text = empty_text
         self._last_triggered: str | None = None
+        self._just_read: list[tuple[str, str]] | None = None  # for the next opening
         #: called when the list opens, e.g. to start a slow search in the background
         self.on_open: Callable[[], object] | None = None
         self.widget = PopupComboBox()
@@ -268,6 +278,8 @@ class SourceDropdown(ValueWidget[str, PopupComboBox]):
             text = dict(entries).get(value)
             self.widget.addItem(self._describe(value) if text is None else text, value)
             self.widget.setCurrentIndex(1)
+            if self.in_background and self.describe is None and text is None:
+                self._read_in_background()
 
     def get(self) -> str:
         return str(self.widget.currentData() or "")
@@ -293,20 +305,28 @@ class SourceDropdown(ValueWidget[str, PopupComboBox]):
         """Show new entries in the open list; without any, the list stays as it is."""
         if not self.widget.view().isVisible():
             return
+        if self.in_background:
+            self._read_in_background()
+        else:
+            self._show_if_new(self._current_entries())
+
+    def _show_if_new(self, entries: list[tuple[str, str]]) -> None:
         shown = [
             (self.widget.itemData(index), self.widget.itemText(index))
             for index in range(1, self.widget.count())
         ]
-        if self._current_entries() == shown:
+        if entries == shown:
             return
         # opened again for its new size, but it must not fade in a second time
         effect = Qt.UIEffect.UI_AnimateCombo
         animated = QApplication.isEffectEnabled(effect)
         QApplication.setEffectEnabled(effect, False)
+        self._just_read = entries  # list_function can be slow: not a second time
         try:
             self.widget.hidePopup()
             self.widget.showPopup()
         finally:
+            self._just_read = None
             QApplication.setEffectEnabled(effect, animated)
 
     def make_copy(self, label: str) -> SourceDropdown:
@@ -316,19 +336,60 @@ class SourceDropdown(ValueWidget[str, PopupComboBox]):
             self.empty_text,
             label,
             self.describe,
+            self.in_background,
         )
+        copy._read_last = self._read_last
         copy.on_open = self.on_open
         return copy
 
     def _before_opening(self) -> None:
+        opened_again = self._just_read is not None
         self._list_entries()
+        if self.in_background and not opened_again:
+            self._read_in_background()
         if self.on_open is not None:
             self.on_open()
 
     def _describe(self, key: str) -> str:
-        return f"{key} (not found)" if self.describe is None else self.describe(key)
+        if self.describe is not None:
+            return self.describe(key)
+        if self.in_background and self._read_last is None:
+            return key  # not known yet
+        return f"{key} (not found)"
+
+    def _read_in_background(self) -> None:
+        if self._reading:
+            self._read_again = True  # what is being read may be out of date already
+            return
+        self._reading = True
+        self._read_again = False
+        run_once(
+            self, self._call_list_function, self._take_entries, on_end=self._end_reading
+        )
+
+    def _end_reading(self) -> None:
+        """Also after an error, which is logged: the next opening tries again."""
+        self._reading = False
+        if self._read_again:
+            self._read_in_background()
+
+    def _take_entries(self, entries: list[tuple[str, str]]) -> None:
+        self._read_last = entries
+        if self.widget.view().isVisible():
+            self._show_if_new(self._current_entries())
+        elif self.describe is None and (current := self.get()):
+            text = dict(entries).get(current)
+            self.widget.setItemText(
+                self.widget.currentIndex(),
+                self._describe(current) if text is None else text,
+            )
 
     def _entries(self) -> list[tuple[str, str]]:
+        if self.in_background:
+            return list(self._read_last or [])
+        return self._call_list_function()
+
+    def _call_list_function(self) -> list[tuple[str, str]]:
         try:
             return list(self.list_function())
         except Exception:
@@ -348,7 +409,9 @@ class SourceDropdown(ValueWidget[str, PopupComboBox]):
     def _list_entries(self) -> None:
         """Fill the list with the current entries (when it opens)."""
         current = self.get()
-        entries = self._current_entries()  # slow: the old entries stay meanwhile
+        entries = self._just_read
+        if entries is None:
+            entries = self._current_entries()  # slow: the old entries stay meanwhile
         self.widget.blockSignals(True)
         self.widget.clear()
         self.widget.addItem(self.empty_text, "")

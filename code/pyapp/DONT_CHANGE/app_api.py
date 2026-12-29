@@ -612,7 +612,7 @@ def report_issue(
         Prefill the issue's title and the user's own description; "" leaves them empty.
     include_log
         Add the app's last printed lines (issue_log_lines, also when logs are off), cleaned of
-        secrets and personal data; not for "feature".
+        recognized secrets and personal data; not for "feature".
     attach
         The full cleaned report, for problems: "clipboard" (paste it into the issue), "folder"
         (a file shown in Explorer, to drag into the issue) or None.

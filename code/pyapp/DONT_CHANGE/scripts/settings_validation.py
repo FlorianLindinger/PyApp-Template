@@ -47,7 +47,7 @@ from pyapp.DONT_CHANGE.scripts.config import (
 )
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 
-# Must match the clause pattern of version_satisfies() in scripts/bootstrap/resolve_runtime.py, which runs
+# Must match the clause pattern of version_satisfies() in scripts/bootstrap/runtime_base.py, which runs
 # before this validation and cannot import the launcher.
 UV_VERSION_CLAUSE = r"\s*(>=|<=|==|!=|~=|>|<)?\s*[0-9]+(\.[0-9]+)*\s*"
 
@@ -106,7 +106,7 @@ def validate(module: Optional[Union[ModuleType, SimpleNamespace]] = None) -> Non
         "uv_version",
         lambda v: (
             isinstance(v, str)
-            # Each clause as scripts/bootstrap/resolve_runtime.py version_satisfies() reads it (empty clauses are skipped there).
+            # Each clause as scripts/bootstrap/runtime_base.py version_satisfies() reads it (empty clauses are skipped there).
             and all(re.fullmatch(UV_VERSION_CLAUSE, clause) for clause in v.split(",") if clause.strip())
         ),
         'use "" or a version like "0.11.32" or ">=0.9,<1"',

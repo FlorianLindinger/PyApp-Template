@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import hashlib
 import os
 import subprocess
 import sys
@@ -45,9 +47,10 @@ if {cooperative!r}:
         app_api_support.finish_shutdown()
     app_api_support.listen_for_shutdown(str(folder / "stop-requested"), cleanup)
 registry.register(grandchild.pid)
-with open({ready!r}, "w") as stream:
-    stream.write(str(grandchild.pid))
 try:
+    # Inside: on a busy PC, Ctrl+C can come right after the test has seen the file.
+    with open({ready!r}, "w") as stream:
+        stream.write(str(grandchild.pid))
     # Ends by itself (without its child) once the test creates the exit file.
     for _ in range(1200):
         if os.path.exists({exit_file!r}):
@@ -166,6 +169,27 @@ class WindowsProcessTests(unittest.TestCase):
         self.folder = Path(directory.name)
         self.registry = runtime_state.ProcessRegistry(self.folder / "running")
         self.exit_file = self.folder / "exit"
+
+    def test_the_registry_lock_works_while_another_user_has_it_open(self):
+        """A mutex that grants only what the launcher gives other users stands for one that they created."""
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenMutexW.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        identity = os.path.normcase(os.path.realpath(self.registry.directory))
+        name = "Global\\PyAppTemplateRegistry-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        with self.registry.lock():
+            # All rights are refused, as with a mutex of another user: the lock must not ask for them.
+            self.assertFalse(kernel.OpenMutexW(0x1F0001, False, name))
+            self.assertEqual(ctypes.get_last_error(), 5)
+            handle = kernel.OpenMutexW(runtime_state._MUTEX_RIGHTS, False, name)
+            self.assertTrue(handle)
+        try:
+            with self.registry.lock(timeout=5):  # the mutex still exists: this opens it
+                pass
+        finally:
+            kernel.CloseHandle(handle)
 
     def start_instance(self, new_console: bool = False, cooperative: bool = False):
         ready, marker = self.folder / "ready", self.folder / "marker"

@@ -1249,6 +1249,14 @@ class BuildParts(unittest.TestCase):
             ("License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)", "LGPL"),
             ("License :: OSI Approved :: GNU General Public License v3 (GPLv3)", "GPL"),
             ("License :: OSI Approved :: Apache Software License; License :: OSI Approved :: GPLv2", ""),
+            ("GNU Library General Public License v2", "LGPL"),  # the old name of the LGPL
+            ("(MIT OR GPL-3.0-only) AND LGPL-2.1-only", "LGPL"),
+            ("MIT OR (GPL-3.0-only AND LGPL-2.1-only)", ""),
+            ("MIT AND (LGPL-2.1-only OR GPL-3.0-only)", "LGPL"),
+            ("MIT AND GPL-3.0-only", "GPL"),
+            ("Dual license (MIT or GPL)", ""),
+            ("GPL and a linking exception", ""),
+            ("LicenseRef-Commercial", ""),
             ("MIT", ""),
             ("", ""),
         ):

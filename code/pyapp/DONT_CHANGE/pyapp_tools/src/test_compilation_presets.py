@@ -35,7 +35,7 @@ from _hidden_desktop import hidden
 from _paths import CODE_DIR, VENV_PYTHON
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_parts, compilation, compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_output, build_parts, build_tools, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 
 PROBE = """import os
@@ -125,9 +125,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     with tempfile.TemporaryDirectory(prefix="pyapp_presets_") as folder:
         work = Path(folder)
         _ui.info(f"Temporary builds: {work} ({shutil.disk_usage(work).free / 1024**3:.1f} GiB free)")
-        saved = compilation.OUTPUT / "windows" / "preset-test"
+        saved = build_output.OUTPUT / "windows" / "preset-test"
         if arguments.keep:
-            compilation.reserve_output(saved)
+            build_output.reserve_output(saved)
         probe = work / "probe.py"
         probe.write_text(PROBE, encoding="utf-8")
         gui = prepare_gui(work) if any(name in GUI_PRESETS for name in presets) else probe
@@ -148,7 +148,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not names:
                 continue
             try:
-                with compilation.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
+                with build_tools.temporary_compiler(str(VENV_PYTHON), backend, fallback_dir=work) as env:
 
                     def build(name: str, env: Dict[str, str] = env) -> List[str]:
                         script = gui if name in GUI_PRESETS else probe
@@ -219,7 +219,7 @@ def _test_preset(
         extra.append("--jobs=2")
     if name == "nuitka-exe":
         extra = [*extra, "--enable-plugin=tk-inter"]
-    extra, env = compilation.lto_options(str(VENV_PYTHON), extra, env)
+    extra, env = build_tools.lto_options(str(VENV_PYTHON), extra, env)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
         if name in GUI_PRESETS or build.variant == "browser":
             env = env.copy()
@@ -257,7 +257,7 @@ def _test_preset(
     seconds = f"{time.monotonic() - started:.0f} s"
     if built.returncode:
         return [name, seconds, f"build failed (exit code {built.returncode})"]
-    programs = [path for path in compilation.built_programs(output) if path.name == "probe.exe"]
+    programs = [path for path in build_output.built_programs(output) if path.name == "probe.exe"]
     if not programs:
         return [name, seconds, "no probe.exe in the build"]
     marker = probe.parent / f"{name}.txt"

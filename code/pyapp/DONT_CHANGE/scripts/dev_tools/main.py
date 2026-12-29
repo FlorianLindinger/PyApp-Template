@@ -35,13 +35,12 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
 )
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_checks import cmd_check_pyrefly, cmd_check_ruff, cmd_check_ruff_pyrefly
 from pyapp.DONT_CHANGE.scripts.dev_tools.app_tests import cmd_run_tests, cmd_test_preview
+from pyapp.DONT_CHANGE.scripts.dev_tools.build_output import cmd_clean_compilation, cmd_compilation_rebuild
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import clear_tool_result, run_menu_action, show_tool_result
 from pyapp.DONT_CHANGE.scripts.dev_tools.compilation import (
-    cmd_clean_compilation,
     cmd_compilation_edit,
     cmd_compilation_help,
     cmd_compilation_presets,
-    cmd_compilation_rebuild,
     cmd_compile_app,
     cmd_validate_syntax,
 )

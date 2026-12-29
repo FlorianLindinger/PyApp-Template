@@ -45,7 +45,14 @@ from test_compilation_presets import copy_launcher
 sys.path.insert(0, str(CODE_DIR))
 from pyapp.DONT_CHANGE.browser_terminal.pseudoconsole import PseudoConsole
 from pyapp.DONT_CHANGE.scripts.compiled import update
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_jump_list, build_parts, compilation, compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools import (
+    build_jump_list,
+    build_output,
+    build_parts,
+    build_tools,
+    compilation,
+    compile_presets,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.standalone import app_uninstall
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, LOGS
@@ -575,7 +582,7 @@ def _build(app: _App, backend: str) -> None:
     output, package = app.work / "output", app.work / "parts"
     package.mkdir()
     python = str(VENV_PYTHON)
-    versions = [f"{name}=={version}" for name, version in sorted(compilation.installed_packages(python).items())]
+    versions = [f"{name}=={version}" for name, version in sorted(build_tools.installed_packages(python).items())]
     settings = SimpleNamespace(
         program_name=app.name,
         app_version=VERSION,
@@ -621,7 +628,7 @@ def _compile(
 ) -> None:
     """Build app.program with the launcher's parts, as compile-app does."""
     python, backend = str(VENV_PYTHON), app.backend
-    with compilation.temporary_compiler(python, backend, fallback_dir=app.work) as env:
+    with build_tools.temporary_compiler(python, backend, fallback_dir=app.work) as env:
         extra += build_parts.add_to_build(parts, package, python, backend, env, extra)
         if backend == "nuitka":
             extra += ["--assume-yes-for-downloads", "--jobs=2", "--enable-plugin=tk-inter"]
@@ -639,7 +646,7 @@ def _compile(
             check=False,
         )
     _ui.info("\n".join(built.stdout.decode("utf-8", "replace").splitlines()))
-    programs = [path for path in compilation.built_programs(output) if path.name == app.program.name]
+    programs = [path for path in build_output.built_programs(output) if path.name == app.program.name]
     if built.returncode or not programs:
         raise RuntimeError(f"the build failed (exit code {built.returncode})")
     app.program.parent.mkdir(exist_ok=True)

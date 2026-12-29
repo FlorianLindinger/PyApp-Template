@@ -30,7 +30,7 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
     styled,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import compilation, compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools import build_output, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
@@ -221,7 +221,7 @@ def cmd_run_linux_build(arguments: List[str]) -> None:
     if len(archives) > 1:
         width = max(len(path.parent.name) for path in archives)
         print_choices(f"{path.parent.name.ljust(width)}  {_build_details(path)}" for path in archives)
-        choice = compilation._numbered_choice("Choose a build (Enter = back):", len(archives))
+        choice = build_output._numbered_choice("Choose a build (Enter = back):", len(archives))
         if choice is None:
             finish_tool("CANCELLED")
             return
@@ -241,7 +241,7 @@ def cmd_run_linux_build(arguments: List[str]) -> None:
 
 def _linux_archives() -> List[Path]:
     """The archives of all finished Linux builds, newest first."""
-    archives = (compilation.OUTPUT / "linux").glob("*/*-linux-*.tar.gz")
+    archives = (build_output.OUTPUT / "linux").glob("*/*-linux-*.tar.gz")
     return sorted(archives, key=lambda path: path.stat().st_mtime, reverse=True)
 
 
@@ -286,7 +286,7 @@ def cmd_compile_linux(arguments: List[str]) -> None:
     parser.add_argument("--distribution", default="Ubuntu")
     parser.add_argument("--preset")
     parser.add_argument("--mode", choices=("standalone", "onefile"))
-    parser.add_argument("--on-existing", choices=compilation.REBUILD_ACTIONS, default="replace")
+    parser.add_argument("--on-existing", choices=build_output.REBUILD_ACTIONS, default="replace")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--choose", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
@@ -345,14 +345,14 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
     if options.dry_run:
         print_info("Nuitka options: " + subprocess.list2cmdline(build.extra_args))
         return
-    root = compilation.OUTPUT
-    destination = compilation.select_build_output(build, options.on_existing, platform="linux")
+    root = build_output.OUTPUT
+    destination = build_output.select_build_output(build, options.on_existing, platform="linux")
     if destination is None:
         return
     target, replace = destination
     if replace:
         print_fields([("Output", target), ("Replaces", styled("the previous build of this preset", ANSI_CAUTION))])
-    compilation.reserve_output(target, replace=replace)
+    build_output.reserve_output(target, replace=replace)
     distribution = options.distribution
     extra = []
     for argument in build.extra_args:
