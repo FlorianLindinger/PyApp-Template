@@ -26,6 +26,7 @@ $releaseTools = '.\code\pyapp\DONT_CHANGE\pyapp_tools\src'
   Report meaningful progress with links to the evidence.
 - Prefer job watchers or completion events. Otherwise check long CI, compiler and VM jobs
   about once a minute, sooner if input or intervention is likely. Work independently or wait.
+- `check_all --failed` repeats only what did not pass and takes the other results over if the code is the same.
 - Repeat failed checks, checks whose inputs changed and all reruns required below.
   Record which results you reuse and why. A merge with the same Git tree can reuse source
   checks if the environment and test conditions still match. Verify the release archive by

@@ -458,6 +458,52 @@ class CheckAllTests(unittest.TestCase):
         self.assertEqual(ran[: len(short)], short)  # these in order, then the long ones side by side
         self.assertCountEqual(ran, [step.label for step in steps])
 
+    def test_failed_repeats_only_what_did_not_pass(self):
+        steps = tool.GROUPS["full"]
+        labels = [step.label for step in steps]
+        repeated = {"Repository check", tool.WINDOWS_STEP.label, tool.LINUX_STEP.label}
+        rows = [[label, "passed", "1.0 s"] for label in labels]
+        rows[labels.index("Repository check")][1] = "FAILED"
+        rows[labels.index(tool.WINDOWS_STEP.label)][1] = "FAILED"
+        rows[labels.index(tool.LINUX_STEP.label)][1] = "not run"
+        for code, expected, status in (("same", 0, "passed"), ("other", 2, tool.NOT_REPEATED)):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as folder, mock.patch.object(
+                tool.check_report, "code_state", return_value="same"
+            ):
+                old, new = Path(folder, "old"), Path(folder, "new")
+                (old / "windows").mkdir(parents=True)
+                (old / "01.log").write_text("earlier log", encoding="utf-8")
+                tool.check_report.render(old, rows, "dev")
+                conditions = {**tool._conditions(allow_warnings=False), "code": code}
+                tool.check_report.save_conditions(old, conditions)
+                result, ran = self.run_main({}, ["--failed", str(old), "--report-dir", str(new)])
+                self.assertEqual((result, set(ran)), (expected, repeated))
+                results = tool.check_report.read_report(new)["results"]
+                self.assertEqual(list(results), labels)
+                self.assertEqual(results["Leak check"][1:], (status, f"1.0 s ({tool.EARLIER})"))
+                self.assertEqual((new / "01.log").is_file(), code == "same")
+                # Again: a complete run needs the checks that passed with the other code, too.
+                result, ran = self.run_main({}, ["--failed", str(new), "--report-dir", str(Path(folder, "last"))])
+                self.assertEqual((result, set(ran)), (0, set() if code == "same" else set(labels) - repeated))
+
+    def test_failed_does_not_accept_results_with_allowed_warnings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            old = Path(folder)
+            tool.check_report.render(old, [[VERIFY.label, "passed", "1.0 s"], ["Tests", "passed", "1.0 s"]], "dev")
+            allowed, strict = (tool._conditions(allow_warnings=value) for value in (True, False))
+            tool.check_report.save_conditions(old, allowed)
+            with mock.patch("builtins.print"):
+                self.assertEqual(set(tool._earlier_results(old, strict)[1]), {"Tests"})
+                self.assertEqual(set(tool._earlier_results(old, allowed)[1]), {VERIFY.label, "Tests"})
+
+    def test_results_of_a_run_during_which_the_code_changed_cannot_be_taken_over(self):
+        states = iter(("before", "after"))
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(
+            tool.check_report, "code_state", side_effect=lambda: next(states)
+        ):
+            self.run_main({}, ["--report-dir", folder])
+            self.assertEqual(tool.check_report.read_report(Path(folder))["conditions"], {})
+
     def test_clean_windows_is_required_for_full_and_can_be_omitted_explicitly(self):
         failed = {tool.WINDOWS_STEP.label: 1}
         full: List[List[str]] = [[], ["full"], ["full", "--allow-warnings"]]
