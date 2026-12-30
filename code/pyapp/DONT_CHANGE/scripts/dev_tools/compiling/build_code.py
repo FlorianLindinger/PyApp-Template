@@ -229,7 +229,7 @@ def _system():
 
     issues = INFO["issues"]
     if issues and issues["issue_log_lines"]:
-        from pyapp.DONT_CHANGE.scripts.app_api_support import record_printed_output
+        from pyapp.DONT_CHANGE.scripts.app_api.app_api_support import record_printed_output
 
         record_printed_output(issues["issue_log_lines"])
 

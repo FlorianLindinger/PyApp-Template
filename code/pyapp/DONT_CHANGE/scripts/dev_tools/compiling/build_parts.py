@@ -16,13 +16,14 @@ from types import ModuleType, SimpleNamespace
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.app_data import settings_defaults, settings_file
+from pyapp.DONT_CHANGE.scripts.app_api.app_data import settings_defaults, settings_file
 from pyapp.DONT_CHANGE.scripts.compiled.console import OUTCOME_ICON_PREFIX
 from pyapp.DONT_CHANGE.scripts.compiled.lifecycle import EXIT_WATCH, RESTART_ARGUMENT
 from pyapp.DONT_CHANGE.scripts.compiled.update import ARGUMENT as UPDATE_ARGUMENT
 from pyapp.DONT_CHANGE.scripts.compiled.update import REQUEST as UPDATE_REQUEST
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info, print_warn
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_code import (
+from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling.build_code import (
     BROWSER_START,
     END_CODE,
     END_SCRIPT,
@@ -35,7 +36,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.build_code import (
     UPDATE_START,
     UPDATES,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling.build_jump_list import (
     DATA_FOLDER,
     LICENSES,
     LICENSES_TARGET,
@@ -46,8 +47,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools.build_jump_list import (
     TRAY,
     menu_entries,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized
-from pyapp.DONT_CHANGE.scripts.dev_tools.license_texts import GPL_LINE, INTRODUCTION, LGPL_LINE, section
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling.license_texts import GPL_LINE, INTRODUCTION, LGPL_LINE, section
 from pyapp.DONT_CHANGE.scripts.dev_tools.pyproject_import import is_developer_tool
 from pyapp.DONT_CHANGE.scripts.standalone.app_jump_list import Entry
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOG_NAME, LOG_NAME
@@ -113,8 +113,8 @@ def parts_for(
 
     GitHub addresses need an explicit github_repository, like in the taskbar menu (build_jump_list).
     """
-    from pyapp.DONT_CHANGE.scripts.config import help_target
     from pyapp.DONT_CHANGE.scripts.github.issues import github_page, new_issue_url, update_repository
+    from pyapp.DONT_CHANGE.scripts.settings.config import help_target
 
     console = variant != "no_terminal"
     version = (getattr(s, "app_version", None) or "").strip()
@@ -368,7 +368,7 @@ def _copyright() -> str:
 
 def _options(s: Union[ModuleType, SimpleNamespace], logs: bool, variant: str = "no_terminal") -> Dict[str, Any]:
     """The developer settings that the program applies itself, with sound files as they are configured."""
-    from pyapp.DONT_CHANGE.scripts.config import EVENT_ACTIONS, SHORTCUT_START_FOLDER
+    from pyapp.DONT_CHANGE.scripts.settings.config import EVENT_ACTIONS, SHORTCUT_START_FOLDER
 
     def name(setting: str, default: str) -> str:
         return PureWindowsPath(str(getattr(s, setting, "") or default)).name
@@ -409,9 +409,9 @@ def _options(s: Union[ModuleType, SimpleNamespace], logs: bool, variant: str = "
 def _console_options(s: Union[ModuleType, SimpleNamespace], variant: str) -> Dict[str, Any]:
     """The look of the console window (compiled/console.py)."""
     from pyapp.DONT_CHANGE.scripts.banner import render, version_label
-    from pyapp.DONT_CHANGE.scripts.config import OUTCOMES, app_version_text, terminal_color_code
     from pyapp.DONT_CHANGE.scripts.desktop.terminal_window import validate_close_mode
     from pyapp.DONT_CHANGE.scripts.errors import SettingsError
+    from pyapp.DONT_CHANGE.scripts.settings.config import OUTCOMES, app_version_text, terminal_color_code
 
     defaults: Dict[str, Any] = {
         "terminal_title": s.program_name,
@@ -525,8 +525,8 @@ def _details_options(parts: Parts, folder: Path, backend: str, extra_args: Seque
 
 def _splash_options(parts: Parts, folder: Path, backend: str) -> List[str]:
     """Draw the splash screen of a normal start as a picture; [] when this PC cannot (e.g. without Tk)."""
-    from pyapp.DONT_CHANGE.scripts.config import settings
     from pyapp.DONT_CHANGE.scripts.desktop.splash import picture_command
+    from pyapp.DONT_CHANGE.scripts.settings.config import settings
 
     picture = folder / "splash.png"
     # PyInstaller's window has no half-transparent pixels, so no glow around the card.

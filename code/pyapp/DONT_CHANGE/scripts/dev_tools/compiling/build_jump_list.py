@@ -38,8 +38,8 @@ def menu_entries(
     say which files the program makes available. A ``browser`` terminal has no window to hide or
     keep on top. The app's GitHub page and the license texts come last.
     """
-    from pyapp.DONT_CHANGE.scripts.config import help_target, is_jump_list_separator, title_with_version
     from pyapp.DONT_CHANGE.scripts.github.issues import VERSION_FIELD, github_page, new_issue_url, update_repository
+    from pyapp.DONT_CHANGE.scripts.settings.config import help_target, is_jump_list_separator, title_with_version
 
     labels: Dict[str, str] = getattr(s, "jump_list_labels", None) or {}
     modes: Dict[str, str] = s.taskbar_jump_list

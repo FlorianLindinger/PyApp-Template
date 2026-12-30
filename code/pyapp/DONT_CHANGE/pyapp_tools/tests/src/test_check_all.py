@@ -342,14 +342,14 @@ class CheckAllTests(unittest.TestCase):
 
     def test_locations_in_failed_output_get_links(self):
         # A traceback line and diagnostics relative to DONT_CHANGE (Ruff, Pyrefly); unknown files get none.
-        config = tool.DONT_CHANGE_DIR / "scripts" / "config.py"
+        config = tool.DONT_CHANGE_DIR / "scripts" / "settings" / "config.py"
         output = tool.with_links(
             f'  File "{config}", line 12, in x\n'
             "    self.assertEqual(a, b)\n"
             "    ~~~~~~~~~~~~~~~~^^^^^^\n"
             "AssertionError: 1 != 2\n"
-            "scripts\\config.py:40:8: F401 unused\n"
-            "  --> scripts/config.py:7:5\n"
+            "scripts\\settings\\config.py:40:8: F401 unused\n"
+            "  --> scripts/settings/config.py:7:5\n"
             "no_such_file.py:3:1: E1 x"
         )
         link = config.resolve().as_uri()
@@ -362,9 +362,9 @@ class CheckAllTests(unittest.TestCase):
                 "    ~~~~~~~~~~~~~~~~^^^^^^",
                 f"      {link}#L12",
                 "AssertionError: 1 != 2",
-                "scripts\\config.py:40:8: F401 unused",
+                "scripts\\settings\\config.py:40:8: F401 unused",
                 f"    {link}#L40",
-                "  --> scripts/config.py:7:5",
+                "  --> scripts/settings/config.py:7:5",
                 f"      {link}#L7",
                 "no_such_file.py:3:1: E1 x",
             ],

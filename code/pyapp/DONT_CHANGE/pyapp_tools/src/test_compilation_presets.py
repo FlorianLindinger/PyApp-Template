@@ -2,7 +2,7 @@
 
     test_compilation_presets.bat                    every single-file preset of compilation/presets.json
     test_compilation_presets.bat nuitka-exe         only these presets
-    test_compilation_presets.bat --keep             keep the builds (code/pyapp/compilation/output/windows/preset-test)
+    test_compilation_presets.bat --keep             keep the builds (code/pyapp/compilation/output/preset-test)
 
 Each build uses the preset's own options (not settings.json) with the app's Python and the preset's
 compiler (Nuitka or PyInstaller), the same way compile-app does. The probe writes a file and exits,
@@ -35,7 +35,13 @@ from _hidden_desktop import hidden
 from _paths import CODE_DIR, VENV_PYTHON
 
 sys.path.insert(0, str(CODE_DIR))
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_output, build_parts, build_tools, compilation, compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import (
+    build_output,
+    build_parts,
+    build_tools,
+    compilation,
+    compile_presets,
+)
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 
 PROBE = """import os
@@ -58,7 +64,7 @@ def prepare_gui(work: Path) -> Path:
     """Build the shipped Tk example with a one-shot event loop smoke test."""
     gui = work / "gui"
     gui.mkdir()
-    template = CODE_DIR / "pyapp/DONT_CHANGE/data/project_files/code"
+    template = CODE_DIR / "pyapp/DONT_CHANGE/data/files/code"
     source = (template / "main.py").read_text(encoding="utf-8")
     if source.count("    root.mainloop()") != 1 or source.count("\n    main()\n") != 1:
         raise RuntimeError("Update the GUI smoke test for the example's new startup or event loop.")
@@ -103,7 +109,7 @@ def copy_launcher(app: Path) -> None:
     shutil.copytree(launcher / "scripts", target / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("app_api.py", "pyapp_settings.py"):
         shutil.copyfile(launcher / name, target / name)
-    shutil.copyfile(launcher / "data/project_files/code/pyapp_api.py", app / "pyapp_api.py")
+    shutil.copyfile(launcher / "data/files/code/pyapp_api.py", app / "pyapp_api.py")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -125,7 +131,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     with tempfile.TemporaryDirectory(prefix="pyapp_presets_") as folder:
         work = Path(folder)
         _ui.info(f"Temporary builds: {work} ({shutil.disk_usage(work).free / 1024**3:.1f} GiB free)")
-        saved = build_output.OUTPUT / "windows" / "preset-test"
+        saved = build_output.OUTPUT / "preset-test"
         if arguments.keep:
             build_output.reserve_output(saved)
         probe = work / "probe.py"

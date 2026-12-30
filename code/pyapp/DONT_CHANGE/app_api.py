@@ -85,7 +85,7 @@ Example:
 
 The names in ``__all__`` are a stable contract (PROTECTED_APP_API_NAMES in pyapp_settings.py):
 they are never removed or renamed within a major version. The machinery behind them is in
-scripts/app_api_support.py and scripts/app_api_jobs.py.
+scripts/app_api/app_api_support.py and scripts/app_api/app_api_jobs.py.
 
 How it gets there: scripts/runtime/script_wrapper.py registers this module as ``pyapp_api`` before it
 runs main.py, and code/pyapp_api.py forwards to it when main.py runs without the launcher.
@@ -103,8 +103,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Generator, List, Mapping, Optional, Sequence, Tuple, Union
 
-from pyapp.DONT_CHANGE.scripts import app_api_jobs as jobs
-from pyapp.DONT_CHANGE.scripts import app_api_support as support
+from pyapp.DONT_CHANGE.scripts.app_api import app_api_jobs as jobs
+from pyapp.DONT_CHANGE.scripts.app_api import app_api_support as support
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import Choose, Migration, StatePaths, UserState, UserStateCancelled
 
 __all__ = [

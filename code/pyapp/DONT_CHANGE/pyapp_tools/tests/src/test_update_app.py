@@ -311,6 +311,22 @@ class UpdateCommandTests(_Project):
         recorded = json.loads((self.root / "code/pyapp/generated/app_files.json").read_text())
         self.assertEqual((recorded["version"], recorded["files"]), ("2.0.0", self.new.files))
 
+    def test_old_backups_go_only_after_an_update_whose_setup_worked(self):
+        backups = self.root / "code/pyapp/generated/backups"
+        for day in range(1, 5):
+            folder = backups / f"app-26010{day}000000"
+            folder.mkdir(parents=True)
+            app_files._write_record(folder, {"state": "done", "from": "0.9", "to": "1.0.0", "steps": []})
+        self.run_tool(setup_code=1)
+        self.assertEqual(len(list(backups.glob("app-*"))), 5)
+        self.settings.app_version = "2.0.0"
+        with mock.patch.object(update_app.time, "strftime", return_value="app-999999999999"):
+            self.assertIn("Deleted 3 older app backup(s)", self.run_tool("1.0.0"))
+        self.assertEqual(len(list(backups.iterdir())), 3)
+        self.assertTrue((backups / "app-999999999999").is_dir())
+        self.run_tool("--undo")
+        self.assertEqual(self.contents(), {**VERSION_2, **USER_FILES})
+
     def test_check_no_and_git_checkouts_change_nothing(self):
         before = self.contents()
         self.assertIn("Nothing was changed", self.run_tool("--check"))

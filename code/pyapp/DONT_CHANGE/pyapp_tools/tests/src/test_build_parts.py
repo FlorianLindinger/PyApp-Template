@@ -28,7 +28,7 @@ from project_location import DONT_CHANGE
 from pyapp.DONT_CHANGE import app_api
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
 from pyapp.DONT_CHANGE.scripts.compiled import lifecycle
-from pyapp.DONT_CHANGE.scripts.dev_tools import (
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import (
     build_code,
     build_hints,
     build_jump_list,

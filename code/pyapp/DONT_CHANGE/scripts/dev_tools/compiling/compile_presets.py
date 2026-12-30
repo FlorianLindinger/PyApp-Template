@@ -78,6 +78,7 @@ class BuildOptions(NamedTuple):
     jump_list: bool = False  # give the program a taskbar menu (Windows)
     logs: bool = True  # let the program write logs and crash logs (Windows)
     start_test: bool = True  # --release: start the finished program once
+    open_folder: bool = True  # show the finished build in Explorer
 
 
 def read_object(path: Path) -> Dict[str, object]:
@@ -122,6 +123,7 @@ def load_options(
         "logs",
         "also_folder",  # ignored for compatibility with existing settings files
         "start_test",
+        "open_folder",
     }
     unknown = set(data) - known
     if unknown:
@@ -187,7 +189,7 @@ def load_options(
     jump_list = data.get("jump_list", True)
     if not isinstance(jump_list, bool):
         raise SetupError("Compilation jump_list must be true or false.")
-    switches = {"logs": True, "start_test": True}
+    switches = {"logs": True, "start_test": True, "open_folder": True}
     for key, default in switches.items():
         switch = data.get(key, default)
         if not isinstance(switch, bool):

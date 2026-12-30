@@ -16,7 +16,6 @@ from typing import Callable, Dict, List, Optional, Set, Union
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.scripts.compiled import extras
-from pyapp.DONT_CHANGE.scripts.config import main_script_path, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_BOLD,
     ANSI_CAUTION,
@@ -34,30 +33,31 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     tool_step,
     wait_for_enter,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_hints, build_parts, build_size, compile_presets
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_output import (
-    OUTPUT,
-    REBUILD_ACTIONS,
-    cmd_compilation_rebuild,
-    reserve_output,
-    select_build_output,
-)
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_tools import (
-    installed_packages,
-    lto_options,
-    temporary_compiler,
-    wants_lto,
-    without_lto,
-)
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import (
     confirm,
     prepare,
     run_choice_menu,
     run_menu_action,
 )
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import build_hints, build_parts, build_size, compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling.build_output import (
+    OUTPUT,
+    REBUILD_ACTIONS,
+    cmd_compilation_rebuild,
+    reserve_output,
+    select_build_output,
+)
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling.build_tools import (
+    installed_packages,
+    lto_options,
+    temporary_compiler,
+    wants_lto,
+    without_lto,
+)
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
-from pyapp.DONT_CHANGE.scripts.settings_validation import validate
+from pyapp.DONT_CHANGE.scripts.settings.config import main_script_path, settings
+from pyapp.DONT_CHANGE.scripts.settings.settings_validation import validate
 from pyapp.DONT_CHANGE.scripts.standalone.app_logs import CRASH_LOGS, VARIABLES
 from pyapp.DONT_CHANGE.scripts.standalone.processes import terminate_tree
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import installed_directory
@@ -213,7 +213,7 @@ def cmd_compilation_edit(_arguments: List[str]) -> None:
     path = compile_presets.CUSTOM_PRESETS
     if not path.is_file():
         starter = compile_presets.read_object(
-            Path(paths.DATA_DIR) / "project_files/code/pyapp/compilation/modifiable_presets.json"
+            Path(paths.DATA_DIR) / "files/code/pyapp/compilation/modifiable_presets.json"
         )
         custom = {
             # Without the settings an old file still provides: they would have no effect here.
@@ -255,7 +255,7 @@ def build_command(
 ) -> List[str]:
     """The compiler's command; ``name`` is the .exe's without its ending (default: the script's)."""
     if output is None:
-        output = OUTPUT / "windows" / "build"
+        output = OUTPUT / "build"
     if backend == "pyinstaller":
         return [
             python,
@@ -564,7 +564,7 @@ def _compile_github(options: argparse.Namespace) -> None:
         if not _compile_build(options, build, github_group=f"{index}-{label}"):
             return
     if not options.dry_run:
-        finish_tool("DONE", folder=OUTPUT / "github-windows")
+        finish_tool("DONE", folder=OUTPUT / "github-windows", open_folder=builds[0].open_folder)
 
 
 def _compile_selected(options: argparse.Namespace, preset: Optional[str]) -> None:
@@ -618,7 +618,7 @@ def _compile_build(
     if program is None and not options.dry_run:
         raise SetupError(f"The Windows build did not produce an executable in {target}.")
     if program is not None and github_group is None and not options.dry_run:
-        finish_tool("DONE", folder=program)
+        finish_tool("DONE", folder=program, open_folder=build.open_folder)
     return True
 
 

@@ -11,7 +11,7 @@ from typing import Dict, List, Set
 from project_location import CODE, DONT_CHANGE, PROJECT_ROOT
 
 # A copy of the files outside DONT_CHANGE: its relative paths are only right once it is copied there.
-PROJECT_FILES_COPY = DONT_CHANGE / "data" / "project_files"
+PROJECT_FILES_COPY = DONT_CHANGE / "data" / "files"
 
 
 def batch_files(root: Path = PROJECT_ROOT):
@@ -60,6 +60,9 @@ class LauncherFileTests(unittest.TestCase):
                 "scripts/compiled",
                 "scripts/standalone",
                 "scripts/dev_tools",
+                "scripts/dev_tools/compiling",
+                "scripts/settings",
+                "scripts/app_api",
                 "scripts/env",
                 "B",
                 "data",
@@ -134,7 +137,7 @@ class LauncherFileTests(unittest.TestCase):
         self.assertIn("..\\..\\generated\\.python-version", batch)
 
     def test_the_runtime_cache_stamp_names_every_bootstrap_setting(self):
-        from pyapp.DONT_CHANGE.scripts.config import BOOTSTRAP_SETTINGS
+        from pyapp.DONT_CHANGE.scripts.settings.config import BOOTSTRAP_SETTINGS
 
         batch = (DONT_CHANGE / "scripts" / "bootstrap" / "ensure_runtime.bat").read_text(encoding="utf-8")
         self.assertEqual(sorted(re.findall(r'if "%%A"=="(\w+)"', batch)), sorted(BOOTSTRAP_SETTINGS))

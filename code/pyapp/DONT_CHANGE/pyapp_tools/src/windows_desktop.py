@@ -238,7 +238,7 @@ def _check_process_name(pid: int) -> None:
 
 def controlled_example(project: Path) -> str:
     """The template's example app, which also does what _request asks for."""
-    demo = (project / "code/pyapp/DONT_CHANGE/data/project_files/code/main.py").read_text(encoding="utf-8")
+    demo = (project / "code/pyapp/DONT_CHANGE/data/files/code/main.py").read_text(encoding="utf-8")
     if demo.count("    root.mainloop()") != 1:
         raise RuntimeError("Update the guest probe for the example's new event loop.")
     return demo.replace("    root.mainloop()", CONTROLS)

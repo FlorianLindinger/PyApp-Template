@@ -19,13 +19,16 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
     print_success,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import confirm
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import compile_presets
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import FileLock, atomic_json
 
-# The builds: compilation/output/<platform>/<preset> (ignored by Git).
+# The builds (ignored by Git): output/<preset> for Windows, output/linux/<preset>, output/github-windows/<group>/<mode>.
 OUTPUT = compile_presets.FOLDER / "output"
+# Folders in OUTPUT that hold more than one build ("windows" did in earlier versions). A preset may have such a
+# name, and a rebuild deletes the preset's folder.
+SHARED_FOLDERS = ("linux", "github-windows", "windows", "preset-test")
 MARKER = ".pyapp-compilation"
 REBUILD_POLICY = Path(paths.GENERATED_DIR) / "compilation-rebuild.json"
 REBUILD_ACTIONS = ("prompt", "replace", "number", "cancel")
@@ -44,13 +47,15 @@ def output_folder(
         directory = OUTPUT / "github-windows" / github_group
         name = build.mode
     else:
-        directory = OUTPUT / platform
+        directory = OUTPUT if platform == "windows" else OUTPUT / platform
         definition = compile_presets.all_presets().get(build.preset, {})
         name = build.preset
         if definition.get("mode", build.mode) != build.mode:
             name += "-" + build.mode
         if platform == "windows" and definition.get("variant", build.variant) != build.variant:
             name += "-" + build.variant
+        if directory == OUTPUT and name.casefold() in SHARED_FOLDERS:
+            name += "-build"
     if keep:
         name += "-" + time.strftime("%Y-%m-%d_%H-%M-%S")
     return directory / name

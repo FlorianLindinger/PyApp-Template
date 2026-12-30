@@ -20,10 +20,10 @@ from project_location import DONT_CHANGE
 
 # isort: split
 
-from pyapp.DONT_CHANGE.scripts import config, settings_validation
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 from pyapp.DONT_CHANGE.scripts.github import package_updates_issue
 from pyapp.DONT_CHANGE.scripts.github.app_workflows import sync_app_workflows, wanted_workflows
+from pyapp.DONT_CHANGE.scripts.settings import config, settings_validation
 
 
 class SyncTests(unittest.TestCase):
@@ -239,7 +239,7 @@ class SettingTests(unittest.TestCase):
         self.assertIn("gh release upload", text)
         self.assertIn('tags: ["v*"]', text)
         # Nuitka gets permission to download in CI only, where nobody can answer its questions.
-        from pyapp.DONT_CHANGE.scripts.dev_tools import compilation
+        from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import compilation
 
         def command() -> List[str]:
             return compilation.build_command("python", Path("main.py"), True, [], Path("out"))

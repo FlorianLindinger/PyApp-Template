@@ -4,6 +4,15 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **Old backups are deleted after an update that worked.** `generated/backups` keeps the newest three of the launcher and the
+  newest three of the app. The backup of an interrupted update always stays. Before, all of them stayed.
+- **Windows builds are now in `compilation/output/<preset>`**, without the folder `windows` between them. Linux builds stay in
+  `output/linux`. Builds in the old `output/windows` stay there: delete them when you no longer need them. A preset named like
+  a folder with several builds, such as `linux`, builds into `linux-build`, so a rebuild cannot delete the others.
+- **The output folder opens when a build has finished**, with the new file selected. For the question as before, set
+  `"open_folder": false` in `all-windows-builds` or `all-linux-builds` of `compilation/modifiable_presets.json`.
+- `DONT_CHANGE/data/project_files` is now `data/files`, which shortens the longest path by 8 characters. Nothing to do. If VS
+  Code reports problems in that folder, change the name in your `.vscode/settings.json` too.
 - **Shared reports hide more secrets:** tokens such as `token=...`, tokens in addresses, `DB_PASS=...`, cookies, JSON Web
   Tokens and Hugging Face tokens. Still look at a report before you send it.
 - **`update-app` compares the downloaded release with the checksums of its files on GitHub** and changes nothing if they
@@ -150,10 +159,10 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 **What to do:** run `update-launcher`, then Setup. If GitHub builds your `.exe`, commit the changed workflow.
 
-The [developer checklist](data/project_files/code/pyapp/DEVELOPER_CHECKLIST.md#secure-the-repository-on-github)
+The [developer checklist](data/files/code/pyapp/DEVELOPER_CHECKLIST.md#secure-the-repository-on-github)
 explains step by step which security settings to turn on in your GitHub repository, and why.
-It also explains how to [sign your `.exe` with SignPath](data/project_files/code/pyapp/DEVELOPER_CHECKLIST.md#optional--sign-the-windows-executable),
-which is free for open-source apps, and how to [get a DOI from Zenodo](data/project_files/code/pyapp/DEVELOPER_CHECKLIST.md#optional--make-your-app-citable-with-a-doi),
+It also explains how to [sign your `.exe` with SignPath](data/files/code/pyapp/DEVELOPER_CHECKLIST.md#optional--sign-the-windows-executable),
+which is free for open-source apps, and how to [get a DOI from Zenodo](data/files/code/pyapp/DEVELOPER_CHECKLIST.md#optional--make-your-app-citable-with-a-doi),
 so that papers can cite your app.
 
 - **Works with immutable releases:** the build workflow creates a draft, adds the files and publishes it last.
@@ -167,7 +176,7 @@ so that papers can cite your app.
 **Clearer default icon:** the three cubes have dark outlines. Apps without their own `icon.png` get it
 with `code/pyapp/icons/regenerate icons.cmd`, then Setup.
 
-The [README](data/project_files/README.md) now walks you through the demo, your first GitHub release
+The [README](data/files/README.md) now walks you through the demo, your first GitHub release
 and updating an app while preserving user data. It also explains every developer setting.
 A 14-second animation shows the same demo crashing under `pythonw.exe` and PyApp-Template.
 The animation and terminal screenshot now load from GitHub, keeping both out of app and

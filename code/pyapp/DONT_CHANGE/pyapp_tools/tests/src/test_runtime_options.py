@@ -26,10 +26,10 @@ from project_location import DONT_CHANGE
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
 from pyapp.DONT_CHANGE.pyapp_tools.src import _ui
-from pyapp.DONT_CHANGE.scripts import config, console_tools, instance_policy, settings_validation
+from pyapp.DONT_CHANGE.scripts import console_tools, instance_policy
 from pyapp.DONT_CHANGE.scripts.compiled import extras
 from pyapp.DONT_CHANGE.scripts.desktop import batch_shortcuts, splash, terminal_window, windows_focus
-from pyapp.DONT_CHANGE.scripts.dev_tools import (
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import (
     build_jump_list,
     build_output,
     build_parts,
@@ -41,6 +41,7 @@ from pyapp.DONT_CHANGE.scripts.dev_tools import (
 )
 from pyapp.DONT_CHANGE.scripts.runtime import bg_watchdog
 from pyapp.DONT_CHANGE.scripts.runtime._pyapp import ExitMode
+from pyapp.DONT_CHANGE.scripts.settings import config, settings_validation
 from pyapp.DONT_CHANGE.scripts.standalone import app_jump_list, jump_list, power, processes
 
 
@@ -142,7 +143,7 @@ class LinuxCompilation(unittest.TestCase):
 
     def test_shipped_custom_presets_are_copies_of_the_standard_presets(self):
         # The launcher's copy of the starter files: an app may have changed its own.
-        folder = Path(paths.DATA_DIR) / "project_files/code/pyapp/compilation"
+        folder = Path(paths.DATA_DIR) / "files/code/pyapp/compilation"
         base = compile_presets._without_settings(json.loads((folder / "presets.json").read_text(encoding="utf-8")))
         with mock.patch.object(compile_presets, "PRESETS", folder / "presets.json"), mock.patch.object(
             compile_presets, "CUSTOM_PRESETS", folder / "modifiable_presets.json"
@@ -953,7 +954,7 @@ class CompilationTools(unittest.TestCase):
             with self.subTest(preset=preset, complete=complete), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 output = root / "compilation" / "output"
-                target = output / "windows" / preset
+                target = output / preset
                 program = target / "App.exe"
                 settings = SimpleNamespace(
                     main_script_path=str(root / "main.py"),
@@ -1008,7 +1009,7 @@ class CompilationTools(unittest.TestCase):
                     selected = compile_presets.load_options(preset, None, None)
                     self.assertEqual((selected.mode, selected.variant), (mode, variant))
                     target = build_output.output_folder(selected)
-                    self.assertEqual(target, build_output.OUTPUT / "windows" / preset)
+                    self.assertEqual(target, build_output.OUTPUT / preset)
                     command = compilation.build_command(
                         "python", Path("main.py"), variant != "no_terminal", selected.extra_args, target
                     )
@@ -1299,7 +1300,7 @@ class CompilationTools(unittest.TestCase):
             ):
                 build = compile_presets.BuildOptions("nuitka-exe", "onefile", "no_terminal", [])
                 target = build_output.output_folder(build)
-                self.assertEqual(target, output / "windows" / "nuitka-exe")
+                self.assertEqual(target, output / "nuitka-exe")
                 build_output.reserve_output(target)
                 (target / "old.exe").write_text("previous build", encoding="utf-8")
                 build_output.reserve_output(target)
@@ -1310,10 +1311,36 @@ class CompilationTools(unittest.TestCase):
                 kept = build_output.output_folder(build, keep=True)
                 self.assertRegex(kept.name, r"^nuitka-exe-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$")
 
+    def test_the_output_folder_opens_unless_the_settings_say_no(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "settings.json"
+            for text, expected in (("{}", True), ('{"open_folder": false}', False)):
+                config.write_text(text, encoding="utf-8")
+                self.assertIs(compile_presets.load_options("nuitka-exe", None, None, config).open_folder, expected)
+            config.write_text('{"open_folder": "no"}', encoding="utf-8")
+            with self.assertRaisesRegex(compilation.SetupError, "open_folder must be true or false"):
+                compile_presets.load_options("nuitka-exe", None, None, config)
+
+    def test_a_preset_named_like_a_shared_folder_cannot_delete_the_builds_in_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "compilation" / "output"
+            with mock.patch.object(build_output, "OUTPUT", output), mock.patch.object(
+                compilation.paths, "BACKEND_DIR", folder
+            ):
+                build_output.reserve_output(output / "linux" / "nuitka-exe")
+                for name in ("linux", "Linux", "windows", "github-windows", "preset-test"):
+                    build = compile_presets.BuildOptions(name, "onefile", "no_terminal", [])
+                    target = build_output.output_folder(build)
+                    self.assertEqual(target, output / f"{name}-build")
+                    build_output.reserve_output(target)
+                self.assertTrue((output / "linux" / "nuitka-exe").is_dir())
+                build = compile_presets.BuildOptions("linux", "onefile", "no_terminal", [])
+                self.assertEqual(build_output.output_folder(build, platform="linux"), output / "linux" / "linux")
+
     def test_renaming_unowned_output_allows_a_build_and_preserves_old_files(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "compilation" / "output"
-            target = output / "windows" / "pyinstaller-exe"
+            target = output / "pyinstaller-exe"
             target.mkdir(parents=True)
             existing = target / "App.exe"
             existing.write_bytes(b"previous build")

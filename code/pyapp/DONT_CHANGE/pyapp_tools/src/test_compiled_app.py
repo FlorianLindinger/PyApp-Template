@@ -45,7 +45,7 @@ from test_compilation_presets import copy_launcher
 sys.path.insert(0, str(CODE_DIR))
 from pyapp.DONT_CHANGE.browser_terminal.pseudoconsole import PseudoConsole
 from pyapp.DONT_CHANGE.scripts.compiled import update
-from pyapp.DONT_CHANGE.scripts.dev_tools import (
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import (
     build_jump_list,
     build_output,
     build_parts,
@@ -127,7 +127,7 @@ def window_probe(result, check_tray):
     from ctypes import wintypes
     import tkinter as tk
 
-    from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
+    from pyapp.DONT_CHANGE.scripts.app_api.app_api_support import own_gui_window
 
     window = tk.Tk()
     window.update()
@@ -176,7 +176,7 @@ def use_api():
     import tkinter as tk
     import webbrowser
 
-    from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
+    from pyapp.DONT_CHANGE.scripts.app_api.app_api_support import own_gui_window
 
     opened = []
     webbrowser.open = lambda address, *_: opened.append(address) or True
@@ -210,7 +210,7 @@ def use_menu(result):
     import ctypes
     import tkinter as tk
 
-    from pyapp.DONT_CHANGE.scripts.app_api_support import own_gui_window
+    from pyapp.DONT_CHANGE.scripts.app_api.app_api_support import own_gui_window
     from pyapp.DONT_CHANGE.scripts.desktop.app_window_settings import is_topmost
     from pyapp_build import jump_list
 

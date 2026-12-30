@@ -37,7 +37,7 @@ registry = runtime_state.ProcessRegistry({registry!r})
 grandchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
 if {cooperative!r}:
     from pathlib import Path
-    from pyapp.DONT_CHANGE.scripts import app_api_support
+    from pyapp.DONT_CHANGE.scripts.app_api import app_api_support
     folder = Path(__file__).parent
     os.environ["PYAPP_RUN_DIR"] = str(folder)
     def cleanup():
@@ -137,8 +137,8 @@ class ProcessTreeTests(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "needs cmd.exe")
 class RestartTests(unittest.TestCase):
     def test_both_restarts_work_in_a_folder_with_special_characters(self):
-        from pyapp.DONT_CHANGE.scripts import app_api_support
         from pyapp.DONT_CHANGE.scripts.actions import restart_program
+        from pyapp.DONT_CHANGE.scripts.app_api import app_api_support
 
         for name in ("A & B (1)", "R&D"):
             with self.subTest(name), tempfile.TemporaryDirectory() as temporary:

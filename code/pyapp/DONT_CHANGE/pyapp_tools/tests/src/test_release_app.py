@@ -15,9 +15,9 @@ from typing import List, Tuple
 from unittest import mock
 
 import project_location  # noqa: F401  # makes this checkout's code importable
-from pyapp.DONT_CHANGE.scripts import config
 from pyapp.DONT_CHANGE.scripts.dev_tools import package_list, release_app
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
+from pyapp.DONT_CHANGE.scripts.settings import config
 
 EXAMPLE = "# App changelog\r\n\r\n<!-- Example:\r\n\r\n## 1.2.0 - YYYY-MM-DD\r\n\r\n- Describe.\r\n-->\r\n"
 

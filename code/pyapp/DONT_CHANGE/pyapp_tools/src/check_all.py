@@ -72,7 +72,7 @@ STATIC_STEPS = (
     # Only for pushes to main (releases come from there); a no-op for other branches.
     Step("Changelog", [sys.executable, "-B", str(SOURCE / "check_changelog.py"), "--pushing"], reads_refs=True),
     Step("Repository check", [sys.executable, "-B", str(SOURCE / "check_repository.py")]),
-    # data/project_files must match the files outside DONT_CHANGE (in the template only).
+    # data/files must match the files outside DONT_CHANGE (in the template only).
     Step("Project files copy", [sys.executable, "-B", str(SOURCE / "project_copy.py"), "--check"]),
     VERIFY_LAUNCHER,
 )

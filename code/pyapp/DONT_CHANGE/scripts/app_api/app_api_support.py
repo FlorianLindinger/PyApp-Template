@@ -18,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Set, Tuple
 
-DONT_CHANGE = Path(__file__).resolve().parents[1]
+DONT_CHANGE = Path(__file__).resolve().parents[2]
 # Forwarded starts: a listener file per running app, and one small JSON file per forwarded start.
 FORWARD_DIR = DONT_CHANGE / "tmp" / "forwarded"
 # Taskbar progress states of ITaskbarList3 (TBPF_*).
@@ -92,7 +92,7 @@ def direct_app_identity() -> Tuple[str, str]:
     """Use the project's identity even when it has no installed distribution."""
     try:
         from pyapp import developer_settings
-        from pyapp.DONT_CHANGE.scripts.config import app_version_text
+        from pyapp.DONT_CHANGE.scripts.settings.config import app_version_text
 
         return developer_settings.program_name, app_version_text(developer_settings)
     except Exception:
@@ -152,7 +152,7 @@ def own_gui_window() -> int:
     import ctypes
     from ctypes import wintypes
 
-    from .desktop.windows_focus import NOT_THE_APPS
+    from ..desktop.windows_focus import NOT_THE_APPS
 
     user = ctypes.WinDLL("user32", use_last_error=True)
     pid = os.getpid()
@@ -614,7 +614,7 @@ def report_issue(
     from pyapp.DONT_CHANGE.scripts.standalone.leak_patterns import without_hidden
 
     if compiled is None:
-        from pyapp.DONT_CHANGE.scripts.config import settings
+        from pyapp.DONT_CHANGE.scripts.settings.config import settings
 
         s: Any = settings()
         standard = issues.system_lines(s, launch_mode or "terminal")
@@ -653,8 +653,8 @@ def report_issue(
 
 def open_page(page: str) -> bool:
     """pyapp_api.open_help ("help") and open_github_page ("github"): open it in its usual program."""
-    from pyapp.DONT_CHANGE.scripts.config import help_target, settings
     from pyapp.DONT_CHANGE.scripts.github.issues import github_page
+    from pyapp.DONT_CHANGE.scripts.settings.config import help_target, settings
 
     return open_address(help_target(settings()) if page == "help" else github_page(settings()))
 
@@ -705,8 +705,8 @@ def change_packages(names: List[str], add: bool, scope: str) -> bool:
             return True
         if scope == "temporary":
             return _uv(["pip", "install" if add else "uninstall", "--python", python, *names])
-        from pyapp.DONT_CHANGE.scripts.config import require_editable_packages, settings
         from pyapp.DONT_CHANGE.scripts.env.pyproject import reconcile_pyproject
+        from pyapp.DONT_CHANGE.scripts.settings.config import require_editable_packages, settings
 
         require_editable_packages(settings())
 
@@ -778,9 +778,9 @@ def _package_versions(s: Any) -> str:
     """The app's own packages (packages, requirements_path) with their installed versions."""
     from importlib import metadata
 
-    from pyapp.DONT_CHANGE.scripts.config import all_packages, requirement_key
     from pyapp.DONT_CHANGE.scripts.env import local_packages
     from pyapp.DONT_CHANGE.scripts.errors import SetupError
+    from pyapp.DONT_CHANGE.scripts.settings.config import all_packages, requirement_key
 
     found = []
     try:

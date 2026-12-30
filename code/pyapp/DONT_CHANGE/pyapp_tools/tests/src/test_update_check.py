@@ -436,6 +436,35 @@ class UpdateLauncherTests(unittest.TestCase):
         self.assertEqual((current / "tmp" / "cache.txt").read_text(encoding="utf-8"), "local")
         self.assertFalse(new.exists())
 
+    def test_only_the_newest_backups_are_kept(self):
+        backups = self.folder()
+        states = {"app-261201000000": "applying", "app-261202000000": "", "app-261203000000": "done"}
+        states.update({"app-261204000000": "restored", "app-261205000000": "done", "app-261206000000": "done"})
+        states.update({"app-261207000000": "restored", "app-261208000000": "done"})
+        launchers = [f"26120{day}111111" for day in range(1, 6)]
+        for name in (*states, *launchers, "my copy", "DONT_CHANGE-2.0.0", "x-1130222222"):
+            (backups / name).mkdir()
+            (backups / name / "file.txt").write_text(name, encoding="utf-8")
+        (backups / launchers[0] / "file.txt").chmod(0o444)
+
+        self.assertEqual(launcher_swap.remove_old_backups(backups, r"\d{12}"), 2)
+        left = {path.name for path in backups.iterdir()}
+        self.assertEqual(left, {*states, *launchers[2:], "my copy", "DONT_CHANGE-2.0.0"})
+        # An interrupted update and one without a record may still be needed; an undone one does not count.
+        removed = launcher_swap.remove_old_backups(backups, r"app-\d{12}", lambda path: states[path.name])
+        self.assertEqual(removed, 2)
+        gone = {"app-261203000000", "app-261204000000"}
+        self.assertEqual({path.name for path in backups.glob("app-*")}, set(states) - gone)
+
+    def test_a_backup_in_use_stays_complete(self):
+        backups = self.folder()
+        for day in range(1, 5):
+            (backups / f"26120{day}000000").mkdir()
+            (backups / f"26120{day}000000" / "file.txt").write_text("content", encoding="utf-8")
+        with mock.patch.object(Path, "rename", side_effect=PermissionError("in use")):
+            self.assertEqual(launcher_swap.remove_old_backups(backups, r"\d{12}"), 0)
+        self.assertEqual(len(list(backups.glob("*/file.txt"))), 4)
+
     def test_a_swap_cut_off_between_its_renames_leaves_a_complete_backup_that_setup_names(self):
         root = self.folder()
         launcher = root / "code" / "pyapp"

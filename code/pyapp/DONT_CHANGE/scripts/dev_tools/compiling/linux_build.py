@@ -13,14 +13,6 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import (
-    all_packages,
-    main_script_path,
-    package_entries,
-    project_source,
-    requirements_file_path,
-    settings,
-)
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_CAUTION,
     finish_tool,
@@ -30,11 +22,19 @@ from pyapp.DONT_CHANGE.scripts.console_tools import (
     print_info,
     styled,
 )
-from pyapp.DONT_CHANGE.scripts.dev_tools import build_output, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import run_choice_menu
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import build_output, compilation, compile_presets
 from pyapp.DONT_CHANGE.scripts.dev_tools.named_modules import OPTIONS, named_modules
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
-from pyapp.DONT_CHANGE.scripts.settings_validation import validate
+from pyapp.DONT_CHANGE.scripts.settings.config import (
+    all_packages,
+    main_script_path,
+    package_entries,
+    project_source,
+    requirements_file_path,
+    settings,
+)
+from pyapp.DONT_CHANGE.scripts.settings.settings_validation import validate
 
 # Everything the Linux tools need, installed together so that Linux asks for the password only once.
 LINUX_PACKAGES = (
@@ -413,4 +413,4 @@ def _compile_linux(options: argparse.Namespace, preset: Optional[str]) -> None:
         print_info("Extract the archive on Linux. Keep the whole app folder together.")
     else:
         print_info("Extract the archive on Linux and run the executable.")
-    finish_tool("DONE", folder=archive)
+    finish_tool("DONE", folder=archive, open_folder=build.open_folder)

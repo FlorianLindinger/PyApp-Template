@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Dict, Generator, List, Optional, Sequence, Tuple
 
 from pyapp.DONT_CHANGE.scripts.console_tools import print_info
-from pyapp.DONT_CHANGE.scripts.dev_tools import compile_presets
-from pyapp.DONT_CHANGE.scripts.dev_tools.build_output import OUTPUT
 from pyapp.DONT_CHANGE.scripts.dev_tools.common import normalized
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling import compile_presets
+from pyapp.DONT_CHANGE.scripts.dev_tools.compiling.build_output import OUTPUT
 from pyapp.DONT_CHANGE.scripts.env.uv import run_uv
 from pyapp.DONT_CHANGE.scripts.errors import SetupError
 

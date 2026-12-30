@@ -99,7 +99,7 @@ def comparison_revisions() -> List[Optional[str]]:
 def main() -> int:
     if sys.argv[1:] != ["--staged"]:
         raise SystemExit("Usage: settings_defaults.py --staged")
-    difference = settings_difference(Path(__file__).resolve().parents[4], "")
+    difference = settings_difference(Path(__file__).resolve().parents[5], "")
     if difference:
         print(
             "Commit blocked: Staged template settings differ from staged fallback defaults. "

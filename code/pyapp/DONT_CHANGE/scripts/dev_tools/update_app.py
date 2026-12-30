@@ -25,7 +25,6 @@ from typing import Any, Callable, Dict, List, Optional, Union
 from urllib.parse import quote
 
 from pyapp.DONT_CHANGE import pyapp_settings as paths
-from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
 from pyapp.DONT_CHANGE.scripts.console_tools import (
     ANSI_CAUTION,
     ask,
@@ -44,7 +43,8 @@ from pyapp.DONT_CHANGE.scripts.errors import SettingsError, SetupError
 from pyapp.DONT_CHANGE.scripts.github.downloads import open_download
 from pyapp.DONT_CHANGE.scripts.github.issues import update_repository
 from pyapp.DONT_CHANGE.scripts.github.update_check import fetch_releases, version_key
-from pyapp.DONT_CHANGE.scripts.settings_edit import edit_settings
+from pyapp.DONT_CHANGE.scripts.settings.config import app_version_text, settings
+from pyapp.DONT_CHANGE.scripts.settings.settings_edit import edit_settings
 from pyapp.DONT_CHANGE.scripts.standalone import app_files, launcher_swap
 from pyapp.DONT_CHANGE.scripts.standalone.file_tools import atomic_json
 
@@ -167,6 +167,8 @@ def run_job(job_path: Path, wait_pid: int, status: Callable[[str, str], None]) -
     ).returncode
     if code:
         print_warn("Setup did not finish. Run the Setup file in the app's folder.")
+    elif job["action"] == "install":
+        _tidy(backup.parent)
     status(title, "CHECK OUTPUT" if code else "DONE")
     input("\nPress Enter to close this window.")
     return 0
@@ -181,6 +183,16 @@ def _state(backup: Path) -> str:
         return str(app_files.read_record(backup).get("state", ""))
     except OSError:
         return ""
+
+
+def _tidy(backups: Path) -> None:
+    try:
+        removed = launcher_swap.remove_old_backups(backups, r"app-\d{12}", _state)
+    except OSError as error:  # the update itself worked
+        print_warn(f"Old backups could not be deleted: {error}")
+    else:
+        if removed:
+            print_info(f"Deleted {removed} older app backup(s); the newest {launcher_swap.KEPT_BACKUPS} stay.")
 
 
 def _find(releases: List[Dict[str, Any]], current: str, version: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -532,7 +544,7 @@ def _self_contained_settings() -> Dict[str, object]:
 
 def _user_files() -> List[Path]:
     """The user's settings and saved state. A copy goes to the backup: the other version may convert them."""
-    from pyapp.DONT_CHANGE.scripts.app_data import select_storage, settings_file
+    from pyapp.DONT_CHANGE.scripts.app_api.app_data import select_storage, settings_file
     from pyapp.DONT_CHANGE.scripts.standalone.user_state import active_storage
 
     s = settings()

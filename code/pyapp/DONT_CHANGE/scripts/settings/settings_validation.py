@@ -11,7 +11,8 @@ from types import ModuleType, SimpleNamespace
 from typing import Any, Callable, Dict, Iterable, List, Optional, Union
 
 from pyapp.DONT_CHANGE.pyapp_settings import DEV_SETTINGS_PATH, PYTHON_SCRIPTS_DIR
-from pyapp.DONT_CHANGE.scripts.config import (
+from pyapp.DONT_CHANGE.scripts.errors import SettingsError
+from pyapp.DONT_CHANGE.scripts.settings.config import (
     APP_CHECK_EXCLUDES_HELP,
     APP_WORKFLOWS,
     AUTO_SUITES,
@@ -45,7 +46,6 @@ from pyapp.DONT_CHANGE.scripts.config import (
     terminal_color_code,
     valid_test_runs,
 )
-from pyapp.DONT_CHANGE.scripts.errors import SettingsError
 
 # Must match the clause pattern of version_satisfies() in scripts/bootstrap/runtime_base.py, which runs
 # before this validation and cannot import the launcher.

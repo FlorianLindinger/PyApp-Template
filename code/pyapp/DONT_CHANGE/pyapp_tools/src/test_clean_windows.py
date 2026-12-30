@@ -394,9 +394,9 @@ def main() -> int:
 def _write_template_zip(launcher: Path, target: Path) -> None:
     """The ZIP a new user downloads: the whole template, made from the launcher ZIP under test.
 
-    data/project_files in the launcher holds every template file outside DONT_CHANGE but the icons.
+    data/files in the launcher holds every template file outside DONT_CHANGE but the icons.
     """
-    root, copies = "PyApp-Template-main/", "DONT_CHANGE/data/project_files/"
+    root, copies = "PyApp-Template-main/", "DONT_CHANGE/data/files/"
     with zipfile.ZipFile(launcher) as source, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as template:
         for name in source.namelist():
             if name.endswith("/"):

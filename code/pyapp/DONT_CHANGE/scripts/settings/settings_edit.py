@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 from typing import Callable, Iterable, List, Mapping, Optional, Union
 
-from pyapp.DONT_CHANGE.scripts import config
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError
+from pyapp.DONT_CHANGE.scripts.settings import config
 
 
 def edit_settings(changes: Mapping[str, object]) -> List[str]:

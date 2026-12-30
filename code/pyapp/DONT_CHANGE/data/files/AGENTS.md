@@ -4,7 +4,7 @@
 
 <!-- Replace this comment with the app's purpose, key files, rules, pitfalls and test times.
 Keep the section below unchanged. To refresh it, copy only that section from
-code/pyapp/DONT_CHANGE/data/project_files/AGENTS.md. -->
+code/pyapp/DONT_CHANGE/data/files/AGENTS.md. -->
 
 ## PyApp-Template
 

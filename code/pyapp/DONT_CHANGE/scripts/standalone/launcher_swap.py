@@ -12,11 +12,13 @@ AFTER_COMMAND (e.g. the new launcher's Setup) is offered once the swap has worke
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -26,6 +28,7 @@ from typing import Callable, Dict, List, NamedTuple, Optional, TypeVar
 T = TypeVar("T")
 SYNCHRONIZE = 0x00100000
 WAIT_SECONDS = 24 * 60 * 60  # how long the old window may stay open
+KEPT_BACKUPS = 3  # of the launcher, and as many of the app
 RENAME_ATTEMPTS = 60  # one per second: a running app or an editor may hold the folder briefly
 
 
@@ -125,6 +128,41 @@ def change_when_closed(
     if refuse_if_running is not None:
         refuse_if_running()
     return change()
+
+
+def remove_old_backups(folder: Path, name: str, state: Optional[Callable[[Path], str]] = None) -> int:
+    """Delete all but the newest KEPT_BACKUPS backups after an update that worked; return how many.
+
+    Parameters
+    ----------
+    folder
+        The folder of the backups.
+    name
+        Pattern of the whole folder name; the names must sort by time. Other folders are left alone.
+    state
+        Returns the state of an app backup: "done", "restored" (does not count as one of the newest), or
+        anything else for one that may still be needed to repair the app and is kept.
+    """
+    removed = kept = 0
+    backups = [path for path in folder.iterdir() if re.fullmatch(name, path.name) and path.is_dir()]
+    for backup in sorted(backups, key=lambda path: path.name, reverse=True):
+        found = state(backup) if state else "done"
+        if found not in ("done", "restored"):
+            continue
+        if kept < KEPT_BACKUPS:
+            kept += found == "done"
+            continue
+        # Renamed first: a backup that is only partly deleted must not look like a complete one.
+        leftover = backup.with_name("x-" + backup.name[-10:])
+        try:
+            backup.rename(leftover)
+        except OSError:  # in use: the next update tries again
+            continue
+        removed += 1
+    for leftover in folder.glob("x-*"):
+        if re.fullmatch(r"x-\d{10}", leftover.name):
+            _delete(leftover)
+    return removed
 
 
 def swap(
@@ -236,12 +274,35 @@ def main(
         setup = subprocess.run(after, cwd=str(current.parent), env=env, check=False)  # noqa: S603
         if setup.returncode:
             result = "CHECK OUTPUT"
+    if result == "DONE" and transaction:
+        _tidy(backup.parent)
     status(title, result)
     input("\nPress Enter to close this window.")
     return 0
 
 
 # --- Private helpers ---
+
+
+def _tidy(backups: Path) -> None:
+    try:
+        removed = remove_old_backups(backups, r"\d{12}")
+    except OSError as error:  # the update itself worked
+        print(f"Old backups could not be deleted: {error}")
+    else:
+        if removed:
+            print(f"Deleted {removed} older launcher backup(s); the newest {KEPT_BACKUPS} stay.")
+
+
+def _delete(folder: Path) -> None:
+    """Delete a folder as far as possible, also read-only files; links in it are not followed."""
+    for parent, _, names in os.walk(folder):
+        for name in names:
+            path = Path(parent, name)
+            with contextlib.suppress(OSError):
+                if not path.is_symlink():
+                    path.chmod(path.stat().st_mode | stat.S_IWRITE)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _standalone_status(title: str, outcome: str) -> None:

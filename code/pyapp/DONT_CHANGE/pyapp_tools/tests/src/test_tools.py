@@ -23,7 +23,7 @@ from typing import Iterator, List, Optional, Set, Tuple
 from unittest import mock
 
 from project_location import DONT_CHANGE
-from pyapp.DONT_CHANGE.scripts import config
+from pyapp.DONT_CHANGE.scripts.settings import config
 
 with mock.patch.object(sys, "path", [str(DONT_CHANGE / "pyapp_tools" / "src"), *sys.path]):
     import _defender
@@ -117,7 +117,7 @@ class CleanWindowsTests(unittest.TestCase):
             launcher, template = Path(folder, "launcher.zip"), Path(folder, "template.zip")
             with zipfile.ZipFile(launcher, "w") as archive:
                 archive.writestr("DONT_CHANGE/B/run.bat", "tested")
-                archive.writestr("DONT_CHANGE/data/project_files/code/main.py", "print()")
+                archive.writestr("DONT_CHANGE/data/files/code/main.py", "print()")
             windows_tool._write_template_zip(launcher, template)
             with zipfile.ZipFile(template) as archive:
                 names = set(archive.namelist())

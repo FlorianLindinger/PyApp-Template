@@ -22,9 +22,10 @@ from project_location import CODE, DONT_CHANGE
 
 # isort: split
 
-from pyapp.DONT_CHANGE.scripts import config, entrypoint, settings_edit, settings_validation
+from pyapp.DONT_CHANGE.scripts import entrypoint
 from pyapp.DONT_CHANGE.scripts.errors import SettingsError, SetupError
-from pyapp.DONT_CHANGE.scripts.settings_defaults import comparison_revisions, settings_difference
+from pyapp.DONT_CHANGE.scripts.settings import config, settings_edit, settings_validation
+from pyapp.DONT_CHANGE.scripts.settings.settings_defaults import comparison_revisions, settings_difference
 
 
 def append(lines: Iterable[str]) -> Callable[[str], str]:
@@ -463,8 +464,8 @@ class ValidationTests(unittest.TestCase):
 
 class SetupUserSettingsTests(unittest.TestCase):
     def setUp(self):  # pyrefly: ignore[missing-override-decorator]
-        from pyapp.DONT_CHANGE.scripts import app_data
         from pyapp.DONT_CHANGE.scripts.actions import setup
+        from pyapp.DONT_CHANGE.scripts.app_api import app_data
 
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

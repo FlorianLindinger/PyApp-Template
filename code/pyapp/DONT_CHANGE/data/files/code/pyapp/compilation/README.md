@@ -17,14 +17,17 @@ Apps made before launcher 1.2.0 have `settings.json` and `linux_settings.json` i
 These files keep working and are used as long as they exist. To migrate, move the content of `settings.json` into
 `all-windows-builds` and of `linux_settings.json` into `all-linux-builds`, then delete the old files.
 
-The builds go to `code/pyapp/compilation/output/windows/<preset>/` and `code/pyapp/compilation/output/linux/<preset>/`,
-which Git ignores. When a preset's output already exists, Compilation Tools can replace it,
-build into a numbered folder (for example `nuitka-exe-2`), or cancel. Save a choice for each preset or
+The builds go to `code/pyapp/compilation/output/<preset>/` and `code/pyapp/compilation/output/linux/<preset>/`,
+which Git ignores. A Windows preset named like a folder that holds several builds, such as `linux`, gets
+`linux-build`. When a preset's output already exists, Compilation Tools can replace it, build into a numbered folder (for example `nuitka-exe-2`), or cancel. Save a choice for each preset or
 change it back to **Ask each time** under **When a build exists** in the menu.
 Saved choices are local to this checkout and apply to both Windows and Linux builds of that preset.
 
 Direct commands replace existing builds by default. Use `--on-existing prompt`, `--on-existing number`,
 or `--on-existing cancel` to change that. On Windows, `--keep` still creates a dated build folder.
+
+When a build has finished, its folder opens in Explorer. To be asked first, set `open_folder` to `false` in
+`all-windows-builds` or `all-linux-builds`. Nothing opens on GitHub or when a script starts the build.
 
 - [Nuitka or PyInstaller](#nuitka-or-pyinstaller)
 - [Presets](#presets)
@@ -154,6 +157,7 @@ These go into `all-windows-builds` or `all-linux-builds`:
 | `jump_list` | `true` (default) gives the program a right-click menu in the taskbar, see [below](#taskbar-menu); `false` leaves it out |
 | `logs` | `true` (default) lets the program write logs and crash reports, see [below](#logs-and-crash-reports); `false` leaves them out |
 | `start_test` | For GitHub builds and local `--release` builds: `true` (default) starts the finished program once for up to 30 seconds. The build fails when it crashes or ends with an error. If a module or file is missing in the `.exe`, the message names the line to add here. Use `false` if your app cannot start there, e.g. without its hardware. |
+| `open_folder` | `true` (default) opens the folder in Explorer when a build that you started has finished, with the new file selected; `false` asks first |
 | `extra_args` | Additional arguments for the preset's compiler; leave empty until a specific need appears |
 
 Resource source paths start at `code`; destinations are inside the distribution. With
@@ -220,7 +224,7 @@ additive: preset, structured options, then the settings' extra arguments.
 4. Make the preset's compiler available temporarily, then run it. Nuitka analyzes imports,
    generates native code and invokes a C compiler; PyInstaller analyzes imports and bundles them.
    Plugins and explicit inclusions help find dynamically loaded packages and resource files.
-5. Write artifacts (with Nuitka also an XML report) to `code/pyapp/compilation/output/windows/<preset>/` (a changed mode
+5. Write artifacts (with Nuitka also an XML report) to `code/pyapp/compilation/output/<preset>/` (a changed mode
    or console is added to the folder name, e.g. `nuitka-exe-optimized-terminal`).
    Remove temporary compiler packages on completion or failure. The app is **not launched**
    automatically; test it on a clean target machine.

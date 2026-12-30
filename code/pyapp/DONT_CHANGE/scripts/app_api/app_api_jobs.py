@@ -16,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple, Union
 
-from pyapp.DONT_CHANGE.scripts import app_api_support as support
+from pyapp.DONT_CHANGE.scripts.app_api import app_api_support as support
 from pyapp.DONT_CHANGE.scripts.standalone.user_state import StatePaths
 
 
@@ -122,7 +122,7 @@ def user_state_settings(
         ), info["version"]
 
     from pyapp.DONT_CHANGE.pyapp_settings import GENERATED_DIR
-    from pyapp.DONT_CHANGE.scripts.config import app_version_text, settings
+    from pyapp.DONT_CHANGE.scripts.settings.config import app_version_text, settings
 
     s = settings()
     storage = (launch.get("data_mode") or s.user_state_mode) if mode is None else mode
