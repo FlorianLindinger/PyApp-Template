@@ -474,6 +474,9 @@ being committed or pushed.
 The demo imports `pyapp_api`. You can use the same helpers in a console script or another
 GUI framework. They are optional.
 
+Import only `pyapp_api`, `settings` and the toolkit in your app and its tests. Everything in `DONT_CHANGE/scripts` is
+internal and can move or change in any version.
+
 For a PySide6 app, the optional [toolkit](DONT_CHANGE/toolkit/README.md) includes:
 
 - a window with a searchable settings sidebar, foldable sections and quick access to the last used settings

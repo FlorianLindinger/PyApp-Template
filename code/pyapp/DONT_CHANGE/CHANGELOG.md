@@ -14,6 +14,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
   `"open_folder": false` in `all-windows-builds` or `all-linux-builds` of `compilation/modifiable_presets.json`.
 - `DONT_CHANGE/data/project_files` is now `data/files`, which shortens the longest path by 8 characters. Nothing to do. If VS
   Code reports problems in that folder, change the name in your `.vscode/settings.json` too.
+- **Some internal scripts moved:** in `DONT_CHANGE/scripts`, the settings scripts are now in `settings/`, the helpers of
+  `pyapp_api` in `app_api/` and the build scripts in `dev_tools/compiling/`. Nothing to do unless your code or tests import
+  them. Import only `pyapp_api`, `settings` and the toolkit: everything in `scripts` is internal and can move in any version.
 - **Shared reports hide more secrets:** tokens such as `token=...`, tokens in addresses, `DB_PASS=...`, cookies, JSON Web
   Tokens and Hugging Face tokens. Still look at a report before you send it.
 - **`update-app` compares the downloaded release with the checksums of its files on GitHub** and changes nothing if they

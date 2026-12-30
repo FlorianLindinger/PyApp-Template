@@ -92,6 +92,8 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
 - Prefer `import pyapp_api` for Windows integration, shutdown (`on_stop`), dialogs, tray,
   progress, feedback, updates and the folder for saved files (`data_folder()`). [Helpers](code/pyapp/DONT_CHANGE/app_api.py) are safe
   without the launcher. In GUIs run `notify` and package operations on a background thread.
+- Import only `pyapp_api`, `settings` and the toolkit from the launcher, also in tests. `DONT_CHANGE/scripts` is internal
+  and can move in any version.
 - For PySide6 GUIs, check [what the optional toolkit offers](code/pyapp/DONT_CHANGE/toolkit/README.md#what-it-offers) before writing windows,
   sidebars, value fields or worker threads; its `demo.py` has an example of each. Import it as `pyapp.DONT_CHANGE.toolkit.<module>`. Change its widgets by
   subclassing them in the app, never in its folder.
