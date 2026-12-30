@@ -150,7 +150,7 @@ It displays live camera images, fits the beam and tracks its size and position o
 It uses PyApp-Template for Windows shortcuts, settings and ZIP releases.
 
 <p align="center">
-  <a href="https://github.com/FlorianLindinger/Camaconda"><img src="https://raw.githubusercontent.com/FlorianLindinger/Camaconda/main/code/src/docs/camaconda.png" width="720" alt="Camaconda showing a laser beam, a fitted profile and six live plots."></a>
+  <a href="https://github.com/FlorianLindinger/Camaconda"><img src="https://raw.githubusercontent.com/FlorianLindinger/Camaconda/media/camaconda.png" width="720" alt="Camaconda showing a laser beam, a fitted profile and six live plots."></a>
 </p>
 
 Built something with PyApp-Template? [Share your app](https://github.com/FlorianLindinger/PyApp-Template/issues/new).

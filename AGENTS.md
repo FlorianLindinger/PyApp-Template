@@ -4,7 +4,7 @@
 
 <!-- Replace this comment with the app's purpose, key files, rules, pitfalls and test times.
 Keep the section below unchanged. To refresh it, copy only that section from
-code/pyapp/DONT_CHANGE/data/project_files/AGENTS.md. -->
+code/pyapp/DONT_CHANGE/data/files/AGENTS.md. -->
 
 ## PyApp-Template
 
@@ -61,7 +61,8 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
 
 ### Verify app changes
 
-- Do not revert, stage or commit changes you did not make.
+- Do not revert, stage or commit changes you did not make. Exception: include the owner's edits of
+  `code/pyapp/TODO.md` in your next commit, unchanged, without asking.
 - Fix type and lint findings properly. Do not add `Any`, casts, ignores or `noqa` only to silence them.
 - Tests write files to `tmp_path` or `tempfile`, never into the repository.
 - Report only checks that ran. Separate existing failures from new ones.
@@ -91,6 +92,8 @@ $run = '.\code\pyapp\DONT_CHANGE\B\run.bat'
 - Prefer `import pyapp_api` for Windows integration, shutdown (`on_stop`), dialogs, tray,
   progress, feedback, updates and the folder for saved files (`data_folder()`). [Helpers](code/pyapp/DONT_CHANGE/app_api.py) are safe
   without the launcher. In GUIs run `notify` and package operations on a background thread.
+- Import only `pyapp_api`, `settings` and the toolkit from the launcher, also in tests. `DONT_CHANGE/scripts` is internal
+  and can move in any version.
 - For PySide6 GUIs, check [what the optional toolkit offers](code/pyapp/DONT_CHANGE/toolkit/README.md#what-it-offers) before writing windows,
   sidebars, value fields or worker threads; its `demo.py` has an example of each. Import it as `pyapp.DONT_CHANGE.toolkit.<module>`. Change its widgets by
   subclassing them in the app, never in its folder.
