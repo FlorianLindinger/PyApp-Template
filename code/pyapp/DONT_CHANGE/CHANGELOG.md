@@ -4,6 +4,9 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- The [release notes guide](docs/RELEASE_NOTES.md#a-zip-and-an-exe) shows how to recommend the ZIP or the `.exe` of your app
+  in the release text and in GitHub's download list.
+
 ## 2.6.0 - 2026-12-30
 
 - **Fixed: toolkit apps with background threads could freeze**, very rarely. [Details](toolkit/CHANGELOG.md).

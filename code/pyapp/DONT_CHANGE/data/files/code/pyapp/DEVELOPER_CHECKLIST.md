@@ -599,6 +599,8 @@ download page for that tag, with your notes and any extra files you attach.
       `release-app` then only adds the tag.
 - [ ] **Publish** the tested file. If your GitHub workflow builds every tag, it adds its own `.exe` to the release:
       start that one once too.
+- [ ] **Say which download people should take**, if you share a ZIP and an `.exe`. The
+      [release notes guide](DONT_CHANGE/docs/RELEASE_NOTES.md#a-zip-and-an-exe) has the text and the labels for the files.
 
 ### Your app's own steps
 

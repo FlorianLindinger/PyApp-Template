@@ -102,6 +102,27 @@ file. Do not delete the old folder first: in portable mode it holds your setting
 - ...
 ```
 
+### A ZIP and an `.exe`
+
+If a release has both, say which one people should take. Usually that is the ZIP, and the `.exe` is for a quick try or for
+PCs where Setup does not work. Put this first in the release text:
+
+```markdown
+## Which download?
+
+- **Recommended: `My-App-1.2.0.zip`.** Extract it and run `Setup - run first and after folder move.cmd` once.
+- **Only if Setup does not work on your PC, or for a quick try: `My-App-1.2.0-windows.exe`.** One file without Setup.
+```
+
+GitHub can show a label instead of each file name. The release form in the browser has no field for it, but the GitHub
+command line does: write it after `#`. In Git Bash, after pushing the tag:
+
+```bash
+gh release create v1.2.0 --draft --verify-tag --title "My App 1.2.0" --notes-file release-notes.md \
+  "My-App-1.2.0.zip#Recommended: app folder (extract, then run Setup)" \
+  "My-App-1.2.0-windows.exe#Backup: single .exe without Setup"
+```
+
 An AI agent asked for release notes reads the changelog entries since the last tag
 (`git log vX.Y.Z..HEAD --oneline` helps to find gaps), fills in the matching template and returns only
 the Markdown. It does not publish the release unless asked to.
