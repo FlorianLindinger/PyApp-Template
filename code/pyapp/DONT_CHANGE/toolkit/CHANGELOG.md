@@ -5,6 +5,8 @@ updates both. Renamed and removed parts come first, with what to write instead.
 
 ## unreleased
 
+## 2.6.0 - 2026-12-30
+
 - **Fixed: an app with background threads could freeze**, very rarely, when Python freed closed windows or menus in one of
   them. `LoopThread` and `run_once` now let Python do this only in the GUI thread. If you start threads in another way, call
   the new `collect_garbage_in_gui_thread` in `threads.py` first.
