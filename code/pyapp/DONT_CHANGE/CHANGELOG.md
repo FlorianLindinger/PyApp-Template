@@ -4,6 +4,7 @@ What changed for people who update their apps. [Versions](README.md#versions) ex
 
 ## unreleased
 
+- **Fixed: toolkit apps with background threads could freeze**, very rarely. [Details](toolkit/CHANGELOG.md).
 - **Old backups are deleted after an update that worked.** `generated/backups` keeps the newest three of the launcher and the
   newest three of the app. The backup of an interrupted update always stays. Before, all of them stayed.
 - **Windows builds are now in `compilation/output/<preset>`**, without the folder `windows` between them. Linux builds stay in
